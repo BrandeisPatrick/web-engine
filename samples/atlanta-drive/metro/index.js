@@ -8,7 +8,7 @@ import { districtFronts, dressBlocks, onBlock } from './districts.js';
 import { paveShops, commercialFronts } from './commercial.js';
 import { travelControls } from './travel.js';
 import { findPlace } from './routes.js';
-import { plantStreets, meadow } from './landscape.js';
+import { plantStreets, meadow, pathMask } from './landscape.js';
 import { prepareArchitecture, plantGardens } from './architecture/sites.js';
 import { residence } from '../../shared/architecture/residences.js';
 import { college } from '../../shared/architecture/campus.js';
@@ -60,7 +60,9 @@ export function addCorridors(map, delta, places = null) {
   paveShops(map, delta.shopfronts || []);
   parkTrees(map);
   plantStreets(map, delta);
-  plantGardens(map, prepareArchitecture(map));
+  const sites=prepareArchitecture(map);
+  if(places)places.paved=pathMask(sites);
+  plantGardens(map,sites);
   return map;
 }
 
@@ -69,6 +71,7 @@ export async function metroWorld(game) {
   const id = game.params.get('start') || game.params.get('metro');
   const places = wayfinding(delta, game.desk);
   const shops = commercialFronts(delta.shopfronts || []);
+  places.shopApron=shops.covers;
   game.metro = { travelControls, residenceFinishes, compactPlots };
   const home = out => residence(out, !game.desk);
   const campus = out => college(out, !game.desk);

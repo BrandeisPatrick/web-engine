@@ -169,7 +169,7 @@ function canopy(world, scene, uniforms) {
 
 export function panorama({ world, renderer, desk }) {
   const scene = new Scene();
-  const width=desk?208:128;
+  const width=desk?512:192;
   const target = new WebGLRenderTarget(width, width, { generateMipmaps:false, minFilter:LinearFilter });
   target.texture.name = 'Atlanta · local reflections';
   const probe = new PerspectiveCamera();

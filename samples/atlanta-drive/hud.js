@@ -3,34 +3,47 @@
 // messages (centre) and the map credit (bottom centre). On touch screens the map goes top left (the thumbs keep the
 // bottom corners), the street top right, larger, and the speed bottom centre. Street names drop OpenStreetMap's
 // quadrant suffix (Northeast, Northwest, ...).
-import { UILayer, Panel, Flash, Readout, setTheme, injectStyle, UIDom } from '@vibe/engine/ui';
+import { UILayer, Panel, Flash, Readout, Gauge, setTheme, injectStyle, UIDom } from '@vibe/engine/ui';
 import { cityMinimap } from '../shared/city-minimap.js';
 
 const ACCENT = '#ffb35c'; // late sun
 const CSS = `
-.at-street{padding:8px 12px 7px;opacity:.85}
-.at-street .name{font-size:14px;font-weight:600;letter-spacing:.05em;color:#fff;white-space:nowrap}
-.at-street .cross{margin-top:2px;font-size:11px;letter-spacing:.18em;color:var(--ui-dim);text-transform:uppercase;white-space:nowrap}
+.at-street{padding:8px 12px 7px}
+.at-street .name{font-size:15px;font-weight:650;letter-spacing:.018em;color:#fff;white-space:nowrap}
+.at-street .cross{margin-top:3px;font-size:11px;letter-spacing:.14em;color:#dde3e5;text-transform:uppercase;white-space:nowrap}
 .at-street .row{display:flex;align-items:center;gap:8px;margin-top:5px;font-size:11px;letter-spacing:.16em;color:var(--ui-dim)}
 .at-compass{display:inline-flex;width:20px;height:20px;border-radius:50%;border:1px solid rgba(255,255,255,.25);position:relative}
 .at-compass i{position:absolute;left:50%;top:2px;width:2px;height:7px;margin-left:-1px;background:${ACCENT};border-radius:1px;transform-origin:50% 8px}
 .at-credit{position:fixed;left:50%;bottom:max(5px,env(safe-area-inset-bottom));transform:translateX(-50%);font-size:10px;letter-spacing:.05em;color:#ffffffc9;text-shadow:0 1px 3px #000;pointer-events:none;white-space:nowrap}
-/* Speed, current ratio and a strip of rev lights. No fixed silhouette
-   over the scene. A soft local shade keeps the numbers clear in sun. */
-.ui-panel.at-speed{display:grid;grid-template-columns:1fr auto;grid-template-rows:auto 5px;
-  gap:10px 13px;align-items:center;color:#fff;min-width:153px;padding:0 5px 6px 0;
-  font-variant-numeric:tabular-nums;text-shadow:0 2px 5px #0009;isolation:isolate}
-.at-speed::before{content:"";position:absolute;inset:-40% -46% -51% -45%;z-index:-1;
-  background:radial-gradient(ellipse,rgba(3,11,17,.75),rgba(3,11,17,.35) 46%,transparent 71%)}
-.at-speed .ui-rv{font-size:59px;font-weight:430;line-height:1;letter-spacing:-.055em;text-align:right}
-.at-ratio{display:grid;justify-items:center;gap:7px;align-self:end}
-.at-ratio .gear{font-size:16px;line-height:22px;letter-spacing:.02em;color:${ACCENT};font-weight:640;
-  border:1px solid #ffbd7175;border-radius:5px;box-sizing:border-box;min-width:34px;text-align:center;background:#140e0961}
-.at-ratio small{font-size:11px;line-height:16px;letter-spacing:.09em;color:#fff;text-transform:uppercase;font-weight:550}
-.at-revs{grid-column:1/-1;position:relative;height:5px;background:#e4edf24d;
-  mask:repeating-linear-gradient(90deg,#000 0 4.2%,transparent 4.2% 5%)}
-.at-revs i{display:block;height:100%;width:100%;background:linear-gradient(90deg,#fff 40%,${ACCENT} 78%,#ff7041 90%,#f43b22);
-  clip-path:inset(0 var(--rest,90%) 0 0)}
+/* A dial in the free corner of the desktop view. A touch device gets
+   the same speed and gear in one line between the pedals and steering. */
+.ui-panel.at-speed{box-sizing:border-box;color:#fff;isolation:isolate;text-shadow:0 2px 6px #000b;
+   font-variant-numeric:tabular-nums;line-height:1}
+.at-speed::before{content:"";position:absolute;inset:-60%;z-index:-1;
+  background:radial-gradient(ellipse,#040b13c9,#08101965 48%,transparent 69%)}
+body:not(.at-touch) .at-speed{width:224px;height:201px;padding:0}
+body:not(.at-touch) .at-speed::before{inset:-28px -30px -56px;
+  background:radial-gradient(circle,#070f18e6,#050e18b5 43%,#050e1859 54%,transparent 69%)}
+body:not(.at-touch) .at-speed .ui-readout{position:absolute;top:83px;left:0;width:100%;text-align:center}
+.at-speed .ui-rv{font-size:66px;font-weight:480;line-height:1;letter-spacing:-.058em}
+.at-speed .at-tach{position:absolute;left:0;top:0;font:600 12px -apple-system,Arial,sans-serif;
+   filter:drop-shadow(0 1px 2px #0007)}
+.at-tach text{fill:#f4f6fa;font-variant-numeric:tabular-nums}
+.at-tach text.at-tach-unit{font-size:10.5px;letter-spacing:.13em;fill:#ced6da}
+.at-ratio .gear{color:${ACCENT};font-size:16px;font-weight:660;min-width:35px;text-align:center;
+   line-height:23px;border:1px solid #ffbd7199;border-radius:6px;background:#24140896}
+.at-ratio small{font-size:12px;line-height:16px;letter-spacing:.15em;text-transform:uppercase;font-weight:620}
+body:not(.at-touch) .at-ratio{position:absolute;inset:0;display:flex;align-items:center;flex-direction:column;
+  justify-content:space-between;padding:55px 0 36px}
+body:not(.at-touch) .ui-panel.at-street{background:linear-gradient(120deg,#08131bd9,#08141b8c);
+  border-color:#fff2;border-radius:11px;padding:12px 17px 13px 47px;min-width:119px;box-shadow:0 4px 18px #0002}
+body:not(.at-touch) .at-street .name{font-size:18px;letter-spacing:.005em}
+body:not(.at-touch) .at-street .row{position:absolute;left:11px;top:50%;margin:0;transform:translateY(-50%);display:grid;gap:3px;justify-items:center;font-size:10px;color:#fff}
+body:not(.at-touch) .at-compass{height:23px;width:23px;border-color:#fff6}
+body:not(.at-touch) .at-compass i{width:5px;height:11px;top:2px;left:9px;margin:0;transform-origin:50% 9.5px;
+ background:${ACCENT};clip-path:polygon(50% 0,100% 100%,50% 76%,0 100%)}
+body:not(.at-touch) .at-speed.at-shift .gear{border-color:#ff773d;color:#fff;background:#b32d12c2}
+body:not(.at-touch) .cm-wrap canvas{filter:drop-shadow(0 4px 13px #0007)}
 /* Arrival titles stay legible against the sun. On phones use the gap below the compass and
    inside the minimap edge. Keep the title width constant while it fades in and out. */
 .ui-flash.at-arrival{width:max-content;max-width:80vw;box-sizing:border-box;text-align:center;text-wrap:balance;
@@ -68,11 +81,42 @@ body.at-touch .at-speed .ui-rv{font-size:30px;letter-spacing:-.025em}
 body.at-touch .at-ratio{display:flex;align-items:center;gap:12px;align-self:center}
 body.at-touch .at-ratio .gear{font-size:15px;line-height:20px;min-width:30px;order:2}
 body.at-touch .at-ratio small{font-size:13px}
-body.at-touch .at-revs{display:none}
 body.at-touch .at-credit{display:none}
 `;
 const DIRS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 const short = (n) => (n || '').replace(/ (Northeast|Northwest|Southeast|Southwest)$/, '');
+
+// Revolutions in thousands. The orange needle uses the gearbox's actual
+// engine speed. Position the red sector separately for each powertrain.
+function tachometer(instrument) {
+  const x=112, y=111, span=246, zero=-span/2;
+  const {svgEl,polar,arcPath}=UIDom;
+  const gauge=instrument.add(new Gauge({width:224,height:201,cx:x,cy:y,radius:92,
+    ticks:40,majorEvery:5,sweep:span,thickness:3.5,glow:'none',tickColor:'#f3f5f7cc',
+    trackColor:'#edf3ff44',color:'#f3f6f4',className:'at-tach'}));
+  const svg=gauge.svg;
+  svg.setAttribute('aria-hidden','true');
+  for(let i=0;i<=8;i++){
+    const [lx,ly]=polar(x,y,78,zero+span*i/8);
+    svgEl('text',{x:lx,y:ly+4,'text-anchor':'middle'},svg).textContent=String(i);
+  }
+  svgEl('text',{x,y:190,'text-anchor':'middle',class:'at-tach-unit'},svg).textContent='RPM × 1,000';
+  const red=svgEl('path',{fill:'none',stroke:'#ff5d34','stroke-width':4},svg);
+  const needle=svgEl('path',{d:'M108 2H116L112 27Z',fill:ACCENT},svg);
+  let max=0, revs=-1;
+  return (gearbox)=>{
+    if(max!==gearbox.o.redline){
+      max=gearbox.o.redline;
+      red.setAttribute('d',arcPath(x,y,96,zero+span*max/8000,-zero));
+    }
+    const rpm=Math.max(0,Math.min(8000,Math.round(gearbox.rpm/10)*10));
+    if(rpm===revs)return;
+    revs=rpm;
+    gauge.setValue(rpm/8000);
+    needle.setAttribute('transform','rotate('+(zero+span*rpm/8000)+' 112 111)');
+    instrument.el.classList.toggle('at-shift',rpm>.934*max);
+  };
+}
 
 /** The engine theme in this demo's colours (before the GameShell, so its loading screen and cards use them). */
 export const applyTheme = () => setTheme({ accent: ACCENT, ok: '#9be07b', warn: '#ffb057' });
@@ -108,7 +152,7 @@ export class HUD {
     const ratio = el('div','at-ratio',instrument.el);
     this.gear = el('span','gear ui-num',ratio,'D1');
     el('small','',ratio,'km/h');
-    this.revs = touch ? null : el('i','',el('div','at-revs',instrument.el));
+    this.revs = touch ? null : tachometer(instrument);
     el('div', 'at-credit', L.el, 'Map © OpenStreetMap contributors');
     this.flash = new Flash({ parent: L, className: 'at-arrival' });
     this._t = 1; this._street = null; this._cross = null;
@@ -124,11 +168,7 @@ export class HUD {
     const gearbox=player.gearbox;
     const gear=gearbox.gear<0?'R':'D'+gearbox.gear;
     if (this.gear.textContent!==gear) this.gear.textContent=gear;
-    const level=Math.max(0,Math.min(20,Math.round(20*gearbox.rpm/gearbox.o.redline)));
-    if (this.revs && this._level!==level) {
-      this._level=level;
-      this.revs.style.setProperty('--rest',(100-level*5)+'%');
-    }
+    this.revs?.(gearbox);
     if ((this._t += dt) < 0.25) return;
     this._t = 0;
     this.dir.textContent = DIRS[Math.round(deg / 45) % 8];

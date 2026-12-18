@@ -56,15 +56,24 @@ const cliff = /* glsl */`{
   vec3 streak = texture2D(map,fall*vec2(3.,.116)).rgb;
   float runoff = smoothstep(.412,.707,.59*seams.r+.19*seams.g+.22*streak.r);
   float dark = runoff*(.35+.65*smoothstep(.18,.62,streak.g));
-  float scale = q.y*2.73+slabs.r*.47+.036*grain.r;
+  float scale = q.y*3.13+slabs.r*.44+.036*grain.r;
   float shelf = abs(fract(scale)-.5);
-  float fracture = 1.-smoothstep(.012,.032+.86*fwidth(scale),shelf);
-  float mineral = 1.05 + .52*(slabs.r-.5) + .63*(grain.g-.5) + .51*(grain.b-.5);
-  mineral *= 1. - flank*(.58*dark+.26*runoff+.22*fracture*slabs.g);
+  float fracture = 1.-smoothstep(.014,.026+.56*fwidth(scale),shelf);
+  // Broad exfoliation sheets meet diagonal veins. Chip the margins
+  // with mineral inclusions. Use whole repeats around the dome.
+  vec2 sheeting=vec2(q.x*2.+q.y*.61,q.y*.96-q.x);
+  vec3 cuts=texture2D(map,sheeting).rgb;
+  vec3 cleft=texture2D(map,vec2(4.*q.x-1.7*q.y,q.y*.65)+.036*cuts.rg).rgb;
+  float gap=abs(cuts.r-.53+.1*(slabs.g-.5)+.04*(cleft.r-.5));
+  float vein=(1.-smoothstep(.003,.014+.49*fwidth(gap),gap))*smoothstep(.31,.62,cleft.r);
+  float mineral = .92 + .84*(slabs.r-.5) + .88*(grain.g-.5) + .84*(grain.b-.5);
+  mineral *= 1. - flank*(.39*dark+.18*runoff+.41*fracture*slabs.g);
+  mineral *= 1.-.51*vein+.34*(cuts.g-.5)+.36*(cleft.r-.5);
   mineral += .28*(seams.b-.5)*flank;
   float lichen=smoothstep(.59,.72,.48*slabs.g+.36*grain.r+.16*streak.r)
     * smoothstep(3.5,5.4,q.y);
-  diffuseColor.rgb *= mix(vec3(mineral),vec3(.32,.34,.19),lichen*.72);
+  vec3 crust=mix(vec3(.82,.87,.96),vec3(1.21,1.04,.86),smoothstep(.22,.7,slabs.r));
+  diffuseColor.rgb *= mix(crust*max(.07,mineral),vec3(.29,.33,.16),lichen*.8);
 }`;
 
 // Saplings and small stands on the ledges below the bare crown. Their
@@ -107,15 +116,17 @@ export function graniteDome({ offset, colliders, world }, landscape) {
     const [x, z] = local(a, r), u = x - X, v = z - Z;
     const fissure = 0.5 + 0.5 * Math.sin(21 * a + t * 1.1 + 2.3 * Math.sin(4 * a));
     const vein = 0.5 + 0.5 * Math.cos(91 * a + 1.5 * Math.sin(3 * t + a * 14) + 0.6 * Math.cos(11 * a));
+    const shelf = Math.sin(72*t + .73*Math.sin(11*a) + 1.7*Math.sin(5*a+6*t));
     const y = 122 * Math.pow(Math.max(0, Math.cos(t * Math.PI * 0.5)), 1.13 + s * 0.44)
       + (1 - t) * (u * 0.08 - v * 0.035) - 5
       + (3.8 * Math.sin(u * 0.033 + v * 0.014) + 2 * Math.sin(v * 0.094 - u * 0.049) + 2.4 * vein) * t
       + (.45 * Math.cos(u*.52-v*.23) + .83*Math.sin(u*.196+v*.27)) * t
-      + Math.sin(t*3.14) * Math.max(-s,0) * (5.87*Math.sin(6*a+t) + 2.23*fissure);
+      + Math.sin(t*Math.PI) * (Math.max(-s,0) * (6.27*Math.sin(6*a+t) + 3.33*fissure)
+        + 1.13*shelf+.52*Math.sin(51*a+3*t));
     const streak = 0.47 * vein + 0.53 * fissure;
     const shade = (seed = seed * 16807 % 2147483647) / 2147483647;
     rock.copy(warm).lerp(grey, 0.11 + 0.85 * streak * t).multiplyScalar(0.81 + 0.31 * shade);
-    const ledge = 34 + 31*s + 13*Math.sin(7*a+.45) + 27*streak - y;
+    const ledge = 47 + 24*s + 13*Math.sin(7*a+.45) + 29*streak - y;
     const woods=THREE.MathUtils.smoothstep(ledge,0,34);
     rock.lerp(moss, woods);
     canopy.push(woods);

@@ -44,7 +44,7 @@ function colours({ seed, form }) {
   };
 }
 
-function plan(m) {
+export function residencePlan(m) {
   const { w, d, form, sign, seed } = m;
   const colonial = form === 3 || form === 4 || form === 8;
   const wide = form === 0 || form === 1 || form === 5 || form === 9;
@@ -337,7 +337,7 @@ function porch(b, g, m, p, c, light) {
 
 export function residence({ building, base, near, offset }, light = false) {
   const m = building.atl,
-    p = plan(m),
+    p = residencePlan(m),
     c = colours(m);
   const b = local(base, m, offset),
     g = local(near, m, offset);

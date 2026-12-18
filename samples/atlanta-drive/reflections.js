@@ -16,7 +16,25 @@ uniform float uAtlNight;
 uniform vec4 uAtlHead[4];
 uniform vec3 uAtlBack;
 uniform vec3 uAtlAcross;
+uniform vec3 uAtlSunDir;
 uniform float uAtlBlur;
+uniform float uAtlRain;
+
+// Fine drops stay on the body as the camera moves. Use object coordinates
+// from the actual panel and shrink the coverage below a pixel at a distance.
+vec3 atlBead(vec2 p, float amount) {
+  vec2 tile=p*65.;
+  vec2 ip=floor(tile);
+  vec3 h=fract(ip.xyx*vec3(.1031,.1030,.0973));
+  h+=dot(h,h.yzx+33.33);
+  vec3 r=fract((h.xxy+h.yzz)*h.zyx);
+  vec2 delta=fract(tile)-.5+.48*(r.xy-.5);
+  float px=length(fwidth(tile));
+  float radius=.036+.169*r.z*r.z;
+  float drop=(1.-smoothstep(radius-.24*px,radius+.35*px+.002,length(delta)))*
+       (1.-smoothstep(.35,1.06,px))*amount;
+  return vec3(delta/max(.05,radius),1.)*drop;
+}
 
 vec4 reflectedStreet(vec3 r, float blur) {
   vec2 uv=.5+.443*r.xz/max(.08,1.+r.y);
@@ -34,16 +52,16 @@ vec4 atlFinish(vec3 p, vec3 r, float ndv, float glass, float shelter) {
   // Wide lobe on the paint, narrow on glass. Resolve the silhouette into
   // a broader band at glancing angles or at a crease in a stamped panel.
   float rate = length(fwidth(ray));
-  float blur = uAtlBlur - .48*glass + min(1.2,8.*rate);
+  float blur = uAtlBlur - .50*glass + min(2.5,16.*rate);
   vec4 city = reflectedStreet(ray,max(.0,blur));
   float horizon = 1.-smoothstep(.02,.22,r.y);
   float road = 1.-smoothstep(-.31,.027,r.y);
   float bottom = smoothstep(-.63,.02,r.y);
   float shop = smoothstep(-.33,-.10,r.y)*(1.-smoothstep(-.14,.06,r.y));
   vec4 behind = reflectedStreet(normalize(vec3(ray.x,.057,ray.z)),3.7);
-  vec3 bounce = (.019 + .127*bottom)*vec3(.88,.936,1.)*(1.-.46*shelter);
+  vec3 bounce = (.008 + .068*bottom)*vec3(.84,.936,1.)*(1.-.57*shelter);
   bounce *= 1.-.74*uAtlNight;
-  bounce += (.31*shop + .038*bottom)*behind.rgb;
+  bounce += (.70*shop + .045*bottom)*behind.rgb;
   vec3 value=mix(city.rgb,bounce,road);
   float blocked=mix(max(city.a,.58*horizon),.82,road);
 
@@ -57,8 +75,20 @@ vec4 atlFinish(vec3 p, vec3 r, float ndv, float glass, float shelter) {
     spill+=uAtlHead[i].w/(1.+.007*ld);
   }
   value += (vec3(3.45,2.51,1.65)*shine+vec3(.069,.052,.039)*spill*bottom)*uAtlNight;
-  float coat=.10+.32*pow(1.-ndv,4.);
-  return vec4(value*coat*mix(1.,1.12,glass),blocked);
+  // Keep the black of the trees reflected in the glass, and the band
+  // of bright sky breaking through their leaves. The lobes are in world
+  // space so the highlight crosses the car when the car turns.
+  float day=(1.-uAtlNight);
+  float grazing=pow(1.-ndv,4.);
+  float above=smoothstep(-.09,.22,ray.y);
+  float clear=above*(1.-city.a);
+  float sideLight=.5+.5*dot(uAtlSunDir,ray);
+  vec3 sky=mix(vec3(.32,.51,.81),vec3(1.19,1.05,.78),sideLight*sideLight);
+  sky*=.39+.68*(1.-smoothstep(.18,.95,ray.y));
+  value+=day*clear*sky;
+  value*=mix(1.,.82,city.a*day);
+  float coat=.175+.31*grazing;
+  return vec4(value*coat*mix(1.,.76,glass)*mix(1.,.68,uAtlNight),blocked);
 }
 `;
 
@@ -75,10 +105,10 @@ function paintMaterial(m,U,glass) {
     // cell. The red LEDs burn brighter when the brake switch closes.
     s.vertexShader=s.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
 if (abs(aLamp-2.) < .5) {
-  bool stopLamp = position.y>1.30 && abs(position.x)<.34;
+  bool stopLamp = position.y>1.07 && abs(position.x)<.34;
   float diode=pow(max(0.,1.-2.*abs(aLamp-2.)),1.25);
-  float run = stopLamp ? 0. : (.59 + uDark*.32);
-  vLampE = vec3(1.,.009,.005)*diode*(run+aBrake*(1.52+.32*uDark));
+  float run = stopLamp ? 0. : (1.33 + uDark*.16);
+  vLampE = vec3(1.,.010,.004)*diode*(run+aBrake*(2.25+.22*uDark));
 }`);
     const tag='diffuseColor.rgb *= vehT.rgb * 4.0;';
     if (!s.fragmentShader.includes(tag)) throw Error('Missing Atlanta vehicle atlas');
@@ -99,28 +129,32 @@ if (abs(aLamp-2.) < .5) {
   // Bend the normal in body space, so the pattern turns with the vehicle.
   float tail = smoothstep(.84,1.78,vObjPos.z);
   float y=vObjPos.y;
-  float bulge=(y-.74)*.265 + .033*sin(15.*y-.32)+.006*cos(26.*y);
+  float bulge=(y-.665)*.44 + .058*sin(15.*y-.32)+.012*cos(26.*y);
   float yaw=vObjPos.x;
-  vec3 bend=.064*yaw*(1.+yaw*yaw)*uAtlAcross;
+  vec3 bend=.106*yaw*(1.+yaw*yaw)*uAtlAcross;
   // A door skin curves into the belt line and sill. A perfectly flat
   // side would project one nearby office as a square across both doors.
   float door=smoothstep(.54,.93,abs(dot(panel,uAtlAcross)))*(1.-tail);
-  float shoulder=(y-.82)*.138+.017*sin(13.1*y+.17*vObjPos.z);
+  float shoulder=(y-.79)*.23+.044*sin(13.1*y+.17*vObjPos.z);
   bend.y+=(bulge*tail+shoulder*door)*(1.-abs(panel.y));
   bend+=uAtlBack*(vObjPos.z*.027);
-  vec3 n=normalize(panel+bend*varnish*${glass?'.52':'1.'});
+  vec2 wetUV=vec2(yaw+.48*vObjPos.z,y-.86*vObjPos.z);
+  vec3 drops=atlBead(wetUV,smoothstep(.53,1.,uAtlRain)*varnish*smoothstep(.05,.43,panel.y));
+  vec3 n=normalize(panel+bend*varnish*${glass?'.52':'1.'}+.35*(uAtlAcross*drops.x+uAtlBack*drops.y));
   float incidence=clamp(dot(toCamera,n),0.,1.);
   vec3 outRay=reflect(-toCamera,n);
   vec4 cover=textureLod(uAtlBlock,.5+(p.xz-uAtlCentre)/256.,5.65);
   float shelter=min(1.,cover.r*1.4+cover.g*.76);
   vec4 finish=atlFinish(p,outRay,incidence,${glass?'1.':'0.'},shelter);
-  float shade=clamp(.12+.66*finish.a+.24*shelter,0.,.96);
-  reflectedLight.indirectDiffuse *= vec3(1.-.34*shelter)*(1.-.16*varnish);
+  float shade=clamp(.57+.66*finish.a+.19*shelter,0.,.995);
+  reflectedLight.indirectDiffuse *= vec3(1.-.39*shelter)*(1.-.38*varnish);
+  reflectedLight.directDiffuse *= 1.-.18*varnish;
   reflectedLight.indirectSpecular *= 1.-shade*varnish;
 #ifdef USE_CLEARCOAT
   clearcoatSpecularIndirect *= 1.-shade*varnish;
 #endif
   reflectedLight.indirectSpecular += varnish*finish.rgb;
+  reflectedLight.indirectSpecular += vec3(.36,.42,.48)*max(0.,drops.y-.24*drops.x)*(1.-.93*uAtlNight);
   ${glass?`
   // Tinted safety glass. Thin defroster wires fade before they become
   // subpixel lines. Exclude the lamps and the front and side glass.
@@ -130,20 +164,37 @@ if (abs(aLamp-2.) < .5) {
   float span=max(.001,fwidth(row));
   float wire=(1.-smoothstep(.011,.017+.44*span,abs(fract(row)-.5)))*(1.-smoothstep(.26,.8,span));
   wire*=cabin*smoothstep(.7,1.05,vObjPos.z)*(1.-smoothstep(.39,.66,abs(yaw)));
-  diffuseColor.a=mix(diffuseColor.a,min(.88,.27+diffuseColor.a),cabin);
-  diffuseColor.a*=1.-.48*lens;
-  reflectedLight.indirectSpecular*=1.-.64*lens;
+  diffuseColor.a=mix(diffuseColor.a,min(.93,.56+diffuseColor.a),cabin);
+  reflectedLight.indirectDiffuse*=1.-.72*cabin;
+  reflectedLight.indirectSpecular*=1.-.43*cabin;
+  // The ceramic surround keeps the dark rim against the bright sky.
+  float trim=smoothstep(.37,.49,abs(yaw)+.07*smoothstep(1.,1.4,y));
+  reflectedLight.indirectSpecular*=1.-.26*trim*cabin;
+  diffuseColor.a*=1.-.40*lens;
+  reflectedLight.indirectSpecular*=1.-.91*lens;
+  reflectedLight.indirectDiffuse*=1.-.49*lens;
+  totalEmissiveRadiance*=1.-.50*lens;
   reflectedLight.indirectDiffuse += wire*vec3(.086,.033,.015)*(1.-.92*uAtlNight);
   reflectedLight.indirectSpecular*=1.-.46*wire;`:`
   // Close to the wheels the paint receives less sky. Bare brushed metal
   // picks up a thin cold edge instead of a white reflection on the pipes.
   float sill=1.-smoothstep(.32,.88,y);
-  reflectedLight.indirectSpecular*=1.-.57*sill;
+  reflectedLight.indirectSpecular*=1.-.39*sill;
   reflectedLight.indirectDiffuse*=1.-.33*sill;
   float metal=step(.72,vSurf.y)*(1.-vPaint);
-  reflectedLight.indirectSpecular*=1.-.49*metal;
-  reflectedLight.indirectDiffuse+=diffuseColor.rgb*vPaint*mix(.052,.092,uAtlNight);
-  reflectedLight.indirectSpecular+=metal*vec3(.016,.020,.024)*(.56+.44*abs(n.y));
+  reflectedLight.indirectSpecular*=1.-.33*metal;
+  reflectedLight.indirectDiffuse+=diffuseColor.rgb*vPaint*mix(.031,.10,uAtlNight);
+  reflectedLight.indirectSpecular+=metal*(vec3(.008,.010,.014)+vec3(.091,.11,.152)*smoothstep(.03,.64,n.y));
+  // Underside and the interiors of recessed outlets are shaded by the body.
+  if(y<.46 && tail>.7){
+    reflectedLight.indirectSpecular*=mix(.145,1.,max(metal,.65*smoothstep(.34,.47,y)));
+    reflectedLight.indirectDiffuse*=mix(.29,1.,max(metal,smoothstep(.32,.48,y)));
+  }
+  if (y<.52&&tail>.8&&metal>.0){
+    float inside=smoothstep(.05,.67,abs(panel.y))*(1.-smoothstep(-.02,.16,dot(panel,uAtlBack)));
+    reflectedLight.indirectSpecular*=.51-.4*inside;
+    reflectedLight.directSpecular*=.54-.41*inside;
+  }
   // Die-cut chrome marks, on the rear only. The pickup already has a
   // raised modelled nameplate. Project the smaller trim emblems onto
   // each model's own curved panel without offset geometry or z-fighting.
@@ -242,8 +293,8 @@ export function neighborhoodReflection(game, skyLight) {
   const U={
     uAtlBlock: skyLight.uniforms.uAtlBlock, uAtlCentre: skyLight.uniforms.uAtlCentre,
     uAtlBack:{value:new Vector3()}, uAtlAcross:{value:new Vector3()}, uAtlHead:{value:heads},
-    uAtlView:{value:probe.texture},uAtlBlur:{value:desk?1.54:1.18},uAtlNight:{value:0},
-    uAtlEye:{value:new Vector3()},uAtlTag:{value:tag.map},uAtlTrim:{value:new Vector4()},
+    uAtlView:{value:probe.texture},uAtlBlur:{value:desk?1.14:.92},uAtlNight:{value:0},uAtlSunDir:{value:atmo.sunDir},
+    uAtlEye:{value:new Vector3()},uAtlTag:{value:tag.map},uAtlTrim:{value:new Vector4()},uAtlRain:{value:0},
   };
   const eye=U.uAtlEye.value;
   let car;

@@ -6,7 +6,7 @@ import { gunzipSync } from 'node:zlib';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { ColliderGrid, SegmentHash } from '../src/physics/spatial.js';
-import { meadow, plantStreets } from '../samples/atlanta-drive/metro/landscape.js';
+import { meadow, plantStreets, pathMask } from '../samples/atlanta-drive/metro/landscape.js';
 import { commercialFronts, paveShops } from '../samples/atlanta-drive/metro/commercial.js';
 import { prepareMapData } from '../src/world/MapData.js';
 import { Props } from '../src/world/Props.js';
@@ -136,7 +136,7 @@ for (const desk of [true, false]) {
   const first=new Map();
   for (const x of [0, 59, -59, 0]) {
     grass.update(1 / 30, { x, z: 0 });
-    for (const plants of [mesh,brush]) {
+    for (const plants of [mesh,brush,group.getObjectByName('atlanta-verge'),group.getObjectByName('atlanta-flowers')]) {
       assert.ok(plants.count>0, plants.name+' remains on the verges');
       const a=plants.instanceMatrix.array;
       for (let i=0;i<plants.count;i++) {
@@ -157,3 +157,15 @@ for (const desk of [true, false]) {
   assert.ok(requested>0);
 }
 console.log('PASS grass and undergrowth clear roads and low decks, keep entrance signs visible and return in place');
+
+{
+  // A central walk, its side drive and the shorter connector rotated
+  // into two perpendicular streets. The reserved strips stop at the curb.
+  const house={x:10,z:20,d:10,w:10,nx:0,nz:1,setback:11,skew:0,form:3,seed:9,sign:1};
+  const paved=pathMask([house,{...house,x:50,z:30,nx:1,nz:0}]);
+  for(const [u,v,covered] of [[0,9,true],[6.93,3,true],[4,6.765,true],[0,17,false],[4,11,false],[4,4,false]]){
+    assert.equal(paved(10+u,20+v,.1),covered,'north-south path '+[u,v]);
+    assert.equal(paved(50+v,30-u,.1),covered,'east-west path '+[u,v]);
+  }
+  console.log('PASS private paving keeps the extra planting out of paths and driveways');
+}

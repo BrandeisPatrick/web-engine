@@ -107,6 +107,23 @@ function ribbon(g, x, z0, end, w, paint, y) {
   for (let i = 0; i < n; i++) g.floor(x, y + 0.012, z0 + h * (i + 0.5), w - 0.019, h - 0.027, paint);
 }
 
+// The renderer and the planting mask share the same path rectangles.
+// A parallel side drive always stops a little short of the public walk.
+export function gardenPaths(m,door,foot,put) {
+  const f=m.d/2, L=m.setback;
+  const end=u=>f+L+m.skew*u;
+  if(L<=.8||L>=35||end(door)<=foot)return;
+  put(door,foot-.06,door,end(door),1.29);
+  if(L>6&&Math.abs(m.skew)<.28&&(m.seed&3)!==0&&m.w>8.8){
+    const lane=(door>0?-1:1)*(m.w/2+1.93), endZ=end(lane)-.42;
+    put(lane,f-3.8,lane,endZ,2.78);
+    if(endZ>f+3.6&&Math.abs(lane-door)<11){
+      const v=Math.max(foot+.85,f+1.56);
+      put(lane,v,door,v,1.04);
+    }
+  }
+}
+
 export function garden(g, m, door, foot, width, light) {
   const f = m.d / 2,
     edge = m.w / 2,
@@ -114,17 +131,11 @@ export function garden(g, m, door, foot, width, light) {
     seed = m.seed;
   const end = u => f + L + m.skew * u;
   if (L > 0.8 && L < 35 && end(door) > foot) {
-    ribbon(g, door, foot - 0.06, end(door), 1.29, flags, 0.043);
-    // A side drive where the lot is deep enough and the street is fairly
-    // parallel. It stops at the public walk and cannot cross the live lane.
-    if (L > 6 && Math.abs(m.skew) < 0.28 && (seed & 3) !== 0 && m.w > 8.8) {
-      const lane = (door > 0 ? -1 : 1) * (edge + 1.93),
-        endZ = end(lane) - 0.42;
-      ribbon(g, lane, f - 3.8, endZ, 2.78, drive, 0.032);
-      if (endZ > f + 3.6 && Math.abs(lane - door) < 11) {
-        g.floor((lane + door) / 2, 0.069, Math.max(foot + 0.85, f + 1.56), Math.abs(lane - door), 1.04, flags);
-      }
-    }
+    gardenPaths(m,door,foot,(x,z,x1,z1,w)=>{
+      if(x!==x1)g.floor((x+x1)/2,.069,z,Math.abs(x-x1),w,flags);
+      else if(x===door)ribbon(g,x,z,z1,w,flags,.043);
+      else ribbon(g,x,z,z1,w,drive,.032);
+    });
     if (L > 5 && seed & 16 && !light) {
       const x = Math.min(edge, door + 1.56),
         d = end(x) - 1.26;

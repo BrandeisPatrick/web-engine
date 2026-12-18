@@ -23,7 +23,7 @@ export function waterAt(x,z,film) {
   if (film <= 0) return 0;
   const u=.8*x+.6*z, v=-.6*x+.8*z;
   const level=.34*noise(u*.137,v*.137) + .36*noise(x*.54,z*.54) + .19*noise(u*1.32,v*1.32)+.055;
-  const bank=.539+.45*(1-film);
+  const bank=.561+.41*(1-film);
   return film*(.085+.915*fade(saturate((level-bank+.114)/.204)));
 }
 

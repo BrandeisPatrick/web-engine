@@ -2,6 +2,38 @@
 // The small plants near the camera need no colliders or map download.
 import * as THREE from 'three';
 import { RBIT, roadStyle } from '@vibe/engine/world';
+import { groundCover } from './ground-cover.js';
+import { SegmentHash } from '@vibe/engine/physics';
+import { gardenPaths } from '../../shared/architecture/gardens.js';
+import { residencePlan } from '../../shared/architecture/residences.js';
+
+// The road raster omits privately paved yards. Preserve their much narrower
+// walkways in map coordinates, even when the building tile is out of view.
+export function pathMask(sites) {
+  const paths=new SegmentHash(24);
+  for(const m of sites){
+    if(m.setback<=.8||m.setback>=35)continue;
+    const {x,z,nx,nz}=m;
+    const put=(a,b,c,d,w)=>paths.add({
+      ax:x+a*nz+b*nx,az:z-a*nx+b*nz,bx:x+c*nz+d*nx,bz:z-c*nx+d*nz,
+      ha:0,hb:0,hw:w*.5,ext:.8,
+    });
+    if(m.campus) {
+      if(m.setback<26)put(0,m.d/2,0,m.d/2+m.setback,3.1);
+    } else {
+      const {entry,floor}=residencePlan(m);
+      gardenPaths(m,entry,m.d/2+Math.ceil(floor/.175)*.305,put);
+    }
+  }
+  const index=paths.pack();
+  let hit=false;
+  const mark=()=>{hit=true};
+  return (x,z,r)=>{
+    hit=false;
+    index.forEachNear(x,z,r,mark);
+    return hit;
+  };
+}
 
 function randomPair(x, z) {
   let state = Math.imul(x, 19540187) ^ Math.imul(z, 32222363);
@@ -81,22 +113,35 @@ function brushPlot(i,j,ctx,places) {
   const rnd=randomPair(i+7357,j-979), list=[];
   const x=(i+.22+rnd()*.56)*tile-offset.x, z=(j+.22+rnd()*.56)*tile-offset.z;
   const forest=woodland(x+offset.x,z+offset.z);
-  if(!forest && (w.verge.grassAt(x,z)!=='rough' || rnd()>.6))return list;
-  if (w.raster.any(x,z,.8,exclude))return list;
-  const elongated=rnd()*Math.PI, c=Math.cos(elongated), s=Math.sin(elongated);
-  const n=2+Math.floor(rnd()*(forest?8:5));
+  const woods=w.verge.grassAt(x,z)==='rough';
+  // The motorway verges are cut back close to the guardrail. Behind
+  // that strip, plant a staggered line parallel to the nearest carriageway.
+  let alongRoad=0, distance=11, freeway=false;
+  w.net.segHash.forEachNear(x,z,11,(seg,t,lat,d)=>{
+    if (d<seg.hw-.3 || d-seg.hw>=distance) return;
+    distance=d-seg.hw;
+    freeway=seg.hw>5.1;
+    alongRoad=Math.atan2(seg.bz-seg.az,seg.bx-seg.ax);
+  });
+  const open=freeway&&distance<10;
+  if(!forest&&!open&&(!woods||rnd()>.68))return list;
+  if (!open&&w.raster.any(x,z,.8,exclude))return list;
+  const elongated=open?alongRoad+.14*(rnd()-.5):rnd()*Math.PI;
+  const c=Math.cos(elongated),s=Math.sin(elongated);
+  const n=2+Math.floor(rnd()*(forest?8:open?9:5));
   let paved;
   const test=()=>{paved=true;};
   for (let k=0;k<n;k++) {
-    const along=5*(k/n-.5), away=2.7*(rnd()-.5);
+    const along=(open?8:5)*(k/n-.5), away=2.7*(rnd()-.5);
     const a=x+along*c+away*s, b=z+along*s-away*c;
-    const tall=(forest ? .59 : .36)+rnd()*(forest ? 1.13 : .62);
-    const wide=tall*(.89+.49*rnd());
+    const tall=(forest ? .81 : .36)+rnd()*(forest ? 1.36 : open ? .81 : .62);
+    const wide=tall*(.82+.48*rnd());
     if(!w.verge.grassAt(a,b)||w.raster.any(a,b,wide+.42,exclude))continue;
     paved=false;
     w.net.segHash.forEachNear(a,b,wide+.74,test);
     if(!paved)w.deckHash.forEachNear(a,b,wide+1.35,test);
-    if(paved)continue;
+    if(paved || places?.paved?.(a+offset.x,b+offset.z,wide) ||
+       places?.shopApron?.(a+offset.x,b+offset.z,wide))continue;
     // The park and campus markers have their own planting. Keep taller
     // shrubs outside both the flower beds and the approach sightline.
     if (places && (places.occupies(a+offset.x,b+offset.z,wide) ||
@@ -110,7 +155,7 @@ function brushPlot(i,j,ctx,places) {
 export function meadow(desk,places) {
   const radius = desk ? 37 : 25;
   const cap = desk ? 6500 : 2300;
-  let mesh, ctx, brush, lastX = Infinity, lastZ = Infinity;
+  let mesh, ctx, brush, ground, lastX = Infinity, lastZ = Infinity;
   const cache = new Map(), p = new THREE.Vector3(), rot = new THREE.Quaternion();
   const up = new THREE.Vector3(0,1,0), scale = new THREE.Vector3(), m = new THREE.Matrix4();
   function plot(i, j) {
@@ -140,7 +185,9 @@ export function meadow(desk,places) {
         paved = false;
         w.net.segHash.forEachNear(u, t, width, hitsRoad);
         if (!paved) w.deckHash.forEachNear(u, t, width + 0.5, hitsRoad); // deck includes the lip out to its barrier
-        if (!paved) spots.push(u,groundAt(u,t)+(park ? 0.03 : 0)-h*0.165,t,yaw,h,width);
+        if (!paved && !places?.paved?.(u+offset.x,t+offset.z,width*.54) &&
+            !places?.shopApron?.(u+offset.x,t+offset.z,width*.54))
+          spots.push(u,groundAt(u,t)+(park ? 0.03 : 0)-h*0.165,t,yaw,h,width);
       }
     }
     return spots;
@@ -153,6 +200,8 @@ export function meadow(desk,places) {
       if (!source || !c.world.verge) return;
       brush=brushLayer(c.world.props.trees.group.getObjectByName('veg-shrub'),desk);
       if (brush)c.world.props.trees.group.add(brush.mesh);
+      ground=groundCover(c,places,desk,tile,randomPair);
+      c.world.props.trees.group.add(...ground.all);
       const geo = new THREE.BufferGeometry();
       for (const [id, attr] of Object.entries(source.geometry.attributes)) if (id !== 'aTint') geo.setAttribute(id, attr);
       geo.setIndex(source.geometry.index);
@@ -171,11 +220,13 @@ export function meadow(desk,places) {
       const a = Math.floor((camera.x+ctx.offset.x)/tile), b = Math.floor((camera.z+ctx.offset.z)/tile);
       const span = Math.ceil(radius/tile)+1, used = new Set();
       let n = 0, count=0;
+      ground.begin();
       for (let i = a-span; i <= a+span; i++) for (let j = b-span; j <= b+span; j++) {
         const key = i*65536+j;
         used.add(key);
-        if (!cache.has(key)) cache.set(key, {spots:plot(i,j), shrubs:brush&&brushPlot(i,j,ctx,places)});
-        const {spots,shrubs} = cache.get(key);
+        if (!cache.has(key)) cache.set(key, {spots:plot(i,j), shrubs:brush&&brushPlot(i,j,ctx,places), cover:ground.plot(i,j)});
+        const {spots,shrubs,cover} = cache.get(key);
+        ground.put(cover,camera,radius);
         if (brush) for (let k=0;k<shrubs.length&&count<brush.cap;k+=7) {
           const x=shrubs[k], z=shrubs[k+2], d2=(x-camera.x)**2+(z-camera.z)**2;
           if(d2>=radius*radius)continue;
@@ -185,7 +236,7 @@ export function meadow(desk,places) {
           scale.set(w,height,w);
           m.compose(p.set(x,shrubs[k+1]-.55*h*(1.-fade),z),rot.setFromAxisAngle(up,shrubs[k+3]),scale);
           brush.mesh.setMatrixAt(count,m);
-          brush.tint.setXYZW(count,.19+.19*hue,.33+.11*hue,.12+.04*hue,.72);
+          brush.tint.setXYZW(count,.17+.32*hue,.29+.14*hue,.088+.071*hue,.82);
           count++;
         }
         for (let k = 0; k < spots.length && n < cap; k += 6) {
@@ -198,6 +249,7 @@ export function meadow(desk,places) {
         }
       }
       for (const key of cache.keys()) if (!used.has(key)) cache.delete(key);
+      ground.end();
       mesh.visible = n > 0; mesh.count = n;
       if (brush) {
         brush.mesh.count=count;

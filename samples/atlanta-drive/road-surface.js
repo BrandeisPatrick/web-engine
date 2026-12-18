@@ -77,21 +77,39 @@ const ROAD = /* glsl */`
   float tracks = (1.-smoothstep(.035,.129,tyre))*smoothstep(.36,1.6,edge);
   // Use the elevation of the binder and the longitudinal ruts as well as
   // the larger depressions. Keep the edge crisp near the car only.
-  float level = atlPatch+.113*gutter+.048*tracks-.04*rConc-.032*rPaint
+  // Pitted aggregate breaks up fine islands of water and strips of thermoplastic.
+  // Work in metre coordinates, integrating the tiny holes at a distance.
+  float footprint=max(length(dFdx(atlMap)),length(dFdy(atlMap)));
+  float close=1.-smoothstep(.018,.11,footprint);
+  float chip=atlRainNoise(atlMap*23.3);
+  float stone=atlRainNoise(atlP*8.7);
+  float chips=(chip-.5)*close+(stone-.5)*(1.-smoothstep(.06,.28,footprint));
+  float grain=clamp(chips+.52,.0,1.);
+  float seams=1.-smoothstep(.004,.014+footprint*.3,abs(edge-.16));
+  vec2 dragUV=vec2(vRoad.x*4.,vRoad.y*.22);
+  float drag=atlRainNoise(dragUV);
+  float sink=gutter*(.36+.64*stone)*(1.-smoothstep(.025,.33,footprint));
+  float level = atlPatch+.116*gutter+.037*tracks-.031*rConc-.016*rPaint
+    +.036*chips+.036*(drag-.5)*tracks
     +.030*rTrack-.027*rPatchK+clamp(-.016*rH,-.025,.056);
-  float feather = .011+min(.107,fwidth(level)*.42);
-  float bank = .539+.45*atlDry;
+  float feather = .021+min(.107,fwidth(level)*.63);
+  float bank = .561+.41*atlDry;
   atlPool = smoothstep(bank-feather,bank+feather,level)*smoothstep(.44,.76,uAtlFilm);
   atlDamp = uAtlFilm * (.28+.72*smoothstep(.20,.61,level));
-  atlSeal = mix(.34*atlDamp,.965,atlPool);
+  atlSeal = mix(.31*atlDamp,.884+.06*grain,atlPool);
   // Preserve legibility of the lane paint. Only the binder between
   // stones darkens completely, and the concrete takes up less water.
   float tint = mix(.62,.42,rConc)*(1.-.72*rPaint);
-  diffuseColor.rgb *= (1.-tint*atlDamp)*(1.-.32*atlPool);
-  float wetRough = mix(.69,.30,clamp(level+.22*tracks,0.,1.));
-  wetRough += .045*rConc + .055*rPaint;
+  diffuseColor.rgb *= (1.-tint*atlDamp)*(1.-.31*atlPool);
+  float scar = smoothstep(.68,.91,grain)*close;
+  float grit = 1.+.37*chips-.48*sink-.20*seams*close;
+  diffuseColor.rgb *= mix(vec3(grit),vec3(.89,.835,.76)*(1.-.79*scar),rPaint);
+  diffuseColor.rgb *= mix(vec3(1.),vec3(.79,.76,.69),rConc*(1.-rPaint));
+  diffuseColor.rgb *= 1.-.20*tracks*drag;
+  float wetRough = mix(.61,.27,clamp(level+.21*tracks,0.,1.))+.105*chips;
+  wetRough += .033*rConc + .037*rPaint;
   float gloss = mix(roughnessFactor, wetRough, atlDamp);
-  roughnessFactor = mix(gloss,.084,atlPool);
+  roughnessFactor = mix(gloss,.093+.047*grain,atlPool);
   // Transparent contact shadows do not write the buffer used for
   // reflections. Mask the underside in the receiver itself, otherwise
   // a bright sign can show through the shadow between a pair of tires.
@@ -115,7 +133,10 @@ const PAVEMENT = /* glsl */`
   atlPool = smoothstep(.68,.78,atlPatch-.24*atlDry)*uAtlFilm*facing;
   atlDamp = uAtlFilm * (.38 + .57*atlPatch) * facing;
   atlSeal = .28*atlDamp+.48*atlPool;
-  diffuseColor.rgb *= 1.-.48*atlDamp-.16*atlPool;
+  float paver = atlRainNoise(atlMap*2.23);
+  float grains = atlRainNoise(atlMap*15.);
+  float near = 1.-smoothstep(.06,.18,length(fwidth(atlMap)));
+  diffuseColor.rgb *= (.79+.26*(paver-.5)+.42*(grains-.5)*near)*(1.-.48*atlDamp-.16*atlPool);
   roughnessFactor = mix(mix(roughnessFactor,.39,atlDamp),.17,atlPool);
 }
 `;
@@ -207,6 +228,7 @@ export function roadSurface({world,shell,params},reflection) {
     uAtlStreetView:reflection.uniforms.uAtlView,
   };
   finish(world.mat.road,U,true);
+  reflection.uniforms.uAtlRain=U.uAtlFilm;
   if (world.mat.walk) finish(world.mat.walk,U,false);
   shell.addSelect('pavement','Road surface',[['damp','Drying'],['wet','After rain'],['dry','Dry']]);
   const apply=key=>{ U.uAtlFilm.value=LEVELS[key]??LEVELS.damp; };

@@ -247,12 +247,26 @@ It uses the existing reflection sample. Other games default to off.
 
 The four cars reflect a small view of the surrounding buildings and trees,
 including those behind the camera. It uses the existing building shells
-and tree atlas at 208 × 208 pixels on desktop and 128 × 128 on mobile.
+and tree atlas at 512 × 512 pixels on desktop and 192 × 192 on mobile.
 A separate 256 m square grid tracks shelter under trees, between buildings
 and at the foot of walls. These textures are generated locally. No separate
 district lighting packs are required. Room lighting falls off at the
 window edges and behind partitions. Narrow details fade as they approach
 the size of a pixel to keep distant rooms steady while driving.
+
+The four cars have individual trim built into their own body meshes.
+On the coupe the spoiler has a separate bank of brake LEDs beneath it.
+The pickup has ribbed steps and tie-downs on its bed rails. Each car uses
+the same geometry for its shadows. On the desktop HUD, the dial follows
+the gearbox and the red sector starts at the current engine’s redline.
+On a first visit, `?car=v8-coupe` suggests the coupe. A saved vehicle
+choice takes priority.
+
+Daylight detail sharpening fades before the streetlights take over.
+The puddles break up around aggregate and worn paint. Grass, flowers
+and shrubs reuse a small set of meshes around the current block. The
+planting checks the roads, low decks, entrances and paved paths around
+the houses. Stone Mountain adds granite outcrops and a higher tree line.
 
 The chase camera frames each car using its length and height. On desktop,
 motion blur fades in above 22 m/s (79 km/h). It stays off on the mobile

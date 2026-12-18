@@ -9,9 +9,11 @@ import { cityFleet, drivable } from '../shared/fleet.js';
 import { ATL, ATL_TIME, atlantaClock, atlantaWorld, prepareAtlanta, atlantaPostFX, dressAtlanta } from './dress.js';
 import { atlantaBench } from './poses.js';
 import { HUD, applyTheme } from './hud.js';
+import { finishCar } from './coachwork.js';
 import EDGES from './edges.json'; // designed ends for the original downtown map only
 
 const F = cityFleet('atlanta-drive'); // Atlanta's Blender cars (samples/shared/fleet.js)
+const requestedCar = new URLSearchParams(location.search).get('car');
 
 // Aim the core at the tarmac. The top rim (outer - atan(slope)) sits
 // 0.72 degrees above level, below the rear glass of a nearby car.
@@ -22,6 +24,9 @@ const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').mat
 
 startCity({
   name: 'atlanta-drive', tag: 'atlanta',
+  // Let a drive link suggest a starting vehicle on the first visit.
+  // A returning driver's saved choice still wins.
+  car: F.cars.find(c => c.id===requestedCar)?.id,
   headlights: {
     spot: { ...lowBeam, intensity: 260, decay: 1.38 },
     cluster: { ...lowBeam, rgb: [324, 306, 277], near: 12 },
@@ -46,7 +51,7 @@ startCity({
         // A centred pattern keeps each subpixel sample inside narrow illuminated openings.
         postfx: { ssr: { scale: 0.48, maxPixels: 520000, steps: 23, refine: 4, maxDistance: 112,
             thickness: 0.43, thicknessScale: 0.001, maxRoughness: 0.37, edgeFade: 0.135, jitter: false, denoise: 2.5 },
-          motionBlur: reduceMotion ? 0 : { strength: .46, shutter: 1/36, maxBlur: 18, samples: 6 },
+          motionBlur: reduceMotion ? 0 : { strength: .61, shutter: 1/36, maxBlur: 24, samples: 8 },
           taa: { stillGamma: 2.1, gamma: 0.82, blend: 0.905, motionBlend: 0.60, stableReflections: true },
           jitterPattern: [[-7, -1], [1, -5], [5, 3], [-3, 7], [-5, -3], [3, -7], [7, 1], [-1, 5]].map(([x, y]) => [x / 38, y / 38]),
           // Sample the gaps between near trees and bridge columns more closely.
@@ -108,13 +113,15 @@ startCity({
     options: { thinKinds: [2, 3, 'vehicle'], feel: 'road' },
     // A closer tracking shot in town. Keep the tires in frame at rest and
     // open up the lens with road speed for the longer sight lines on I-85.
-    frameCar(rig, { spec, game }) {
+    frameCar(rig, player) {
+      finishCar(player);
+      const { spec, game } = player;
       const tall = Math.max(0, Math.min(1, (spec.height - 1.38) / .58));
       // The speed readout sits below the bumper on a touch screen.
       const touch = game.input.touch?.visible;
-      const base = spec.length * .5 + 3.52 + tall * .48 + (touch ? .41 : 0);
-      Object.assign(rig, { distMin: base, distMax: base + .77 + .93*tall, heightMin: 1.95 + .43*tall,
-        heightMax: 2.29 + .46*tall, fovMin: touch ? 51 : 48, fovMax: 56 + 5*tall, speedForMax: 70 });
+      const base = spec.length * .5 + (touch ? 3.93 : 3.35) + tall * .52;
+      Object.assign(rig, { distMin: base, distMax: base + .57 + .62*tall, heightMin: 1.96 + .43*tall,
+        heightMax: 2.29 + .46*tall, fovMin: touch ? 51 : 45.5, fovMax: (touch ? 56 : 51) + 5*tall, speedForMax: 70 });
     },
   },
   hud: (game) => new HUD(game),

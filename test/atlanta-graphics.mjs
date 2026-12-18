@@ -8,6 +8,45 @@ import { streetField } from '../samples/atlanta-drive/street-field.js';
 import { panorama } from '../samples/atlanta-drive/panorama.js';
 import { tireSpray, waterAt } from '../samples/atlanta-drive/spray.js';
 import { graniteDome } from '../samples/atlanta-drive/metro/mountain.js';
+import { readFileSync } from 'node:fs';
+import { registerVehicleModel } from '../src/world/VehicleModel.js';
+import { makeVehicleParts } from '../src/world/Vehicles.js';
+import { finishCar } from '../samples/atlanta-drive/coachwork.js';
+
+// Build all four fitted bodies and compare the original index and attribute
+// ranges. The game draws them through one instanced mesh including its
+// independent rolling brake value. A second call must do nothing.
+for(const [id,type] of [['v8-coupe','coupe'],['pickup-crew','pickup-crew'],['crossover','crossover'],['saloon','saloon']]){
+  const path='../samples/public/vehicles/'+type+'/';
+  const data=name=>{
+    const a=readFileSync(new URL(path+name+'.glb',import.meta.url));
+    return a.buffer.slice(a.byteOffset,a.byteOffset+a.byteLength);
+  };
+  await registerVehicleModel(type,{hero:data('hero'),...(type==='pickup-crew'?{player:data('player')}:{})});
+  const g=makeVehicleParts(type,{lod:'player'}).body;
+  const b=new THREE.InstancedMesh(g,new THREE.MeshStandardMaterial(),1);
+  const p={def:{id},visual:{body:b}};
+  const initIndex=g.index.array.slice();
+  const attrs={...g.attributes};
+  const brake=new THREE.InstancedBufferAttribute(new Float32Array([.43]),1);
+  g.setAttribute('aBrake',brake);
+  finishCar(p);
+  const count=g.attributes.position.count;
+  assert.equal(g.getAttribute('aBrake'),brake);
+  for(const [name,before]of Object.entries(attrs)){
+    assert.equal(g.attributes[name].count,count);
+    assert.deepEqual(g.attributes[name].array.slice(0,before.array.length),before.array);
+    assert.ok(g.attributes[name].array.every(Number.isFinite));
+  }
+  assert.deepEqual(g.index.array.slice(0,initIndex.length),initIndex);
+  const triangles=(g.index.count-initIndex.length)/3;
+  assert.ok(triangles>0&&triangles<4000,id+' trim, '+triangles+' triangles');
+  assert.ok(g.index.array.every(i=>i<count));
+  const idx=g.index;
+  finishCar(p);assert.equal(g.index,idx);
+  assert.ok(b.boundingSphere.radius>0&&Number.isFinite(b.boundingSphere.radius));
+}
+console.log('PASS all four cars use their original body mesh with bounded new details and working brake attributes');
 
 {
   const grid = new ColliderGrid();

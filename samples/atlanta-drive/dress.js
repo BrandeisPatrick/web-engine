@@ -142,11 +142,11 @@ export function prepareAtlanta(map) {
 const LOOKS = DEFAULT_LOOKS.map((L) => {
   const low = L.el >= 3 && L.el <= 18;
   return {
-    ...L, cover: L.cover + (L.el < 0 ? .075 : .142), cirrus: L.cirrus * .68, cop: L.cop * 1.05,
+    ...L, cover: L.cover + (L.el < 0 ? .075 : .261), cirrus: L.cirrus * .76, cop: Math.min(1,L.cop * 1.16),
     haze: L.haze * (low ? 2.93 : 1.68), mist: L.mist * (low ? 2.23 : L.el < 0 ? 1.45 : 3.57),
     mie: L.mie * (low ? 1.32 : 1), turb: L.turb * (low ? 1.2 : 1),
-    hemi: L.hemi * (L.el < 0 ? 1.12 : .84),
-    env: L.env * (L.el < 0 ? 1 : .89),
+    hemi: L.hemi * (L.el < 0 ? 1.12 : .72),
+    env: L.env * (L.el < 0 ? 1 : .78),
   };
 });
 
@@ -196,20 +196,47 @@ export async function atlantaWorld({ camera, S, desk, lights, flag = () => false
 // the engine's day grade at low sun, warmer: white balance toward gold, warm highlights over cool shadows, a firmer
 // curve, and eye adaptation that lifts a street in the towers' shade without flattening the sunlit faces
 const GRADE = DEFAULT_GRADE.map((g) => (g.el >= 0 && g.el <= 25 ? {
-  ...g, wb: [g.wb[0] * 1.018, g.wb[1], g.wb[2]], aeS: .62, aeMax: 2.3, con: .224, sat: g.sat * .89,
-  exp: g.exp * .92, vig: .355, aeK: g.aeK*.91,
-  sh: [-0.007, 0.005, 0.013], hi: [0.029, 0.012, -0.008], bT: g.bT * 0.86,
+  ...g, wb: [g.wb[0] * 1.01, g.wb[1], g.wb[2]], aeS: .54, aeMax: 2.12, con: .249, sat: g.sat * .83,
+  exp: g.exp * .85, vig: .393, aeK: g.aeK*.90, ao: .93,
+  sh: [-0.001, 0.003, 0.006], hi: [0.028, 0.014, -0.004], bT: g.bT * 0.92, bS:g.bS*.79,
 } : g.el < 0 ? {
   ...g, wb: [1.0, 1.0, 1.02], sat: 1.03, con: .16, bS: g.bS*.90,
   exp: g.exp*1.06, sh: [-.001,.003,.009], hi: [.018,.005,-.009],
-} : g));
+} : {...g, con:.218, sat:g.sat*.87, exp:g.exp*.88, ao:.9}));
 
-export const atlantaPostFX = () => ({ grade: GRADE, ao: { radius: 1.75, thickness: 1.35, samples: 6, maxPixels: 0.3e6 }, look: { aoLit: 0.88 } });
+export const atlantaPostFX = () => ({ grade: GRADE, ao: { radius: 1.49, thickness: 1.25, samples: 8, maxPixels: 0.51e6 }, look: { aoLit: 0.94 } });
+
+// The same weather in the sky, the image-based lighting and the wet road.
+// Compare the base of the bank to two layers further up the viewing ray.
+// A denser shelf towards the sun shades the underside. The rim keeps its
+// low, warm light. Leave the stars and the existing night sky alone.
+function cloudBanks(material) {
+  const hook='float n = rsCloud3( q );';
+  const rim='cc += uCloudSun * d * ( 1.0 - d )';
+  if (!material.fragmentShader.includes(hook)||!material.fragmentShader.includes(rim)) throw Error('Atlanta sky layer missing');
+  material.fragmentShader=material.fragmentShader.replace(hook,hook+`
+    float dayBank = smoothstep(-.10,.10,vSunDirection.y);
+    vec2 slope = direction.xz * (.0052/(dy+.077));
+    float crest = rsCloud3(q+slope);
+    float above = rsCloud(q+slope*2.1+sdir*1.6);
+    float tuft = texture2D(tCloud,q*14.23).b-.5;
+    float depth = smoothstep(thr-.11,thr+.29,.56*crest+.44*above);
+    n += dayBank*(.091*(depth-.43)+.076*tuft);
+  `).replace(rim,`
+    float lightSide = smoothstep(-.07,.21, n-above+.11*(relief-.5));
+    vec3 base = uCloudAmb*vec3(.57,.69,.91) + col*vec3(.09,.12,.16);
+    float shadow = dayBank*depth*(1.-.72*lightSide);
+    cc = mix(cc,base,.87*shadow);
+    cc += dayBank*uCloudSun*lightSide*(.29+.34*fwd)*(.5+.5*relief);
+    `+rim).replace('1.0 - exp( -t * 0.00004 )','1.0 - exp( -t * .000024 )');
+  material.needsUpdate=true;
+}
 
 // ------------------------------------------------------------------ after the world loads
 export function dressAtlanta(game) {
   const { world, S, postfx, metro } = game;
   for (const sky of [world.atmo.sky,world.atmo.envSky]) {
+    cloudBanks(sky.material);
     sky.material.uniforms.uCloudScale.value=1/17200;
     sky.material.uniforms.uCloudH.value=1510;
   }
@@ -221,7 +248,21 @@ export function dressAtlanta(game) {
   world.group.traverse(o => {
     if (!o.isMesh || !isTree(o.material,o) || !o.material.color || trees.has(o.material)) return;
     trees.add(o.material);
-    o.material.color.setRGB(.68,.64,.69);
+    o.material.color.setRGB(.61,.54,.46);
+    // Keep the twig atlas crisp when a branch cuts across a bright sky.
+    // Far impostors and their fades have a separate four-view lookup.
+    const m=o.material, prev=m.onBeforeCompile, key=m.customProgramCacheKey.bind(m);
+    m.onBeforeCompile=function(s,r) {
+      prev.call(this,s,r);
+      s.fragmentShader=s.fragmentShader.replace('diffuseColor *= texture2D( map, vMapUv );', `
+        vec4 leaf=texture2D(map,vMapUv,-.72);
+        vec3 bright=texture2D(map,vMapUv,1.35).rgb;
+        vec3 detail=leaf.rgb+(leaf.rgb-bright)*.43;
+        diffuseColor*=vec4(max(leaf.rgb*.46,detail),leaf.a);
+      `);
+    };
+    m.customProgramCacheKey=()=>key()+'|atl-leaves';
+    m.needsUpdate=true;
   });
   if (!S.atl.treeShadows) world.group.traverse((o) => { if (/^veg-/.test(o.name)) o.castShadow = false; });
   // the open ground (lawns, the freeway verges): the engine's natural ground mix (earth, dry grass, scrub) greener,
@@ -270,6 +311,14 @@ export function dressAtlanta(game) {
     skyLight.update();
     surface.update(game.player);
     reflection.update(game.player);
+    // The bright tree silhouettes need all three colour channels aligned.
+    // Ease the detail boost out before small lamps dominate the image.
+    if(postfx?.uniforms?.uCA) {
+      const light=Math.max(0,Math.min(1,(world.atmo.sunDir.y+.014)*16.));
+      const day=light*light*(3-2*light);
+      postfx.uniforms.uCA.value=.006*(1.-day);
+      if(postfx.taaPass) postfx.taaPass.sharpen=day*.31;
+    }
     const blur=postfx?.motionBlurPass;
     if (blur?.enabled && S.postfx.motionBlur?.strength) {
       // The shared driving camera switches the pass in at 22 m/s.

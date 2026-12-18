@@ -143,7 +143,9 @@ export function wayfinding(delta, desk) {
         }
       }
       const group = models.build();
-      group.add(graniteDome(ctx,group));
+      const stone=graniteDome(ctx,group);
+      this.rockTexture=stone.material.map;
+      group.add(stone);
       return group;
     },
     update(dt, p, darkness) { models.update(p, darkness, dt); },
