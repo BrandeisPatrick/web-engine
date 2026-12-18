@@ -19,6 +19,7 @@
 //   streets.lampStyle(name, road)   -> furniture lamp type for a (non-bridge) road, or null for the generic cobra rule
 //   streets.featureLamps            [{ road, style, step = 28 }] extra lamp standards along those roads (split carriageways)
 //   streets.boulevard(name, road)   car-free kerbs (no parked cars / meters / cleaning signs), dense furniture + cafés
+//   streets.startClearance          optional kerb parking setback around the named start points (metres)
 //   streets.promenade(name, road)   dense bins / bollards / benches
 //   streets.utilityPoles(name, road) false = wiring underground on that residential street (default true)
 //   signStyle                       Furniture.js buildSignAtlas style (posters, manhole text, blade colours)
@@ -224,6 +225,7 @@ export class Props {
       featureLamps: (S.featureLamps || []).filter((f) => f && f.road && f.style),
       boulevard: roadRule(S.boulevard, false), promenade: roadRule(S.promenade, false), utilityPoles: roadRule(S.utilityPoles, true),
       parkingMeters: roadRule(S.parkingMeters, true),
+      startClearance: Math.max(0, S.startClearance || 0),
     };
     this.signStyle = signStyle; this.treeOpts = { ...trees, reach }; this.plant = plant || [];
     this.reach = reach; // furniture, sign, decal and parked-car near distances times this (MapWorld `reach`)
@@ -691,6 +693,10 @@ export class Props {
           if (this.grid.near(px, pz, 2.5)) continue;
           const sq = Math.floor(px / 256) * 65536 + Math.floor(pz / 256), m = per.get(sq) || 0;
           if (m >= PARK_CAP) continue;
+          // Keep room for the opening camera on either flank of the car.
+          // Apply the rule at every start, independent of which one was used.
+          const clear = this.streets.startClearance;
+          if (clear && this.data.starts?.some(({p}) => p && (px-p[0])**2 + (pz-p[1])**2 < clear*clear)) continue;
           per.set(sq, m + 1);
           const fwd = st.oneway || side > 0 ? 1 : -1;
           C.push([px, pz, dx * fwd, dz * fwd]);

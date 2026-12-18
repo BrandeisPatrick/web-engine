@@ -104,6 +104,7 @@ export async function metroWorld(game) {
       plugins: [...(look.plugins || []), places, meadow(game.desk, places)],
       props: { ...look.props,
         streets: { ...look.props?.streets,
+          startClearance: 12,
           parkingMeters: name => !/^(North Gate Road|Robert E Lee Boulevard|Dowman Drive|Eagle Row|Fishburne Drive|North Decatur Road|Oxford Road|Oakdale Road|Fairview Road|Clifton Road|Emory Drive|Lullwater Road)/.test(name) },
         reserve: (x, z, r) => look.props?.reserve?.(x, z, r) ||
           places.occupies(x, z, r) || places.inSightline(x, z) || onBlock(x, z, r) || shops.covers(x, z, r) },

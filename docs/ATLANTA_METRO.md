@@ -6,6 +6,10 @@ warms the destination tiles and moves the car there. **City streets** avoids fre
 including on the trip to Stone Mountain. If you switch modes while driving, use
 **Update** to replace your route. **R** recovers the car.
 
+The loading view is a 1600 × 900 frame from Jackson Street Bridge (117,236 bytes).
+The vehicle selector that follows renders the chosen street and time live.
+The game keeps parked vehicles at least 12 metres from start points so the camera can swing behind the car.
+
 The opening view uses the live street, lighting and selected vehicle. Select a car
 by clicking or tapping its outline. With a car focused, the arrow keys change cars
 and Enter confirms the choice. Focus **Play** and press Enter to begin. When

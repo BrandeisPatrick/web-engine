@@ -4,6 +4,9 @@ Everything under `samples/public/atlanta/` that came from outside this repositor
 page borrows New York's photo texture sets (`samples/public/nyc/CREDITS.md`) and the shared Blender cars
 (`samples/public/vehicles/`).
 
+`jackson.webp` is a frame rendered by Atlanta Drive from Jackson Street Bridge at sunset.
+It uses the same city data and materials as the game. The loading screen displays the map attribution.
+
 ## Map data
 
 | File | Source | Licence | Bytes |

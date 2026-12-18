@@ -11,7 +11,7 @@ import { commercialFronts, paveShops } from '../samples/atlanta-drive/metro/comm
 import { prepareMapData } from '../src/world/MapData.js';
 import { Props } from '../src/world/Props.js';
 import { buildTreeMeshes } from '../src/world/Vegetation.js';
-import { roadStyle } from '../src/world/RoadNetwork.js';
+import { prep, roadStyle } from '../src/world/RoadNetwork.js';
 import { districtFronts } from '../samples/atlanta-drive/metro/districts.js';
 import { wayfinding } from '../samples/atlanta-drive/metro/places.js';
 import { parkProfile, parkRoad, buildLedges } from '../samples/atlanta-drive/metro/park-road.js';
@@ -98,6 +98,28 @@ for (const [x, z, w, d] of boxes.concat(flat.trees.map(([x,z]) => [x,z,1,1]))) {
   });
 }
 console.log('PASS', boxes.length, 'obstacles including', stalls.length, 'parked cars and', flat.trees.length, 'plants, two origins, lanes clear');
+
+// A change to one road's parking can fill a spot inside another start's
+// camera. Reserve only the approach and keep the other stalls available.
+{
+  function curb(startClearance, offset){
+    const pts=[[offset,0],[offset+88,0]];
+    const street={pts,pp:prep(pts),ints:[],st:roadStyle({c:'secondary',l:2})};
+    const set={streets:{startClearance},data:{starts:[{p:[offset+28,1.75]}]},
+      net:{list:[street],segHash:new SegmentHash()},colliders:new ColliderGrid(),groundAt:()=>0};
+    const props=new Props(set);
+    props.rnd=()=>.22;
+    props.grid={near:()=>false};
+    props.buildParkedCars();
+    return [...props.parked.x].map((x,i)=>Math.hypot(x-offset-28,props.parked.z[i]-1.75));
+  }
+  assert.ok(curb(undefined,0).some(d=>d<8));
+  for (const delta of [-435,0,11300]){
+    const kept=curb(12,delta);
+    assert.ok(kept.length>=3 && kept.every(d=>d>=12));
+  }
+  console.log('PASS  start cameras clear parked cars in local and shifted coordinates');
+}
 
 // A street can have planted beds without any other trees. Check visible
 // instances, including the height on sloped ground and removal at distance.

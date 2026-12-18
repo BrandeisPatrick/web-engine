@@ -28,33 +28,56 @@ function sideView(type) {
 // Show the actual light until the player explicitly chooses a new preset.
 function clockControls({shell,params,world,setHour}) {
   const stop=params.get('time') ?? params.get('t');
-  const controls=shell.root.querySelectorAll('select[id^="ui-shell-time"]');
-  for (const select of controls) select.querySelector('option[value="city"]').textContent='Atlanta evening';
+  const launch=shell.startCard.querySelector('#ui-shell-time-start');
+  const saved=shell.pauseCard.querySelector('#ui-shell-time');
+  const label=shell.pauseCard.querySelector('label[for="ui-shell-time"]');
+  for (const select of [launch,saved]) select.querySelector('option[value="city"]').textContent='Atlanta evening';
   if (stop===null) return;
   const minutes=Math.round(world.atmo.hours*60)%1440;
   const stamp=(Math.floor(minutes/60)%12||12)+':'+String(minutes%60).padStart(2,'0')+(minutes>=720?' PM':' AM');
-  const placeholders=[];
+  // The pause menu always represents the saved preference. A URL changes
+  // only the current drive, so show its time on the landing screen.
+  const normal=label.textContent;
+  const match=[...launch.options].find(o=>o.value===stop);
+  if (match) launch.value=stop;
+  else {
+    const option=new Option(stamp,'',false,true);
+    option.hidden=true;
+    launch.append(option);
+  }
+  if(saved.value!==stop)label.textContent='Saved time';
   function choose(e){
-    for (const control of controls) control.removeEventListener('change',choose,true);
-    for (const option of placeholders) option.remove();
+    launch.removeEventListener('change',choose,true);
+    saved.removeEventListener('change',choose,true);
+    label.textContent=normal;
+    launch.querySelector('option[value=""]')?.remove();
     // If a driver's saved value is already this preset the normal settings
     // change event will not fire. Apply it explicitly in that case.
     const preset=e.target.value;
     if (preset===shell.settings.get('time')) {
       setHour(preset);
-      for(const control of controls) control.value=preset;
+      launch.value=preset;
     }
   }
-  for(const select of controls) {
-    if ([...select.options].some(o=>o.value===stop)) select.value=stop;
-    else {
-      const option=new Option(stamp,'',false,true);
-      option.hidden=true;
-      select.append(option);
-      placeholders.push(option);
-    }
-    select.addEventListener('change',choose,true);
-  }
+  launch.addEventListener('change',choose,true);
+  saved.addEventListener('change',choose,true);
+}
+
+function brand(title) {
+  title.insertAdjacentHTML('beforebegin','<div class="at-skyline">'+skyline+'</div>');
+  title.insertAdjacentHTML('beforeend','<span>Drive</span>');
+}
+
+// A single frame from the game's bridge camera. Leave progress, error messages
+// and the compositor's sweep with the shell, even during shader compilation.
+export function loadingView({ shell }, base) {
+  const screen=shell.loading;
+  if (!screen?.titleEl || screen.el.classList.contains('at-loading')) return;
+  injectStyle('atlanta-arrival',arrivalStyle);
+  screen.el.style.setProperty('--sky',`url("${base}jackson.webp")`);
+  screen.el.classList.add('at-loading');
+  brand(screen.titleEl);
+  screen.el.insertAdjacentHTML('beforeend','<footer>Jackson Street Bridge <span>© OpenStreetMap contributors</span></footer>');
 }
 
 function panel({ shell, hud, cars, params, world, street }) {
@@ -63,9 +86,7 @@ function panel({ shell, hud, cars, params, world, street }) {
   document.body.classList.add('at-title');
   card.classList.add('at-arrival-card');
   hud.layer.el.classList.add('at-instruments');
-  const title = card.querySelector('h1');
-  title.insertAdjacentHTML('beforebegin','<div class="at-skyline">'+skyline+'</div>');
-  title.insertAdjacentHTML('beforeend','<span>Drive</span>');
+  brand(card.querySelector('h1'));
   const sub=card.querySelector('.ui-shell-sub');
   const stop=findPlace(world.starts,params.get('start'));
   const target=findPlace(world.starts,params.get('to'));

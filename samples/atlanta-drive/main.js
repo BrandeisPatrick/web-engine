@@ -9,7 +9,7 @@ import { cityFleet, drivable } from '../shared/fleet.js';
 import { ATL, ATL_TIME, atlantaClock, atlantaWorld, prepareAtlanta, atlantaPostFX, dressAtlanta } from './dress.js';
 import { atlantaBench } from './poses.js';
 import { HUD, applyTheme } from './hud.js';
-import { arrival } from './arrival.js';
+import { arrival, loadingView } from './arrival.js';
 import { finishCar } from './coachwork.js';
 import EDGES from './edges.json'; // designed ends for the original downtown map only
 
@@ -92,6 +92,7 @@ startCity({
   time: ATL_TIME,
   clock: atlantaClock,
   world: async (game) => {
+    loadingView(game, ATL);
     const base = atlantaWorld(game);
     if (import.meta.env.DEV && game.params.get('map')) return { ...await base, edges: { designed: EDGES.ends } };
     const { metroWorld } = await import('./metro/index.js');

@@ -3437,6 +3437,7 @@ audio.bus.unlockOnGesture();                 // starts on the first click / key
 Files under `samples/public` that are not assets:
 
 - `samples/public/catalog/`: the catalogue itself (catalog.json and the thumbnails)
+- `samples/public/atlanta/jackson.webp`: a screenshot of Atlanta Drive from Jackson Street Bridge, shown only while the city loads
 - `samples/public/atlanta/light/`: the stored light of the downtown districts (docs/LIGHT_VOLUME.md), baked from this repository's own scene by tools/checks/light-bake.mjs and fetched only with ?light
 - `samples/public/cities/`: the landing page's city card pictures, screenshots of the city pages written by tools/city-cards.mjs: not assets
 - `samples/public/miami/basis/`: Basis Universal transcoder (from three/examples/jsm/libs/basis, Apache-2.0): a runtime library for the KTX2 textures, not an asset
