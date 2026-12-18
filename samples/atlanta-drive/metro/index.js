@@ -3,6 +3,7 @@
 import { ATL } from '../dress.js';
 import { fetchCityData } from '../../shared/city-data.js';
 import { parkTrees, insidePark } from './mountain.js';
+import { parkProfile, parkRoad } from './park-road.js';
 import { wayfinding } from './places.js';
 import { districtFronts, dressBlocks, onBlock } from './districts.js';
 import { paveShops, commercialFronts } from './commercial.js';
@@ -26,6 +27,7 @@ export function addCorridors(map, delta, places = null) {
   if (delta.v !== 1 || !delta.joins.every(([x, z]) => map.ends.some(e => e.p[0] === x && e.p[1] === z))) {
     throw new Error('The Atlanta corridors need the matching downtown map.');
   }
+  delta = { ...delta, roads: delta.roads.map(parkProfile) };
   for (const key of ['charted', 'chartHoles', 'bounds', 'outer', 'size']) map[key] = delta[key];
   // Put Downtown in the right lane of one-way Fort Street, clear of its dashed divider.
   const downtown = map.starts.find(p => p.name === 'Downtown');
@@ -60,6 +62,12 @@ export function addCorridors(map, delta, places = null) {
   paveShops(map, delta.shopfronts || []);
   parkTrees(map);
   plantStreets(map, delta);
+  if (places) {
+    const { ledges, beds } = parkRoad(delta.roads, places);
+    places.ledges = ledges;
+    // Authored beds reuse the existing shrub models and distance fades.
+    for (const bed of beds) map.trees.push(bed);
+  }
   const sites=prepareArchitecture(map);
   if(places)places.paved=pathMask(sites);
   plantGardens(map,sites);

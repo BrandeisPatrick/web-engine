@@ -6,6 +6,12 @@ warms the destination tiles and moves the car there. **City streets** avoids fre
 including on the trip to Stone Mountain. If you switch modes while driving, use
 **Update** to replace your route. **R** recovers the car.
 
+The opening view uses the live street, lighting and selected vehicle. Select a car
+by clicking or tapping its outline. With a car focused, the arrow keys change cars
+and Enter confirms the choice. Focus **Play** and press Enter to begin. When
+reduced motion is enabled, the preview stays still and Play cuts to the chase
+camera. An explicit time in a launch link overrides the saved choice for that visit.
+
 The original downtown, the neighborhood streets and the outer drives share the same world.
 There is no region switch. Use `?start=downtown&to=stone` to follow the fastest
 route from Downtown to Stone Mountain. Add `&route=city` to stay on city streets.
@@ -267,6 +273,13 @@ The puddles break up around aggregate and worn paint. Grass, flowers
 and shrubs reuse a small set of meshes around the current block. The
 planting checks the roads, low decks, entrances and paved paths around
 the houses. Stone Mountain adds granite outcrops and a higher tree line.
+
+North Gate Road has two travel lanes and paths on each side. The park loop
+also keeps both 1.8 m cycle lanes. These two roads omit curb parking. The
+same cross sections set the entrance sign position, traffic geometry and
+planting setbacks. The long banks reuse the near rock mesh with a separate
+visibility range and three collision boxes along each large slab. They sample
+the mountain's own mineral texture. The shrubs use the existing tree atlas.
 
 The chase camera frames each car using its length and height. On desktop,
 motion blur fades in above 22 m/s (79 km/h). It stays off on the mobile

@@ -9,6 +9,7 @@ import { cityFleet, drivable } from '../shared/fleet.js';
 import { ATL, ATL_TIME, atlantaClock, atlantaWorld, prepareAtlanta, atlantaPostFX, dressAtlanta } from './dress.js';
 import { atlantaBench } from './poses.js';
 import { HUD, applyTheme } from './hud.js';
+import { arrival } from './arrival.js';
 import { finishCar } from './coachwork.js';
 import EDGES from './edges.json'; // designed ends for the original downtown map only
 
@@ -35,7 +36,7 @@ startCity({
   shell: {
     title: 'Atlanta', subtitle: 'From Peachtree Street to Stone Mountain.', loading: 'Planting the city in a forest…',
     controls: [['W S', 'Drive, brake'], ['A D', 'Steer'], ['Space', 'Handbrake'], ['R', 'Back on the street']],
-    touchHelp: 'Left thumb steers; GAS, BRK and HB on the right',
+    touchHelp: 'Steer on the left. Use GAS, BRK and HB on the right.',
   },
   theme: applyTheme,
   // ---------------------------------------------------------------- quality tiers (this demo's budgets as overrides)
@@ -129,5 +130,8 @@ startCity({
   streets: { keep: (r, st) => !r.b && !st.minor, decks: true },
   messages: { edge: 'ROAD ENDS · R TO TURN BACK' },
   bench: atlantaBench,
-  ready: (game) => { window.__atlanta = { ...game, ...game.dress, atmo: game.world.atmo, quality: game.Q }; },
+  ready: (game) => {
+    arrival(game,reduceMotion);
+    window.__atlanta = { ...game, ...game.dress, atmo: game.world.atmo, quality: game.Q };
+  },
 });

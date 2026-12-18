@@ -3,6 +3,7 @@
 // and follow the player. No per-location meshes or downloaded textures.
 import * as T from 'three';
 import { RBIT } from '@vibe/engine/world';
+import { buildLedges } from './park-road.js';
 
 const forbidden=RBIT.WATER|RBIT.BUILDING|RBIT.ROAD|RBIT.SERVICE|RBIT.SIDEWALK;
 const tau=2*Math.PI;
@@ -57,20 +58,66 @@ function clump(flowers) {
 }
 
 function slab(){
-  const g=new T.DodecahedronGeometry(1,1);
-  const pos=g.attributes.position;
-  const colors=[];
-  for(let i=0;i<pos.count;i++){
-    const x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i);
-    const bend=.07*Math.sin(x*5.+y*4.+z*7.)+.06*Math.sin(x*15.-z*13.);
-    const h=Math.min(y*.84,.51+x*.12+z*.065)+bend;
-    pos.setXYZ(i,x*(.96-bend),h,z*.77);
-    const tone=.23+.61*T.MathUtils.smoothstep(h,-.01,.61)+.4*bend;
-    colors.push(.26*tone,.235*tone,.189*tone);
+  // Angular plan with bevels along the upper edge. The two bands tucked
+  // into the face break up the rim of a slab seen at driver height.
+  const g=new T.BufferGeometry(), p=[], colors=[], ix=[], N=18;
+  const profile=[[-.45,.87],[.09,.99],[.37,.93],[.47,.86],[.51,.89],[.79,.80],[.91,.66],[.98,.42]];
+  for (let j=0;j<profile.length;j++) {
+    const [h,r]=profile[j];
+    for(let i=0;i<N;i++) {
+      const a=tau*i/N;
+      const radius=r*(.94+.067*Math.cos(3*a-.8)+.044*Math.sin(7*a)+.031*Math.cos(13*a+2.4*h));
+      const x=Math.cos(a)*radius, z=Math.sin(a)*radius;
+      const y=h+.13*x-.23*z+.08*Math.sin(5*a-2.9*h)*r;
+      p.push(x+.095*h,y,z);
+      const tone=(.19+.83*T.MathUtils.smoothstep(y,-.14,.79))*(j===3?.48:1);
+      colors.push(.31*tone,.278*tone,.247*tone);
+      const k=i+j*N, next=j*N+(i+1)%N;
+      if(j) ix.push(k-N,k,next,next,next-N,k-N);
+      if(j===profile.length-1) ix.push(k,profile.length*N,next);
+    }
   }
+  p.push(.125,.99,0); colors.push(.332,.31,.278);
+  g.setAttribute('position',new T.Float32BufferAttribute(p,3));
   g.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+  g.setIndex(ix);
   g.computeVertexNormals();
   return g;
+}
+
+// Use the dome's mineral field at arm's length. The texture axes follow
+// each exposed face. A second, tilted layer lays sediment in the cracks.
+function stoneFinish(map){
+  const m=new T.MeshStandardMaterial({vertexColors:true,roughness:.89});
+  if (!map) return m;
+  m.onBeforeCompile=shader=>{
+    shader.uniforms.uMinerals={value:map};
+    const source='varying vec3 vRockPos, vRockFace;\n';
+    shader.vertexShader=source+shader.vertexShader.replace('#include <begin_vertex>',`
+      #include <begin_vertex>
+      vRockPos=(instanceMatrix*vec4(position,1.)).xyz;
+      vRockFace=abs(mat3(instanceMatrix)*normal);
+    `);
+    shader.fragmentShader=source+'uniform sampler2D uMinerals;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+      vec3 rock=vRockPos;
+      vec3 blend=pow(vRockFace,vec3(4.));
+      blend/=max(.0001,dot(blend,vec3(1.)));
+      vec3 ledge=texture2D(uMinerals,rock.zy*.21).rgb*blend.x
+        +texture2D(uMinerals,rock.xz*.21).rgb*blend.y
+        +texture2D(uMinerals,rock.xy*.21).rgb*blend.z;
+      vec2 slope=vec2(dot(rock.xz,vec2(.59,.73)),rock.y+.085*rock.x-.142*rock.z);
+      vec3 flake=texture2D(uMinerals,slope*vec2(.44,1.2)).rgb;
+      vec3 seam=texture2D(uMinerals,slope*vec2(.032,.27)+ledge.rg*.032).rgb;
+      float line=abs(seam.r-.48+.035*(ledge.r-.5));
+      float split=1.-smoothstep(.006,.025+fwidth(line)*.5,line);
+      float grit=1.+1.13*(ledge.r-.5)+1.04*(ledge.g-.5)+1.16*(flake.b-.5);
+      float lichen=smoothstep(.51,.76,.54*ledge.r+.3*seam.g+.16*flake.r);
+      vec3 silica=mix(vec3(.79,.88,1.),vec3(1.19,1.02,.79),smoothstep(.24,.70,seam.r));
+      diffuseColor.rgb*=max(.18,grit)*(1.-.74*split)*mix(silica,vec3(.32,.48,.143),lichen);
+    `);
+  };
+  m.customProgramCacheKey=()=> 'atl-granite-verge';
+  return m;
 }
 
 function layer(name,geo,material,cap) {
@@ -89,8 +136,9 @@ export function groundCover(ctx,places,desk,tile,randomPair){
   const base=new T.MeshStandardMaterial({vertexColors:true,roughness:.91,side:T.DoubleSide});
   const tufts=layer('atlanta-verge',clump(false),base,desk?1480:420);
   const flowers=layer('atlanta-flowers',clump(true),base,desk?410:160);
-  const stone=new T.MeshStandardMaterial({vertexColors:true,roughness:.86,bumpMap:places?.rockTexture??null,bumpScale:.038});
-  const rocks=layer('atlanta-rocks',slab(),stone,desk?180:80);
+  const stone=stoneFinish(places?.rockTexture);
+  const rocks=layer('atlanta-rocks',slab(),stone,desk?224:142);
+  rocks.castShadow=desk;
   const all=[tufts,flowers,rocks];
   const {world:w,groundAt,offset}=ctx;
   const p=new T.Vector3(),q=new T.Quaternion(),s=new T.Vector3(),matrix=new T.Matrix4(),col=new T.Color();
@@ -105,6 +153,21 @@ export function groundCover(ctx,places,desk,tile,randomPair){
     if(!hit)w.deckHash.forEachNear(x,z,r+.54,conflict);
     const a=x+offset.x,b=z+offset.z;
     return !hit&&!places?.occupies(a,b,r)&&!places?.paved?.(a,b,r)&&!places?.shopApron?.(a,b,r);
+  }
+  const ledges=places?.ledges ? buildLedges(places.ledges,ctx,valid) : null;
+  if (ledges) places.ledges=null;
+  function drawLedges(cam){
+    if (!ledges || (cam.x+offset.x-11391)**2+(cam.z+offset.z+2622)**2>950**2) return;
+    const range=desk?155:104;
+    for(let i=0;i<ledges.length;i+=7){
+      const x=ledges[i],z=ledges[i+2],d=(x-cam.x)**2+(z-cam.z)**2;
+      if (d>=range*range) continue;
+      const r=ledges[i+4],h=ledges[i+5],v=ledges[i+6];
+      const f=T.MathUtils.smoothstep(range-Math.sqrt(d),0,36);
+      matrix.compose(p.set(x,ledges[i+1]-(1-f)*h,z),q.setFromAxisAngle(up,ledges[i+3]),s.set(r,h,r*(.69+.2*v)));
+      rocks.setMatrixAt(rocks.count,matrix);
+      rocks.setColorAt(rocks.count++,col.setRGB(.72+.32*v,.78+.21*v,.85+.12*v));
+    }
   }
   function plot(i,j){
     const points=[],rand=randomPair(i-548,j+411);
@@ -146,7 +209,7 @@ export function groundCover(ctx,places,desk,tile,randomPair){
   }
   return {
     all,plot,
-    begin(){for(const m of all)m.count=0},
+    begin(camera){for(const m of all)m.count=0;drawLedges(camera)},
     put(points,cam,radius){
       for(let i=0;i<points.length;i+=8){
         const index=points[i],m=all[index];
@@ -157,7 +220,7 @@ export function groundCover(ctx,places,desk,tile,randomPair){
         const fade=T.MathUtils.smoothstep(radius-Math.sqrt(d),0,12);
         const h=points[i+5],r=points[i+6];
         const height=Math.max(.0001,fade*h);
-        matrix.compose(p.set(x,y-h*(1.-fade)*.27,z),q.setFromAxisAngle(up,points[i+4]),s.set(r,height,r));
+        matrix.compose(p.set(x,y-h*(1.-fade)*.27,z),q.setFromAxisAngle(up,points[i+4]),s.set(r,index===2?height*.56:height,r));
         m.setMatrixAt(m.count,matrix);
         const c=tints[points[i+7]];
         col.setRGB(c[0],c[1],c[2]);

@@ -63,9 +63,27 @@ try {
   const page = await browser.newPage({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
   const errors = watchErrors(page);
   const traffic = args.all ? 'noworker=1' : 'notraffic=1';
-  const query = `?autostart=1&clock=0&quality=mobile&touch=1&${traffic}&start=downtown&to=stone&route=city&surface=wet`;
+  const query = `?clock=0&quality=mobile&touch=1&${traffic}&start=downtown&to=stone&route=city&surface=wet`;
   const session = await loadSample(page, vite.base + await resolvePage(vite, 'atlanta-drive') + query, errors);
   assert.equal(session.status, 'ready', session.note);
+  const start=page.locator('.at-arrival-card.show');
+  const play=start.locator('.ui-shell-btn');
+  await play.waitFor({state:'visible'});
+  assert.ok(await play.evaluate(b=>b===document.activeElement));
+  assert.equal(await start.getByRole('radio').count(),4);
+  assert.match(await start.locator('.ui-shell-sub').innerText(),/Downtown.*Stone Mountain/);
+  const car=start.getByRole('radio',{checked:true});
+  const selected=await car.getAttribute('data-car');
+  assert.ok(await start.evaluate(c=>c.scrollHeight<=c.clientHeight && c.scrollWidth<=c.clientWidth));
+  await play.tap();
+  await page.waitForFunction(()=>{
+    const {game:g,shell}=window.__sample;
+    const center=g.player.root.position.clone().project(g.camera);
+    return shell.state==='playing' && !document.body.classList.contains('at-title') && Math.abs(center.x)<.01;
+  });
+  assert.equal(await page.evaluate(()=>window.__sample.game.player.def.id),selected);
+  assert.ok(await page.locator('.at-speed').isVisible());
+  console.log('PASS  the start card uses the linked route and the selected car reaches the chase camera');
   const lamps = await page.evaluate(headlightCoverage);
   assert.equal(lamps.count, 3, 'one forward spot and two tail lamps');
   for (const tier of ['mobile', 'desktop']) {

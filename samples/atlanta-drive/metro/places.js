@@ -5,6 +5,7 @@ import { roadStyle } from '@vibe/engine/world';
 import { StreetModels, brass, enamel, lamp, metal } from '../../shared/street/model.js';
 import { flowerBox, stone } from '../../shared/street/fixtures.js';
 import { graniteDome } from './mountain.js';
+import { parkProfile } from './park-road.js';
 
 const places = {
   emory: ['EMORY', 'U N I V E R S I T Y', '#152e58', '#f1d292'],
@@ -100,7 +101,7 @@ function site(stop, roads) {
     const px = a + tx * s, pz = c + tz * s, d = Math.hypot(px - x1, pz - z1);
     if (d >= dd) continue;
     dd = d;
-    const st = roadStyle(r), side = ['stone', 'sandy', 'doraville'].includes(stop.id) ? -1 : 1;
+    const st = roadStyle(parkProfile(r)), side = ['stone', 'sandy', 'doraville'].includes(stop.id) ? -1 : 1;
     const dist = (st.hw + st.sidewalk + 4.95) * side * Math.sign(tx * dx + tz * dz);
     const mx = px - tz * dist, mz = pz + tx * dist;
     const tall = stop.id === 'buford' || stop.id === 'doraville';
@@ -115,12 +116,12 @@ export function wayfinding(delta, desk) {
   return {
     name: 'metroPlaces',
     sites,
-    inSightline(x, z) {
+    inSightline(x, z, radius = 0) {
       for (const s of sites) {
         const dx = x - s.x, dz = z - s.z;
         if (Math.abs(dx) > 42 || Math.abs(dz) > 42) continue;
         const f = (dx * s.vx + dz * s.vz) / (s.vx ** 2 + s.vz ** 2);
-        if (f > 0 && f < 1 && Math.hypot(dx - f * s.vx, dz - f * s.vz) < 5.5) return true;
+        if (f > 0 && f < 1 && Math.hypot(dx - f * s.vx, dz - f * s.vz) < 5.5 + radius) return true;
       }
       return false;
     },

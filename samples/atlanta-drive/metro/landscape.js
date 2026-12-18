@@ -220,7 +220,7 @@ export function meadow(desk,places) {
       const a = Math.floor((camera.x+ctx.offset.x)/tile), b = Math.floor((camera.z+ctx.offset.z)/tile);
       const span = Math.ceil(radius/tile)+1, used = new Set();
       let n = 0, count=0;
-      ground.begin();
+      ground.begin(camera);
       for (let i = a-span; i <= a+span; i++) for (let j = b-span; j <= b+span; j++) {
         const key = i*65536+j;
         used.add(key);

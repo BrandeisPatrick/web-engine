@@ -14,6 +14,7 @@ import { buildTreeMeshes } from '../src/world/Vegetation.js';
 import { roadStyle } from '../src/world/RoadNetwork.js';
 import { districtFronts } from '../samples/atlanta-drive/metro/districts.js';
 import { wayfinding } from '../samples/atlanta-drive/metro/places.js';
+import { parkProfile, parkRoad, buildLedges } from '../samples/atlanta-drive/metro/park-road.js';
 
 const map = new URL('../samples/public/atlanta/map/metro.json.gz', import.meta.url);
 const { starts, roads, shopfronts, vergeBeds } = JSON.parse(gunzipSync(readFileSync(map)));
@@ -157,6 +158,59 @@ for (const desk of [true, false]) {
   assert.ok(requested>0);
 }
 console.log('PASS grass and undergrowth clear roads and low decks, keep entrance signs visible and return in place');
+
+{
+  const near=roads.filter(r=>r.n==='Stone Mountain Park Loop'||r.n==='North Gate Road');
+  assert.ok(near.some(r=>r.n==='North Gate Road') && near.some(r=>r.n==='Stone Mountain Park Loop'));
+  for (const r of near) {
+    const st=roadStyle(parkProfile(r));
+    assert.equal(st.parkW,0);
+    assert.equal(st.lanes,2);
+    assert.ok(st.laneW>=3.29 && st.sidewalk>=2.5);
+    if(r.bk) assert.ok(st.sh.every(x=>Math.abs(x-1.8)<1e-6));
+    const measured={...r,w:10.9};
+    assert.equal(parkProfile(measured),measured);
+  }
+  const edge=new SegmentHash(24);
+  for(const r of roads) {
+    const st=roadStyle(parkProfile(r));
+    for(let i=1;i<r.p.length;i++){
+      const [ax,az]=r.p[i-1], [bx,bz]=r.p[i];
+      edge.add({ax,az,bx,bz,hw:st.hw+st.sidewalk,ext:Infinity});
+    }
+  }
+  const signs=wayfinding({starts,roads},true);
+  function clearOfPaths(x,z,radius) {
+    // A hash candidate can project beyond the end of a segment.
+    // Measure against the nearest actual point, including both end caps.
+    edge.forEachNear(x,z,radius,({ax,az,bx,bz,hw},t)=>{
+      const dist=Math.hypot(x-ax-t*(bx-ax),z-az-t*(bz-az));
+      assert.ok(dist>hw+radius,'Park object on a paved path at '+[x,z,radius,dist-hw]);
+    });
+  }
+  const {ledges,beds}=parkRoad(roads,signs);
+  assert.ok(ledges.length>300 && beds.length>1200);
+  for (const [x,z,kind,scale] of [...ledges,...beds]) {
+    const radius=kind==='shrub'?scale:scale*1.1;
+    assert.ok(!signs.occupies(x,z,radius)&&!signs.inSightline(x,z,radius));
+    clearOfPaths(x,z,radius);
+  }
+  for (const offset of [{x:0,z:0},{x:11164.7,z:-3062}]) {
+    const colliders=new ColliderGrid();
+    const items=buildLedges(ledges,{offset,groundAt:()=>0,colliders},()=>true);
+    assert.equal(items.length,ledges.length*7);
+    assert.equal(colliders.count,ledges.length*3);
+    for(const b of colliders.boxes) {
+      const x=offset.x+(b.minX+b.maxX)/2, z=offset.z+(b.minZ+b.maxZ)/2;
+      clearOfPaths(x,z,.5*Math.hypot(b.maxX-b.minX,b.maxZ-b.minZ));
+    }
+    const [x,z]=ledges[0];
+    colliders.add(x-offset.x-.1,0,x-offset.x+.1,5,z-offset.z-.1,z-offset.z+.1,2);
+    assert.equal(buildLedges([ledges[0]],{offset,groundAt:()=>0,colliders},()=>true).length,0,'keep the tree trunk clear');
+    assert.equal(buildLedges([ledges[1]],{offset,groundAt:()=>0,colliders},()=>false).length,0,'reject unusable ground');
+  }
+  console.log('PASS park road widths, cycle lanes,',beds.length,'shrub sites and',ledges.length,'granite sites clear all paths and signs');
+}
 
 {
   // A central walk, its side drive and the shorter connector rotated
