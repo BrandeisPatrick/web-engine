@@ -97,8 +97,11 @@ function distToInt(ints, s) {
 function lineDist(P, x, z) {
   let best = Infinity;
   for (let i = 0; i + 1 < P.length; i++) {
-    const [ax, az] = P[i], dx = P[i + 1][0] - ax, dz = P[i + 1][1] - az, t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1), 0, 1);
-    best = Math.min(best, Math.hypot(ax + dx * t - x, az + dz * t - z));
+    const A = P[i], B = P[i + 1], ax = A[0], az = A[1], dx = B[0] - ax, dz = B[1] - az;
+    const t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1), 0, 1);
+    const rx = ax + dx * t - x, rz = az + dz * t - z;
+    if (Math.abs(rx) >= best || Math.abs(rz) >= best) continue;
+    best = Math.min(best, Math.hypot(rx, rz));
   }
   return best;
 }

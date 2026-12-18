@@ -206,11 +206,24 @@ function runs(n, ok, minLen) {
 }
 /** How far (x, z) lies inside road R's paved width (centre line, lane frame shift, extra lanes); <= 0 outside or past its ends. */
 function paved(R, x, z) {
+  const P = R.pts;
   let best = Infinity, s = 0, lat = 0, end = false;
-  for (let i = 0; i + 1 < R.pts.length; i++) {
-    const [ax, az] = R.pts[i], [bx, bz] = R.pts[i + 1], dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1e-9;
-    const t = clamp(((x - ax) * dx + (z - az) * dz) / L2, 0, 1), d = Math.hypot(x - ax - dx * t, z - az - dz * t);
-    if (d < best) { best = d; s = R.pp0.s[i] + t * Math.sqrt(L2); lat = ((x - ax) * -dz + (z - az) * dx) / Math.sqrt(L2); end = (i === 0 && t === 0) || (i === R.pts.length - 2 && t === 1); }
+  for (let i = 0; i + 1 < P.length; i++) {
+    const A = P[i], B = P[i + 1], ax = A[0], az = A[1], dx = B[0] - ax, dz = B[1] - az;
+    const L2 = dx * dx + dz * dz || 1e-9;
+    const t = clamp(((x - ax) * dx + (z - az) * dz) / L2, 0, 1);
+    const rx = x - ax - dx * t, rz = z - az - dz * t;
+    // Over 24 million projections on the Atlanta map. A coordinate
+    // alone can rule out a closer point. Keep the first segment on ties.
+    if (Math.abs(rx) >= best || Math.abs(rz) >= best) continue;
+    const d = Math.hypot(rx, rz);
+    if (d < best) {
+      const len = Math.sqrt(L2);
+      best = d;
+      s = R.pp0.s[i] + t * len;
+      lat = ((x - ax) * -dz + (z - az) * dx) / len;
+      end = (i === 0 && t === 0) || (i === P.length - 2 && t === 1);
+    }
   }
   if (end) return 0;
   const [f, eL, eR] = R.prof ? profileAt(R, s) : [0, 0, 0];
