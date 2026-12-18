@@ -7,7 +7,7 @@ import { ColliderGrid } from '../src/physics/spatial.js';
 import { streetField, streetLight } from '../samples/atlanta-drive/street-field.js';
 import { glazing } from '../samples/atlanta-drive/glazing.js';
 import { panorama } from '../samples/atlanta-drive/panorama.js';
-import { tireSpray, waterAt } from '../samples/atlanta-drive/spray.js';
+import { PRINTS, tireSpray, waterAt } from '../samples/atlanta-drive/spray.js';
 import { graniteDome } from '../samples/atlanta-drive/metro/mountain.js';
 import { readFileSync } from 'node:fs';
 import { registerVehicleModel } from '../src/world/VehicleModel.js';
@@ -194,30 +194,53 @@ console.log('PASS all four cars use their original body mesh with bounded new de
     };
     advance();
     assert.equal(spray.drops.count,0,'dry pavement');
+    const {tracks}=spray;
+    assert.ok(!tracks.active);
     film.value=1;
     advance(30);
     assert.ok(spray.drops.count>0 && spray.drops.count<spray.drops.max);
     assert.ok(spray.drops.p.every(Number.isFinite));
+    assert.ok(tracks.active);
+    assert.equal(tracks.points.length,2*PRINTS);
+    for (const [i,side] of [[0,-1],[PRINTS,1]]) {
+      const end=tracks.points[i];
+      assert.equal(end.x,root.position.x+side);
+      assert.equal(end.z,root.position.z+1);
+      assert.equal(end.w,0);
+      for (const p of tracks.points.slice(i,i+PRINTS)) {
+        assert.ok(p.x>=tracks.bounds.x && p.x<=tracks.bounds.z);
+        assert.ok(p.z>=tracks.bounds.y && p.z<=tracks.bounds.w);
+      }
+    }
+    const prior=tracks.points[0].clone();
     for(const w of wheels)w.contact=false;
     advance(20);
     assert.equal(spray.drops.count,0,'no emission without contact');
+    assert.ok(tracks.points[0].w<0,'no connected line through a gap');
+    assert.equal(tracks.points[1].z,prior.z,'mark stays on the road');
+    assert.ok(Math.abs(tracks.points[1].w-20/30)<1e-6,'age is elapsed time');
     for(const w of wheels){w.contact=true;w.tag='grass';}
-    advance();
+    advance(32);
     assert.equal(spray.drops.count,0,'no spray on grass');
+    assert.ok(!tracks.active,'prints fade without fresh road contact');
     for(const w of wheels)w.tag='asphalt';
     advance();
     assert.ok(spray.drops.count>0);
     root.position.x+=1500;
     advance(1);
     assert.equal(spray.drops.count,0,'a reset clears the wake');
+    assert.ok(!tracks.active,'no prints between districts');
     advance();
+    assert.ok(tracks.active);
     film.value=0;
     advance(1);
     assert.equal(spray.drops.count,0,'switching to dry clears the wake');
+    assert.ok(!tracks.active);
     spray.dispose();
     assert.equal(scene.children.length,0);
   }
   console.log('PASS tire spray follows tire contact, surface, water level, reset and vehicle budget');
+  console.log('PASS wet tire tracks follow the rear wheels, hold street position, break and fade');
 }
 
 {

@@ -241,8 +241,11 @@ surface for one visit. Opening a link leaves the saved setting alone.
 
 The water follows the map coordinates, even after starting in a different
 district. Lane paint, seams and repairs still show through. Moving tires
-kick up spray according to speed and the local water level. This is a
-visual effect. The three surface choices all use the same tire grip.
+kick up spray according to speed and the local water level. The rear wheels
+push aside the film of water, leaving a pair of tracks that follow turns
+and fade over about 1.6 seconds. These break on grass and when airborne.
+Streetlights reflect in the exposed water and the rear lights brighten it
+when braking. The three surface choices all use the same tire grip.
 Desktop uses
 a screen-space reflection pass capped at 520,000 pixels. The mobile preset
 uses the car’s local reflection texture for nearby puddles. Surfaces can
@@ -337,6 +340,13 @@ braking. Traffic draws from 32 fictional Georgia plates painted once on a
 selects the design so it stays fixed as cars switch detail levels.
 Identical paint can yield the same registration. These details share
 existing meshes and require no extra model or image requests.
+
+Nearby parked sedans, crossovers, pickups and hatchbacks use the same
+geometry as their moving counterparts. Each replacement fits the width
+and length of the original parked car. It keeps the original parking
+position, slope, paint and collision bounds. The renderer counts the
+detailed models against the same triangle budget as moving traffic and
+switches back to the simpler batch in the distance.
 
 The Fold pickup has pressed tailgate panels with separate surface normals,
 brushed metal, a recessed handle and a plate on each bumper. At night, two

@@ -1,7 +1,7 @@
 // Tire spray samples the broad depressions in road-surface.js. Work in
 // absolute map metres like the road shader. Match its single-precision hash
 // and omit only the fine grain, repairs and lane paint from this estimate.
-import { DataTexture, LinearFilter, LinearMipmapLinearFilter, Vector3 } from 'three';
+import { DataTexture, LinearFilter, LinearMipmapLinearFilter, Vector3, Vector4 } from 'three';
 import { ParticleSystem } from '@vibe/engine/render';
 
 const fract = x => x - Math.floor(x);
@@ -61,7 +61,52 @@ function mist() {
   return map;
 }
 
+// A short history of the two rear contact patches in street coordinates.
+// The head follows the wheel. The remaining points stay fixed while the
+// water closes behind the tire. W is the age in seconds, or -1 for a gap.
+export const PRINTS = 8;
+function waterTracks() {
+  const points=Array.from({length:2*PRINTS},()=>new Vector4(0,0,0,-1));
+  const patch=new Vector3(), bounds=new Vector4(1,1,-1,-1);
+  function clear() {
+    for(const p of points)p.w=-1;
+    bounds.set(1,1,-1,-1);
+  }
+  function append(i) {
+    for(let k=i+PRINTS-1;k>i;k--)points[k].copy(points[k-1]);
+  }
+  function update(wheels, matrix, speed, dt) {
+    for(const p of points) if(p.w>=0) {
+      p.w+=dt;
+      if(p.w>=1.65)p.w=-1;
+    }
+    for(const w of wheels) {
+      if (w.z<=0) continue;
+      const i=w.x<0?0:PRINTS;
+      const a=points[i], b=points[i+1];
+      if(!w.contact || w.tag!=='asphalt' || speed<1.3) {
+        // Leave a gap when crossing a verge, taking off or stopping.
+        if(a.w>=0) { append(i); a.w=-1; }
+        continue;
+      }
+      patch.set(w.x,w.y,w.z).applyMatrix4(matrix);
+      const dx=patch.x-b.x, dz=patch.z-b.z;
+      if(a.w<0 || b.w<0 || dx*dx+dz*dz>1.21)append(i);
+      a.set(patch.x,patch.y,patch.z,0);
+    }
+    // Only shade the small part of the road covered by a fresh print.
+    let x0=1e6,z0=1e6,x1=-1e6,z1=-1e6;
+    for(const p of points) if(p.w>=0) {
+      x0=Math.min(x0,p.x); z0=Math.min(z0,p.z);
+      x1=Math.max(x1,p.x); z1=Math.max(z1,p.z);
+    }
+    bounds.set(x0-.66,z0-.66,x1+.66,z1+.66);
+  }
+  return {points,bounds,update,clear,get active(){return bounds.x<=bounds.z;}};
+}
+
 export function tireSpray({ world, scene, desk }, film) {
+  const tracks=waterTracks();
   const sprite=mist();
   const drops=new ParticleSystem({
     max:desk ? 460 : 208, map:sprite, name:'Atlanta · tire spray', blending:'normal',
@@ -75,6 +120,7 @@ export function tireSpray({ world, scene, desk }, film) {
   const random=()=>((seed=Math.imul(1664525,seed)+1013904223|0)>>>0)/4294967296;
   function reset() {
     car=null;
+    tracks.clear();
     pending.fill(0);
     drops.clear();
   }
@@ -93,6 +139,7 @@ export function tireSpray({ world, scene, desk }, film) {
       return;
     }
     if (!(dt>0)) return;
+    tracks.update(vc.wheels,matrix,vc.speed,dt);
     const speed=vc.speed, strength=fade(saturate((speed-4)/18));
     const v=vc.velocity, { atmo,offset }=world;
     const day=1-atmo.darkness;
@@ -139,5 +186,5 @@ export function tireSpray({ world, scene, desk }, film) {
       }
     }
   }
-  return { update,reset,drops,dispose(){scene.remove(drops.mesh);drops.dispose();sprite.dispose();} };
+  return { update,reset,drops,tracks,dispose(){scene.remove(drops.mesh);drops.dispose();sprite.dispose();} };
 }

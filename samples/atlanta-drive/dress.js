@@ -300,14 +300,14 @@ export function dressAtlanta(game) {
   metro?.compactPlots(world);
   const skyLight = streetLight(game);
   const reflection = neighborhoodReflection(game, skyLight);
-  const surface = roadSurface(game,reflection);
-  const spray = tireSpray(game, surface.uniforms.uAtlFilm);
+  const spray = tireSpray(game, reflection.uniforms.uAtlRain);
+  const surface = roadSurface(game,reflection,spray.tracks);
   const v = world.stats || {};
   // Near the horizon, concentrate the light in the sun's direction. Ease
   // back to a broader lobe above the treetops so noon streets stay clear.
   let last = -1;
   function beforeRender() {
-    if (!game.player?.root.visible && spray.drops.count) spray.reset();
+    if (!game.player?.root.visible && (spray.drops.count || spray.tracks.active)) spray.reset();
     skyLight.update();
     surface.update(game.player);
     reflection.update(game.player);

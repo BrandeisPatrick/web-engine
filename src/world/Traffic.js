@@ -190,8 +190,9 @@ export class Traffic {
    *        tris = Infinity, midCount = 8, midRadius = 45, midTris = Infinity, behind = 3, parked = true,
    *        shadowProxy = true, releaseCpu = true } (also read from world.opts.traffic.hd); null = off. count / midCount
    *        and tris / midTris: the most cars and triangles each ring draws (moving and parked together); behind: how
-   *        many times farther a car outside the view counts. releaseCpu: the shared ring geometry drops its CPU arrays
-   *        after upload
+   *        many times farther a car outside the view counts. parked accepts a boolean or a map from parked type to
+   *        a registered model for both near levels. Missing models keep the original type. The length and width
+   *        always follow the parking space. releaseCpu: the shared ring geometry drops its CPU arrays after upload
    * @param {object|boolean|null} [o.far] opt-in cars past the simulated fleet along the motorways, to the horizon
    *        (FarTraffic.js): true or { spacing, near, fade, far, max, minRank } (also read from world.opts.traffic.far); null = off
    */
@@ -496,7 +497,16 @@ export class Traffic {
       this.parkedGlassHD = patchParkedHD(createVehicleMaterial({ brake: false, lamps: false, glass: true, hd: true }), 'roadster-vehicle-parked-hdg-1');
       if (!H.shadowProxy) this.parkedMatHD.shadowSide = THREE.DoubleSide;
       const n0 = PP.ids.length;
-      this._pk = { P: PP, ok: PP.typeNames.map((nm) => hdTypes.has(nm)), sel: new Uint8Array(n0), prev: new Uint8Array(n0), hd: new Map(), mid: new Map(), m: new THREE.Matrix4(), c: new THREE.Color() };
+      // The detailed models can share the moving fleet's vertex buffers.
+      // Fit each to the original parking space. Scale Y with Z to keep
+      // the wheels round. The same matrix drives the shadow proxy.
+      const names = PP.typeNames.map(name => hdTypes.has(H.parked[name]) ? H.parked[name] : name);
+      const fit = names.map((name, i) => {
+        if (name === PP.typeNames[i]) return null;
+        const a = VEHICLE_SPECS[PP.typeNames[i]], b = VEHICLE_SPECS[name];
+        return new THREE.Vector3(a.W / b.W, a.L / b.L, a.L / b.L);
+      });
+      this._pk = { P: PP, names, fit, ok: names.map((nm) => hdTypes.has(nm)), sel: new Uint8Array(n0), prev: new Uint8Array(n0), hd: new Map(), mid: new Map(), m: new THREE.Matrix4(), c: new THREE.Color() };
     }
     const nc = N + (this._pk ? this._pk.P.ids.length : 0); // ring candidates: moving 0..N-1, parked N..
     this._ringTris = [0, 0]; // triangles each ring took this frame (of its allowance)
@@ -568,7 +578,7 @@ export class Traffic {
       this._ensure(this.midMeshes, ti, T.name, 'mid', this._cap[ti][1], this.materialHD, `traffic-mid-${T.name}`, true, true);
     });
     const K = this._pk;
-    if (K) for (const nm of new Set(K.P.typeNames)) if (VEHICLE_HD_TYPES.includes(nm)) {
+    if (K) for (const nm of new Set(K.names)) if (VEHICLE_HD_TYPES.includes(nm)) {
       this._ensure(K.hd, nm, nm, 'hd', this.hd.count, [this.parkedMatHD, this.parkedGlassHD], `parked-hd-${nm}`, false, false);
       this._ensure(K.mid, nm, nm, 'mid', this.hd.midCount, this.parkedMatHD, `parked-mid-${nm}`, false, false);
     }
@@ -587,7 +597,7 @@ export class Traffic {
     if (!this.hd || !this._sim || this._warm) return;
     const H = this.hd, pre = this._pre = new Map(), want = [];
     TYPES.forEach((T, ti) => { if (this._ringOk[ti]) want.push([T.name, 'hd', this._cap[ti][0]], [T.name, 'mid', this._cap[ti][1]]); });
-    if (this._pk) for (const nm of new Set(this._pk.P.typeNames)) if (VEHICLE_HD_TYPES.includes(nm)) want.push([nm, 'hd', H.count], [nm, 'mid', H.midCount]);
+    if (this._pk) for (const nm of new Set(this._pk.names)) if (VEHICLE_HD_TYPES.includes(nm)) want.push([nm, 'hd', H.count], [nm, 'mid', H.midCount]);
     for (const [nm, lod, cap] of want) if (cap && !pre.has(`${nm}:${lod}`)) pre.set(`${nm}:${lod}`, makeVehicleGeometry(nm, { lod }));
     const ti = this._ringOk.findIndex(Boolean), name = ti < 0 ? null : TYPES[ti].name;
     if (!name) return;
@@ -632,7 +642,7 @@ export class Traffic {
       const o = ord.subarray(0, m).sort(C.cmp);
       let cars = 0, tris = 0;
       for (let j = 0; j < m && cars < max; j++) {
-        const k = C.id[o[j]], name = k < N ? TYPES[V[k].type].name : K.P.typeNames[K.P.type[k - N]], t = this._trisOf(name, lod);
+        const k = C.id[o[j]], name = k < N ? TYPES[V[k].type].name : K.names[K.P.type[k - N]], t = this._trisOf(name, lod);
         if (tris + t > budget) continue;
         tris += t; cars++;
         if (k < N) sel[k] = id; else K.sel[k - N] = id;
@@ -647,7 +657,7 @@ export class Traffic {
       if (!m) sel[i] = 0;
     }
     if (K) for (let j = 0; j < K.sel.length; j++) if (K.sel[j]) {
-      const nm = K.P.typeNames[K.P.type[j]];
+      const nm = K.names[K.P.type[j]];
       const m = K.sel[j] === 1 ? this._ensure(K.hd, nm, nm, 'hd', H.count, [this.parkedMatHD, this.parkedGlassHD], `parked-hd-${nm}`, false, false)
         : this._ensure(K.mid, nm, nm, 'mid', H.midCount, this.parkedMatHD, `parked-mid-${nm}`, false, false);
       if (!m) K.sel[j] = 0;
@@ -688,7 +698,7 @@ export class Traffic {
   _parkedHD() {
     const K = this._pk;
     if (K) {
-      const { P, sel, prev } = K, n0 = P.ids.length, names = P.typeNames;
+      const { P, sel, prev, names } = K, n0 = P.ids.length;
       for (const m of K.hd.values()) m.count = 0;
       for (const m of K.mid.values()) m.count = 0;
       for (let i = 0; i < n0; i++) {
@@ -696,7 +706,9 @@ export class Traffic {
         if (!!sel[i] !== !!prev[i]) { if (sel[i]) P.mesh.setVisibleAt(P.ids[i], false); else if (P.st[i] >= 0) P.mesh.setVisibleAt(P.ids[i], true); }
         if (!sel[i]) continue;
         const nm = names[P.type[i]], mesh = (sel[i] === 1 ? K.hd : K.mid).get(nm), j = mesh.count++;
-        P.mesh.getMatrixAt(P.ids[i], K.m); mesh.setMatrixAt(j, K.m);
+        P.mesh.getMatrixAt(P.ids[i], K.m);
+        if (K.fit[P.type[i]]) K.m.scale(K.fit[P.type[i]]);
+        mesh.setMatrixAt(j, K.m);
         P.mesh.getColorAt(P.ids[i], K.c); mesh.setColorAt(j, K.c);
         const px = this._proxies.get(nm);
         if (px && px.count < px.instanceMatrix.count) px.setMatrixAt(px.count++, K.m);

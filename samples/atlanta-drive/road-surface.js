@@ -2,6 +2,7 @@
 // and wheel paths that dry out underneath it. Position is in metres, measured
 // from the map origin so moving the player to a new start cannot move a puddle.
 import { Vector3, Vector4 } from 'three';
+import { PRINTS } from './spray.js';
 
 const HELPERS = /* glsl */`
 uniform float uAtlFilm;
@@ -29,6 +30,29 @@ float atlRainNoise(vec2 p) {
 // version at night already has an axial shield. Both use the same position,
 // and this road material leaves the other spots and all sun light alone.
 const HEADLIGHT = /* glsl */`
+uniform vec4 uAtlTracks;
+uniform vec4 uAtlMarks[${2*PRINTS}];
+// The water between stones carries an elongated return from each real
+// lamp. Evaluate it with the light's existing cone, fade and cut-off.
+vec3 atlWetAxis, atlWetNormal, atlWetCross;
+vec3 atlSpark = vec3(0.);
+float atlGloss;
+void atlSource(IncidentLight hit) {
+  if (!hit.visible || atlGloss<=.001) return;
+  vec3 d=hit.direction-atlWetNormal;
+  vec2 offset=vec2(dot(d,atlWetAxis),dot(d,atlWetCross));
+  float drop=dot(d,d);
+  vec2 q=offset*vec2(26.,4.8);
+  float fall=1./(1.+dot(q,q)+drop*6.);
+  atlSpark+=min(hit.color,vec3(12.))*fall*fall;
+}
+#if NUM_POINT_LIGHTS > 0
+void atlPoint(const in PointLight lamp, const in vec3 p, out IncidentLight hit) {
+  getPointLightInfo(lamp,p,hit);
+  atlSource(hit);
+}
+#define getPointLightInfo atlPoint
+#endif
 float atlHeadFalloff(vec3 lamp, vec3 receiver, bool singleSpot) {
   vec2 source = (cameraPosition + lamp * mat3(viewMatrix)).xz;
   vec2 tip = uAtlCar.xy-uAtlAxis.xy*(uAtlCar.w+.05);
@@ -49,6 +73,7 @@ void atlReadSpot(const in SpotLight lamp, const in vec3 p, out IncidentLight hit
 void atlReadCluster(const in EngineClLight lamp, const in vec3 p, out IncidentLight hit) {
   engineClLightInfo(lamp,p,hit);
   if (lamp.spot && hit.visible) hit.color *= atlHeadFalloff(lamp.position,p,false);
+  atlSource(hit);
 }
 #define engineClLightInfo atlReadCluster
 #endif
@@ -110,6 +135,40 @@ const ROAD = /* glsl */`
   wetRough += .033*rConc + .037*rPaint;
   float gloss = mix(roughnessFactor, wetRough, atlDamp);
   roughnessFactor = mix(gloss,.093+.047*grain,atlPool);
+  // Disturb the water film at the actual contact points. A compressed
+  // strip of wet asphalt appears briefly between two low ripples. The
+  // undisturbed road returns as the print ages. Follow grades and keep
+  // the two decks separate when one road crosses another.
+  if (atlDamp>.02 && all(greaterThanEqual(atlLocal.xz,uAtlTracks.xy)) &&
+      all(lessThanEqual(atlLocal.xz,uAtlTracks.zw))) {
+    float track=0., ridge=0.;
+    for(int side=0;side<2;side++) {
+      vec4 a=uAtlMarks[side*${PRINTS}];
+      for(int j=1;j<${PRINTS};j++) {
+        vec4 b=uAtlMarks[side*${PRINTS}+j];
+        if(a.w>=0. && b.w>=0.) {
+          vec2 dir=b.xz-a.xz;
+          float t=clamp(dot(atlLocal.xz-a.xz,dir)/max(.0001,dot(dir,dir)),0.,1.);
+          vec4 q=mix(a,b,t);
+          vec3 r=atlLocal-q.xyz;
+          float wet=(1.-smoothstep(.09,1.62,q.w))*(1.-smoothstep(.12,.39,abs(r.y)));
+          wet*=1.-smoothstep(float(${PRINTS}-3),float(${PRINTS}-1),float(j-1)+t);
+          float d=length(r.xz)+.026*chips;
+          float aa=min(.08,footprint);
+          track=max(track,wet*(1.-smoothstep(.086,.158+aa,d)));
+          ridge=max(ridge,wet*(1.-smoothstep(.015,.089+aa,abs(d-.163-.16*q.w))));
+        }
+        a=b;
+      }
+    }
+    float tail=track*smoothstep(.17,.78,atlDamp);
+    float flow=ridge*(1.-track)*atlDamp;
+    atlPool*=1.-.94*tail;
+    atlSeal*=1.-.79*tail;
+    roughnessFactor=mix(roughnessFactor,.59+.1*grain,tail);
+    roughnessFactor=mix(roughnessFactor,.18,.52*flow);
+    diffuseColor.rgb*=(1.-.24*tail+.075*flow);
+  }
   // Transparent contact shadows do not write the buffer used for
   // reflections. Mask the underside in the receiver itself, otherwise
   // a bright sign can show through the shadow between a pair of tires.
@@ -152,6 +211,13 @@ normal = normalize(mix(normal,nonPerturbedNormal,atlSeal));
 `;
 
 const REAR = /* glsl */`
+vec3 upRoad = normalize(mix(normal,nonPerturbedNormal,.80));
+vec3 roadEye = normalize(vViewPosition);
+atlWetNormal = reflect(-roadEye,upRoad);
+atlWetAxis = normalize(cross(upRoad,roadEye)+vec3(.00001));
+atlWetCross = cross(atlWetAxis,atlWetNormal);
+atlGloss = (.08*atlDamp*atlDamp+.14*atlPool)*(1.-atlContact);
+atlGloss *= clamp(.92+(.38+atlPool)*(.5-roughnessFactor),.5,1.55);
 // The real rear lamps remain visible in the road when they leave the screen.
 // Stretch the reflection in the viewing direction on the rougher patches.
 if (uAtlRear[0].w>0. && atlDamp>0.) {
@@ -160,14 +226,17 @@ if (uAtlRear[0].w>0. && atlDamp>0.) {
   for (int i=0; i<2; i++) {
     vec3 toLight = uAtlRear[i].xyz-atlLocal;
     float l2 = dot(toLight,toLight);
-    if (l2 < 30. && toLight.y>.07 && dot(toLight.xz,R.xz)>0.) {
+    if (l2 < 30. && toLight.y>.07) {
+      float behind=-dot(toLight.xz,uAtlAxis.xy);
+      float reflectable=smoothstep(-.14,.46,dot(toLight.xz,R.xz))*
+        smoothstep(-.33,.37,behind)*(1.-smoothstep(15.,30.,l2));
       float dx = dot(across,toLight.xz);
       float dy = toLight.y-R.y*sqrt(l2);
-      float w = .10 + roughnessFactor*.39;
-      float blur = .16+.10*sqrt(l2)+.55*roughnessFactor;
+      float w = .15 + roughnessFactor*.38;
+      float blur = .23+.135*sqrt(l2)+.58*roughnessFactor;
       float spec = 1./(1.+dx*dx/(w*w)+dy*dy/(blur*blur));
-      float pool = spec*spec*(.14+.59*atlPool)/(1.+.15*l2);
-      totalEmissiveRadiance += vec3(1.,.023,.009)*pool*atlDamp*uAtlRear[i].w;
+      float pool = spec*spec*(.37+1.02*atlPool)/(1.+.13*l2);
+      totalEmissiveRadiance += vec3(1.,.023,.009)*pool*atlDamp*uAtlRear[i].w*reflectable;
     }
   }
 }
@@ -192,6 +261,7 @@ if (uAtlCar.z>0. && atlPool>.001) {
   reflectedLight.indirectSpecular+=city.rgb*fresnel*reflectivity*.69;
 }
 #endif
+reflectedLight.directSpecular+=atlSpark*atlGloss;
 reflectedLight.indirectSpecular *= 1.-.94*atlContact;
 reflectedLight.indirectDiffuse *= 1.-.33*atlContact;
 `;
@@ -219,19 +289,23 @@ function finish(material, uniforms, road) {
 
 const LEVELS={damp:.82,wet:1,dry:0};
 
-export function roadSurface({world,shell,params},reflection) {
+export function roadSurface({world,shell,params},reflection,tracks) {
   const rear=[new Vector4(),new Vector4()];
   const base=new Vector4(0,0,0,0), axis=new Vector3();
   const U={
     uAtlOrigin:{value:new Vector3(world.offset.x,0,world.offset.z)},
-    uAtlFilm:{value:LEVELS.damp}, uAtlRear:{value:rear}, uAtlCar:{value:base}, uAtlAxis:{value:axis},
+    uAtlFilm:reflection.uniforms.uAtlRain, uAtlRear:{value:rear}, uAtlCar:{value:base}, uAtlAxis:{value:axis},
     uAtlStreetView:reflection.uniforms.uAtlView,
+    uAtlMarks:{value:tracks.points},uAtlTracks:{value:tracks.bounds},
   };
   finish(world.mat.road,U,true);
-  reflection.uniforms.uAtlRain=U.uAtlFilm;
+  U.uAtlFilm.value=LEVELS.damp;
   if (world.mat.walk) finish(world.mat.walk,U,false);
   shell.addSelect('pavement','Road surface',[['damp','Drying'],['wet','After rain'],['dry','Dry']]);
-  const apply=key=>{ U.uAtlFilm.value=LEVELS[key]??LEVELS.damp; };
+  const apply=key=>{
+    U.uAtlFilm.value=LEVELS[key]??LEVELS.damp;
+    if (!U.uAtlFilm.value) tracks.clear();
+  };
   shell.settings.on('pavement', apply);
   const link=params.get('surface');
   if (Object.hasOwn(LEVELS,link)) {
@@ -252,7 +326,7 @@ export function roadSurface({world,shell,params},reflection) {
       const pose=root.matrixWorld.elements;
       base.set(pose[12],pose[14],spec.width*.50,spec.length*.5);
       axis.set(pose[8],pose[10],pose[13]);
-      const energy=(.035+world.atmo.darkness*.025)*(.54+visual.lamps.brake*2.5);
+      const energy=(.10+world.atmo.darkness*.18)*(.78+visual.lamps.brake*2.28);
       for (let i=0;i<2;i++) {
         rear[i].set((i?1:-1)*(spec.width*.5-.20),.78,spec.length*.5,1).applyMatrix4(root.matrixWorld);
         rear[i].w=energy;
