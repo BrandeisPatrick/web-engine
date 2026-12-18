@@ -13,8 +13,16 @@ import EDGES from './edges.json'; // designed ends for the original downtown map
 
 const F = cityFleet('atlanta-drive'); // Atlanta's Blender cars (samples/shared/fleet.js)
 
+// Aim the core at the tarmac. The top rim (outer - atan(slope)) sits
+// 0.72 degrees above level, below the rear glass of a nearby car.
+const lowBeam = { slope: 0.78, inner: 0.605, outer: 0.675 };
+
 startCity({
   name: 'atlanta-drive', tag: 'atlanta',
+  headlights: {
+    spot: { ...lowBeam, intensity: 260, decay: 1.38 },
+    cluster: { ...lowBeam, rgb: [324, 306, 277], near: 12 },
+  },
   shell: {
     title: 'Atlanta', subtitle: 'From Peachtree Street to Stone Mountain.', loading: 'Planting the city in a forest…',
     controls: [['W S', 'Drive, brake'], ['A D', 'Steer'], ['Space', 'Handbrake'], ['R', 'Back on the street']],

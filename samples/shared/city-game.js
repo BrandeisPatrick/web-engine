@@ -32,6 +32,9 @@
 //                    follows it in play: lamps (the desktop tier's clustered lights after dark: a tier without them by day
 //                    switches its lamps with the hour, world.setLightMode), windows, signs, headlights, traffic lamps,
 //                    the moon's shadow schedule, exposure and grade; both sides are compiled under the loading bar
+//   headlights       optional player beam settings (city-car.js). Both spot and cluster use slope (down/forward)
+//                    and inner/outer half angles in radians. Spot takes intensity and decay, cluster takes rgb
+//                    intensities and near (metres of fade-in from the lamp).
 //   clock(flag)      true: the clock runs by default (a setting of its own; Atlanta). "Clock running" on the
 //                    pause card (saved, default still): a day in about 24 minutes, slower round sunrise and sunset, the
 //                    hour small on the corner map; ?clock=<minutes a day> (0: still) wins over the setting

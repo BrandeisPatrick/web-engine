@@ -197,6 +197,14 @@ plots and parks, avoiding street surfaces and reserved areas.
 
 ## Cars and sound
 
+The Atlanta player cars use the existing forward spot for their low
+beams. The upper edge of the cone sits about 0.72 degrees above level
+relative to the car. At 15 m on level pavement the beam illuminates
+the lane and falls below the rear window of a car ahead. The desktop
+cluster fades the light in over 12 m to reduce glare from nearby
+bodywork. Both presets use the same angles, with no additional light,
+texture or shader pass.
+
 Where an exit runs close to the freeway, resampling can put two interior
 vertices within the normal junction tolerance. The lane graph keeps the
 two paths apart unless the vertices match within 20 cm. It still joins
@@ -220,9 +228,10 @@ each design, each quality tier and every compact plot at two different origins.
 The spacing test samples each side of 472 km of surface streets in the
 extension every 5 m. It looks for a footprint within 35 m of the curb and
 counts runs of at least 60 m without one, ending runs at road record boundaries.
-With the additional lots the two sides have 58.9% and 60.3% coverage, up
-from 20.0% and 20.1%. Long gaps on those sides total 53.2 km, down from
-467.8 km. These measurements describe the game geometry.
+With both placement passes the two sides have 61.6% and 63.2% coverage,
+up from 20.0% and 20.1%. Together they average 62.4%. Long gaps on
+those sides total 50.34 km, down from 467.77 km. These measurements
+describe the game geometry.
 
 Run `npm run check:atlanta` to check road widths,
 connections, building clearance, overlaps, buried roads, bridges, impacts, slope changes and

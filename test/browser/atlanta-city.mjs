@@ -36,6 +36,29 @@ function connectorClearance() {
   }
 }
 
+// The pickup's headlights used to illuminate the whole rear window of
+// a car 15 m ahead. Check the cone in vehicle space so the test works
+// on a grade, and exercise both renderers without changing the time.
+function headlightCoverage() {
+  const car = window.__sample.game.player, spot = car.headSpot, calls = [];
+  car.clusterLamps({ setSpot: (...args) => calls.push(args) }, 0);
+  const inverse = car.root.quaternion.clone().invert();
+  const cone = (direction, height, inner, outer) => {
+    const v = direction.normalize().applyQuaternion(inverse);
+    const elevation = Math.atan2(v.y, -v.z);
+    const amount = (y, d) => {
+      const ray = Math.atan2(y - height, d);
+      const t = Math.max(0, Math.min(1, (Math.cos(ray - elevation) - outer) / (inner - outer)));
+      return t * t * (3 - 2 * t);
+    };
+    return { pavement: amount(0, 15), glass: amount(1.1, 15), forward: -v.z };
+  };
+  const direction = spot.target.position.clone().sub(spot.position);
+  const mobile = cone(direction, 0.62, Math.cos(spot.angle * (1 - spot.penumbra)), Math.cos(spot.angle));
+  const lamp = calls[0], desktop = cone(direction.fromArray(lamp, 9), 0.65, lamp[12], lamp[13]);
+  return { mobile, desktop, count: calls.length };
+}
+
 try {
   const page = await browser.newPage({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
   const errors = watchErrors(page);
@@ -43,6 +66,14 @@ try {
   const query = `?autostart=1&clock=0&quality=mobile&touch=1&${traffic}&start=downtown&to=stone&route=city`;
   const session = await loadSample(page, vite.base + await resolvePage(vite, 'atlanta-drive') + query, errors);
   assert.equal(session.status, 'ready', session.note);
+  const lamps = await page.evaluate(headlightCoverage);
+  assert.equal(lamps.count, 3, 'one forward spot and two tail lamps');
+  for (const tier of ['mobile', 'desktop']) {
+    const beam = lamps[tier];
+    assert.ok(beam.forward > 0 && beam.pavement > 0.7, tier + ' low beams reach the road');
+    assert.equal(beam.glass, 0, tier + ' low beams wash out the rear window');
+  }
+  console.log('PASS  both headlight cones cover the road and fall below rear glass at 15 m');
 
   // The old northern barriers snapped to both carriageways of the
   // Northeast Expressway and cut through traffic at the downtown seam.
