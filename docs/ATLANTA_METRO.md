@@ -53,6 +53,20 @@ the painted centers across the changing road width. When a lane opens or
 closes, cars enter or leave it where there is room for a vehicle. A shared
 map vertex connects the two stretches even when their centers are offset.
 
+A bridge can lose its shoulders without losing any lanes. Cars follow
+a gradual bend across that change, using up to nine metres on either
+side of the joint. This keeps neighboring cars from braking for each
+other. At curves, the path also accounts for the overlap between the
+ends of the inner lanes so cars keep moving forward. At crossings, the main thread and the traffic worker use the same
+sampled road heights. Cars can pass above or below each other when the
+paths have at least five metres of clearance throughout the overlap.
+Merging cars still share a reservation for the lane they enter.
+
+At a ramp the map connects to a point on the freeway centerline. NPCs
+follow the acceleration lane up to its last parallel sample, then join
+the adjacent through lane. They follow the reverse path at an exit.
+The merge tests check both sides of six- and nine-lane carriageways.
+
 At John Wesley Dobbs Avenue the shoulders now continue across the bridge.
 Six short map sections use fitted widths to keep transitions away from
 the barrier ends. The southbound lanes keep the same width across Edgewood
@@ -189,7 +203,9 @@ each wheel. Sound starts after a keyboard or touch gesture.
 ## Verification
 
 `npm run check` includes the route tests, mixed traffic, corner and merge checks
-and vehicle geometry at three distances. The city route test checks each of the
+and vehicle geometry at three distances. The traffic test drives six staggered
+cars across both ends of a bridge and checks that low crossings still block
+traffic in both versions of the simulation. The city route test checks each of the
 756 ordered pairs in both modes. The architecture test checks both levels of
 each design, each quality tier and every compact plot at two different origins.
 The spacing test samples each side of 472 km of surface streets in the

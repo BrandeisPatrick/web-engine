@@ -947,7 +947,9 @@ export class RoadNetwork {
       tpts,
       // A closure can replace tpts later. Its indices then no longer
       // refer to the original taper.
-      ...((runs || lanePts.length) && { taper: { pts: tpts, runs, lanePts } }),
+      ...((runs || lanePts.length || head.length || tail.length) && {
+        taper: { pts: tpts, runs, lanePts, rampStart: !!head.length, rampEnd: !!tail.length },
+      }),
       ths: th && head.map((q) => q.h).concat(th, tail.map((q) => q.h)),
     };
   }

@@ -61,12 +61,34 @@ try {
   if (args.all) {
     const graph = await page.evaluate(() => {
       const lanes = window.__sample.game.world.traffic._sim.lanes;
-      const main = lanes.filter(l => l.edge?.st.base === 'motorway' && !l.edge.st.link && !l.off);
-      return { count: main.length, dead: main.filter(l => !l.outs.length).map(l => [l.edge.name, l.id]) };
+      const onFreeway = l => l.edge?.st.base === 'motorway' && !l.edge.st.link && !l.off;
+      const main = lanes.filter(onFreeway);
+      const backwards = [], parallel = [];
+      let joins = 0;
+      for (const c of lanes) {
+        if (!c.conn) continue;
+        const a = lanes[c.src], b = lanes[c.dst];
+        if (!onFreeway(a) || !onFreeway(b)) continue;
+        joins++;
+        const dx = a.x.at(-1) - a.x.at(-2), dz = a.z.at(-1) - a.z.at(-2);
+        for (let i = 1; i < c.x.length; i++) {
+          if ((c.x[i] - c.x[i-1]) * dx + (c.z[i] - c.z[i-1]) * dz <= 0) backwards.push([c.id, i]);
+        }
+        // A pair of continuous carriageways with the same lane count
+        // should never require a car to wait for a parallel lane.
+        if (c.node.ends.length === 2 && a.n === b.n && c.turn === 'S' && a.edge.st.oneway && b.edge.st.oneway) {
+          for (const z of c.lz) if (z.lane.edge === a.edge || z.lane.edge === b.edge) parallel.push([c.id, z.lane.id]);
+        }
+      }
+      return { count: main.length, dead: main.filter(l => !l.outs.length).map(l => [l.edge.name, l.id]), joins, backwards, parallel };
     });
     assert.ok(graph.count > 0);
     assert.deepEqual(graph.dead, [], 'Freeway traffic must continue or have an exit to city streets');
     console.log('PASS  all', graph.count, 'mainline freeway lanes have an onward connection');
+    assert.ok(graph.joins > 0);
+    assert.deepEqual(graph.backwards, [], 'A through path doubled back at a freeway bend');
+    assert.deepEqual(graph.parallel, [], 'A through path crossed a parallel freeway lane');
+    console.log('PASS  all', graph.joins, 'through paths move forward and keep parallel lanes separate');
   }
 
   const map = page.locator('.cmap'), select = map.locator('select');

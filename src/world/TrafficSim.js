@@ -54,6 +54,7 @@ const AHEAD_R0 = 170, AHEAD_R1 = 360; // m: a freeway car may appear in view thi
 const AHEAD_KEEP = 640;     // ...and one in view on a freeway is kept to this distance, past the recycle radius
 const CELL = 32;            // collider grid cell
 const CONF_D = 3.0;         // connectors whose paths come closer than this conflict (car width + margin)
+const CONF_H = 5;           // m between driving surfaces to let traffic pass on separate levels
 const HSTEP_FINE = 1.5;     // m, spacing of the baked ground-height samples along a lane (kept where needed)...
 const HTOL = 0.015;         // ...m: samples dropped (spacing x2 / x4) where the straight line stays this close
 const KEY_OFF = 4096;
@@ -221,6 +222,20 @@ function laneY(L, s) {
   return h[i] + (h[i + 1] - h[i]) * u;
 }
 
+// Two paths can overlap on the map while crossing on different decks.
+// Require vertical clearance between the two height ranges. Include the
+// samples on either side of the overlap to cover the interpolated slope.
+function separateLevels(conn, other, s0 = 0, s1 = other.len) {
+  const a = conn.hy, b = other.hy;
+  let lo = a[0], hi = a[0];
+  for (let j = 1; j < a.length; j++) { lo = Math.min(lo, a[j]); hi = Math.max(hi, a[j]); }
+  const start = Math.max(0, Math.floor(s0 * other.hk));
+  const end = Math.min(b.length - 1, Math.ceil(s1 * other.hk));
+  let min = b[start], max = b[start];
+  for (let j = start + 1; j <= end; j++) { min = Math.min(min, b[j]); max = Math.max(max, b[j]); }
+  return lo - max >= CONF_H || min - hi >= CONF_H;
+}
+
 function ptSegD2(px, pz, ax, az, bx, bz) {
   const dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz;
   let t = L2 > 1e-9 ? ((px - ax) * dx + (pz - az) * dz) / L2 : 0;
@@ -251,6 +266,7 @@ function nearest(ls, x, z, atEnd) {
 const lineAngle = (ax, az, bx, bz) => { const d = Math.abs(ax * bx + az * bz); return Math.acos(Math.min(1, d)); };
 /** Half width of a road style's lanes (the paved width less parking lanes and shoulders). */
 const laneFrame = (st) => Math.max(1.3, st.hw - st.parkW - (st.sh ? (st.sh[0] + st.sh[1]) / 2 : 0));
+const laneShift = (st) => st.sh ? (st.sh[0] - st.sh[1]) / 2 : 0;
 /** [lanes forward, lanes backward] for a road style (same rule as the lane builder). */
 function laneSplit(st) {
   // Keep the painted spacing on wide freeways (Atlanta has up to nine
@@ -347,8 +363,8 @@ export class TrafficSim {
         st: { minor: st.minor, base: st.base, hw: st.hw, parkW: st.parkW, sh: st.sh, lanes: st.lanes, oneway: st.oneway, link: st.link, markings: st.markings },
       };
       if (R.taper?.pts !== pts) { out.push(road); continue; }
-      const { runs, lanePts } = R.taper;
-      if (!runs) { out.push({ ...road, lanePts }); continue; }
+      const { runs, lanePts, rampStart, rampEnd } = R.taper;
+      if (!runs) { out.push({ ...road, lanePts, rampStart, rampEnd }); continue; }
       // Split where a full lane opens or closes. Keep the surviving
       // centres fixed by counting the unavailable strip as shoulder.
       for (const { start, end, left, right } of runs) {
@@ -379,17 +395,21 @@ export class TrafficSim {
     this._buildGraph();
     if (this.anticipate) this._previewLanes();
     const t1 = performance.now();
+    // Conflict checks use the same sampled heights in the host and worker.
+    if (this.baked) this._attachHeights(this.baked); else this._bakeHeights();
+    const t2 = performance.now();
+    this._buildConflicts();
+    this._buildZones();
+    this._laneHash = null; // the placement grid is only needed while building
+    const t3 = performance.now();
     this._buildControls();
     this._buildSpawnPoints();
     this._buildArea();
-    const t2 = performance.now();
-    if (this.baked) this._attachHeights(this.baked); else this._bakeHeights();
-    const t3 = performance.now();
     this._buildVehicles();
     this._spawnInitial();
     this.stats.buildMs = Math.round(performance.now() - t0);
-    this.stats.graphMs = Math.round(t1 - t0);
-    this.stats.heightMs = Math.round(t3 - t2);
+    this.stats.graphMs = Math.round(t1 - t0 + t3 - t2);
+    this.stats.heightMs = Math.round(t2 - t1);
     return true;
   }
 
@@ -459,14 +479,19 @@ export class TrafficSim {
         for (let q = start + 1; q < k; q++) { const i = ids[q].i, v = R.lanePts?.[i] || R.pts[i]; pts.push([v[0], v[1]]); if (hs) hs.push(R.hs[i] || 0); }
         pts.push(R.lanePts?.[ids[k].i] || [b.x, b.z]);
         if (hs) hs.push(P[ids[k].id].h);
-        start = k;
         const cum = cumPts(pts), len = cum[cum.length - 1];
+        // The last diagonal of an auxiliary lane ties its graph to the
+        // freeway centre line. Start the turn at the last parallel sample.
+        // A width-based trim alone can send cars into an interior lane.
+        const trimA = R.rampStart && !start && pts.length > 2 ? cum[1] : 0;
+        const trimB = R.rampEnd && k === ids.length - 1 && pts.length > 2 ? len - cum[cum.length - 2] : 0;
+        start = k;
         if (len < 0.4 || (a === b && len < 8)) continue;
         const e = {
           id: edges.length, pts, cum, len, a, b, st, bridge: !!R.bridge, filler: !!R.filler,
           rank: RANK[st.base] ?? 1, hw: st.hw,
           v0: R.filler ? 12 : (st.link ? Math.min(17, (SPEED[st.base] || 11) * 0.8) : (SPEED[st.base] || 11)) * (R.bridge && st.base === 'motorway' ? 1.05 : 1),
-          trimA: 0, trimB: 0, name: R.name, hs,
+          trimA, trimB, name: R.name, hs,
         };
         edges.push(e);
         const dA = Math.min(6, len * 0.5), pA = pointAt(pts, cum, dA), pB = pointAt(pts, cum, len - dA);
@@ -492,10 +517,24 @@ export class TrafficSim {
         let t = 0;
         if (r > 0) t = n.ends.length >= 3 ? r + (end.e.st.markings === 1 ? 4.4 : 0.8) : r * 0.8;
         t = Math.max(t, acute);
-        if (n.ends.length === 2 && r === 0 && !acute) { // lane-count change at a continuation: taper over the connector
+        if (n.ends.length === 2 && r === 0 && !acute) { // a continuation: taper changes over the connector
           const o = n.ends[0] === end ? n.ends[1] : n.ends[0];
           const dl = Math.abs(laneSplit(end.e.st)[end.start ? 1 : 0] - laneSplit(o.e.st)[o.start ? 0 : 1]) + Math.abs(laneSplit(end.e.st)[end.start ? 0 : 1] - laneSplit(o.e.st)[o.start ? 1 : 0]);
           if (dl > 0) t = Math.min(16, 8 + 4 * dl);
+          else {
+            // A shoulder can end without losing a lane. Taper the shift
+            // so each car stays clear of the neighboring lane.
+            // On a bend the inner lane ends overlap by up to the half
+            // width times the sine of the deflection. Leave room for a
+            // forward curve there and keep the middle of short sections.
+            const a = end.e.st, b = o.e.st;
+            if (end.start !== o.start && a.oneway && b.oneway &&
+                a.base === 'motorway' && b.base === 'motorway' && !a.link && !b.link) {
+              const shift = Math.abs(laneFrame(a) - laneFrame(b)) + Math.abs(laneShift(a) - laneShift(b));
+              const overlap = Math.max(a.hw, b.hw) * Math.abs(end.dx * o.dz - end.dz * o.dx);
+              if (shift > 0.05 || overlap > 1e-3) t = Math.min(end.e.len / 3, shift > 0.05 ? 9 : 1 + overlap);
+            }
+          }
         }
         end.trim = t;
         if (end.start) end.e.trimA = Math.max(end.e.trimA, t); else end.e.trimB = Math.max(end.e.trimB, t);
@@ -508,7 +547,7 @@ export class TrafficSim {
       const avail = Math.max(0, e.len - 1.2);
       if (tA + tB > avail) { const k = avail / (tA + tB); tA *= k; tB *= k; }
       const centre = cutPolyline(e.pts, e.cum, tA, e.len - tB);
-      const st = e.st, ch = laneFrame(st), f = st.sh ? (st.sh[0] - st.sh[1]) / 2 : 0; // f: the lane frame's shift (shoulders)
+      const st = e.st, ch = laneFrame(st), f = laneShift(st);
       let nf, nb, w;
       [nf, nb] = laneSplit(st);
       w = st.oneway ? (2 * ch) / nf : ch / nf;
@@ -573,11 +612,6 @@ export class TrafficSim {
         }
       }
     }
-    this._buildConflicts();
-    this._buildZones();
-    // Only the builder needs a hash of every lane segment. Keeping it here
-    // also retained a second copy on the worker's host for the entire drive.
-    this._laneHash = null;
     this.stats.nodes = nodes.length; this.stats.edges = edges.length; this.stats.lanes = this.laneCount; this.stats.connectors = nConn;
   }
 
@@ -654,7 +688,8 @@ export class TrafficSim {
         if (A.bb[1] < B.bb[0] || B.bb[1] < A.bb[0] || A.bb[3] < B.bb[2] || B.bb[3] < A.bb[2]) continue;
         // straight pairs: centrelines 2.5 m apart are fine; turning bodies sweep wider
         const dd = A.turn === 'S' && B.turn === 'S' ? 2.5 * 2.5 : D2;
-        if (A.dst === B.dst || polyMinD2(A, B, dd) < dd) { A.conf.push(B.id); B.conf.push(A.id); n++; }
+        if (A.dst !== B.dst && (polyMinD2(A, B, dd) >= dd || separateLevels(A, B))) continue;
+        A.conf.push(B.id); B.conf.push(A.id); n++;
       }
     }
     this.stats.conflicts = n;
@@ -686,6 +721,7 @@ export class TrafficSim {
       for (const [id, r] of hit) {
         const M = lanes[id];
         if (r[1] < 2.5) continue; // grazes the very start of a lane (exit of the same junction): ignore
+        if (separateLevels(C, M, r[0], r[1])) continue;
         const z = { lane: M, conn: C, s0: Math.max(0, r[0]), s1: Math.min(M.len, r[1]) };
         C.lz.push(z);
         (M.zones || (M.zones = [])).push(z);

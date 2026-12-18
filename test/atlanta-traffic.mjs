@@ -2,6 +2,7 @@
 // Compare driver behaviour with a fixed seed, lane geometry and starting speeds.
 import assert from 'node:assert/strict';
 import { TrafficSim, TRAFFIC_TYPES, VEHICLE_SPECS, makeVehicleGeometry, pickVehicleColor } from '../src/world/index.js';
+import { BRIDGE } from '../src/world/standard.js';
 import { registerMetroFleet, metroMix } from '../samples/atlanta-drive/traffic-fleet.js';
 
 registerMetroFleet();
@@ -64,6 +65,75 @@ const curve = run(bend, true), merge = run(ramp, true);
 assert.ok(curve.apex < run(bend, false).apex * 0.75 && curve.peak < 3.5 && curve.slow > 4);
 assert.ok(merge.closest > run(ramp, false).closest + 3 && merge.slow > 4 && merge.peak < 4);
 console.log('PASS bend approach and merging clearance', curve.apex.toFixed(1), 'm/s,', merge.closest.toFixed(1), 'm');
+
+// Six unchanged through lanes, a short bridge without shoulders, then
+// back to the original cross-section. The centres shift by 90 cm. Each
+// car must continue in its lane without yielding to a parallel car.
+{
+  const deck = { ...st, lanes: 6, hw: 11.1, sh: [0,0], markings: 2 };
+  const approach = { ...deck, hw: 13.2, sh: [1.2,3] };
+  const roads = [
+    { pts: [[0,0],[0,-140]], st: approach },
+    { pts: [[0,-140],[0,-168]], st: deck },
+    { pts: [[0,-168],[0,-420]], st: approach },
+  ];
+  const sim = new TrafficSim({ ...options, roads, count: 6, seed: 24, anticipate: true });
+  sim.build();
+  assert.equal(sim.stats.zones, 0);
+  assert.equal(sim.stats.connectors, 12);
+  for (const l of sim.lanes) l.veh = [];
+  sim._touched.length = 0;
+  sim.vehicles.forEach((v,i) => {
+    sim._place(v, { lane: i, s: 45 + i * 6 });
+    Object.assign(v, { active: true, v: 23, drv: 1, T: 1.6, amax: 2 });
+  });
+  for (let i = 0; i < 390; i++) {
+    sim.update(1 / 60);
+    for (const v of sim.vehicles) {
+      assert.ok(v.acc > -2, 'no emergency brake for the next lane');
+      assert.ok(Math.abs(v.fx) < 0.15, 'shallow steering through the shoulder transition');
+    }
+  }
+  sim.vehicles.forEach((v,i) => assert.ok(v.z < -185 && sim.lanes[v.lane].k === i));
+  console.log('PASS six parallel lanes across both ends of a narrow bridge');
+}
+
+// At the same width, even a gentle bend makes the inner lane ends
+// overlap. Every sample must progress in the direction of travel.
+for (const x of [-12, 12]) {
+  const wide = { ...st, lanes: 6, hw: 11.1, sh: [0,0], markings: 2 };
+  const roads = [{ pts: [[0,100],[0,0]], st: wide }, { pts: [[0,0],[x,-100]], st: wide }];
+  const sim = new TrafficSim({ ...options, roads, anticipate: true });
+  sim.build();
+  assert.equal(sim.stats.connectors, 6);
+  for (const c of sim.lanes.filter(l => l.conn)) {
+    assert.equal(sim.lanes[c.src].k, sim.lanes[c.dst].k);
+    assert.ok(c.z.every((z,i) => !i || z < c.z[i - 1]), 'forward progress across the inner bend');
+  }
+}
+console.log('PASS forward travel in every lane on left and right freeway bends');
+
+// A through connector crosses either a single uninterrupted road or
+// another connector. A crest under the deck can reduce the clearance
+// even when both ends of the lower road have enough room.
+const clearance = BRIDGE.clear.road;
+for (const split of [false, true]) for (const [height, crest] of [[0,0], [clearance-0.1,0], [clearance,0], [7,0], [7,2.5]]) {
+  const lane = { ...st, hw: 1.85, lanes: 1, sh: [0,0], markings: 2 };
+  const span = (a,b) => ({ pts: [[0,a],[0,b]], st: lane, bridge: true, hs: [height,height] });
+  const roads = [span(80, 0), span(0, -80)];
+  if (split) roads.push({ pts: [[-80,0],[0,0]], st: lane }, { pts: [[0,0],[80,0]], st: lane });
+  else roads.push({ pts: [[-80,0],[80,0]], st: lane });
+  const groundAt = (x,z,y) => y >= 3 ? height : crest * Math.max(0, 1 - Math.abs(x) / 30);
+  const host = new TrafficSim({ ...options, roads, groundAt });
+  host.build();
+  const worker = new TrafficSim({ roads, count: 2, seed: options.seed, baked: host.baked });
+  worker.build();
+  for (const graph of [host, worker]) {
+    assert.equal(graph.stats.zones > 0, height - crest < clearance);
+    if (split) assert.equal(graph.stats.conflicts > 0, height - crest < clearance);
+  }
+}
+console.log('PASS crossing reservations respect deck clearance on host and worker');
 
 // The first active slots on a sparse road must not all be allocated to the
 // first model. GPU instances and simulation ids must remain in identical order.

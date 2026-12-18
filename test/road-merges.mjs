@@ -149,6 +149,33 @@ check('deck: no end cap where the ramps join', D.on.joined[1] && D.off.joined[0]
   check('the taper cannot reopen a closed section', cut.length === 1 && cut[0].pts.length === 2);
 }
 
+// On wide carriageways, the diagonal from an auxiliary lane to the
+// shared graph vertex can cross several lanes. Only the nearest lane
+// participates in the merge or exit, on either side of the freeway.
+for (const n of [6, 9]) for (const side of [-1, 1]) {
+  const { roads } = structuredClone(fixture);
+  for (const r of roads) {
+    if (r.c === 'motorway') r.l += n - 3;
+    for (const p of r.p) p[0] *= side;
+  }
+  const net = new RoadNetwork({ roads, rail: [], raster: null, isWater: () => false, surface: null });
+  net.prepare(); net.build();
+  const sim = new TrafficSim({ roads: TrafficSim.roadsFrom(net), count: 2, groundAt: () => 0 });
+  sim.build();
+  const L = sim.lanes, k = side > 0 ? n - 1 : 0;
+  const moves = L.filter(c => c.conn && L[c.src].edge.st.base === 'motorway' &&
+    L[c.dst].edge.st.base === 'motorway' && L[c.src].edge.st.link !== L[c.dst].edge.st.link);
+  const joins = moves.filter(c => L[c.src].edge.st.link);
+  check(`${n} lanes, ${side > 0 ? 'right' : 'left'} ramps keep their direction and yield in the adjacent lane`,
+    moves.length === 2 && joins.length === 1 && joins[0].conf.some(id => L[id].dst === joins[0].dst) &&
+    moves.every(c => {
+      const target = L[c.src].edge.st.link ? L[c.dst] : L[c.src];
+      return target.k === k && c.turn === 'S' && c.v0 === Math.min(L[c.src].v0, L[c.dst].v0) &&
+        c.lz.every(z => z.lane.k === k) &&
+        c.z.every((z,i) => !i || z < c.z[i - 1]);
+    }));
+}
+
 // A short bridge segment of I-20 has an endpoint near either neighbour.
 // Only a second road running alongside a lane should disable that lane.
 {
