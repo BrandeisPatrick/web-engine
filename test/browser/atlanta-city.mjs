@@ -104,13 +104,17 @@ try {
       levels.push([menu.value,surface.value,g.shell.settings.get('pavement')]);
     }
     const {probe}=g.dress.reflection;
+    const set=g.world.mat.facadeSet;
+    const glass=[set.facade,set.windows,set.relief].filter(Boolean);
     const plants=g.world.group.getObjectByName('veg-stone-slope');
-    return {levels, buildings:probe.items[0].mesh.count, trees:probe.items[1]?.mesh.geometry.instanceCount,
+    return {levels, shared:glass.length>=2 && glass.every(m=>m.userData.atlBlock && m.userData.atlGlass),
+      buildings:probe.items[0].mesh.count, trees:probe.items[1]?.mesh.geometry.instanceCount,
       hillside:plants?.geometry.instanceCount, gear:document.querySelector('.at-ratio .gear')?.textContent,
       exposure:g.engine.renderer.getContext().getError()};
   });
   assert.deepEqual(graphics.levels,[['wet',1,'damp'],['damp',.82,'damp'],['dry',0,'dry'],['wet',1,'wet'],['damp',.82,'damp']]);
   assert.ok(graphics.buildings>0 && graphics.trees>0 && graphics.hillside>0);
+  assert.equal(graphics.shared,true,'all visible building materials use the street grid for glass');
   assert.equal(graphics.exposure,0);
   assert.match(graphics.gear,/^D[1-9]$/);
   console.log('PASS  reflected city and trees, hillside, gear display and all three surfaces on a touch screen');

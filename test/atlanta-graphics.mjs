@@ -4,7 +4,8 @@
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { ColliderGrid } from '../src/physics/spatial.js';
-import { streetField } from '../samples/atlanta-drive/street-field.js';
+import { streetField, streetLight } from '../samples/atlanta-drive/street-field.js';
+import { glazing } from '../samples/atlanta-drive/glazing.js';
 import { panorama } from '../samples/atlanta-drive/panorama.js';
 import { tireSpray, waterAt } from '../samples/atlanta-drive/spray.js';
 import { graniteDome } from '../samples/atlanta-drive/metro/mountain.js';
@@ -47,6 +48,33 @@ for(const [id,type] of [['v8-coupe','coupe'],['pickup-crew','pickup-crew'],['cro
   assert.ok(b.boundingSphere.radius>0&&Number.isFinite(b.boundingSphere.radius));
 }
 console.log('PASS all four cars use their original body mesh with bounded new details and working brake attributes');
+
+{
+  const set={facade:new THREE.MeshPhysicalMaterial(), windows:new THREE.MeshPhysicalMaterial(),
+    relief:new THREE.MeshPhysicalMaterial()};
+  const world={atmo:{sunDir:new THREE.Vector3(0,1,0)},colliders:new ColliderGrid(),
+    mat:{facade:set.facade,facadeWin:set.windows,facadeSet:set}};
+  // Match the real order of the two material hooks. Reapplying the finish
+  // must not compound the light or request another texture.
+  glazing(set);
+  const lighting=streetLight({world,camera:{position:new THREE.Vector3()},S:{atl:{treeShadows:true}}});
+  const hooks=Object.values(set).map(m=>m.onBeforeCompile);
+  glazing(set);
+  assert.deepEqual(Object.values(set).map(m=>m.onBeforeCompile),hooks);
+  lighting.update();
+  for(const mat of Object.values(set)){
+    const shader={uniforms:{},fragmentShader:'#include <common>\ndiffuseColor.rgb *= fCol;\n#include <lights_fragment_end>'};
+    mat.onBeforeCompile(shader);
+    const maps=Object.values(shader.uniforms).filter(u=>u.value?.isTexture);
+    assert.deepEqual(maps,[lighting.uniforms.uAtlBlock]);
+    assert.equal(shader.uniforms.uAtlCentre,lighting.uniforms.uAtlCentre);
+    assert.equal(shader.fragmentShader.split('uniform sampler2D').length,2);
+    assert.ok(shader.fragmentShader.includes('#define ATL_WINDOW_FIELD'));
+    mat.dispose();
+  }
+  lighting.dispose();
+  console.log('PASS office glass and wall shading use one live street texture on every facade material');
+}
 
 {
   const grid = new ColliderGrid();

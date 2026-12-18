@@ -264,6 +264,14 @@ district lighting packs are required. Room lighting falls off at the
 window edges and behind partitions. Narrow details fade as they approach
 the size of a pixel to keep distant rooms steady while driving.
 
+The closest windows reuse the street grid for reflections. The shader
+tests the reflected direction against building and tree heights, then
+fades out before it reaches the grid boundary. Reflected window lights
+approximate the opposite wall. The room behind the glass moves separately.
+For office windows the opening in the wall texture sets the proportions
+of the blind, desk and light spilling from the hallway. The shelf and
+hallway are at different depths. This adds no texture requests or passes.
+
 The four cars have individual trim built into their own body meshes.
 On the coupe the spoiler has a separate bank of brake LEDs beneath it.
 The pickup has ribbed steps and tie-downs on its bed rails. Each car uses
