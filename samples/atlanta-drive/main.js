@@ -115,7 +115,13 @@ startCity({
   cars: () => F.cars.map(c => drivable({ ...c, engine: atlantaEngine(c), color: c.id === 'pickup-crew' ? 0x295775 : c.color })),
   sound: game => driveSound(game, { surfaces: true }),
   rig: {
-    options: { thinKinds: [2, 3, 'vehicle'], feel: 'road' },
+    // Keep the horizon steady at speed. The suspension and follow spring
+    // still respond to the road. Only impacts get a short camera kick.
+    options: {
+      thinKinds: [2, 3, 'vehicle'], relativeAim: true, shakeScale: 0,
+      feel: reduceMotion ? { surge: 0, sway: 0, tilt: 0, heave: 0 } : 'road',
+      traumaShake: reduceMotion ? { pitch: 0, yaw: 0, roll: 0 } : { pitch: .007, yaw: .007, roll: .008 },
+    },
     // A closer tracking shot in town. Keep the tires in frame at rest and
     // open up the lens with road speed for the longer sight lines on I-85.
     frameCar(rig, player) {
