@@ -47,7 +47,7 @@ startCity({
         postfx: { ssr: { scale: 0.48, maxPixels: 520000, steps: 23, refine: 4, maxDistance: 112,
             thickness: 0.43, thicknessScale: 0.001, maxRoughness: 0.37, edgeFade: 0.135, jitter: false, denoise: 2.5 },
           motionBlur: reduceMotion ? 0 : { strength: .46, shutter: 1/36, maxBlur: 18, samples: 6 },
-          taa: { stillGamma: 2.1, gamma: 0.82, blend: 0.905, motionBlend: 0.60 },
+          taa: { stillGamma: 2.1, gamma: 0.82, blend: 0.905, motionBlend: 0.60, stableReflections: true },
           jitterPattern: [[-7, -1], [1, -5], [5, 3], [-3, 7], [-5, -3], [3, -7], [7, 1], [-1, 5]].map(([x, y]) => [x / 38, y / 38]),
           // Sample the gaps between near trees and bridge columns more closely.
           // Shorter history keeps a shaft from following the car out of shade.

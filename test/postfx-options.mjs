@@ -321,17 +321,29 @@ const stub = (maxSamples = 4, caps = {}) => {
     gfx.set('taa.blend', 0.85); gfx.set('taa.historyFormat', 'r11g11b10');
     check("set('taa.*') reaches the live pass", gfx.taaPass.blend === 0.85 && gfx.taaPass.historyFormat === 'r11g11b10');
     const plain = gfx.taaPass.material.fragmentShader;
+    check('TAA: reflection stabilization defaults off', !gfx.get('taa.stableReflections') && !plain.includes('reflectedSpread'));
+    gfx.set('taa.stableReflections', true);
+    check('TAA: reflection spread uses the existing reflection and vanishes on a ray miss',
+      gfx.taaPass.stableReflections && gfx.taaPass.material.fragmentShader.includes('fwidth( tm( ssrC.rgb ) )')
+      && gfx.taaPass.material.fragmentShader.includes('0.15 * ssrC.a')
+      && gfx.taaPass.material.fragmentShader.includes('0.5, length( vel * uRes )'));
+    const v = gfx.taaPass.material.version;
+    gfx.set('taa.stableReflections', true);
+    check('TAA: keeping the same reflection setting avoids recompilation', v === gfx.taaPass.material.version);
     gfx.set('taa.stillGamma', 1.7);
     check('TAA: speed-dependent variance is optional', gfx.taaPass.material.fragmentShader.includes('mix( uStillGamma, uGamma'));
     gfx.set('taa.motionBlend', 0.7);
     check('TAA: motion can cap history before depth rejection', gfx.taaPass.material.fragmentShader.includes('min( uBlend, uMotionBlend )'));
     check('TAA: invalid motion weights rejected', throws(() => gfx.set('taa.motionBlend', -1)) && throws(() => gfx.set('taa.motionBlend', NaN)));
     gfx.taaPass.setUpscale(600, 338);
+    check('TAA: reflection stabilization survives a scale change with other settings enabled',
+      gfx.taaPass.material.fragmentShader.includes('reflectedSpread') && gfx.taaPass.material.fragmentShader.includes('mix( uStillGamma, uGamma'));
     check('TAA: speed-dependent variance survives an adaptive step', gfx.taaPass.material.fragmentShader.includes('vel * uRes'));
     check('TAA: upscaling keeps the motion cap', gfx.taaPass.material.fragmentShader.includes('min( uBlend, uMotionBlend )'));
     gfx.set('taa.motionBlend', 1);
     gfx.taaPass.setUpscale(0);
     gfx.set('taa.stillGamma', 0);
+    gfx.set('taa.stableReflections', false);
     check('TAA: clearing the option restores the original resolve', gfx.taaPass.material.fragmentShader === plain);
     gfx.setGBuffer(false);
     check('setGBuffer(false): forward targets back, TAA gone, aa auto', gfx.gbuffer === null && gfx.taaPass === null && gfx.history === null && gfx.aa === 'auto' && gc.passes.length === 5 && gc.readBuffer.samples === 4 && gc.readBuffer.depthTexture !== null);

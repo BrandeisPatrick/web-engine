@@ -49,6 +49,8 @@
 // before the resolve: one tSSR fetch at the pixel, applied to the centre and to every neighbourhood tap before the
 // YCoCg conversion, so the variance clip box contains the reflection (clipped toward a neighbourhood without it, a
 // history with reflections would flicker), and to the fresh-frame output. Without it the shader text is 0.7.0's.
+// stableReflections (off): include the local variation of reflected radiance in the variance clip on surfaces
+// moving less than half an output pixel per frame. Uses the existing sample, including when the resolve upscales.
 // TAA_SSR_REUSE (inside the TAA_SSR fetch block; an SSR pass with interval > 1, see SSRPass "Reuse"): the buffer may
 // have been traced uSsrAge frames ago, so the fetch reads at vUv - velocity * uSsrAge + uSsrShift (the pixel's own
 // G-buffer velocity where it wrote one, else 0; uSsrShift = (this frame's jitter - the traced frame's) / size, in uv).
@@ -408,6 +410,20 @@ function withStillGamma(frag) {
     '* mix( uStillGamma, uGamma, smoothstep( 0.08, 1.1, length( vel * uRes ) ) ), vec3( 1e-5 )');
 }
 
+// Every tap above shares one reflection. On a flat surface, the variance
+// can be zero even where jitter moves a reflection over a bright window.
+// Measure the change across two output pixels (one half-resolution texel)
+// in the same tone space. Cap it by the current ray's weight so a miss drops
+// all extra history at once. Evaluate derivatives outside divergent branches.
+function withStableReflections(frag) {
+  return replaceOnce(frag, ', v = h - mean, k = abs( v / ext );', /* glsl */`;
+    #ifdef TAA_SSR
+      vec3 reflectedSpread = min( vec3( 0.15 * ssrC.a ), 2.0 * fwidth( tm( ssrC.rgb ) ) );
+      ext = max( ext, reflectedSpread * ( 1.0 - smoothstep( 0.02, 0.5, length( vel * uRes ) ) ) );
+    #endif
+      vec3 v = h - mean, k = abs( v / ext );`);
+}
+
 /** @internal `text` with `from` replaced by `to`, exactly once (a derived shader text must not silently miss its anchor). */
 export function replaceOnce(text, from, to) {
   const i = text.indexOf(from);
@@ -436,7 +452,7 @@ export class TAAPass extends Pass {
    * @param {import('../CameraHistory.js').CameraHistory} history
    * @param {import('../GBuffer.js').GBuffer} gbuffer velocity + normal (flags) attachments
    * @param {object} [o] blend (0.9), motionBlend (1), stillGamma (0), clamp ('variance'), gamma (1), sharpen (0), filter ('catmull-rom'),
-   *   historyFormat ('rgba16f'), reject ('quad'), velocityFirst (false), snap (false), ao (false)
+   *   historyFormat ('rgba16f'), reject ('quad'), velocityFirst (false), snap (false), ao (false), stableReflections (false)
    */
   constructor(camera, history, gbuffer, o = {}) {
     super();
@@ -450,6 +466,7 @@ export class TAAPass extends Pass {
     this.gamma = o.gamma ?? 1;
     this._stillGamma = o.stillGamma ?? 0;
     this._motionBlend = o.motionBlend ?? 1;
+    this._stableReflections = !!o.stableReflections;
     /** Sharpening of the current sample (0 = off). */
     this.sharpen = o.sharpen ?? 0;
     this._clamp = check(o.clamp ?? 'variance', TAA_CLAMPS, 'clamp');
@@ -528,6 +545,14 @@ export class TAAPass extends Pass {
     this._stillGamma = v;
     if (change) { this._syncText(); this.material.needsUpdate = true; }
   }
+  /** Include the local spread of reflected light in the variance clip at rest. */
+  get stableReflections() { return this._stableReflections; }
+  set stableReflections(v) {
+    if (this._stableReflections === !!v) return;
+    this._stableReflections = !!v;
+    this._syncText();
+    this.material.needsUpdate = true;
+  }
   /** 'variance' | 'minmax' */
   get clamp() { return this._clamp; }
   set clamp(v) { this._clamp = check(v, TAA_CLAMPS, 'clamp'); this._syncDefines(); }
@@ -597,7 +622,8 @@ export class TAAPass extends Pass {
   _syncText() {
     const up = this._inW > 0, ao = this._aoOn;
     const frag = up ? (ao ? TAA_UPSCALE_AO_FRAGMENT : TAA_UPSCALE_FRAGMENT) : (ao ? TAA_AO_FRAGMENT : TAA_SHADER.fragmentShader);
-    const resolved = this._stillGamma > 0 ? withStillGamma(frag) : frag;
+    const base = this._stableReflections ? withStableReflections(frag) : frag;
+    const resolved = this._stillGamma > 0 ? withStillGamma(base) : base;
     // Release stale panes before they streak into the next window. Apply
     // the cap before rejection so a disocclusion still discards all history.
     this.material.fragmentShader = this._motionBlend >= 1 ? resolved : replaceOnce(

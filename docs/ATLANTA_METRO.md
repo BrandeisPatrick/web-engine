@@ -212,6 +212,13 @@ a screen-space reflection pass capped at 520,000 pixels. The mobile preset
 uses the car’s local reflection texture for nearby puddles. Surfaces can
 reflect objects outside the screen more approximately than those on screen.
 
+On desktop, `taa.stableReflections` helps a light reflected in a puddle
+stay steady when you stop. The renderer estimates how much the reflected
+light varies between neighboring pixels. It can then retain fine highlights
+through small changes in the camera sample. This correction fades out by
+half a pixel of motion per frame. A missed reflection gets no correction.
+It uses the existing reflection sample. Other games default to off.
+
 The four cars reflect a small view of the surrounding buildings and trees,
 including those behind the camera. It uses the existing building shells
 and tree atlas at 208 × 208 pixels on desktop and 128 × 128 on mobile.
