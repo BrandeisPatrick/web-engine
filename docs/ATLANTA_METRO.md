@@ -324,6 +324,12 @@ selects the design so it stays fixed as cars switch detail levels.
 Identical paint can yield the same registration. These details share
 existing meshes and require no extra model or image requests.
 
+The Fold pickup has pressed tailgate panels with separate surface normals,
+brushed metal, a recessed handle and a plate on each bumper. At night, two
+overlapping beams brighten the road beneath the traffic. They multiply
+the local road colour so markings and wet patches stay visible. The lamps
+use the existing traffic meshes and fade above the road to limit glare.
+
 ## Verification
 
 `node test/atlanta-graphics.mjs` checks the stability of the street shade

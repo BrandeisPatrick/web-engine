@@ -1,4 +1,50 @@
 import { fleetTags, tagSurface } from './tags.js';
+import { CustomBlending, DstColorFactor, OneFactor, ZeroFactor } from 'three';
+
+// Two dipped beams overlap down the lane. Use the road's own linear
+// radiance as the source factor, preserving seams, wet patches and
+// paint instead of laying a white oval over the surface.
+function passingLights(traffic) {
+  const lamp=traffic?.pools?.material;
+  if(!lamp || lamp.userData.atlDipped)return;
+  lamp.userData.atlDipped=true;
+  lamp.blending=CustomBlending;
+  lamp.blendSrc=DstColorFactor;
+  lamp.blendDst=OneFactor;
+  lamp.blendSrcAlpha=ZeroFactor;
+  lamp.blendDstAlpha=OneFactor;
+  lamp.fragmentShader=/* glsl */`
+    uniform float uK;
+    varying vec2 vU;
+    void main(){
+      float t=vU.y;
+      float lateral=vU.x*2.-1.-.055*t;
+      float width=.108+t*.36;
+      float dist=(abs(lateral)-.266)/width;
+      float focus=exp2(-dist*dist*1.18);
+      float core=smoothstep(0.,.23,t)*(1.-smoothstep(.31,.91,t));
+      float spill=smoothstep(.01,.19,t)*(1.-smoothstep(.58,1.,t));
+      spill*=1.-smoothstep(.39,.925,abs(lateral));
+      float both=core*focus*12.8+4.5*spill;
+      gl_FragColor=vec4(vec3(1.,.967,.899)*uK*both,1.);
+    }`;
+  lamp.needsUpdate=true;
+  const beam=traffic.beams?.material;
+  if(!beam)return;
+  beam.vertexShader=beam.vertexShader.replace('varying float vT;', 'varying float vT, vHeight;')
+    .replace('vT = clamp','vHeight=position.y; vT = clamp');
+  beam.fragmentShader=/* glsl */`
+    uniform float uK;
+    varying float vT, vHeight;
+    varying vec3 vN,vV;
+    void main(){
+      float core=abs(dot(normalize(vN),normalize(vV)));
+      float cutoff=1.-smoothstep(.003,.042,(vHeight-.035)/max(.3,15.*vT));
+      float fade=smoothstep(0.,.042,vT)*(1.-vT)*(1.-vT);
+      gl_FragColor=vec4(vec3(1.,.963,.893)*uK*cutoff*fade*(.14+.42*core),1.);
+    }`;
+  beam.needsUpdate=true;
+}
 
 // The nearest traffic can share the driver's hemispherical reflection.
 // Keep one surface per family of instances, including their original
@@ -27,7 +73,8 @@ const ROAD_LIGHT = /* glsl */`
     // the sill. Bend the reflection in each instance's local frame.
     float pane=max(0.,vAtlVehicle.z);
     float lens=clamp(-vAtlVehicle.z,0.,1.);
-    float coat=max(vPaint,pane);
+    float steel=step(13.5,vehId)*step(.75,vSurf.y)*step(.13,vSurf.z)*(1.-step(.19,vSurf.z));
+    float coat=max(max(vPaint,pane),.86*steel);
     vec3 bend=vec3(0.);
     bend.xz=vec2(axis.y,-axis.x)*vObjPos.x*(.15+.09*abs(vObjPos.x))+axis*.026*vObjPos.z;
     bend.y=(1.-abs(n.y))*(.38*(y-.68)+.064*sin(y*13.7)-.036*cos(y*23.));
@@ -49,6 +96,12 @@ const ROAD_LIGHT = /* glsl */`
     vec3 world=street.rgb+sky*(.36+.43*(1.-ray.y))*day*(1.-street.a);
     vec3 base=vec3(.055,.064,.078)*(.22+.78*day)*(1.-.64*shelter)*smoothstep(-.67,-.02,r.y);
     vec3 colour=mix(base,world,above);
+    if (steel>.5) {
+      // Wider reflections and a brushed finish on the bare, folded metal.
+      float strip=1.-smoothstep(.03,.32,abs(ray.y-.105));
+      vec3 soft=vec3(.051,.062,.075)+vec3(.044,.046,.05)*strip;
+      colour=mix(soft*(.1+.9*day),colour,.56);
+    }
     float shadowed=(1.-smoothstep(.15,.84,y))*.21+shelter*.155;
     float blend=nearCar*(1.-.62*uAtlNight);
     float cut=nearCar*coat*(.45+.46*mix(1.,street.a,above));
@@ -95,6 +148,7 @@ if(aLamp>1.5 && aLamp<2.5){
 `;
 
 export function trafficFinish(traffic, uniforms, desk) {
+  passingLights(traffic);
   if (!traffic?.materialHD && !traffic?.parkedMatHD) return;
   const { materialHD, glassHD, parkedMatHD, parkedGlassHD }=traffic;
   if ((materialHD||parkedMatHD).userData.atlTraffic) return;

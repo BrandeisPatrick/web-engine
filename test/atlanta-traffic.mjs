@@ -35,6 +35,22 @@ for (const type of Object.keys(metroMix)) {
         if (pos.getZ(i)>spec.L*.5+.004 && pos.getY(i)>.68 && Math.abs(packed.getW(i)-2)<.01) diodes++;
       }
       assert.ok(diodes>=16, type+' '+lod+' rear light guide');
+      if (type==='fold-ev') {
+        for (const end of [-1,1]) {
+          // Both outward faces must show a whole plate, readable from
+          // the street. The local x axis reverses for the front bumper.
+          const corners=new Set();
+          for (const i of g.index.array) {
+            if (packed.getZ(i)%32!==9 || end*pos.getZ(i)<spec.L/2 ||
+                end*g.attributes.normal.getZ(i)<.99) continue;
+            const u=packed.getX(i), v=packed.getY(i);
+            assert.ok(Math.abs(u-(end*pos.getX(i)>0?1:0))<.001);
+            assert.ok(Math.abs(v-(pos.getY(i)>.518?1:0))<.001);
+            corners.add(2*Math.round(u)+Math.round(v));
+          }
+          assert.equal(corners.size,4,lod+' outward plate at '+end);
+        }
+      }
       assert.ok(g.index.count/3 < (lod==='mid'?9600:39000), type+' '+lod+' detail cost');
       assert.ok(g.index.array.every(i=>i<pos.count));
     }

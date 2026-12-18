@@ -25,7 +25,13 @@ export function pathMask(sites) {
       gardenPaths(m,entry,m.d/2+Math.ceil(floor/.175)*.305,put);
     }
   }
-  const index=paths.pack();
+  return pathSampler(paths.pack());
+}
+
+// Isolate the lookup from the builder's closures. In a shared scope the
+// returned function can retain both the construction hash (via put) and
+// the packed copy for all of Atlanta's footpaths and driveways.
+function pathSampler(index) {
   let hit=false;
   const mark=()=>{hit=true};
   return (x,z,r)=>{

@@ -125,10 +125,12 @@ try {
       const rgba=ctx.getImageData(x*width,y*height,width,height).data;
       drawn.add(rgba.reduce((hash,v)=>Math.imul(hash^v,16777619),2166136261));
     }
-    return [sheet.width,sheet.height,drawn.size,surfaces.filter(m=>m?.userData.atlTraffic).length];
+    const pools=t.pools?.material;
+    return [sheet.width,sheet.height,drawn.size,surfaces.filter(m=>m?.userData.atlTraffic).length,
+      pools?.userData.atlDipped, Object.values(pools?.uniforms||{}).some(u=>u.value?.isTexture)];
   });
-  assert.deepEqual(fleet, args.all ? [256,256,32,4] : null);
-  console.log('PASS  moving and parked cars share one local plate sheet only when traffic is active');
+  assert.deepEqual(fleet, args.all ? [256,256,32,4,true,false] : null);
+  console.log('PASS  moving and parked cars share one plate sheet and dipped beams use no new textures');
 
   // The old northern barriers snapped to both carriageways of the
   // Northeast Expressway and cut through traffic at the downtown seam.

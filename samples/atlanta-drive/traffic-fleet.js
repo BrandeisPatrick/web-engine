@@ -6,7 +6,7 @@ const graphite = { c: [0.031, 0.039, 0.047], rough: 0.42, metal: 0.44 };
 const bright = { c: [0.84, 0.93, 1], rough: 0.1, metal: 0.24, lamp: 1, cc: 1 };
 const green = { c: [0.006, 0.6, 0.51], rough: 0.31, metal: 0.17, cc: 1 };
 const iris = { c: [0.006, 0.026, 0.049], rough: 0.05, metal: 0.35, cc: 1 };
-const alloy = { c: [0.43, 0.455, 0.48], rough: 0.34, metal: 0.78, cc: 0.16 };
+const alloy = { c: [0.43, 0.455, 0.48], rough: 0.34, metal: 0.78, cc: 0.16, tex:14, ts:6 };
 const satin = { c: [0.29, 0.32, 0.35], rough: 0.46, metal: 0.69 };
 
 // A light guide inside a red lens, a dark surround and a pale reverse
@@ -120,6 +120,49 @@ const pickup = {
   track: 1.75, rim: 'dark', electric: true,
 };
 
+function pickupPlate(b,z,dir) {
+  const prev=b.uv;
+  b.box(0,.518,z+dir*.05,.353,.191,.024,VM.trimGloss);
+  // TexBuilder uses slot 8 for a licence plate. Face each label outwards.
+  b.uv=([x,y],id)=>id===8 ? [dir*x/.305+.5,(y-.518)/.152+.5,0] : null;
+  b.box(0,.518,z+dir*.068,.305,.152,.006,{...VM.plate,tex:8,ts:1});
+  b.uv=prev;
+}
+
+function tailgate(b,z,hd) {
+  const seam=VM.seam, normal=[0,0,1];
+  // A pressed central face set between two shallow folds. Each reveal
+  // has a real change of normal so the highlight travels across it.
+  b.box(0,.874,z+.007,1.828,.494,.015,seam);
+  const face=(x,y,d)=>[x,y,z+d];
+  const side=.897, inset=.768;
+  const at=(x,y)=>face(x,y,.024);
+  b.quad(at(-inset,.715),at(inset,.715),at(side,1.10),at(-side,1.10),alloy,normal);
+  for(const d of [-1,1]){
+    b.quad(face(d*side,.647,.016),at(d*inset,.715),at(d*side,1.10),face(d*side,1.10,.016),alloy,[d*.085,-.032,.996]);
+    b.box(d*.926,.889,z+.012,.041,.475,.012,graphite);
+    b.box(d*.933,.901,z+.021,.012,.385,.008,satin);
+    b.box(d*.743,.665,z+.038,.205,.018,.086,graphite);
+    b.box(d*.723,.538,z+.045,.273,.074,.024,VM.trimGloss);
+    b.box(d*.723,.538,z+.060,.198,.024,.013,guide);
+    if(!hd)continue;
+    for(const x of [.352,.576,.898])
+      b.tube([[d*x,.505,z+.04],[d*x,.505,z+.049]],.016,8,VM.black,{caps:true});
+    for(let j=0;j<5;j++)b.box(d*(.663+.033*j),.677,z+.043,.016,.006,.06,satin);
+    b.box(d*.832,1.048,z+.027,.045,.061,.018,VM.trimGloss);
+  }
+  b.quad(face(-side,.647,.016),face(side,.647,.016),at(inset,.715),at(-inset,.715),alloy,[0,-.117,.993]);
+  b.box(0,1.022,z+.039,.356,.055,.034,VM.trimGloss);
+  b.box(0,1.028,z+.058,.27,.009,.008,satin);
+  b.box(0,1.013,z+.062,.049,.029,.009,iris);
+  b.box(0,.372,z+.005,.211,.073,.113,graphite);
+  b.box(0,.372,z+.066,.094,.046,.012,VM.black);
+  if(!hd)return;
+  // A small embossed three-stroke badge and an upper edge to the step.
+  for(let i=0;i<3;i++) b.box(.58+i*.052,.815,z+.03,.029,.066,.009,i===0?graphite:satin,{roll:-.49});
+  b.box(0,.625,z+.027,1.598,.015,.039,satin);
+}
+
 // Folded sheet panels. Each cross section carries the sill, shoulder and roof.
 // The covered load bed follows the rising belt line back to the cab.
 function foldedTruck(b, s, level) {
@@ -210,12 +253,9 @@ function foldedTruck(b, s, level) {
     b.box(0,h-0.085,z+end*0.011,2*w(z)-0.049,0.107,0.018,VM.black);
     b.box(0,h-0.072,z+end*0.024,2*w(z)-0.084,0.047,0.016,end<0 ? bright : VM.tail);
     if (!far) {
-      if (end > 0) {
-        b.box(0,1.023,z+0.012,0.32,0.054,0.021,graphite);
-        b.box(0,1.021,z+0.025,0.051,0.046,0.01,iris);
-      }
-      b.box(0,0.515,z+end*0.049,0.313,0.153,0.018,VM.plate);
-      for (const side of [-1,1]) b.box(side*0.723,0.538,z+end*0.047,0.245,0.047,0.015,end<0 ? VM.head : VM.tail);
+      pickupPlate(b,z,end);
+      if (end > 0) tailgate(b,z,hd);
+      else for (const side of [-1,1]) b.box(side*0.723,0.538,z-.047,.245,.047,.015,VM.head);
     }
   }
 }
