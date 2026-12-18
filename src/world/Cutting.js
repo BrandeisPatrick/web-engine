@@ -743,7 +743,7 @@ export function cutMeshes(net, cut, top) {
         for (const [t0, t1] of clear(R, m0, m1, y0, y1).map(([a, b]) => [Math.max(a, u0), Math.min(b, u1)]).filter(([a, b]) => b > a)) {
           const o0 = mix(e0, e1, t0), o1 = mix(e0, e1, t1), n0 = mix(m0, m1, t0), n1 = mix(m0, m1, t1), ya = y0 + (y1 - y0) * t0, yb = y0 + (y1 - y0) * t1;
           const g = Math.abs(yb - ya) / (Math.hypot(n1[0] - n0[0], n1[1] - n0[1]) || 1); // the grade: a box (up to 2 m long) reaches its height at both its ends
-          lineBoxes(n0, n1, [-nx, -nz], (x, z, t) => [ya + (yb - ya) * t - 0.3 - g, ya + (yb - ya) * t + 0.05 + BRIDGE.barrier[2] + g], boxes); // from just under the deck's surface (a ramp may pass close under it) to the barrier collider's top
+          deckBoxes(n0, n1, [-nx, -nz], (x, z, t) => [ya + (yb - ya) * t - 0.3 - g, ya + (yb - ya) * t + 0.05 + BRIDGE.barrier[2] + g], boxes); // from just under the deck's surface (a ramp may pass close under it) to the barrier collider's top
           if (!flat) continue;
           if (kit) { dk[dk.length - 1][7].push([n0, n1, ya, yb, [nx, nz]]); continue; }
           S.quadP([o0[0], ya - d, o0[1]], [o1[0], yb - d, o1[1]], [o1[0], yb + bh, o1[1]], [o0[0], ya + bh, o0[1]], [nx, 0, nz], deckC);
@@ -792,6 +792,32 @@ export function cutMeshes(net, cut, top) {
     }, boxes);
   }
   return boxes;
+}
+
+/**
+ * Same box format as lineBoxes. A bridge rail has a known thickness and
+ * the painted shoulder can be very narrow. Keep every box's projection
+ * onto the face normal within the concrete. Use the actual edge direction
+ * on tapers, where the road normal only determines the sign.
+ */
+export function deckBoxes(a, b, inward, y, out) {
+  const x = b[0] - a[0], z = b[1] - a[1], L = Math.hypot(x, z);
+  if (L < 1e-6) return;
+  const sign = x * inward[1] - z * inward[0] < 0 ? -1 : 1;
+  const nx = -sign * z / L, nz = sign * x / L, w = BRIDGE.barrier[0];
+  // In the dominant travel axis the box length is u, across it v.
+  // Projected thickness = minor * u + major * v. Leave at least
+  // 30 cm on each axis and overlap consecutive boxes by 4 cm.
+  const ax = Math.abs(nx), az = Math.abs(nz), major = Math.max(ax, az), minor = Math.min(ax, az);
+  const min = 0.301, overlap = 0.04;
+  const step = minor > 0 ? Math.min(2, (min - overlap) / minor, ((w - min * major) / minor - overlap) / major) : 2;
+  const count = Math.ceil(L / step), u = Math.max(min, L / count * major + overlap), v = (w - minor * u) / major;
+  const hx = (ax < az ? u : v) / 2, hz = (ax < az ? v : u) / 2;
+  for (let k = 0; k < count; k++) {
+    const t = (k + 0.5) / count, px = a[0] + x * t, pz = a[1] + z * t;
+    const cx = px - nx * w / 2, cz = pz - nz * w / 2, h = y(px, pz, t);
+    out.push([cx - hx, h[0], cx + hx, h[1], cz - hz, cz + hz, nx, nz]);
+  }
 }
 
 /**

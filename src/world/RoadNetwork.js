@@ -32,7 +32,7 @@ import { clamp, signedArea, pointInPoly } from './geom.js';
 import { shapeMerges, profileAt, throughLanes, GORE_W } from './RoadMerges.js';
 import { ROAD, LINK, MIN_PAVED, MIN_PAVED_TWO_WAY, MIN_MAP_LANE, MAX_MAP_WIDTH, BRIDGE, RANK, BIKE, GROUND, CUT, VIADUCT } from './standard.js';
 import { easeProfile } from './DeckProfile.js';
-import { planCut, cutSurface, cutMeshes, bridgeOver, isFreeway, lineBoxes, pastEnd } from './Cutting.js';
+import { planCut, cutSurface, cutMeshes, bridgeOver, isFreeway, lineBoxes, deckBoxes, pastEnd } from './Cutting.js';
 import { CutSurface } from './Terrain.js';
 import { junctionMarks, laneUse, MARKING_STYLES } from './RoadMarkings.js';
 import { railDecks } from './RailDecks.js';
@@ -2362,7 +2362,7 @@ export class RoadNetwork {
           if (s) S.quadP([p[0], y + 0.04, p[1]], [q[0], y + 0.04, q[1]], [q[0], y + bh, q[1]], [p[0], y + bh, p[1]], [(in1[0] - in0[0]) * s / L, 0, (in1[1] - in0[1]) * s / L], barrier);
         }
         const g = Math.abs(yb - ya) / (Math.hypot(b[0] - a[0], b[1] - a[1]) || 1); // the grade: a box (up to 2 m long) reaches its height at both its ends
-        lineBoxes(a, b, [nIn[0], nIn[2]], (x, z, u) => { const y = ya + (yb - ya) * u; return [y - depth - g, y + 0.05 + top + g]; }, this.barriers); // (top: over the surface)
+        deckBoxes(a, b, [nIn[0], nIn[2]], (x, z, u) => { const y = ya + (yb - ya) * u; return [y - depth - g, y + 0.05 + top + g]; }, this.barriers); // (top: over the surface)
         t = t1;
       }
     };

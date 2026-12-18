@@ -16,10 +16,11 @@ const metro = JSON.parse(gunzipSync(map('metro.json.gz')));
 const data = addCorridors(JSON.parse(map('city.json')), metro, wayfinding(metro, true));
 const scratch = mkdtempSync(join(tmpdir(), 'atlanta-drive-'));
 const file = join(scratch, 'combined.json');
+const suites = ['world-standard', 'road-overlaps', 'buried-roads', 'world-bridges', 'deck-barriers', 'road-smoothness', 'roadside'];
 const failed = [];
 writeFileSync(file, JSON.stringify(data));
 try {
-  for (const suite of ['world-standard', 'road-overlaps', 'buried-roads', 'world-bridges', 'road-smoothness', 'roadside']) {
+  for (const suite of suites) {
     console.log('\nAtlanta Drive · ' + suite);
     const result = spawnSync(process.execPath, [
       '--import', './test/helpers/dom-shim.mjs', 'test/' + suite + '.mjs', '--city=atlanta', '--map=' + file,
@@ -32,4 +33,4 @@ try {
   rmdirSync(scratch);
 }
 if (failed.length) throw Error('Failed on the combined city — ' + failed.join(', '));
-console.log('\nAll six Atlanta Drive map suites passed.');
+console.log(`\nAll ${suites.length} Atlanta Drive map suites passed.`);

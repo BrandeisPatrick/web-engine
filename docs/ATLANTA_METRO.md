@@ -80,6 +80,12 @@ own chain of collision boxes. Their corners stay within the width of
 the concrete, including on diagonal stretches. The test follows each
 module from end to end and checks that the boxes overlap at the seams.
 
+On I-85 the bridge rails follow the pavement edge, including where the
+deck widens. Their collision boxes meet along the rail and project to
+its 45 cm width. The bridge test drives into the sides at 20 and 40 m/s.
+It checks the edge at the car's position on every step, because a merge
+can change the width by more than a metre during a single slide.
+
 Downtown retains its survey scale. Outside a radius of 4,250 m, radial distances
 gradually compress toward 38% of their original lengths. Lane widths, vehicles and
 floor heights stay in metres. This makes a direct cross-town drive possible within a
@@ -219,9 +225,9 @@ from 20.0% and 20.1%. Long gaps on those sides total 53.2 km, down from
 467.8 km. These measurements describe the game geometry.
 
 Run `npm run check:atlanta` to check road widths,
-connections, building clearance, overlaps, buried roads, bridges, slope changes and
+connections, building clearance, overlaps, buried roads, bridges, impacts, slope changes and
 roadside objects on the combined map. This command builds a temporary copy of the
-city with the extension and runs all six map suites against it. The road test also
+city with the extension and runs all seven map suites against it. The road test also
 compares wheel heights to the visible mesh so a missing bridge surface cannot pass
 just because the tire height stayed level.
 
