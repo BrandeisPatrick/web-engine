@@ -1,4 +1,4 @@
-import{a6 as V,x as _,a7 as u,bl as l,bm as y,bn as m,bo as j}from"./city-minimap-CQPXgMbP.js";const S=`
+import{a6 as V,x as _,a7 as u,bl as l,bm as y,bn as m,bo as j}from"./city-minimap-C-b1uccz.js";const S=`
 .ui-gauge{position:relative}
 .ui-gauge svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
 .ui-gauge-center{position:absolute;left:0;right:0;text-align:center}
