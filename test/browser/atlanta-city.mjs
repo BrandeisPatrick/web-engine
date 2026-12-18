@@ -12,6 +12,7 @@ function connectorClearance() {
   const g = window.__sample.game, w = g.world, car = g.player.vc.position;
   const points = [ // map x, z, approximate road height (picks the right deck)
     ['southbound median', 579.55, -413.30, -6.15],
+    ['curved median corner', 600.86, -387.24, -6.15],
     ['Dobbs inside barrier', 1084.98, 311.41, 5.9],
     ['Dobbs exit taper', 1087.70, 455.70, 0.55],
     ['southbound past the shop', 1104.76, 590.79, 6.65],

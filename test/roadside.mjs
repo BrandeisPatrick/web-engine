@@ -76,6 +76,33 @@ for (const { city, map } of mapCities(['atlanta', 'chicago', 'miami'])) { // one
   const walls = R.plan.boxes.filter(b => b[6] === 6 && b.length === 9);
   check(`${city}: median contacts have unit face normals`, (!c.barrierM || walls.length > 0) &&
     walls.every(b => Math.abs(Math.hypot(b[7], b[8]) - 1) < 1e-5), walls.length);
+  // Follow the rendered modules, including the reversed leading taper.
+  // AABB corners must stay on the concrete and boxes must overlap on
+  // the centre line from the start to the end of each piece.
+  const modules = R.plan.items.filter(it => it.p.startsWith('median-barrier'));
+  const containsXZ = (b, x, z) => x >= b[0] && x <= b[2] && z >= b[4] && z <= b[5];
+  let wall = 0, overhang = 0;
+  const covered = modules.every(it => {
+    const dx = -Math.sin(it.yaw), dz = -Math.cos(it.yaw), L = kit.pieces[it.p].meta.L * it.sz;
+    const half = kit.pieces['median-barrier'].meta.W / 2;
+    let from = 0;
+    while (wall < walls.length) {
+      const b = walls[wall++];
+      if (!containsXZ(b, it.x + dx * from, it.z + dz * from)) return false;
+      const x = (b[0] + b[2]) / 2 - it.x, z = (b[4] + b[5]) / 2 - it.z;
+      const radius = (Math.abs(dz) * (b[2] - b[0]) + Math.abs(dx) * (b[5] - b[4])) / 2;
+      overhang = Math.max(overhang, Math.abs(x * dz - z * dx) + Math.abs(radius - half));
+      if (Math.abs(b[7] * dx + b[8] * dz) > 1e-6) return false;
+      // Reflect the entry point across the centre to find the next seam.
+      const to = 2 * (x * dx + z * dz) - from;
+      if (!(to > from) || !containsXZ(b, it.x + dx * to, it.z + dz * to)) return false;
+      if (Math.abs(to - L) < 1e-6) return true;
+      from = to;
+    }
+    return false;
+  });
+  check(`${city}: median boxes follow every module edge without gaps or protruding corners`,
+    covered && wall === walls.length && overhang < 1e-6, `${wall} boxes, ${modules.length} modules`);
   check(`${city}: barrels are LooseProps spots of a type it gives`, R.spots.every((s) => R.looseTypes[s.type] && Number.isFinite(s.x)), R.spots.length);
   check(`${city}: colliders, fewer than one per metre of run`, c.colliders > 0 && c.colliders < c.railM + c.barrierM, c.colliders);
   check(`${city}: the kit's lamp heads are in the lamp pool`, world.props.lampHeads.length >= c.lights);

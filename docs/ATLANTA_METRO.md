@@ -75,7 +75,10 @@ under the higher northbound deck. Its west wall is recessed in the game
 to clear the southbound passing lane. Its height sets the profile of the
 northbound ramp. The browser test checks both road levels, the median,
 the bridge ends and the lane beside the gantry. The roadside test checks
-both feet of every gantry tower.
+both feet of every gantry tower. Each three-metre median module has its
+own chain of collision boxes. Their corners stay within the width of
+the concrete, including on diagonal stretches. The test follows each
+module from end to end and checks that the boxes overlap at the seams.
 
 Downtown retains its survey scale. Outside a radius of 4,250 m, radial distances
 gradually compress toward 38% of their original lengths. Lane widths, vehicles and

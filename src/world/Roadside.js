@@ -229,6 +229,26 @@ function paved(R, x, z) {
   const [f, eL, eR] = R.prof ? profileAt(R, s) : [0, 0, 0];
   return lat >= 0 ? f + R.st.hw + eR - lat : R.st.hw + eL - f + lat;
 }
+// Each concrete module is straight, even when the median curves. Fit
+// overlapping boxes to that chord. The end points contribute |dx*dz|/L
+// to the projected half-width. Reserve at least 2 cm of pad per end,
+// including at 45 degrees where a square pad projects by sqrt(2).
+function medianBoxes(boxes, a, b, width, height, kind) {
+  const dx = b[0] - a[0], dz = b[2] - a[2], L = Math.hypot(dx, dz);
+  if (!L) return;
+  const nx = -dz / L, nz = dx / L, half = width / 2;
+  const reach = Math.abs(dx * dz) / L;
+  const count = Math.max(1, Math.ceil(reach / (half - Math.min(half / 4, 0.02) * Math.SQRT2)));
+  const pad = (half - reach / count) / (Math.abs(nx) + Math.abs(nz));
+  let x = a[0], y = a[1], z = a[2];
+  for (let i = 1; i <= count; i++) {
+    const t = i / count, u = a[0] + dx * t, v = a[1] + (b[1] - a[1]) * t, w = a[2] + dz * t;
+    boxes.push([Math.min(x, u) - pad, Math.min(y, v) - 0.2, Math.max(x, u) + pad, Math.max(y, v) + height,
+      Math.min(z, w) - pad, Math.max(z, w) + pad, kind, nx, nz]);
+    x = u; y = v; z = w;
+  }
+}
+
 const yawOf = (dx, dz) => Math.atan2(-dx, -dz);
 
 // A deck sample can be a metre inside the pavement and does not include the parapet. Use the
@@ -333,9 +353,11 @@ export function planRoadside(net, { meta, raster = null, raised = null, freeway 
     const A = [0]; for (let k = 1; k < P.length; k++) A.push(A[k - 1] + Math.hypot(P[k][0] - P[k - 1][0], P[k][2] - P[k - 1][2]));
     const len = A[A.length - 1];
     const pt = (a) => { let k = 0; while (k < A.length - 2 && A[k + 1] < a) k++; const t = clamp((a - A[k]) / (A[k + 1] - A[k] || 1), 0, 1); return P[k].map((v, j) => v + (P[k + 1][j] - v) * t); };
+    const median = mid === 'median-barrier';
     const piece = (p, a0, a1, flip) => {
       const [b0, b1] = flip ? [a1, a0] : [a0, a1], q0 = pt(b0), q1 = pt(b1);
       const dx = q1[0] - q0[0], dz = q1[2] - q0[2], l = Math.hypot(dx, dz) || 1;
+      if (median) medianBoxes(boxes, q0, q1, meta[mid].W || 2 * half, meta[mid].H, kind);
       add(p, q0[0], q0[1], q0[2], yawOf(dx / l, dz / l), { pitch: Math.asin(clamp((q1[1] - q0[1]) / l, -0.3, 0.3)), sz: l / meta[p].L });
     };
     let a = 0;
@@ -344,12 +366,10 @@ export function planRoadside(net, { meta, raster = null, raised = null, freeway 
     for (let k = 0; k < nm; k++) piece(mid, a + k * step, a + (k + 1) * step, false);
     a = end;
     for (const e of tail) { piece(e.p, a, a + meta[e.p].L, e.flip); a += meta[e.p].L; }
-    // collider: the body's line in long thin boxes, each a staircase step within 0.5 m of the line. A rail faces
-    // traffic on its left only: its boxes stand back by what a step's corner sticks out, so their road side is the
-    // rail's (a step at an angle to the axes stood up to 1 m out into the road)
-    // A median has traffic on both sides. Keep the boxes centred, limit
-    // the corner overhang and give sliding contacts the barrier's normal.
-    const median = mid === 'median-barrier', limit = median ? 0.4 : 0.5;
+    if (median) return len;
+    // A rail faces traffic on its left only. Set its boxes back by
+    // the distance each step's outer corner projects into the road.
+    const limit = 0.5;
     const B = [];
     for (let k = 0; k <= i1 - i0; k++) {
       const i = I(k), [x, z] = at(ch, i, u(i) + bodyU), q = [x, z, yAt(ch, i, x, z)], p = B[B.length - 1];
@@ -362,16 +382,9 @@ export function planRoadside(net, { meta, raster = null, raised = null, freeway 
       let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity, y0 = Infinity, y1 = -Infinity;
       for (let q = k; q <= j; q++) { x0 = Math.min(x0, B[q][0]); x1 = Math.max(x1, B[q][0]); z0 = Math.min(z0, B[q][1]); z1 = Math.max(z1, B[q][1]); y0 = Math.min(y0, B[q][2]); y1 = Math.max(y1, B[q][2]); }
       const dx = B[j][0] - B[k][0], dz = B[j][1] - B[k][1], l = Math.hypot(dx, dz) || 1;
-      if (median) {
-        // Project the XZ box on the normal. The endpoints already contribute
-        // |dx * dz| / l to its half-width. Pad the rest and overlap the ends.
-        const pad = clamp((half * l - Math.abs(dx * dz)) / (Math.abs(dx) + Math.abs(dz) || 1), 0.08, half);
-        boxes.push([x0 - pad, y0 - 0.2, x1 + pad, y1 + meta[mid].H, z0 - pad, z1 + pad, kind, -dz / l, dx / l]);
-      } else {
-        const e = kind === 6 ? Math.abs(dx * dz) / l + half * (Math.abs(dx) + Math.abs(dz) - l) / l : 0;
-        const sx = -dz / l * e, sz = dx / l * e;
-        boxes.push([x0 - half + sx, y0 - 0.2, x1 + half + sx, y1 + meta[mid].H, z0 - half + sz, z1 + half + sz, kind]);
-      }
+      const e = kind === 6 ? Math.abs(dx * dz) / l + half * (Math.abs(dx) + Math.abs(dz) - l) / l : 0;
+      const sx = -dz / l * e, sz = dx / l * e;
+      boxes.push([x0 - half + sx, y0 - 0.2, x1 + half + sx, y1 + meta[mid].H, z0 - half + sz, z1 + half + sz, kind]);
       k = j;
     }
     return len;
