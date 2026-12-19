@@ -56,6 +56,9 @@ const ROWS = [
   { id: 'ao off', load: 2, set: { 'ao.enabled': false }, ref: 'base', change: [0.1, 2] },
   { id: 'ao normals gbuffer', load: 2, set: { 'ao.normals': 'gbuffer' }, ref: 'base', change: [0.015, 0.5] },
   { id: 'ssr off', load: 2, set: { ssr: false }, ref: 'base', change: [0.1, 3] },
+  { id: 'stable reflections', load: 2, set: { 'taa.stableReflections': true } },
+  { id: 'stable reflections at 0.75', load: 2, set: { 'taa.stableReflections': true, renderScale: 0.75 }, scaleIs: 0.75 },
+  { id: 'stable reflections without ssr', load: 2, set: { 'taa.stableReflections': true, ssr: false }, ref: 'ssr off', same: true },
   { id: 'volumetric off', load: 2, set: { volumetric: false }, ref: 'base', change: [0.05, 1.5] },
   // bloom in its own view, the `glow` pose (?lookposes=1): the street lamp head nearest ahead of the sidewalk view, a
   // light over the bloom threshold whatever the map (the sidewalk view may hold none: a closed shop left it dark)
@@ -98,6 +101,7 @@ async function runRow({ row, pose, scale, ref }) {
   while (gl.getError() !== gl.NO_ERROR) { /* drain errors of earlier rows */ }
   const keep = {
     gbuffer: P.get('gbuffer'), aa: P.get('aa'), renderScale: P.get('renderScale'), 'ao.enabled': P.get('ao.enabled'),
+    'taa.stableReflections': P.get('taa.stableReflections'),
     'ao.normals': P.get('ao.normals'), 'bloom.enabled': P.get('bloom.enabled'), ssr: P.ssr ? { ...P.ssrOptions } : false,
     volumetric: P.volumetric ? { ...P.volumetricOptions } : false, motionBlur: P.get('motionBlur'), dof: P.get('dof'),
   };
@@ -135,6 +139,13 @@ async function runRow({ row, pose, scale, ref }) {
     if (row.kernel) N.atmo.setShadowKernel(row.kernel);
     await h.settle();
     const a = shot(), b = shot();
+    if (row.set?.['taa.stableReflections']) {
+      const taa = P.taaPass;
+      if (!taa?.enabled || !taa.stableReflections || !taa.material.fragmentShader.includes('reflectedSpread')
+          || ('TAA_SSR' in taa.material.defines) !== (row.set.ssr !== false)) {
+        throw Error('Unexpected reflection resolve for ' + row.id);
+      }
+    }
     const out = {
       w: b.w, h: b.h, data: Array.from(b.data), stable: h.diff(a, b), kernel: N.atmo.shadowKernel,
       size: h.size, renderScale: P.get('renderScale'), cascades: N.atmo.cascadeCount, clustered: N.world.clustered ? N.world.clustered.count : 0, glError: gl.getError(),
@@ -144,7 +155,7 @@ async function runRow({ row, pose, scale, ref }) {
   } finally {
     if (row.kernel) N.atmo.setShadowKernel(kernel);
     if (row.hours) N.atmo.setTime(hours);
-    for (const k of ['gbuffer', 'aa', 'renderScale', 'ao.enabled', 'ao.normals', 'bloom.enabled', 'ssr', 'volumetric', 'motionBlur', 'dof']) {
+    for (const k of Object.keys(keep)) {
       if (row.set && k in row.set) P.set(k, keep[k]);
     }
     if (row.lights) N.world.setLightMode(lights);

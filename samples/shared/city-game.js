@@ -23,11 +23,22 @@
 //                    props, `world.farCull` MapWorld's; a city adds its own groups (S.nyc, S.car, ...)
 //   engine           Engine options over the kit's ({ far, fov })
 //   textures(game)   TextureSets.configure options (the city's texture folder)
-//   map*             { url, prepare?(json) }: the baked city.json; prepare: fetched first and changed before MapWorld
+//   map*             { url, prepare?(json, flag) }: the baked city.json; prepare: fetched first and changed before MapWorld
 //   landmarks        folder URL of hand-built landmarks (city-landmarks.js, imported only then; ?nolandmarks: none):
 //                    the map records they replace are claimed in prepare, the models placed after the world loaded
-//   time             the time of day without ?time= (or ?t=: hours or a preset name; a day city after sunset, e.g.
-//                    ?time=dusk, has its lamps on, the desktop tier's clustered lights)
+//   time             the city's own hour (hours or a preset name). The player picks another on the start and pause
+//                    cards ("Time of day": the city's own, Morning, Noon, Golden hour, Dusk, Night; saved, TIME_CHOICES);
+//                    ?time= (or ?t=: hours or a preset name) wins over the saved one. Everything that depends on the hour
+//                    follows it in play: lamps (the desktop tier's clustered lights after dark: a tier without them by day
+//                    switches its lamps with the hour, world.setLightMode), windows, signs, headlights, traffic lamps,
+//                    the moon's shadow schedule, exposure and grade; both sides are compiled under the loading bar
+//   headlights       optional player beam settings (city-car.js). Both spot and cluster use slope (down/forward)
+//                    and inner/outer half angles in radians. Spot takes intensity and decay, cluster takes rgb
+//                    intensities and near (metres of fade-in from the lamp). Optional rear overrides the red
+//                    cluster spots' aim, half angles, running and braking gains, setback and reach.
+//   clock(flag)      true: the clock runs by default (a setting of its own; Atlanta). "Clock running" on the
+//                    pause card (saved, default still): a day in about 24 minutes, slower round sunrise and sunset, the
+//                    hour small on the corner map; ?clock=<minutes a day> (0: still) wins over the setting
 //   signs            folder URL of the city's sign atlas (tools/sign-atlas.mjs; world/Signs.js, ?nosigns: none): its
 //                    brands on the facade kit's shop fronts, its places' names on their towers (game.signs; the city's
 //                    dress adds LED screens or its own boards)
@@ -41,7 +52,8 @@
 //   traffic(game)    traffic options over the kit's (mix; the density, area and far cars per tier are the city's
 //                    CITY_TRAFFIC in fleet.js; a tier's world.traffic: a count, or { freeway, street } cars per lane-km)
 //   roadside         false (or ?noroadside): no freeway kit (world/Roadside.js: barriers, rails, gantries, lights, gore barrels along the
-//                    map's freeways; loaded beside the map, phones without its near level and with fewer small pieces);
+//                    map's freeways; loaded beside the map, phones without its near level and with fewer small pieces;
+//                    the world's own `roadside` object adds Roadside options, e.g. Atlanta `{ dressed: true }`);
 //                    a city whose world sets roads.cut also loads the retaining-wall kit (world/WallKit.js, ?nowalls: not)
 //                    the four cities dress their streets with the street kit on the desktop tier, each by its own look
 //                    (STREET_KIT, world/StreetKit.js LOOKS; ?nostreetkit: the engine's procedural furniture, as on phones)
@@ -61,15 +73,16 @@
 //   car              the default car id
 //   input            { actions, touch, assist (default true) }: VehicleInput's (DRIVE_ACTIONS / DRIVE_TOUCH by default)
 //   onInput(game)    per frame after input: the city's own keys
-//   rig              { options, tune(rig) }: ChaseRig options and changes after it is made
+//   rig              { options, tune(rig), frameCar(rig, player) }: ChaseRig setup and framing on a car change
 //   hud*(game)       the HUD: { update(dt, game), flash, minimap? (cityMinimap: the full map on M draws from it) }; the
 //                    frame rate is for developers, shown only with ?profile
 //   sound(game)      the car sound: { bus, update(dt, car) }; default driveSound (EngineAudio per engine car, road,
 //                    wind and squeal loops, impacts)
 //   props(game)      LooseProps spots; propTypes: their types; roadWorks: a road name: road works in its parking
 //                    lane ahead of the start
-//   streets          { keep(road, style), name(x, z), reset(game) }: which roads name the HUD and take R; a name or a
-//                    reset of the city's own (null: the kit's)
+//   streets          { keep(road, style), name(x, z), reset(game), decks }: which roads name the HUD and take R.
+//                    decks keeps the car and the street name on the current level at a grade separation.
+//   trimMemory       MapWorld.trimMemory options, applied after placing signs
 //   messages         { reset, edge }: the flash after R; with `edge` the map's edge is a wall and this the warning
 //   bench*(game)     { poses, after(cam), quiet(), live: { begin(atmoF), frame(dt), end(reshow) }, settings }
 //   ready(game)      after the page is ready (window.__<city> for the console)
@@ -78,16 +91,17 @@
 // params, flag, held, street).
 import { Vector3 } from 'three';
 import { Engine, createBenchHarness, readBenchParams, resolveQuality, defineTier, loadJobsSettled } from '@vibe/engine/core';
-import { PostFX, TextureSets, TextureCompress, compressTextures, TIME_PRESETS } from '@vibe/engine/render';
+import { DEFAULT_SUN, PostFX, TextureSets, TextureCompress, compressTextures } from '@vibe/engine/render';
 import { VehicleInput, VEHICLE_ACTIONS, PAD_BUTTONS as B } from '@vibe/engine/input';
 import { ChaseRig } from '@vibe/engine/camera';
 import { GameShell, injectStyle, UIDom } from '@vibe/engine/ui';
-import { AudioBus, SoundBank } from '@vibe/engine/audio';
-import { MapWorld, roadStyle, LooseProps, LOOSE_TYPES, roadworks, loadRoadsideKit, loadWallKit, loadBuildingKit, loadStreetKit, loadSigns, Signs } from '@vibe/engine/world';
+import { AudioBus, SoundBank, NoiseVoice } from '@vibe/engine/audio';
+import { MapWorld, roadStyle, isFreeway, LooseProps, LOOSE_TYPES, roadworks, loadRoadsideKit, loadWallKit, loadBuildingKit, loadStreetKit, loadSigns, Signs } from '@vibe/engine/world';
 import { CityLights } from './city-lights.js';
 import { createPlayerCar, loadCarModels, heroLoad } from './city-car.js';
 import { CITY_TRAFFIC } from './fleet.js';
 import { cityMap } from './city-map.js';
+import { fetchCityData } from './city-data.js';
 import { FOCUS } from './cities.js';
 
 // keyboard (W S / arrows, A D, Space or X handbrake, R back on the street, B look back), gamepad (RT / LT,
@@ -106,18 +120,43 @@ export const DRIVE_TOUCH = [
 ];
 
 /** The default car sound: the engine's sound kit on a 'safe' master; each engine car brings its own EngineAudio. */
-export function driveSound(game) {
-  const bus = new AudioBus({ master: 'safe', volume: 0.7 });
-  bus.setBusVolume('engine', 0.5);
+export function driveSound(game, { bus = new AudioBus({ master: 'safe', volume: 0.7 }), surfaces = false } = {}) {
+  bus.setBusVolume('engine', surfaces ? 0.61 : 0.5);
   const sfx = game.sfx = new SoundBank(bus, { listener: game.camera });
   const roar = sfx.loop('road.roar', { gain: 0 }), wind = sfx.loop('wind.rush', { gain: 0 }), squeal = sfx.loop('tyre.squeal', { gain: 0 });
+  let grit, ground, travel = 0;
+  if (surfaces) bus.onStart(ctx => {
+    const out = bus.bus('effects');
+    grit = new NoiseVoice(ctx, { type: 'pink', seconds: 2.83, out, filters: [
+      { type: 'bandpass', frequency: 1750, Q: 0.69 }, { type: 'lowpass', frequency: 4600 },
+    ] });
+    ground = new NoiseVoice(ctx, { type: 'brown', seconds: 3.61, out, filters: [
+      { type: 'highpass', frequency: 40 }, { type: 'lowpass', frequency: 185, Q: 1.1 },
+    ] });
+  });
   return {
     bus,
     update(dt, car) { // roar and wind by speed, squeal by wheel slip
       const c = car.vc, v = c.speed, w = Math.min(v / 55, 1), slide = Math.min(Math.max((c.wheelSlip - 0.15) * 1.4, 0), 1) * Math.min(v / 6, 1);
-      roar.setGain(c.grounded ? 0.22 * Math.min(v / 30, 1) : 0).setRate(0.8 + 0.6 * Math.min(v / 50, 1));
-      wind.setGain(0.3 * w * w).setRate(0.9 + 0.3 * w);
-      squeal.setGain(c.grounded ? 0.22 * slide : 0).setRate(0.96 + 0.08 * slide);
+      // Cross-fade by the fraction of wheels on a soft surface. The pitch
+      // and texture follow wheel speed, while wind follows actual motion.
+      let soft = 0, gravel = 0;
+      if (grit && bus.live) {
+        for (const tyre of c.wheels || []) {
+          if (!tyre.contact) continue;
+          if (tyre.tag === 'grass' || tyre.tag === 'ground') soft += 0.25;
+          if (tyre.tag === 'ground') gravel += 0.25;
+        }
+        const speed = Math.min(1, (Math.abs(c.wheelSpeed) + v) / 36);
+        travel = (travel + v * dt) % 1000;
+        const uneven = 1 + 0.22 * Math.sin(travel * 3.18) + 0.13 * Math.cos(travel * 1.76);
+        const roll = c.grounded ? (0.16 + 0.17 * slide) * soft * speed * uneven : 0;
+        ground.set('gain', 0.69 * roll); ground.set('rate', 0.64 + 0.39 * speed);
+        grit.set('gain', (1.65 + 1.1 * gravel) * roll); grit.set('rate', 0.58 + 0.71 * speed);
+      }
+      roar.setGain(c.grounded ? 0.22 * Math.min(v / 30, 1) * (1 - 0.72 * soft) : 0).setRate(0.8 + 0.6 * Math.min(v / 50, 1));
+      wind.setGain((surfaces ? 0.23 : 0.3) * w * w).setRate(0.9 + 0.3 * w);
+      squeal.setGain(c.grounded ? 0.22 * slide * (1 - soft) : 0).setRate(0.96 + 0.08 * slide);
       sfx.update(dt);
     },
   };
@@ -132,11 +171,18 @@ export function driveSound(game) {
 // blades, bark, grain; ?micro=0 leaves it out, ?micro=1 adds it on the phone tier)
 const CITY_DESKTOP = {
   world: { reach: 2, buildingLod: 600, detailFloors: 12, micro: true },
-  shadows: { nearMapSize: 4096, near: 60, cache: true }, // cache: the near map's static casters (not on phones: ENGINE.md)
+  shadows: { nearMapSize: 4096, cache: true }, // cache: the near map's static casters (not on phones: ENGINE.md)
   postfx: { ao: { samples: 10, maxPixels: 0.6e6 }, taa: { ao: true } },
   textures: { anisotropy: 16 },
 };
-const LATE_DUSK = 19.25; // a city lit by day's ?time=dusk (New York's DUSK_HOURS)
+/** Invert Atmosphere.sunPosition. The city default can itself be an engine preset (Miami). */
+export function solarHours(model) {
+  const { rise, set, maxElevation, nightRate, nightDepth } = { ...DEFAULT_SUN, ...model };
+  const arc = (deg) => (set - rise) * Math.asin(Math.min(1, deg / maxElevation)) / Math.PI;
+  const after = (deg) => set + Math.min(deg, nightDepth) / nightRate;
+  return { morning: rise + arc(25), noon: (rise + set) / 2, golden: set - arc(4), dusk: after(4), night: after(30) };
+}
+export const TIME_CHOICES = [['city', "The city's own"], ['morning', 'Morning'], ['noon', 'Noon'], ['golden', 'Golden hour'], ['dusk', 'Dusk'], ['night', 'Night']];
 // the street furniture kit (world/StreetKit.js) on the desktop tier, by page: the city whose rules and paint dress its
 // streets (?nostreetkit: the engine's procedural pieces, as phones draw them)
 const STREET_KIT = { 'atlanta-drive': 'atlanta', 'nyc-night': 'new-york', 'chicago-drive': 'chicago', 'miami-drive': 'miami' };
@@ -149,7 +195,7 @@ export function startCity(city) {
   if (import.meta.env.DEV && params.get('map')) city.map = { ...city.map, url: params.get('map') };
   defineTier('desktop', CITY_DESKTOP);
   const Q = resolveQuality({ storageKey: city.quality && city.quality.storageKey, overrides: city.quality && city.quality.overrides });
-  const S = Q.settings;
+  const S = Q.settings, desk = Q.tier === 'desktop';
   // the city's traffic on this tier (fleet.js): cars per lane-km of freeway and street, the area, the far cars
   const CT = (CITY_TRAFFIC[city.name] || {})[Q.tier];
   if (CT) S.world.traffic = CT.density;
@@ -163,29 +209,37 @@ export function startCity(city) {
     let o = S; for (const k of keys) o = o[k] = o[k] || {};
     o[last] = v === 'true' ? true : v === 'false' ? false : Number.isFinite(+v) ? +v : v;
   }
+  // Middle cascades can cover the next block. Tighten the near map for sharper car and
+  // street-level shadows (2.9, 2.2 or 1.8 cm per texel on the city's 4096 map).
+  if (desk && S.shadows.near == null) {
+    S.shadows.near = S.shadows.cascades >= 4 ? 36 : S.shadows.cascades === 3 ? 45 : 60;
+  }
   // ?traffic=<cars>: a fixed fleet of that many in place of the density (?set=world.traffic.street:2 changes one)
   if (params.has('traffic')) S.world.traffic = Math.max(0, +params.get('traffic') || 0);
-  // ?time= (or ?t=): hours or a preset name. A city lit by day takes New York's late dusk for `dusk` (19.25 h, the sun
-  // 8.5 deg down: the sky deep blue, lamps, windows and signs reading; the engine's dusk, 18.95 h, is Miami's, whose
-  // look is made for it), and after sunset its lamps on (the desktop tier's clustered lights), unless ?set= says
-  const T = params.get('time') ?? params.get('t'), day = city.time > 6.4 && city.time < 18.6;
-  const time = T == null ? null : Number.isFinite(+T) ? +T : T === 'dusk' && day ? LATE_DUSK : T, hours = typeof time === 'string' ? TIME_PRESETS[time] : time;
-  if (Q.tier === 'desktop' && hours != null && (hours >= 18.6 || hours < 6.4) && !S.lights.clustered && !/lights\.clustered/.test(params.get('set') || '')) S.lights.clustered = true;
+  // the desktop tier of a city without clustered lamps by day (unless ?set= says) makes them anyway and switches its
+  // lamps with the hour (lampSwitch: the pool by day, the cluster after dark; boot's lamps())
+  const lampSwitch = desk && !S.lights.clustered && !/lights\.clustered/.test(params.get('set') || '');
+  if (lampSwitch) S.lights.clustered = true;
   if (city.theme) city.theme();
-  const desk = Q.tier === 'desktop';
+  const clockKey = city.clock && city.clock(flag) ? 'runningClock' : 'clock'; // a clock running by default: a setting of its own
   const cars = typeof city.cars === 'function' ? city.cars({ desk, Q, S, params }) : city.cars, assist = !city.input || city.input.assist !== false;
   const shell = new GameShell({
     landscape: true, soundNote: 'This game has sound', ...city.shell, quality: Q, storageKey: city.name,
     ...(city.shell.controls && { controls: [...city.shell.controls, ['M', 'Map']] }),
-    defaults: { ...(assist ? { assist: true } : {}), ...(cars.length > 1 ? { car: city.car || cars[0].id } : {}) },
+    defaults: { ...(assist ? { assist: true } : {}), ...(cars.length > 1 ? { car: city.car || cars[0].id } : {}), time: 'city', [clockKey]: clockKey === 'runningClock' },
   });
   if (!FOCUS) { // back to the picker, unless one city is in focus (cities.js)
     const back = Object.assign(document.createElement('a'), { href: import.meta.env.BASE_URL, textContent: 'Change city' });
     back.style.cssText = 'display:block;margin-top:2px;padding:12px 0;font-size:13px;line-height:20px;text-align:center;color:inherit';
     shell.pauseCard.append(back);
   }
+  // the hour: ?time= (or ?t=) wins over the saved "Time of day" (a bench page reads the link only; boot's hourOf)
+  const T = params.get('time') ?? params.get('t'), bench = params.has('bench');
+  // the clock: ?clock=<minutes a day> wins over the setting (never on a bench page without it)
+  const clock = { running: params.has('clock') ? +params.get('clock') > 0 : !bench && !!shell.settings.get(clockKey), dayMinutes: +params.get('clock') || 24, key: clockKey };
   const game = {
-    city, params, flag, Q, S, shell, assist, desk, cars, held: false, street: ['', ''], time, // ?time= (hours or a preset name), or null
+    city, params, flag, Q, S, shell, assist, desk, cars, held: false, street: ['', ''], lampSwitch, lampsClustered: lampSwitch, clock,
+    time: T ?? (bench ? null : shell.settings.get('time')), // a TIME_CHOICES value, hours, or a preset name (null: the city's own)
     lookName: params.get('look') === 'low' ? 'low' : 'open', // the demos' looks: 'open' (default) or ?look=low
   };
   const tag = `[${city.tag || city.name}]`;
@@ -193,23 +247,33 @@ export function startCity(city) {
   return game;
 }
 
-// the car cards: a row in the shell's start card (above Play) and at the top of its pause card, bound to the saved
+// the car cards: a row in the shell's start card (its side column, above Play) and at the top of its pause card, bound to the saved
 // setting `car`: a click sets it, and both rows follow it
 const CARDS_CSS = `
 .city-cars{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:18px 0 0;text-align:left}
+.city-cars:has(>.city-car:nth-child(4)){grid-template-columns:repeat(2,minmax(0,1fr))}
 .city-car{padding:10px 10px 9px;border-radius:12px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.05);
   color:var(--ui-text);font:inherit;cursor:pointer;text-align:left;display:flex;flex-direction:column;justify-content:flex-start}
 .city-car b{display:block;font-size:13px;font-weight:600;letter-spacing:.03em;color:#fff}
 .city-car span{display:block;margin-top:4px;font-size:11px;line-height:1.35;font-weight:300;color:var(--ui-mute)}
 .city-car[aria-checked="true"]{border-color:rgba(var(--ui-accent-rgb),.95);background:rgba(var(--ui-accent-rgb),.2)}
 .ui-shell-rows .city-cars{margin:4px 0 12px}
-@media (orientation:landscape) and (max-height:500px){.ui-shell-rows .city-car{min-height:44px;justify-content:center}.ui-shell-rows .city-car span{display:none}}
+@media (orientation:landscape) and (max-height:500px){
+  .city-cars{margin:4px 0 8px}
+  .ui-shell-rows .city-car{min-height:44px;justify-content:center}
+  .ui-shell-rows .city-car span{display:none}
+}
+@media (orientation:landscape) and (max-height:500px) and (max-width:760px), (max-height:356px){
+  .city-cars{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .city-car{min-height:44px;justify-content:center}
+  .city-car span{display:none}
+}
 `;
 function carCards(shell, cars) {
   injectStyle('city-cars', CARDS_CSS);
   const { el } = UIDom;
-  for (const [parent, before] of [[shell.startCard, shell.startButton], [shell.rows, shell.rows.firstChild]]) {
-    const box = el('div', parent === shell.startCard ? 'city-cars ui-shell-side' : 'city-cars'); // the start card's right column held sideways
+  for (const [parent, before] of [[shell.startSide(), shell.startSide().firstChild], [shell.rows, shell.rows.firstChild]]) {
+    const box = el('div', 'city-cars'); // (the start card's side column: its right column held sideways)
     box.setAttribute('role', 'radiogroup'); box.setAttribute('aria-label', 'Car');
     for (const c of cars) {
       const b = el('button', 'city-car', box);
@@ -252,7 +316,8 @@ async function boot(game, tag) {
 
   // ---------------------------------------------------------------- the world
   const marks = city.landmarks && !flag('nolandmarks') ? await (await import('./city-landmarks.js')).cityLandmarks(city.landmarks, game) : null;
-  if (marks) city.map = { ...city.map, prepare: marks.prepare(city.map.prepare) };
+  const prepare = city.map.prepare && ((map) => city.map.prepare(map, flag));
+  const prepareMap = marks ? marks.prepare(prepare) : prepare;
   // the map (prepare: fetched here and changed first), the city's world options (they may load) and its Blender cars
   // (vehicle types for the traffic and the player) side by side
   // (a city with cuttings, roads.cut, also loads the retaining-wall kit, world/WallKit.js; ?nowalls leaves it out; the
@@ -261,24 +326,29 @@ async function boot(game, tag) {
   // ?buildings=<look>: a trial of other building looks (building-looks.js; game.buildingLook.set(name) switches them)
   const bLooks = params.get('buildings') ? await import('./building-looks.js') : null;
   const [map, [look, walls, bkit], , kit, street] = await Promise.all([
-    city.map.prepare ? fetch(city.map.url).then((r) => { if (!r.ok) throw new Error(`city.json ${r.status}`); return r.json(); }).then((m) => ({ map: city.map.prepare(m) })) : { mapUrl: city.map.url },
+    prepareMap ? fetchCityData(city.map.url).then((m) => ({ map: prepareMap(m) })) : { mapUrl: city.map.url },
     Promise.resolve(city.world(game)).then((l) => Promise.all([l, l.roads && l.roads.cut && !flag('nowalls') ? loadWallKit(`${import.meta.env.BASE_URL}roadside/`) : null,
       game.desk && (((l.buildings || {}).style || {}).massing !== false || ((l.buildings || {}).style || {}).kit) && !flag('nobuildingkit') ? loadBuildingKit(`${import.meta.env.BASE_URL}buildings/`) : null])),
-    loadCarModels(city.models && city.models(game), game.desk ? null : carDef(shell.settings.get('car')).type), // phones: the others' hero levels when picked
+    loadCarModels(city.models && city.models(game), carDef(shell.settings.get('car')).type, game.desk), // phones: the others' hero levels when picked; the desktop: a car's player level
     city.roadside === false || flag('noroadside') ? null : loadRoadsideKit(`${import.meta.env.BASE_URL}roadside/`),
     streetCity ? loadStreetKit(`${import.meta.env.BASE_URL}street/`, streetCity) : null,
   ]);
+  // Optional corridors load alongside the city's assets, after its local map edits and landmark claims.
+  if (look.extendMap) { look.extendMap(map.map); delete look.extendMap; }
   const CT = (CITY_TRAFFIC[city.name] || {})[game.Q.tier]; // the city's area and far cars on this tier
   const EDGE = 6; // a wall just inside the charted outline (beyond it there are no streets to drive): runs of boxes along each edge
+  const presets = solarHours(look.atmosphere?.sun);
+  const hourOf = game.hourOf = (v) => (v == null || v === 'city' ? city.time : Number.isFinite(+v) ? +v : Object.hasOwn(presets, v) ? presets[v] : v);
+  const shaded = city.name === 'atlanta-drive' || city.name === 'chicago-drive';
+  const cone = { cosInner: 0.89, cosOuter: 0.36 };
   const world = game.world = new MapWorld({
     scene, renderer, terrain: false, physics: true,
     data: { ...map, farlandUrl: false },
-    timeOfDay: game.time ?? city.time,
+    timeOfDay: hourOf(game.time),
     // ?nofar: neither the far city's boxes nor the far cars (the city's streaming.far and traffic far), for an A/B
     traffic: flag('notraffic') || !S.world.traffic ? false : { ...(typeof S.world.traffic === 'number' ? { count: S.world.traffic } : { density: S.world.traffic }), seed: 11, hd: params.has('nohd') ? false : S.world.trafficHd || false, ...(CT && { area: CT.area, far: CT.far }), ...(city.traffic && city.traffic(game)), ...(flag('nofar') && { far: null }) },
     occlusion: S.world.occlusion && !params.has('noocclusion'),
-    lights: S.lights.clustered ? { clustered: true, clusteredRange: S.lights.clusteredRange, cluster: { maxLights: 1024, zFar: 420, cutoff: S.lights.cutoff || 0 } } : undefined,
-    roadside: kit ? { kit, near: game.desk, thin: !game.desk } : undefined,
+    lights: S.lights.clustered ? { clustered: true, clusteredRange: S.lights.clusteredRange, cluster: { maxLights: 1024, zFar: 420, cutoff: S.lights.cutoff || 0 } } : shaded ? { poolSpot: cone } : undefined,
     walls: walls ? { kit: walls, near: game.desk } : undefined,
     // the tier's detail: how far the near levels reach (furniture, parked cars, trees, the freeway kit), the buildings'
     // near level (its distance, the floors with real openings)
@@ -286,6 +356,8 @@ async function boot(game, tag) {
     micro: params.has('micro') ? flag('micro') : !!S.world.micro, // the micro detail near the camera (render/MicroDetail.js)
     street: street ? { kit: street, city: streetCity } : undefined,
     ...look,
+    // the freeway kit with the city's own roadside options (look.roadside: e.g. dressed, Atlanta)
+    roadside: kit ? { kit, near: game.desk, thin: !game.desk, ...look.roadside } : undefined,
     // the tier's streaming radii and the city's own streaming options (look.streaming: e.g. far, the far city's boxes)
     streaming: params.has('nostream') ? false : { radius: S.world.streamRadius, spawnRadius: S.world.streamSpawn, ...(S.world.heightReach && { heightReach: S.world.heightReach }), ...look.streaming, ...(flag('nofar') && { far: false }) },
     verge: !!look.verge && !flag('noverge'), // grass or concrete beside the roads, kerbed exit islands (world/Verge.js)
@@ -319,7 +391,7 @@ async function boot(game, tag) {
     scene.add(signs.group); world.plugins.push(signs);
   }
   // the road network's build buffers go, and the static world meshes drop their CPU arrays (?keepcpu: an A/B)
-  const trim = params.has('keepcpu') ? null : world.trimMemory(renderer);
+  const trim = params.has('keepcpu') ? null : world.trimMemory(renderer, city.trimMemory);
   if (game.lights && world.clustered) game.lights.attach(world, city.lights && city.lights(game)); else game.lights = null;
 
   // ---------------------------------------------------------------- post-processing (?nofx=1: none)
@@ -372,13 +444,13 @@ async function boot(game, tag) {
   game.start = city.start ? city.start(game) : { x: sp.position.x, z: sp.position.z, h: sp.headingRad };
   const D = game.dress = (city.dress && await city.dress(game)) || {};
   if (bLooks && world.mat.facadeSet) game.buildingLook = bLooks.applyBuildingLook(game, params.get('buildings'));
-  game.placeCar = (x, z, h) => game.player.reset(x, physics.getGroundHeight(x, z, 50), z, h);
+  game.placeCar = (x, z, h, y = 50) => game.player.reset(x, physics.getGroundHeight(x, z, y), z, h);
   game.hideCar = () => { if (game.player.hide) game.player.hide(); else game.player.root.visible = false; };
   const canvas = renderer.domElement;
   const ia = city.input || {};
   const input = game.input = new VehicleInput(canvas, { actions: ia.actions || DRIVE_ACTIONS, touch: params.has('touch') ? params.get('touch') !== '0' : 'auto', touchLayout: ia.touch || DRIVE_TOUCH, touchOptions: { safeArea: true }, assist });
   const hud = game.hud = city.hud(game);
-  game.fullMap = cityMap({ minimap: hud.minimap, world, shell, player: () => game.player.vc, touch: !!(input.touch && input.touch.visible) });
+  game.fullMap = cityMap({ minimap: hud.minimap, world, shell, player: () => game.player.vc, touch: !!(input.touch && input.touch.visible), travel: hud.travel });
   const rig = game.rig = new ChaseRig(camera, canvas, { physics, canopyFromCollider: null, flightFraming: false, ...(city.rig && city.rig.options) });
   if (city.rig && city.rig.tune) city.rig.tune(rig);
   shell.use({ engine, audio: game.audio, inputs: [input] });
@@ -394,6 +466,7 @@ async function boot(game, tag) {
     p.def = def;
     game.placeCar(at.x, at.z, at.h);
     if (game.lights) game.lights.player = p;
+    city.rig?.frameCar?.(rig, p);
     rig.setTarget(p.root, () => p.state); rig.snap();
   };
   game.setCar(cars.length > 1 ? shell.settings.get('car') : cars[0].id);
@@ -403,24 +476,74 @@ async function boot(game, tag) {
     shell.settings.on('car', (id) => {
       if (id === game.player.def.id) return;
       const swap = () => { if (shell.settings.get('car') === id) { game.setCar(id); hud.flash.show(game.player.def.name.toUpperCase()); } };
-      const hero = heroLoad(carDef(id).type); // a phone loads the car's hero level first
+      const hero = heroLoad(carDef(id).type); // a phone loads the car's hero level first, the desktop its player level
       if (hero) hero.then(swap, (e) => console.warn(`${tag} car`, e)); else swap();
     });
   }
+  // ---------------------------------------------------------------- the hour: Time of day, the clock, the lamps
+  // a lampSwitch tier's lamps: the cluster after dark (Props lights the lamps over darkness 0.3), the pool by day (the
+  // player's headlights: then the phones' one spot light, city-car.js; after dark a cluster spot, clusterLamps)
+  const lamps = () => {
+    const on = atmo.darkness > 0.3;
+    if (lampSwitch && on !== game.lampsClustered) { game.lampsClustered = on; world.setLightMode(on ? 'clustered' : 'pool'); }
+  };
+  const { lampSwitch, clock } = game;
+  // Shield the underside of elevated tracks and foliage above the lamp heads.
+  const pool = world.props?.lightPool;
+  if (pool && shaded) {
+    pool.spot = { ...cone, near: 6 };
+    pool.reach = 24;
+    for (const light of pool.lights) light.distance = pool.reach;
+  }
+  /** The hour (hours, a preset name, or null: the city's own); the world, PostFX and the moon's shadow follow it. */
+  const setHour = game.setHour = (v, step) => { v = hourOf(v); atmo.setTime(typeof v === 'number' ? v : atmo.timePresets[v] ?? atmo.hours, step); lamps(); showHour(); };
+  injectStyle('city-clock', '.city-clock{position:absolute;top:6px;right:9px;font-size:11px;letter-spacing:.08em;color:#fff;opacity:.8;font-variant-numeric:tabular-nums;pointer-events:none}');
+  const clockEl = hud.minimap ? UIDom.el('div', 'city-clock', hud.minimap.panel.el) : null;
+  const showHour = () => {
+    if (!clockEl) return;
+    clockEl.hidden = !clock.running;
+    const m = Math.floor(atmo.hours * 60) % 1440;
+    clockEl.textContent = `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+  };
+  lamps(); showHour();
+  shell.addSelect('time', 'Time of day', TIME_CHOICES, { start: true });
+  shell.addToggle(clock.key, 'Clock running');
+  let follow = false; // (settings.on calls at once with the value: the link's hour stays until the player picks)
+  shell.settings.on('time', (v) => { if (follow) setHour(v); });
+  shell.settings.on(clock.key, (v) => { if (follow) { clock.running = !!v; if (v) atmo.horizonTable(); showHour(); } }); // switched in a pause
+  follow = true;
+  // a day in clock.dayMinutes (24), at 40 % of the pace with the sun within 2 deg of the horizon, back to the full
+  // pace by 12 deg; the sky, sun and fog move every STEP hours of the clock (the horizon from Atmosphere.horizonTable, made
+  // under the loading bar or when the clock is switched on: no read back in play),
+  // the environment map every ENV_STEPS steps (Atmosphere.setTime async, env)
+  const STEP = 1 / 120, ENV_STEPS = 8;
+  let clockAcc = 0, clockN = 0;
+  engine.addSystem({
+    earlyUpdate(dt) {
+      if (!clock.running || !dt || harness.frozen) return;
+      const el = Math.abs(atmo.sunEl) * 180 / Math.PI, k = Math.min(1, Math.max(0, (el - 2) / 10));
+      clockAcc += dt * (0.4 + 0.6 * k * k * (3 - 2 * k)) * 24 / (clock.dayMinutes * 60);
+      if (clockAcc >= STEP) { setHour(atmo.hours + clockAcc, { async: true, env: ++clockN % ENV_STEPS === 0 }); clockAcc = 0; }
+    },
+  }, 'clock');
+
   // the traffic brakes for the player's car and never drives into it (TrafficSim)
   if (world.traffic) world.traffic.setPlayer(() => (game.player.root.visible ? game.player.root : null));
 
   // ---------------------------------------------------------------- loose props, the map's edge, the streets
   const RS = world.roadside; // the gore barrels of the freeway kit (and the drums of the edge's work zones, world.edges)
   const spots = [...(city.props ? city.props(game) : []), ...(city.roadWorks ? roadWorksAhead(game, city.roadWorks) : []), ...(RS ? RS.spots : []), ...(world.edges ? world.edges.spots : [])];
-  const loose = game.loose = spots.length ? new LooseProps({ scene, physics, spots, types: { ...(city.propTypes || LOOSE_TYPES), ...(RS && RS.looseTypes) }, castShadow: S.world.looseShadows !== false }) : null;
+  const loose = game.loose = spots.length ? new LooseProps({ scene, physics, spots, types: { ...(city.propTypes || LOOSE_TYPES), ...(RS && RS.looseTypes) }, castShadow: S.world.looseShadows !== false, cell: look.props?.looseCell }) : null;
   const msg = { reset: 'BACK ON THE STREET', ...city.messages };
   if (msg.edge) for (const b of world.charted.walls(EDGE)) physics.grid.add(b[0], b[1], b[2], b[3], b[4], b[5], 'edge', b[6], b[7]);
-  const sc = city.streets || {}, streets = streetIndex(world.data.roads, sc.keep || ((r, st) => !r.b && !st.minor));
+  const sc = city.streets || {}, cut = sc.decks && world.surface?.cut;
+  const streets = streetIndex(world.data.roads, sc.keep || ((r, st) => !r.b && !st.minor), cut);
   const resetCar = game.resetCar = () => {
     const c = game.player.vc;
-    const at = (sc.reset && sc.reset(game)) || streets.reset(c.position.x, c.position.z, c.heading) || game.start;
-    game.placeCar(at.x, at.z, at.h); rig.snap();
+    const p = c.position;
+    const at = sc.reset?.(game) || (sc.decks && recoverDeck(world, p, c.heading)) ||
+      streets.reset(p.x, p.z, c.heading, p.y) || game.start;
+    game.placeCar(at.x, at.z, at.h, sc.decks ? p.y : undefined); rig.snap();
   };
 
   // ---------------------------------------------------------------- systems (phase order = registration order)
@@ -474,7 +597,12 @@ async function boot(game, tag) {
     lateUpdate(dt) {
       const p = game.player.vc.position;
       streetT += dt;
-      if (streetT > 0.4) { streetT = 0; const n = sc.name && sc.name(p.x, p.z); game.street = n ? [n, null] : streets.at(p.x, p.z); }
+      if (streetT > 0.4) {
+        streetT = 0;
+        const deck = sc.decks && world.deckAt(p.x, p.z, p.y, 1);
+        const n = sc.name?.(p.x, p.z) || (deck && (deck.name || 'Ramp'));
+        game.street = n ? [n, null] : streets.at(p.x, p.z, p.y);
+      }
       hud.update(dt, game);
     },
   }, 'hud');
@@ -580,7 +708,7 @@ async function boot(game, tag) {
       'shadows.kernel': { get: () => atmo.shadowKernel, set: (v) => atmo.setShadowKernel(v) },
       'shadows.cache': { get: () => cacheOn, set: (v) => { cacheOn = !!v; } },
       'lights.mode': { get: () => (world.props && world.props.lightPool ? world.props.lightPool.mode : null), set: (v) => world.setLightMode(v) },
-      'time': { get: () => atmo.timeOfDay, set: (v) => { atmo.setTimeOfDay(v); if (postfx) postfx.setTimeOfDay(atmo.darkness); } },
+      'time': { get: () => atmo.timeOfDay, set: (v) => { setHour(v); if (postfx) postfx.setTimeOfDay(atmo.darkness); } },
       ...Bn.settings,
     },
   });
@@ -593,9 +721,22 @@ async function boot(game, tag) {
   if (TextureCompress.options.enabled) { await loadJobsSettled(); game.textureCompress = await compressTextures(renderer); }
   if (D && D.memTrim) D.memTrim.sweep();
   if (bp.enabled) engine.start = () => engine;
+  const wallStates = world.walls?.near ? [() => world.walls.warmCaster()] : [];
+  // the other side of the day, warmed up first (by day the night's lamps, lights and the programs they make; by night the
+  // day's): an hour crossing dusk or dawn in play then compiles nothing. A warm-up of its own: the engine's warm-up states
+  // compile a material as it is after them, and the hour changes defines and the light set (not on a bench page)
+  if (!bp.enabled) {
+    const h = atmo.hours;
+    setHour(atmo.darkness > 0.3 ? 'noon' : 'night');
+    // Both batches use the same context. Let the GPU keep working while the CPU switches
+    // back to the chosen hour. The fence in shell.ready covers both sets of draws.
+    await engine.warmUp({ waitForGPU: false, states: wallStates });
+    if (clock.running) atmo.horizonTable();
+    setHour(h);
+  }
   // warm-up states: motion blur on; the sun's lens flare on screen (its programs draw only when the sun is in view:
   // Atlanta linked three of them 32 s into a drive); the look's own (dress `warm`)
-  const states = [...((D && D.warm) || [])];
+  const states = [...wallStates, ...((D && D.warm) || [])];
   if (blur) states.push(() => { blurOn(true); return () => blurOn(false); });
   if (atmo.flare) states.push(() => { const f = atmo.flare, p = f.position.clone(), v = f.visible; f.position.copy(camera.position).addScaledVector(camera.getWorldDirection(new Vector3()), 1000); f.visible = true; f.updateMatrixWorld(); return () => { f.position.copy(p); f.visible = v; f.updateMatrixWorld(); }; });
   await shell.ready(states.length ? { states } : undefined);
@@ -609,33 +750,58 @@ async function boot(game, tag) {
   window.__sample = Object.assign(harness, { shell, game }).setReady();
 }
 
+// A bridge can be directly above a different street. Project onto the same deck, facing along
+// traffic. On two-way decks keep the driver's direction and place them right of the centreline.
+function recoverDeck(world, p, heading) {
+  const s = world.deckAt(p.x, p.z, p.y, 1.6);
+  if (!s?.q) return null;
+  const dx = s.bx - s.ax, dz = s.bz - s.az, len = Math.hypot(dx, dz);
+  if (len < 0.01) return null;
+  const t = Math.max(0.1, Math.min(0.9, ((p.x - s.ax) * dx + (p.z - s.az) * dz) / (len * len)));
+  const dir = !s.oneWay && dx * Math.sin(heading) + dz * Math.cos(heading) > 0 ? -1 : 1;
+  const side = s.oneWay ? 0 : dir * Math.max(0, Math.min(1.75, s.hw - 1.35)) / len;
+  return { x: s.ax + t * dx - side * dz, z: s.az + t * dz + side * dx, h: Math.atan2(-dx * dir, -dz * dir) };
+}
+
 /** Named roads as segments: the street and cross street at a point (HUD) and the nearest street to stand on (R). */
-function streetIndex(roads, keep) {
+function streetIndex(roads, keep, cut) {
   const SEGS = []; // [ax, az, bx, bz, name, one way]
+  // Under a downtown overpass the nearest line on the map can be the street above.
+  // Share the freeway entries for the lower level. Recovery must use the same list.
+  const lower = [];
+  const segments = (x, z, y) => lower.length && y < cut.top(x, z) - 1 && cut.inside(x, z) ? lower : SEGS;
   for (const r of roads) {
     if (!r || !r.n || !r.p || r.p.length < 2 || !keep(r, roadStyle(r))) continue;
-    for (let i = 0; i < r.p.length - 1; i++) SEGS.push([r.p[i][0], r.p[i][1], r.p[i + 1][0], r.p[i + 1][1], r.n, !!r.o]);
+    const freeway = cut && isFreeway(r);
+    for (let i = 0; i < r.p.length - 1; i++) {
+      const seg = [r.p[i][0], r.p[i][1], r.p[i + 1][0], r.p[i + 1][1], r.n, !!r.o];
+      SEGS.push(seg);
+      if (freeway) lower.push(seg);
+    }
   }
   const segT = (s, x, z) => { const dx = s[2] - s[0], dz = s[3] - s[1], L2 = dx * dx + dz * dz || 1; return Math.max(0, Math.min(1, ((x - s[0]) * dx + (z - s[1]) * dz) / L2)); };
   const segD = (s, x, z) => { const t = segT(s, x, z); return Math.hypot(s[0] + (s[2] - s[0]) * t - x, s[1] + (s[3] - s[1]) * t - z); };
   return {
     /** [street within 40 m, the nearest other street within 80 m] */
-    at(x, z) {
+    at(x, z, y) {
       let a = null, ad = 40, b = null, bd = 80;
-      for (const s of SEGS) { const d = segD(s, x, z); if (d < ad) { ad = d; a = s[4]; } }
+      for (const s of segments(x, z, y)) { const d = segD(s, x, z); if (d < ad) { ad = d; a = s[4]; } }
       if (a) for (const s of SEGS) { if (s[4] === a) continue; const d = segD(s, x, z); if (d < bd) { bd = d; b = s[4]; } }
       return [a, b];
     },
-    /** On the nearest street (of 20 m or more), along it (with the traffic on a one-way street, else the way the car
-     *  pointed), 8 m along from the nearest point so it is clear of the junction it may have hit; null: none */
-    reset(x, z, heading) {
+    /** Move along the nearest street with traffic on one-way roads, otherwise in the driver's direction.
+     *  Leave the junction by 8 m on surface streets or follow a shorter section in the cutting. */
+    reset(x, z, heading, y) {
+      const near = segments(x, z, y);
+      // A curve in the cutting can consist entirely of short, closely spaced segments.
+      const step = near === lower ? 2 : 8;
       let best = null, bd = Infinity;
-      for (const s of SEGS) { const d = segD(s, x, z); if (d < bd && Math.hypot(s[2] - s[0], s[3] - s[1]) > 20) { bd = d; best = s; } }
+      for (const s of near) { const d = segD(s, x, z); if (d < bd && Math.hypot(s[2] - s[0], s[3] - s[1]) > 2.5 * step) { bd = d; best = s; } }
       if (!best) return null;
       const L = Math.hypot(best[2] - best[0], best[3] - best[1]);
       let dx = (best[2] - best[0]) / L, dz = (best[3] - best[1]) / L;
       if (!best[5] && dx * -Math.sin(heading) + dz * -Math.cos(heading) < 0) { dx = -dx; dz = -dz; }
-      const t = Math.max(8, Math.min(L - 8, segT(best, x, z) * L + 8 * Math.sign(dx * (best[2] - best[0]) + dz * (best[3] - best[1]))));
+      const t = Math.max(step, Math.min(L - step, segT(best, x, z) * L + step * Math.sign(dx * (best[2] - best[0]) + dz * (best[3] - best[1]))));
       return { x: best[0] + (best[2] - best[0]) * t / L, z: best[1] + (best[3] - best[1]) * t / L, h: Math.atan2(-dx, -dz) };
     },
   };

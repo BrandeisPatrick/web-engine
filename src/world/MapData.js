@@ -9,12 +9,15 @@
 //               bk?: [left, right] bike lanes, 1 painted, 2 a track, sw?: sidewalk each side out to the building
 //               line, tools/fit-roads.mjs walkWidths }],
 //     water / land / piers / parks (k: kind) / parking / plazas: [{ p: ring, hl?: holes }] (parking: a?: its aisles,
-//               polylines a row of bays lines either side of, tools/bake-map.mjs lotAisles),
+//               polylines a row of bays lines either side of, tools/bake-map.mjs lotAisles,
+//               cars?: occupied stalls [x, z, forwardX, forwardZ] with a unit direction),
 //     rail: [{ p, k, b?, e? }], trees / signals / lamps: [[x, z]],
+//     trees also accept [x, z, park kind] or [x, z, 'shrub', scale, yaw in radians],
 //     el?: [{ p: polyline, m? }] an elevated railway the game builds (one polyline per track; Props keeps trees and
 //          lamp poles out from under it) }
 // Version 2 (v: 2) adds a map that is not a square; a city.json without `charted` is charted over its `bounds` box:
-//   charted: [ring, ...] the outline: outer rings, counter-clockwise in x/z (signedArea > 0; read either way), no holes
+//   charted: [ring, ...] the outline: outer rings, counter-clockwise in x/z (signedArea > 0; read either way)
+//   chartHoles?: disjoint inner rings in the outline (unmapped land between looping road corridors)
 //   parts: [{ name, kind: 'core' | 'district' | 'corridor', ref? }]   what the outline is made of (map screen, checks)
 //   ends: [{ p: [x, z], h, c, n }]   where a road leaves the outline: heading out of it, OSM class, name (read only)
 //   starts: [{ name, p: [x, z], h }]   named places to begin a drive
@@ -79,11 +82,14 @@ export function prepareMapData(data, spawnOpts = {}) {
   const shRing = (r) => { if (Array.isArray(r)) for (const p of r) sh(p); };
   const shPoly = (o) => { if (!o) return; shRing(o.p); if (Array.isArray(o.hl)) o.hl.forEach(shRing); };
   data.buildings.forEach(shPoly); data.water.forEach(shPoly); data.land.forEach(shPoly); data.piers.forEach(shPoly);
-  data.parks.forEach(shPoly); data.parking.forEach((o) => { shPoly(o); if (o && Array.isArray(o.a)) o.a.forEach(shRing); }); data.plazas.forEach(shPoly);
+  data.parks.forEach(shPoly);
+  data.parking.forEach((o) => { shPoly(o); shRing(o?.cars); if (Array.isArray(o?.a)) o.a.forEach(shRing); });
+  data.plazas.forEach(shPoly);
   if (Array.isArray(data.uses)) data.uses.forEach(shPoly); // (kept absent in a map baked before its land use: Verge.js)
   data.roads.forEach((r) => shRing(r && r.p)); data.rail.forEach((r) => shRing(r && r.p)); data.el.forEach((r) => shRing(r && r.p));
   data.trees.forEach(sh); data.signals.forEach(sh); data.lamps.forEach(sh);
   if (Array.isArray(data.charted)) { data.charted = data.charted.map((r) => sanitizeRing(r)).filter(Boolean); data.charted.forEach(shRing); }
+  if (Array.isArray(data.chartHoles)) { data.chartHoles = data.chartHoles.map((r) => sanitizeRing(r)).filter(Boolean); data.chartHoles.forEach(shRing); }
   for (const k of ['ends', 'starts']) if (Array.isArray(data[k])) data[k].forEach((e) => sh(e && e.p));
   const ob = outerBake(data);
   const bounds = { minX: b.minX - ox, maxX: b.maxX - ox, minZ: b.minZ - oz, maxZ: b.maxZ - oz };
@@ -92,7 +98,7 @@ export function prepareMapData(data, spawnOpts = {}) {
     bounds,
     outerBox: { minX: ob.minX - ox, maxX: ob.maxX - ox, minZ: ob.minZ - oz, maxZ: ob.maxZ - oz },
     spawn: { headingRad: sp.heading, road: sp.name },
-    charted: new Charted(data.charted && data.charted.length ? data.charted : [[[bounds.minX, bounds.minZ], [bounds.maxX, bounds.minZ], [bounds.maxX, bounds.maxZ], [bounds.minX, bounds.maxZ]]]),
+    charted: new Charted(data.charted && data.charted.length ? data.charted : [[[bounds.minX, bounds.minZ], [bounds.maxX, bounds.minZ], [bounds.maxX, bounds.maxZ], [bounds.minX, bounds.maxZ]]], data.chartHoles),
     parts: Array.isArray(data.parts) ? data.parts : [], ends: Array.isArray(data.ends) ? data.ends : [], starts: Array.isArray(data.starts) ? data.starts : [],
     ground: data.ground || (data.land.length ? 'water' : 'land'),
   };
@@ -121,14 +127,18 @@ export function segBox(ax, az, bx, bz, x0, z0, x1, z1) {
  *                            the outline, face normal inward (Cutting.lineBoxes: a car slides along a slanted run)
  */
 export class Charted {
-  /** @param {number[][][]} rings */
-  constructor(rings) {
-    this.rings = rings;
-    this.index = rings.map((r) => new RingIndex(r));
-    this.bb = rings.map(ringBounds);
+  /** @param {number[][][]} rings @param {number[][][]} [holes] */
+  constructor(rings, holes = []) {
+    this.outerCount = rings.length;
+    this.rings = holes.length ? rings.concat(holes) : rings;
+    this.index = this.rings.map((r) => new RingIndex(r));
+    this.bb = this.rings.map(ringBounds);
   }
   has(x, z) {
-    for (let j = 0; j < this.rings.length; j++) { const b = this.bb[j]; if (x >= b.minX && x <= b.maxX && z >= b.minZ && z <= b.maxZ && this.index[j].contains(x, z)) return true; }
+    for (let j = this.rings.length - 1; j >= 0; j--) {
+      const b = this.bb[j];
+      if (x >= b.minX && x <= b.maxX && z >= b.minZ && z <= b.maxZ && this.index[j].contains(x, z)) return j < this.outerCount;
+    }
     return false;
   }
   edge(x, z, max = Infinity) {
@@ -146,17 +156,17 @@ export class Charted {
     return Math.sqrt(d2);
   }
   touches(x0, z0, x1, z1) {
+    if (this.has(x0, z0)) return true;
     for (let j = 0; j < this.rings.length; j++) {
       const b = this.bb[j], r = this.rings[j];
       if (b.maxX < x0 || b.minX > x1 || b.maxZ < z0 || b.minZ > z1) continue;
-      if (this.index[j].contains(x0, z0)) return true; // the box inside the ring
       for (let i = 0, k = r.length - 1; i < r.length; k = i++) if (segBox(r[k][0], r[k][1], r[i][0], r[i][1], x0, z0, x1, z1)) return true;
     }
     return false;
   }
   inset(inset) {
-    return this.rings.map((r) => {
-      const n = r.length, s = Math.sign(signedArea(r)) || 1, nrm = [];
+    return this.rings.map((r, j) => {
+      const n = r.length, s = (Math.sign(signedArea(r)) || 1) * (j < this.outerCount ? 1 : -1), nrm = [];
       for (let i = 0; i < n; i++) { const a = r[i], b = r[(i + 1) % n], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; nrm.push([(-s * (b[1] - a[1])) / L, (s * (b[0] - a[0])) / L]); }
       // each corner where the two inset edges meet (a sharp corner cut at 3 x inset)
       const pts = [];

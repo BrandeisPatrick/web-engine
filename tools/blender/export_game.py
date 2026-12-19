@@ -1,6 +1,6 @@
 """export_game: the game files of a built car, for the engine's loader (src/world/VehicleModel.js).
 
-  blender -b tools/blender/out/<car>/<car>.blend -P tools/blender/export_game.py [-- --car <type>]
+  blender -b tools/blender/out/<car>/<car>.blend -P tools/blender/export_game.py [-- --car <type>] [--player]
 
 <type> is the vehicle type the engine registers (loadVehicleModel(type)); without --car, the .blend's file name. One
 Blender script may build several types (variants of one body): a .blend per variant, or one .blend holding several
@@ -9,6 +9,8 @@ Writes samples/public/vehicles/<type>/:
   hero.glb  the car as modelled (the contract in tools/blender/README.md; at most 60,000 triangles)
   mid.glb   the car a driver sees past the nearest few, at most 16,000 triangles; still the four wheel nodes
   far.glb   the car beyond that, at most 1,500 triangles joined into ONE mesh (wheels included)
+  --player  writes only player.glb: the .blend as modelled (a car built with its fine parts, pickup.py --player), at
+            most PLAYER_MAX triangles; the engine draws it for the car the player drives (the desktop tier)
 Each file keeps the root node and its extras (the measured L, W, H, WB, track, wheelR, ohF), so every level carries
 the car's measurements. In hero.glb a rear wheel part identical to the front one on its side shares its mesh.
 
@@ -60,11 +62,13 @@ from lib import export, wheel  # noqa: E402
 from lib.cut import GROOVE  # noqa: E402
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
-GLTFPACK = ['node', os.path.join(REPO, 'node_modules', 'gltfpack', 'cli.js'), '-cc', '-kn', '-km', '-ke', '-kv', '-vpf', '-vtf']
+GLTFPACK = ['node', os.environ.get('GLTFPACK') or os.path.join(REPO, 'node_modules', 'gltfpack', 'cli.js'),   # (GLTFPACK: its cli.js elsewhere)
+            '-cc', '-kn', '-km', '-ke', '-kv', '-vpf', '-vtf']
 LEVELS = (('mid', 16000), ('far', 1500))
+PLAYER_MAX = 200000                      # the driven car's own level (--player)
 # the mid level: the share of its triangles a part keeps, by a word in its name (first match; 0: left out); the
 # shells take the rest
-MID = (('interior', 0), ('glass', 0.3), ('headlamp', 0.6), ('taillamp', 1), ('fog', 0.5), ('marker', 1), ('lens', 1),
+MID = (('interior', 0), ('word', 0), ('tailgate', 0.25), ('glass', 0.3), ('headlamp', 0.6), ('taillamp', 1), ('fog', 0.5), ('marker', 1), ('lens', 1),
        ('grille', 0.42), ('mirror', 0.45), ('handle', 0.35), ('wiper', 0.5), ('plate', 1), ('underbody', 0.6), ('', 0.5))
 # the far level (far_parts): what is left out whatever its size, and the size from which any other part stays
 FAR_OUT = ('interior', 'underbody', 'plate_recess', 'plate_lamp', 'handle', 'wiper', 'aerial')
@@ -949,6 +953,15 @@ def far_parts(root, skins, room):
             remove(ob)
         elif 'mirror' in n or '_far_' in n:              # (made for this level already)
             continue
+        elif n.startswith('pickup_bumper_'):
+            # Keep the painted bar separate from the skirt. A single averaged hull lost the body colour.
+            paint = next(m for m in me.materials if m and m.name.startswith('Paint 1'))
+            trim = next(m for m in me.materials if m and m.name.startswith('Trim Black'))
+            bar = sorted({v for f in me.polygons if me.materials[f.material_index] == paint for v in f.vertices})
+            skirt = [v for v in world if v.z <= (0.615 if 'rear' in n else 0.505)]
+            solids.append(hull([world[v] for v in bar], ob.name + '_paint', paint, root, 26))
+            solids.append(hull(skirt, ob.name + '_skirt', trim, root, 14))
+            remove(ob)
         elif 'grille' in n or 'bumper' in n:             # (bright bars over black read as their mean from afar; a
             mean = far_lamp('Far ' + ob.name, [(me.materials[i], a) for i, a in area.items()])
             solids.append(hull(world, ob.name, mean, root, 28 if 'grille' in n else 40))    # bumper collapsed to its
@@ -1053,8 +1066,39 @@ def isolate(car):
     return root
 
 
+def pickup_finishes(ob, level):
+    """Use existing finishes for small fittings at the lighter levels. Keep full position precision:
+    a mobile player still sees the seams at arm's length. At distance a single metallic silver and
+    one black also suffice for the hand-sized parts. Lamps and the vehicle paint keep their slots."""
+    if level == 'player.glb':
+        return
+    same = {'Rubber': 'Trim Black', 'Bore': 'Trim Black', 'Tyre': 'Trim Black', 'Prism': 'Alloy',
+            'Rim Dark': 'Graphite', 'Underbody': 'Trim Black'}
+    if level == 'far.glb':
+        same.update({'Alloy': 'Rim', 'Prism': 'Rim', 'Copper': 'Chrome', 'Graphite': 'Trim Black',
+                     'Gloss Black': 'Trim Black', 'Rim Dark': 'Trim Black'})
+    mats = {m.name: i for i, m in enumerate(ob.data.materials) if m}
+    remap = {mats[a]: mats[b] for a, b in same.items() if a in mats and b in mats}
+    for face in ob.data.polygons:
+        if face.material_index in remap:
+            face.material_index = remap[face.material_index]
+
+
 def write(path):
-    """Export the scene (a wheel's build notes are not for the file)."""
+    """Export the scene (a wheel's build notes are not for the file). Keep the pickup's small fittings editable
+    until now. Join its rigid body by material for export: fewer glTF primitives and accessors on every level.
+    Leave the cabin, the moving wheels, and the plates with their own UVs separate for VehicleModel."""
+    body = [o for o in meshes() if o.parent and o.parent.name == 'pickup' and
+            'interior' not in o.name.lower() and not o.data.uv_layers]
+    if len(body) > 1:
+        body = [join(sorted(body, key=tris, reverse=True), 'pickup_shell')]
+    if os.path.basename(path) == 'far.glb':
+        # Far is already one mesh and includes the plates' UVs.
+        for ob in meshes():
+            if ob.name == 'pickup_far':
+                pickup_finishes(ob, 'far.glb')
+    elif body:
+        pickup_finishes(body[0], os.path.basename(path))
     for w in wheel_roots():
         del w['wheel']
     return export.export_glb(path)
@@ -1075,6 +1119,12 @@ def main():
     os.makedirs(out, exist_ok=True)
     isolate(car)
     share_wheels()
+    if '--player' in argv:
+        path = write(os.path.join(out, 'player.glb'))
+        export.check_contract(path, tri_max=PLAYER_MAX)
+        print(f'{car} player: {export.read_glb(path)["triangles"]} triangles, {compress(path)} bytes plain, '
+              f'{os.path.getsize(path)} compressed')
+        return
     hero = write(os.path.join(out, 'hero.glb'))
     export.check_contract(hero)
     report = {'hero': (export.read_glb(hero)['triangles'], compress(hero))}

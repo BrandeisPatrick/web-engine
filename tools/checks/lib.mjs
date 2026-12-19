@@ -10,7 +10,7 @@ import { CITY_PAGE, mapEdits } from '../map-edits.mjs';
 
 export { parseArgs, CITY_PAGE, mapEdits }; // (a city's designed-map edits: tools/map-edits.mjs)
 // the browser harness's helpers, for the checks (tools/ reaches test/browser through this file only: docs/bigmaps/layers.md)
-export { repoRoot, serveStatic, builtDist, launchChrome, headlessArgs, watchErrors, loadSample, pageTotals, formatTable };
+export { repoRoot, startVite, serveStatic, builtDist, launchChrome, headlessArgs, resolvePage, watchErrors, loadSample, pageTotals, formatTable };
 
 /** The output folder (and a sub-folder of it), created. */
 export function outDir(...sub) {
@@ -55,10 +55,10 @@ export async function openPage(id, query = '', { size = [1280, 800], timeout = 2
  * `src` folder; needs the canvas shim (--import ./test/helpers/dom-shim.mjs). Resolves { world, engine: that
  * src's world/index.js, traffic: the game's traffic per tier (samples/shared/fleet.js CITY_TRAFFIC) }.
  */
-export async function cityWorld(city, src = path.join(repoRoot, 'src')) {
+export async function cityWorld(city, src = path.join(repoRoot, 'src'), { pilot = false, roadside } = {}) {
   const json = (p) => JSON.parse(fs.readFileSync(path.join(repoRoot, p), 'utf8'));
   const C = {
-    atlanta: async () => { const d = await import('../../samples/atlanta-drive/dress.js'); return { prep: d.prepareAtlanta, roads: d.ATL_ROADS, edges: { inset: 6, designed: json('samples/atlanta-drive/edges.json').ends } }; },
+    atlanta: async () => { const d = await import('../../samples/atlanta-drive/dress.js'); return { prep: (map) => d.prepareAtlanta(map, (k) => k === 'pilot' && pilot), roads: pilot ? { ...d.ATL_ROADS, viaduct: true, relief: true } : d.ATL_ROADS, edges: { inset: 6, designed: json('samples/atlanta-drive/edges.json').ends } }; },
     chicago: async () => ({ roads: (await import('../../samples/chicago-drive/dress.js')).CHI_ROADS }),
     nyc: async () => ({ roads: { bridgeRules: true, markings: 'nyc' } }),
     // Ocean Drive two-way, as Miami's world.js has it
@@ -69,7 +69,7 @@ export async function cityWorld(city, src = path.join(repoRoot, 'src')) {
   const THREE = await import('three');
   let map = json(`samples/public/${city}/map/city.json`);
   if (o.prep) map = o.prep(map);
-  const world = new engine.MapWorld({ scene: new THREE.Scene(), renderer: null, terrain: false, data: { map, farlandUrl: false }, traffic: false, streaming: false, physics: false, roads: o.roads, verge: true, ...(o.edges && { edges: o.edges }) });
+  const world = new engine.MapWorld({ scene: new THREE.Scene(), renderer: null, terrain: false, data: { map, farlandUrl: false }, traffic: false, streaming: false, physics: false, roads: o.roads, roadside, verge: true, ...(o.edges && { edges: o.edges }) });
   await world.load(() => {});
   return { world, engine, traffic: (await import('../../samples/shared/fleet.js')).CITY_TRAFFIC[CITY_PAGE[city]] };
 }

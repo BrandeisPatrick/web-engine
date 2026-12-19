@@ -246,7 +246,7 @@ export async function launchChrome({ headless = true, args } = {}) {
  */
 export function pageTotals() {
   if (typeof window.gc === 'function') { window.gc(); window.gc(); }
-  const pm = performance.memory, re = /\.(jpe?g|png|webp|avif|ktx2|hdr|exr|glb|gltf|bin|json|cube|mp3|ogg|wav|wasm)(\?|$)/i;
+  const pm = performance.memory, re = /\.(jpe?g|png|webp|avif|ktx2|hdr|exr|glb|gltf|bin|json|cube|mp3|ogg|wav|wasm)(?:\.gz)?(\?|$)/i;
   let bytes = 0;
   for (const e of performance.getEntriesByType('resource')) if (re.test(e.name) && !/node_modules|@vite|@fs/.test(e.name)) bytes += e.encodedBodySize || e.decodedBodySize || 0;
   return { heapMB: pm ? pm.usedJSHeapSize / 1048576 : null, assetMB: bytes / 1048576 };

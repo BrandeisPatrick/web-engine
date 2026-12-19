@@ -8,7 +8,8 @@
 //   // car.position / car.quaternion):
 //   visual.update(dt, car, { darkness: atmosphere.darkness });
 //
-// What it is: makeVehicleParts(type, { lod: 'hd' }) (Vehicles.js) assembled into a Group: the body and the glass /
+// What it is: makeVehicleParts(type, { lod: 'player' }) (Vehicles.js: the HD level, or a Blender car's player level once
+// loaded) assembled into a Group: the body and the glass /
 // lenses as one-instance InstancedMeshes (that is how the vehicle material gets the paint colour and the per-car brake
 // value, `aBrake`), the interior, and four wheels, each a hub node (steers about Y, rides the suspension) holding its
 // caliper and a spinner (rolls about X) holding the wheel. Plus reverse lamps (emissive quads over the HD tail lamp's
@@ -168,7 +169,7 @@ export function createCarVisual(type = 'hatchback', opts = {}) {
   if (livery && !(lv && lv.fits.includes(type))) throw new Error(`createCarVisual: livery '${livery}' does not fit '${type}' (fits: ${LIVERIES.filter((l) => l.fits.includes(type)).map((l) => l.id).join(', ') || 'none'})`);
   const paint = (c) => { const col = new THREE.Color(c); const k = lv ? liveryCell(type, lv) : -1; if (k >= 0) col.r += 2 * (k + 1); return col; }; // liveryColor
   const color = opts.color ?? (lv ? lv.paint : 0xb81e1e);
-  const parts = makeVehicleParts(type, { lod: 'hd' });
+  const parts = makeVehicleParts(type, { lod: 'player' }); // a Blender car's own level for the driven car, else 'hd'
   const spec = carSpecFor(type);
   const V = VEHICLE_SPECS[type];
 

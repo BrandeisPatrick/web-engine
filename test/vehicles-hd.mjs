@@ -180,6 +180,38 @@ for (const t of HD) {
     } else check('parked: Props has parked cars to swap', false);
     T.dispose();
   }
+
+  // A detailed body can reuse an existing vehicle in place of the
+  // coarse parked type. Test both rings and a missing alternate.
+  const world = new MapWorld({
+    scene: new THREE.Scene(), renderer: null, forceProcedural: true, streaming: false,
+    traffic: { count: 8, worker: false, hd: { count: 2, radius: 5, midCount: 24, midRadius: 80,
+      parked: { sedan: 'hatchback', suv: 'unregistered-car' } } },
+  });
+  await world.load();
+  const T = world.traffic, pk = T._pk, P = pk.P;
+  const slot = P.typeNames.indexOf('sedan'), i = P.type.indexOf(slot);
+  check('parked: alternate is local to the detail rings', i >= 0 && pk.names[slot] === 'hatchback' && P.typeNames[slot] === 'sedan');
+  check('parked: unknown detail falls back to the parked type', pk.names[P.typeNames.indexOf('suv')] === 'suv');
+  const origin = new THREE.Matrix4(), actual = new THREE.Matrix4();
+  P.mesh.getMatrixAt(P.ids[i], origin);
+  const a = V.VEHICLE_SPECS.sedan, b = V.VEHICLE_SPECS.hatchback;
+  const fitted = origin.clone().scale(new THREE.Vector3(a.W/b.W, a.L/b.L, a.L/b.L));
+  T.prepareHD();
+  for (const [x, level, pool] of [[0, 1, pk.hd], [12, 2, pk.mid]]) {
+    T.refreshHD(new THREE.Vector3(P.x[i]+x, P.y[i]+1, P.z[i]));
+    const m = pool.get('hatchback');
+    let found = 0;
+    for (let j = 0; j < m.count; j++) {
+      m.getMatrixAt(j, actual);
+      if (actual.elements.every((v,k) => Math.abs(v-fitted.elements[k]) < 1e-5)) found++;
+    }
+    check('parked: original footprint and one visible replacement at level '+level,
+      pk.sel[i] === level && found === 1 && !P.mesh.getVisibleAt(P.ids[i]));
+    P.mesh.getMatrixAt(P.ids[i], actual);
+    check('parked: source transform unchanged at level '+level, actual.equals(origin));
+  }
+  T.dispose();
 }
 
 // ---- the HD level's wheels carry their hub (aWheel), the mid level none

@@ -33,6 +33,7 @@ export class NearestLights {
    * @param {number} [o.count=8]
    * @param {number|THREE.Color} [o.color=0xffffff] @param {number} [o.distance=40] @param {number} [o.decay=2]
    * @param {THREE.Object3D} [o.parent]  lights are added here
+   * @param {{ cosInner: number, cosOuter: number }} [o.poolSpot]  use downward cones for the pool, with inner and outer half-angle cosines
    * @param {number} [o.fade=0.25]  fade-in time (s) of a newly assigned light
    * @param {number} [o.lead=14]  ranking point ahead of the camera (m, horizontal)
    * @param {number} [o.heightWeight=0.25]  vertical distance weight in the ranking (lamps far below an aerial
@@ -63,6 +64,7 @@ export class NearestLights {
     this.clusteredRange = o.clusteredRange ?? 220;
     this.clusteredFade = o.clusteredFade ?? 30;
     this.spot = o.spot || null;
+    this.poolSpot = o.poolSpot;
     this.mode = o.mode === 'clustered' && this.clustered ? 'clustered' : 'pool';
     if (o.mode === 'clustered' && !this.clustered) console.warn('[NearestLights] mode \'clustered\' needs o.clustered (a ClusteredLights): using the pool');
     this.lights = [];
@@ -76,10 +78,17 @@ export class NearestLights {
     this._ci = -1; this.pushed = 0; this._warned = false; // clustered: intensity of the last push, lights in the cluster list
   }
 
-  /** The pool's PointLights (created by the constructor in mode 'pool', on the first switch to it otherwise). */
+  /** The pool's lights (created by the constructor in mode 'pool', on the first switch to it otherwise). */
   _makeLights(distance) {
     for (let i = 0; i < this.count; i++) {
-      const l = new THREE.PointLight(this.color, 0, distance, this.decay);
+      const cone = this.poolSpot;
+      const l = cone ? new THREE.SpotLight(this.color, 0, distance, Math.acos(cone.cosOuter), 1 - Math.acos(cone.cosInner) / Math.acos(cone.cosOuter), this.decay)
+        : new THREE.PointLight(this.color, 0, distance, this.decay);
+      if (l.isSpotLight) {
+        // The target moves with the light when the slot is assigned to another pole.
+        l.target.position.set(0, -1, 0);
+        l.add(l.target);
+      }
       l.visible = false; l.castShadow = false; l.name = this.name;
       this.lights.push(l);
       if (this.parent) this.parent.add(l);
@@ -110,10 +119,21 @@ export class NearestLights {
     return this.mode;
   }
 
-  /** Candidate positions: Float32Array [x,y,z,...] or an array of [x,y,z]. */
+  /** Candidate positions: Float32Array [x,y,z,...] or an array of [x,y,z,gain?].
+   * The optional multiplier lets a low fixture share the pool with tall streetlights. */
   setPositions(p) {
+    this.gain = null;
     if (p instanceof Float32Array) this.P = p;
-    else { this.P = new Float32Array(p.length * 3); p.forEach((q, i) => { this.P[i * 3] = q[0]; this.P[i * 3 + 1] = q[1]; this.P[i * 3 + 2] = q[2]; }); }
+    else {
+      this.P = new Float32Array(p.length * 3);
+      p.forEach((q, i) => {
+        this.P[i * 3] = q[0]; this.P[i * 3 + 1] = q[1]; this.P[i * 3 + 2] = q[2];
+        if (Number.isFinite(q[3])) {
+          if (!this.gain) this.gain = new Float32Array(p.length).fill(1);
+          this.gain[i] = Math.max(0, q[3]);
+        }
+      });
+    }
     this.n = this.P.length / 3;
     this.slot.fill(-1); this._timer = 0; this._last.set(1e9, 0, 0);
   }
@@ -142,7 +162,7 @@ export class NearestLights {
       const l = this.lights[i];
       if (this.slot[i] < 0) { l.intensity = 0; continue; }
       this.k[i] = this.fade > 0 ? Math.min(1, this.k[i] + dt / this.fade) : 1;
-      l.intensity = intensity * this.k[i];
+      l.intensity = intensity * this.k[i] * (this.gain ? this.gain[this.slot[i]] : 1);
     }
   }
 
@@ -199,7 +219,7 @@ export class NearestLights {
       const d2 = (x - cam.x) ** 2 + (y - cam.y) ** 2 + (z - cam.z) ** 2;
       if (d2 > r2) continue;
       if (m >= max) { if (!this._warned) { this._warned = true; console.warn(`[NearestLights] more than ${max} lights within ${R} m: the rest are skipped`); } break; }
-      const k = F > 0 ? Math.min(1, (R - Math.sqrt(d2)) / F) : 1;
+      const k = (F > 0 ? Math.min(1, (R - Math.sqrt(d2)) / F) : 1) * (this.gain ? this.gain[i] : 1);
       if (sp) C.setSpot(m++, x, y, z, reach, cr * k, cg * k, cb * k, decay, 0, -1, 0, sp.cosInner, sp.cosOuter, sp.near || 0);
       else C.setLight(m++, x, y, z, reach, cr * k, cg * k, cb * k, decay);
     }

@@ -105,11 +105,12 @@ export class ChaseRig extends CameraRig {
   /**
    * @param {THREE.PerspectiveCamera} camera
    * @param {HTMLElement|null} [domElement]
-   * @param {{ feel?: null|'road'|Partial<ChaseFeel>, [key: string]: any }} [opts]  minY, getGroundHeight, queryColliders, physics, occlusion, collisionMargin,
+   * @param {{ feel?: null|'road'|Partial<ChaseFeel>, relativeAim?: boolean, [key: string]: any }} [opts]  minY, getGroundHeight, queryColliders, physics, occlusion, collisionMargin,
    *                          offsets: { hood, cockpit }, modes: { name: config }, modeOrder: [names],
    *                          active (false = start inactive), flightFraming (true | false | 'auto'),
    *                          flightFramingDelay (s, 'auto' only, 0.6), canopyFromCollider (treeCanopy | null | fn),
    *                          thinKinds ([2, 3] | [] | kinds), feel (null | 'road' | Partial<ChaseFeel>: see ROAD_FEEL),
+   *                          relativeAim (follow only: smooth the aim offset in the moving car's frame, default false),
    *                          traumaDecay, traumaShake (CameraRig: addTrauma)
    */
   constructor(camera, domElement, opts = {}) {
@@ -172,6 +173,7 @@ export class ChaseRig extends CameraRig {
     this._tmp2 = new THREE.Vector3();
     this._look = new THREE.Vector3();
     this._lookSmoothed = new THREE.Vector3();
+    this._aimAnchor = opts.relativeAim ? new THREE.Vector3() : null;
     this._camUp = new THREE.Vector3(0, 1, 0);
     this._prevVel = new THREE.Vector3();
     this._accel = new THREE.Vector3();
@@ -436,6 +438,7 @@ export class ChaseRig extends CameraRig {
     }
 
     this._applyTrauma(dt);
+    if (this._aimAnchor) this._aimAnchor.copy(this._carPos);
     this._snapPending = false;
   }
 
@@ -555,7 +558,12 @@ export class ChaseRig extends CameraRig {
     this._tmp.set(0, 0, this.lookBack ? 2 : -2.5).applyQuaternion(this._qFollow);
     this._look.add(this._tmp);
     if (snap) this._lookSmoothed.copy(this._look);
-    else this._lookSmoothed.lerp(this._look, damp(14, dt));
+    else {
+      // The boom already travels with the car. Carry the old aim along too
+      // so uneven frames cannot turn forward motion into changes of pitch.
+      if (this._aimAnchor) this._lookSmoothed.sub(this._aimAnchor).add(this._carPos);
+      this._lookSmoothed.lerp(this._look, damp(14, dt));
+    }
     cam.up.copy(this._camUp);
     cam.lookAt(this._lookSmoothed);
   }

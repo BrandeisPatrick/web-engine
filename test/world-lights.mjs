@@ -203,6 +203,35 @@ check('default night: PointLights visible', dl.filter((l) => l.visible).length, 
 check('default night: intensity 260 * min(1, darkness * 1.3)', Math.max(...dl.map((l) => Math.abs(l.intensity - poolIntensity(D.atmo.darkness)))), 0, 1e-9);
 check('default night: lamp colour, distance 48, decay 2', dl.every((l) => l.color.equals(LAMP_COLOR) && l.distance === 48 && l.decay === 2 && l.name === 'lamp-light') ? 1 : 0, 1);
 
+// Downward pool spots keep their aim even when a slot moves.
+const down = new NearestLights({ count: 1, poolSpot: { cosInner: 0.89, cosOuter: 0.36 } });
+for (const x of [0, 120]) {
+  down.setPositions([[x, 9, 2]]);
+  down.update(1, { position: new THREE.Vector3(x, 1, 1) }, 260);
+  const light = down.lights[0];
+  check('pool spot points straight down at x ' + x, light.isSpotLight && light.target.getWorldPosition(new THREE.Vector3()).equals(new THREE.Vector3(x, 8, 2)), true);
+  check('pool spot outer half-angle cosine', Math.cos(light.angle), 0.35999, 0.36001);
+}
+
+// A low lamp can share the streetlight pool without illuminating the pavement like a high mast.
+{
+  const position = new THREE.Vector3(), levels = [];
+  const pool = new NearestLights({ count: 1, color: 0xffffff });
+  pool.setPositions([[0, 2, 0, 0.0625], [60, 8, 0]]);
+  pool.update(1, { position }, 240);
+  check('low light uses its own gain', pool.lights[0].intensity, 15);
+  position.x = 60;
+  pool.update(1, { position }, 240);
+  check('recycled slot returns to full power', pool.lights[0].intensity, 240);
+  pool.setMode('clustered', { setLight: (i, x, y, z, r, red) => { levels[i] = red; } });
+  pool.update(1, { position }, 240);
+  check('cluster uses low lamp gain', levels[0], 15);
+  check('cluster leaves streetlight intensity unchanged', levels[1], 240);
+  pool.setPositions(new Float32Array([60, 8, 0]));
+  pool.update(1, { position }, 240);
+  check('packed positions clear previous gains', levels[0], 240);
+}
+
 // =============================================================================================== clustered: true
 const T = await build({ lights: { clustered: true } });
 const TC = T.clustered;

@@ -33,6 +33,7 @@
 // the last 40 m of `range`. Phones: no kit, so only the crowns and screens, which cost a few instances.
 //   export loadSigns, Signs, screenSpots, SIGN_MODES
 import * as THREE from 'three';
+import { releaseArray } from '../core/arrays.js';
 import { ktx2Support, makeCanvas, ctx2d } from '../render/TextureSets.js';
 import { markCompressible } from '../render/TextureCompress.js';
 import { kitStretch } from './BuildingKit.js';
@@ -73,6 +74,8 @@ export async function loadSigns(base, { renderer, tier = 'desktop', anisotropy =
       px.set(c.subarray(i0, i0 + row), o);
       for (let i = 3; i < row; i += 4) px[o + i] = al[i0 + i - 3];
     }
+    // Both canvas snapshots are private. Only the packed RGBA atlas is used from here on.
+    releaseArray(c); releaseArray(al);
     texture = markCompressible(Object.assign(new THREE.DataTexture(px, W, H), { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, needsUpdate: true }), 'rgba');
   }
   texture.anisotropy = anisotropy; texture.colorSpace = THREE.SRGBColorSpace; texture.name = 'signs';
@@ -252,7 +255,9 @@ export class Signs {
   /**
    * Each place's name near the top of its tallest map record (signs.json places' records: the world's data, bake frame
    * shifted by world.offset), on the record's two widest walls that face apart, the letters' height a fifth of the wall's
-   * width up to 7 m; records under 30 m tall get none. Returns the number placed.
+   * width up to 7 m; records under 30 m tall get none. A place whose records give `top` (metres above the ground)
+   * hangs its name under that height instead of the record's: a tower whose crown stands back from its walls
+   * (Atlanta's twin tower: the name on its parapet). Returns the number placed.
    */
   crowns(world) {
     const B = (world.data.buildings || []).filter((b) => b && b.p && b.p.length > 2 && b.h > 30), off = world.offset || { x: 0, z: 0 }, faces = [];
@@ -282,7 +287,7 @@ export class Signs {
       const gy = world.getGroundHeight(...mid(p)) ?? 0;
       for (const e of pick) {
         const w = Math.min(e.L * 0.8, 7 * aspect), h = w / aspect, mx = (e.a[0] + e.c[0]) / 2, mz = (e.a[1] + e.c[1]) / 2;
-        const y = gy + top.h - h / 2 - Math.max(1.2, h * 0.4);
+        const y = gy + (K.top ?? top.h) - h / 2 - Math.max(1.2, h * 0.4);
         const s = { cell, mode: M.CROWN, back: new THREE.Color(0, 0, 0), light: lin('#ffffff') };
         faces.push(this._face(mx + e.nx * 0.35, y, mz + e.nz * 0.35, e.nz, -e.nx, w, h, s, hashKey(pl.id), FAR, 1.4));
       }

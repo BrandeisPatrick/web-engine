@@ -1,0 +1,132 @@
+// Extra OSM corridors are a delta on the same downtown bake. The original street geometry,
+// custom landmarks and the manual Connector fixes stay in one coordinate frame.
+import { ATL } from '../dress.js';
+import { fetchCityData } from '../../shared/city-data.js';
+import { parkTrees, insidePark } from './mountain.js';
+import { parkProfile, parkRoad } from './park-road.js';
+import { wayfinding } from './places.js';
+import { districtFronts, dressBlocks, onBlock } from './districts.js';
+import { paveShops, commercialFronts } from './commercial.js';
+import { travelControls } from './travel.js';
+import { findPlace } from './routes.js';
+import { plantStreets, meadow, pathMask } from './landscape.js';
+import { prepareArchitecture, plantGardens } from './architecture/sites.js';
+import { residence } from '../../shared/architecture/residences.js';
+import { college } from '../../shared/architecture/campus.js';
+import { residenceFinishes } from '../../shared/architecture/finishes.js';
+import { outline, compactPlots } from './architecture/plots.js';
+
+// Centre and size in metres, rotation in degrees. Each plot goes through MapWorld's
+// usual building, detail, streaming and collision machinery, including its far level.
+function block(row, types) {
+  const [x, z, w, d, angle, h, kind] = row;
+  return { p: outline(x,z,w,d,angle), h, t: types[kind], metroPlot: row };
+}
+
+export function addCorridors(map, delta, places = null) {
+  if (delta.v !== 1 || !delta.joins.every(([x, z]) => map.ends.some(e => e.p[0] === x && e.p[1] === z))) {
+    throw new Error('The Atlanta corridors need the matching downtown map.');
+  }
+  delta = { ...delta, roads: delta.roads.map(parkProfile) };
+  for (const key of ['charted', 'chartHoles', 'bounds', 'outer', 'size']) map[key] = delta[key];
+  // Put Downtown in the right lane of one-way Fort Street, clear of its dashed divider.
+  const downtown = map.starts.find(p => p.name === 'Downtown');
+  if (downtown) Object.assign(downtown, { p: [1156.82, 650.07], h: -0.0524 });
+  for (const key of ['roads', 'parks', 'trees', 'buildings', 'parking', 'water', 'signals', 'starts', 'parts']) {
+    if (delta[key]) map[key] = (map[key] || []).concat(delta[key]);
+  }
+  map.ends = map.ends.filter(({ p }) => !delta.joins.some(([x, z]) => p[0] === x && p[1] === z));
+  for (const plot of delta.plots) {
+    const [x, z, w, d] = plot, r = Math.hypot(w, d) * 0.5;
+    if (places?.occupies(x, z, r) || onBlock(x, z, r) || insidePark(x, z)) continue;
+    const b = block(plot, delta.types);
+    if (b.t === 'university') b.m = 'limestone';
+    if (b.t === 'office' && b.h > 36) b.m = 'glass';
+    map.buildings.push(b);
+  }
+  dressBlocks(map);
+  // Append infill after the mapped and custom blocks. All earlier buildings
+  // retain their indices, footprints and positions.
+  function addPlot(plot, edgeLot) {
+    const [x, z, w, d] = plot, r = Math.hypot(w, d) * .5;
+    if (onBlock(x,z,r) || places?.occupies(x,z,r) || places?.inSightline(x,z) || insidePark(x,z)) return;
+    const b = block(plot, delta.types);
+    b.infill = true;
+    if (edgeLot) b.edgeLot = true;
+    if (b.t === 'university') b.m = 'limestone';
+    if (b.t === 'retail') b.m = 'brick';
+    map.buildings.push(b);
+  }
+  for (const lot of delta.infill || []) addPlot(lot, false);
+  for (const lot of delta.edgeLots || []) addPlot(lot, true);
+  paveShops(map, delta.shopfronts || []);
+  parkTrees(map);
+  plantStreets(map, delta);
+  if (places) {
+    const { ledges, beds } = parkRoad(delta.roads, places);
+    places.ledges = ledges;
+    // Authored beds reuse the existing shrub models and distance fades.
+    for (const bed of beds) map.trees.push(bed);
+  }
+  const sites=prepareArchitecture(map);
+  if(places)places.paved=pathMask(sites);
+  plantGardens(map,sites);
+  return map;
+}
+
+export async function metroWorld(game) {
+  const delta = await fetchCityData(ATL + 'map/metro.json.gz');
+  const id = game.params.get('start') || game.params.get('metro');
+  const places = wayfinding(delta, game.desk);
+  const shops = commercialFronts(delta.shopfronts || []);
+  places.shopApron=shops.covers;
+  game.metro = { travelControls, residenceFinishes, compactPlots };
+  const home = out => residence(out, !game.desk);
+  const campus = out => college(out, !game.desk);
+  return look => {
+    const details = look.plugins?.find(p => p.name === 'streetDetails');
+    if (details) details.districtFronts = (models, ctx) => {
+      districtFronts(models, ctx);
+      shops.build(models, ctx, details.lights);
+    };
+    const oldStyle = look.buildings.style;
+    const spawn = { ...look.spawn };
+    return {
+      ...look, spawn,
+      extendMap(map) {
+        addCorridors(map, delta, places);
+        const start = findPlace(map.starts, id);
+        if (start) spawn.at = { x: start.p[0], z: start.p[1], heading: start.h, name: start.name };
+        // A southbound freeway entry by the Buford Highway shops, like
+        // the Connector link. Keep the list of surface destinations intact.
+        else if (id === 'northeast') spawn.at = { x: 2946.38, z: -5341.98, heading: 1.8884 };
+      },
+      plugins: [...(look.plugins || []), places, meadow(game.desk, places)],
+      props: { ...look.props,
+        streets: { ...look.props?.streets,
+          startClearance: 12,
+          parkingMeters: name => !/^(North Gate Road|Robert E Lee Boulevard|Dowman Drive|Eagle Row|Fishburne Drive|North Decatur Road|Oxford Road|Oakdale Road|Fairview Road|Clifton Road|Emory Drive|Lullwater Road)/.test(name) },
+        reserve: (x, z, r) => look.props?.reserve?.(x, z, r) ||
+          places.occupies(x, z, r) || places.inSightline(x, z) || onBlock(x, z, r) || shops.covers(x, z, r) },
+      // With a fixed grid over the expanded map a detail cell could be two
+      // kilometres across. A driver at its edge lost even the nearest porches.
+      buildings: { ...look.buildings, tileSize: game.desk ? 520 : 400,
+        cellSize: game.desk ? 260 : 200, style: { ...oldStyle,
+        modelFor: b => b.atl ? (b.atl.campus ? campus : home) : oldStyle.modelFor?.(b),
+        storeDressing: (x, z, l) => !onBlock(x, z) && !shops.covers(x, z) &&
+          (!oldStyle.storeDressing || oldStyle.storeDressing(x, z, l)) } },
+      // Keep ground queries unpacked around the resident districts. More
+      // distant pages stay lossless and reopen on their first access.
+      // Keep a whole road tile within the streamer's upload budget on the Connector.
+      chunk: game.desk ? look.chunk : { ...look.chunk, structures: 128, structureRest: 512 },
+      streaming: { ...look.streaming, rasterRadius: game.desk ? 1100 : 820, roadTile: 1024, roadCell: 256,
+        shellCell: 40, far: { cell: 900, trim: !game.desk } },
+      vegetation: { ...look.vegetation, impostorCell: 1400, max: 48000, keep: (x, z) =>
+        (!look.vegetation.keep || look.vegetation.keep(x, z)) && !places.occupies(x, z, 2) &&
+          !places.inSightline(x, z) && !onBlock(x, z, 0.5, true) && !shops.covers(x, z, 1) },
+      // Only close roads on the new outline. The downtown map's old northern
+      // barriers would snap to the through lanes of I-85 and truncate traffic.
+      edges: { thin: true },
+    };
+  };
+}

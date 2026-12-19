@@ -123,12 +123,12 @@ export async function dressMiami(game) {
     return h;
   });
   const SAND = { mu: 0.74, crr: 5, tag: 'sand' }, ASPHALT = { mu: 1, crr: 1, tag: 'asphalt' }, GRAVEL = { mu: 0.82, crr: 2.2, tag: 'gravel' };
-  physics.setSurfaceProvider((x, z, out) => {
+  physics.setSurfaceProvider((x, z, out, y) => {
     const rs = plugin.duneRoad ? plugin.duneRoad.surfaceAt(x, z) : null;
     if (rs === 'road') return ASPHALT;
     if (rs === 'gravel') return GRAVEL;
     if (plugin.sandHeight && plugin.sandHeight(x, z) > -Infinity && rampHeight(ramps, x, z) === 0) return SAND;
-    return world.surfaceAt(x, z, out);
+    return world.surfaceAt(x, z, out, y);
   });
   addRamps(scene, ramps);
   // LED screens on the strip (world/Signs.js: the brands' ads), on Collins Avenue nearest the start, above and clear of

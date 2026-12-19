@@ -3,9 +3,10 @@
 // extras, each level is under its triangle budget (the far level one geometry), the car is in the engine's frame (faces
 // -Z, origin mid-length, tyres on y = 0), the four wheels are found at the spec's axles and track with the tyre's radius,
 // lamps and paint are where they belong, the type joins the traffic at share 0 until a mix names it, and the files stay
-// under 1.5 MB per car. createCarVisual on these types (hubs under the controller's wheels, a 10 s drive) is checked by
+// under 1.5 MB per car; a car with a level of its own for the driven car (player.glb): its budget, its measurements,
+// its wheels, and its hero level's surfaces from the atlas by the materials' extras. createCarVisual on these types (hubs under the controller's wheels, a 10 s drive) is checked by
 // test/car-visual.mjs, which registers them the same way. Run: node test/vehicle-model.mjs
-import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { registerVehicleModel } from '../src/world/VehicleModel.js';
 import { makeVehicleGeometry, makeVehicleParts, VEHICLE_SPECS, VEHICLE_HD_TYPES } from '../src/world/Vehicles.js';
 import { TRAFFIC_TYPES, typeCounts } from '../src/world/TrafficSim.js';
@@ -27,13 +28,23 @@ check('model cars found under samples/public/vehicles/', types.length, 1, Infini
 for (const type of types) {
   const bytes = ['hero', 'mid', 'far'].reduce((a, l) => a + statSync(new URL(`${type}/${l}.glb`, DIR)).size, 0);
   check(`${type}: three files, bytes in total`, bytes, 1, 1.5e6, 'B');
-  const r = await registerVehicleModel(type, { hero: glb(type, 'hero'), mid: glb(type, 'mid'), far: glb(type, 'far') });
+  const own = existsSync(new URL(`${type}/player.glb`, DIR)); // a level of its own for the driven car
+  const r = await registerVehicleModel(type, { hero: glb(type, 'hero'), mid: glb(type, 'mid'), far: glb(type, 'far'), player: own ? glb(type, 'player') : null });
   const S = VEHICLE_SPECS[type];
   check(`${type}: registered (VEHICLE_HD_TYPES)`, VEHICLE_HD_TYPES.includes(type) ? 1 : 0, 1, 1);
   check(`${type}: spec length = the file's measured L`, S.L, r.spec.L, r.spec.L, 'm');
   check(`${type}: hero triangles`, r.tris.hero, 15000, 60000);
   check(`${type}: mid triangles`, r.tris.mid, 1000, 16000); // 16,000 (was 10,000): round spoked wheels, pinned outlines, shut lines, seat boxes
   check(`${type}: far triangles in the file`, r.tris.far, 200, 1500);
+  if (own) {
+    check(`${type}: player triangles (more than the hero level)`, r.tris.player, r.tris.hero + 1, 200000);
+    check(`${type}: player.glb bytes`, statSync(new URL(`${type}/player.glb`, DIR)).size, 1, 1.5e6, 'B');
+    const pl = makeVehicleParts(type, { lod: 'player' }), hdP = makeVehicleParts(type, { lod: 'hd' });
+    check(`${type}: the player level is its own geometry (more vertices than the hero's)`, pl.body.attributes.position.count, hdP.body.attributes.position.count + 1, Infinity);
+    check(`${type}: player level four wheels`, Object.keys(pl.wheels || {}).length, 4, 4);
+    const tiles = new Set(); { const t = hdP.body.attributes.aUvT; for (let i = 0; i < t.count; i++) tiles.add(Math.round(t.getZ(i)) % 32 - 1); }
+    check(`${type}: hero body surfaces from the atlas by material extras (tiles of 7 grain, 11 liner, 13 mesh)`, [7, 11, 13].filter((k) => tiles.has(k)).length, 3, 3);
+  }
 
   // the far level: one geometry, paint, head lamps at the front and tail lamps at the back, on the ground
   const far = makeVehicleGeometry(type);

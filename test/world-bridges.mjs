@@ -14,6 +14,8 @@
 //     freeway that cannot climb either, a street it cannot climb over (standard 2.1b), or it climbs to a deck held up
 //     by something else,
 //   - a street built on the ground by rule 2.1b crosses a deck that does not clear it (no ramp-foot exemption),
+//   - in a city with cuttings (rule 2.1c, Atlanta): a freeway main line's own bridge (the map's tag) lies on the ground
+//     with a street crossing it at grade (not at a node they share),
 //   - in a city with cuttings (rule 2.1c, Atlanta): a freeway is not its clear height and a deck's depth under a street's
 //     deck that crosses it, or rides a deck the swap raised; the ground is not open over a lowered freeway (its floor
 //     at the freeway's height), a pier stands in a carriageway, or a pier under a deck over the cutting (its columns,
@@ -45,6 +47,10 @@ const cross = (a, b, c, d) => { // t along a-b where it crosses c-d, or -1
 const inside = ([x, z], r) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const a = r[i], b = r[j]; if ((a[1] > z) !== (b[1] > z) && x < ((b[0] - a[0]) * (z - a[1])) / (b[1] - a[1]) + a[0]) c = !c; } return c; };
 const segDist = (x, z, a, b) => { const dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(a[0] + dx * t - x, a[1] + dz * t - z); };
 const CITIES = { atlanta: prepareAtlanta, nyc: null, chicago: null, miami: null };
+// a freeway's own bridge over these streets stays on the ground, the street crossing it at grade: on flat ground the
+// Connector cannot climb from its cutting under the street decks to clear them (12.8 m in 130 m); listed until real
+// ground heights or a rule settles them
+const CLOSE_TO_CUT = new Set(['John Wesley Dobbs Avenue Northeast', 'Leonard Tate Street Southeast']);
 const RULE_CITIES = new Set(['atlanta', 'chicago', 'nyc', 'miami']); // on the full bridge rules (roads.cut / bridgeRules): every city; a city on its mapped decks would be printed, not judged
 for (const k of ['info', 'log']) console[k] = () => {};
 const out = console.error;
@@ -61,7 +67,7 @@ for (let { city, map } of mapCities(Object.keys(CITIES))) { // one with --city= 
   const up = (R, i) => R.hs[i] - R.hg[i] > 0.5;
   const rails = (net.railIn || []).filter((r) => r && !r.e && !r.b && !(r.ly > 0) && r.p && r.p.length > 1); // on the ground (a raised track and the road decks: test/rail-crossings.mjs)
   const nodesOf = new Map(B.map((R) => [R, new Set(R.dpts.map(key))]));
-  const bad = { nothing: [], low: [], tree: [], building: [], sag: [], steep: [], flat: [], over: [], shut: [], pier: [], wall: [], grade: [], pierOn: [] }, steep = [];
+  const bad = { nothing: [], low: [], tree: [], building: [], sag: [], steep: [], flat: [], over: [], shut: [], pier: [], wall: [], grade: [], pierOn: [], grounded: [] }, steep = [];
   const flat = net.swap.flat;
   const houses = (world.data || map).buildings.filter((q) => q && q.p && q.p.length > 2).map((q) => ({ p: q.p, h: q.h || 0, x0: Math.min(...q.p.map((v) => v[0])), x1: Math.max(...q.p.map((v) => v[0])), z0: Math.min(...q.p.map((v) => v[1])), z1: Math.max(...q.p.map((v) => v[1])) }));
   for (const R of B) {
@@ -154,6 +160,19 @@ for (let { city, map } of mapCities(Object.keys(CITIES))) { // one with --city= 
     if (deck > -Infinity && (!low || fwy > deck - BRIDGE.clear.road - BRIDGE.depth.other + 0.15)) bad.over.push(`${q.w.n || q.w.c} at ${at([q.x, q.z])}: ${low ? fwy.toFixed(1) : 'on a deck'} under a street at ${deck.toFixed(1)}`);
   }
   if (net.cut) for (const R of net.roads) if (R.r.ly === 0.5) bad.over.push(`${R.r.n || R.st.cls} raised at ${at(R.pts[0])}`);
+  // a freeway main line's own bridge (the map's tag) with a street crossing it, built on the ground: the street runs
+  // through the freeway at grade (Atlanta's viaduct over Auburn and Edgewood Avenues lay on the ground until 2026-12-16)
+  const listed = [];
+  if (net.cut) for (const R of net.roads) {
+    if (R.bridge || !R.src.b || R.st.cls !== 'motorway') continue;
+    const own = new Set(R.pts.map(key));
+    for (const Q of net.roads) {
+      if (Q.bridge || Q.st.minor || /^(motorway|trunk)/.test(Q.st.cls) || Q.st.base === 'service' || (Q.gpts || Q.pts).some((q) => own.has(key(q)))) continue;
+      const QP = Q.gpts || Q.pts; let hit = null;
+      for (let i = 0; i + 1 < R.pts.length && !hit; i++) for (let j = 0; j + 1 < QP.length && !hit; j++) if (cross(R.pts[i], R.pts[i + 1], QP[j], QP[j + 1]) >= 0) hit = QP[j];
+      if (hit) (CLOSE_TO_CUT.has(Q.r.n) ? listed : bad.grounded).push(`${R.r.n || R.st.cls} over ${Q.r.n || Q.st.cls} at ${at(hit)}`);
+    }
+  }
   const cut = world.surface.cut;
   for (const l of net.cutPlan ? net.cutPlan.lowered.values() : []) l.pts.forEach((p, i) => {
     if (l.h[i] > net.top(p[0], p[1]) - 0.3) return;
@@ -219,6 +238,8 @@ for (let { city, map } of mapCities(Object.keys(CITIES))) { // one with --city= 
   check(`${city}: streets put on the ground under a deck too low`, bad.flat.length, show(bad.flat));
   check(`${city}: freeways not under a street's deck that crosses them`, bad.over.length, show(bad.over));
   check(`${city}: lowered freeway with no open cutting over it`, bad.shut.length, show(bad.shut));
+  check(`${city}: a freeway's own bridge on the ground with a street through it`, bad.grounded.length, show(bad.grounded));
+  if (listed.length) out(`      ${city}: listed, the freeway climbing out of its cutting too close to the street to clear it (rule 2.1b): ${listed.join('; ')}`);
   check(`${city}: piers standing in a carriageway`, bad.pier.length, show(bad.pier));
   check(`${city}: walls or deck barriers standing in a driving line`, bad.wall.length, show(bad.wall));
   { const j = judged; judged = true; check(`${city}: road centre lines with points closer than 0.5 m`, stubs.length, show(stubs)); judged = j; }

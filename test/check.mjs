@@ -24,12 +24,14 @@ const QUICK = [
   'node test/browser/nyc-drive.mjs',
   'node test/browser/city-picker.mjs',
   'node test/browser/sound-check.mjs',
+  'node test/browser/atlanta-sound.mjs',
   'node test/browser/shell.mjs --out=test/browser/out/shell',
   'node test/browser/howto.mjs',
   'node test/browser/texture-compress.mjs',
 ];
 const FULL = [
   ...QUICK,
+  'node test/browser/atlanta-city.mjs --all',
   'npm run smoke',
   'node test/browser/feature-matrix.mjs',
   'node test/browser/played-frame.mjs',

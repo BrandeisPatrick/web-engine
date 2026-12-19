@@ -14,14 +14,20 @@
 //       fine cracks, flakes), 'wood' (grain and pores): one RGBA8 array, S x S a layer, texel = (tangent normal xy,
 //       albedo factor / 2 around its layer's mean, 0.5 + the second value / 2: roughness around its mean, a lawn's dry
 //       blades)
+//   synthRelief(renderer, S, tile)   the road's relief layer (world/RoadRelief.js), kind 'ravel': aged asphalt at the
+//       scale a driver sees it (stones standing proud, plucked pits, a net of alligator cracks, blocks that settled), one
+//       RGBA8 layer, texel = (tangent normal xy, 0.5 + height / RELIEF_SPAN, the pothole field: where it is low a
+//       pothole opens first)
 //   disposeSynth(renderer)   free the render targets once the arrays are built
 import * as THREE from 'three';
 
 // a set's material by its role, else by its fallback painter's kind (proceduralPbr's names); 14 on: micro layers
 const KINDS = {
   brick: 0, brick_painted: 1, brick_dark: 2, panel: 3, granite: 4, concrete: 5, roof_tar: 6, stucco: 7, siding: 8,
-  corrugated: 9, slate: 10, grass: 11, plain: 12, fabric: 13, grain: 14, blades: 15, bark: 16, wood: 17,
+  corrugated: 9, slate: 10, grass: 11, plain: 12, fabric: 13, grain: 14, blades: 15, bark: 16, wood: 17, ravel: 18,
 };
+/** Metres of height the relief layer's third channel spans (0.5: the mean plane). */
+export const RELIEF_SPAN = 0.032;
 
 const VERT = /* glsl */`
 in vec3 position;
@@ -30,7 +36,8 @@ void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }`;
 const FRAG = /* glsl */`
 precision highp float; precision highp int;
 uniform float uTile, uPx, uSeed, uRes; // metres per tile, metres per texel of the layer, the layer's seed, texels drawn per tile
-uniform int uKind, uOut;               // uOut 0: albedo + AO, 1: normal + roughness, 2: a micro texel (normal, luminance x AO, roughness)
+uniform int uKind, uOut;               // uOut 0: albedo + AO, 1: normal + roughness, 2: a micro texel (normal, luminance x AO, roughness),
+                                       // 3: a relief texel (normal, height, the albedo slot's red)
 uniform vec3 uNorm;                    // sRGB scale of the albedo (tintable sets: to the neutral mean)
 out vec4 o;
 
@@ -223,12 +230,32 @@ M wood(vec2 uv) { // timber: the grain along x (late-wood lines that wander), po
   return M(vec3(0.5 * a), 0.7 + 0.15 * pore - 0.08 * late, 1.0 - 0.3 * pore, -0.0003 * late - 0.0004 * pore + (wv - 0.5) * 0.0004);
 }
 
+M ravel(vec2 uv) { // aged asphalt as a driver sees it (a 2 m tile): stones 2 cm across standing proud where the binder
+  // has gone, pits where one was plucked out, alligator cracks round blocks a hand and a half wide, each block settled
+  // by its own millimetre or two; the albedo slot carries the pothole field (smooth, a ragged edge on it)
+  float P = floor(uTile / 0.022), Q = floor(uTile / 0.15);
+  vec2 st = cells(uv * P, vec2(P), 51.0);
+  float stone = (1.0 - smoothstep(0.22, 0.62, st.x)) * (0.4 + 0.6 * st.y), pit = (1.0 - smoothstep(0.25, 0.55, st.x)) * step(0.9, st.y);
+  vec2 q = uv * Q + (vec2(fbm(uv, vec2(16.0), 2, 52.0), fbm(uv, vec2(16.0), 2, 53.0)) - 0.5) * 0.9; // the cracks wander
+  vec2 i = floor(q), f = fract(q), s = vec2(54.0 * 37.0, 54.0 * 113.0); float d1 = 9.0, d2 = 9.0, id = 0.0;
+  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+    vec2 g = vec2(float(x), float(y)), c = mod(i + g, vec2(Q)) + s;
+    float e = length(g + vec2(hsh(c), hsh(c + 911.0)) - f);
+    if (e < d1) { d2 = d1; d1 = e; id = hsh(c + 1733.0); } else if (e < d2) d2 = e;
+  }
+  float cw = 0.003 + 0.006 * vn(uv * 9.0, vec2(9.0), 55.0), ce = (d2 - d1) * 0.5 * uTile / Q;
+  float crack = 1.0 - smoothstep(cw, cw + 2.0 * aa, ce), lump = fbm(uv, vec2(5.0), 3, 56.0);
+  float hole = fbm(uv, vec2(3.0), 2, 57.0) + 0.12 * (fbm(uv, vec2(20.0), 3, 58.0) - 0.5);
+  return M(vec3(hole), 0.9, 1.0, stone * 0.0028 - pit * 0.005 - crack * 0.009 + (lump - 0.5) * 0.004 + (id - 0.5) * 0.003 * (1.0 - crack));
+}
+
 M mat(vec2 uv) { // the material at uv (0..1 over the tile)
   G = floor(uTile / max(0.004, 2.0 * uPx)); g1 = vn(uv * G, vec2(G), 1.0); cloud = fbm(uv, vec2(3.0), 5, 2.0); aa = max(0.0015, 1.5 * uPx);
   if (uKind == 14) return grain(uv);
   if (uKind == 15) return blades(uv);
   if (uKind == 16) return bark(uv);
   if (uKind == 17) return wood(uv);
+  if (uKind == 18) return ravel(uv);
   if (uKind <= 2) return brick(uv);
   if (uKind == 3) return panel(uv);
   if (uKind == 4) return granite(uv);
@@ -249,7 +276,7 @@ void main() {
   if (uOut == 0) { o = vec4(pow(max(m.a, 0.0), vec3(1.0 / 2.2)) * uNorm, m.o); return; }
   vec2 e = vec2(0.75 / uRes, 0.0);
   vec2 n = normalize(vec3(mat(uv - e.xy).h - mat(uv + e.xy).h, mat(uv - e.yx).h - mat(uv + e.yx).h, 1.5 * uPx)).xy * 0.5 + 0.5;
-  o = uOut == 1 ? vec4(n, m.r, 1.0) : vec4(n, dot(m.a, vec3(0.2126, 0.7152, 0.0722)) * m.o, clamp(m.r, 0.0, 1.0));
+  o = uOut == 1 ? vec4(n, m.r, 1.0) : uOut == 3 ? vec4(n, clamp(0.5 + m.h / ${RELIEF_SPAN.toFixed(3)}, 0.0, 1.0), clamp(m.a.r, 0.0, 1.0)) : vec4(n, dot(m.a, vec3(0.2126, 0.7152, 0.0722)) * m.o, clamp(m.r, 0.0, 1.0));
 }`;
 
 const kits = new WeakMap();
@@ -320,6 +347,20 @@ export function synthMicro(renderer, S, layers) {
       d[i * 4 + 3] = Math.max(0, Math.min(255, Math.round(127.5 + (d[i * 4 + 3] - a) / 2)));
     }
   });
+  return D;
+}
+
+/**
+ * The road's relief layer (world/RoadRelief.js), drawn on the GPU: S x S RGBA8 texels over `tile` m, texel = (tangent
+ * normal xy, 0.5 + height / RELIEF_SPAN, the pothole field).
+ * @param {THREE.WebGLRenderer} renderer
+ * @param {number} S
+ * @param {number} tile
+ * @returns {Uint8Array}
+ */
+export function synthRelief(renderer, S, tile) {
+  const D = new Uint8Array(S * S * 4);
+  synthDraw(renderer, tile, S, 500, KINDS.ravel, (draw) => draw(S, 3, D));
   return D;
 }
 

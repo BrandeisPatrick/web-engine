@@ -31,6 +31,7 @@ const SUITES = [
   { file: 'road-merges.mjs' },
   // road markings read from the map (world/RoadMarkings.js, standard 1.6): turns, stop bars, yield lines, box, bus lane
   { file: 'road-markings.mjs' },
+  { file: 'road-pieces.mjs' },
   // the map builder's outlines (tools/bake-map.mjs --area, --add): the cut, the ends, the facilities, an add that moves nothing
   { file: 'bake-area.mjs' },
   // the synthetic metro map of tools/checks/map-scale.mjs: the same seed the same map, Atlanta's densities
@@ -45,6 +46,13 @@ const SUITES = [
   { file: 'road-smoothness.mjs', shim: true, slow: true },
   // the freeway kit (world/Roadside.js) on the baked cities: placed where freeways are, out of every carriageway
   { file: 'roadside.mjs', shim: true },
+  { file: 'atlanta-details.mjs', shim: true },
+  { file: 'atlanta-metro.mjs' },
+  { file: 'atlanta-frontages.mjs' },
+  { file: 'atlanta-graphics.mjs' },
+  { file: 'atlanta-architecture.mjs' },
+  { file: 'atlanta-spacing.mjs' },
+  { file: 'atlanta-traffic.mjs', shim: true },
   { file: 'verge.mjs', shim: true },
   // a map that is not a square (city.json v2): the paged raster, the charted area and its edge wall, the v2 fields, a fixture built
   { file: 'map-outline.mjs', shim: true },
@@ -53,6 +61,7 @@ const SUITES = [
   { file: 'must-keep.mjs' }, // a city's must-keep list on its map (tools/checks/must-keep.mjs): Atlanta's holds, a road taken out fails, one-way and length on the road graph
   // the far city past the streamed tiles: a box per building hidden while its tile is built, far cars along the motorways
   { file: 'far-city.mjs' },
+  { file: 'tile-prewarm.mjs' },
   { file: 'map-regions.mjs' }, // the map as an index plus region files (tools/split-map.mjs, world/MapRegions.js): the four cities split and assembled again
   { file: 'layers.mjs' }, // engine, toolchain and game kept apart (docs/bigmaps/layers.md): no layer crossing past test/fixtures/layer-baseline.json
   { file: 'map-contracts.mjs' }, // every file between the map stages and the engine against its versioned schema (tools/map/schemas/), a broken copy of each fails naming the field

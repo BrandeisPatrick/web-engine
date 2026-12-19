@@ -111,6 +111,24 @@ export class FarTraffic {
     this._cam = new THREE.Vector3(); this._frustum = null;
   }
 
+  /** Retain only the sampled paths that a distant car can reach. Otherwise
+   * one freeway entry keeps every street alive through its junctions. */
+  detachGraph() {
+    const source = this.lanes;
+    const paths = new Array(source.length);
+    const keep = id => {
+      if (!paths[id]) {
+        const { len, x, z, cum, hy, hk } = source[id];
+        paths[id] = { id, len, x, z, cum, hy, hk };
+      }
+      return paths[id];
+    };
+    this.pool = this.pool.map(p => keep(p.id));
+    this.entries = this.entries.map(p => keep(p.id));
+    for (const choices of this.next) if (choices) for (const id of choices) keep(id);
+    this.lanes = paths;
+  }
+
   /** The start of a freeway out of the view (or past `far`), tried a few times; then any freeway lane. */
   _respawn(i) {
     const P = this.pool, C = this.cum, E = this.entries, r = this._rnd;

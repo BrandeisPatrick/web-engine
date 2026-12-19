@@ -704,6 +704,17 @@ export class Walls {
     this._clock = new LevelClock(); this._fill = []; // sections waiting for their near level
   }
 
+  /** Engine.warmUp state. A near section shares the batch's depth material
+   * but uses a separate shader. Draw a placeholder in each light setup
+   * before the first cut comes into view. The triangle has zero area. */
+  warmCaster() {
+    const m = this.slots.find(([o]) => o && !o.visible && o.geometry.attributes.position.count === 1)?.[0];
+    if (!m) return;
+    const cull = m.frustumCulled;
+    m.visible = true; m.frustumCulled = false;
+    return () => { m.visible = false; m.frustumCulled = cull; };
+  }
+
   /** A foot barrier's line within r of (x, z) (Roadside leaves its guardrail out there). */
   barrierAt(x, z, r) {
     for (let i = Math.floor((x - r) / 16); i <= Math.floor((x + r) / 16); i++) for (let k = Math.floor((z - r) / 16); k <= Math.floor((z + r) / 16); k++) {

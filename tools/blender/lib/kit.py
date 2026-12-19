@@ -1,6 +1,8 @@
 """Small mesh helpers shared by the car scripts: materials, primitives, joining, and dropping points onto a skin.
 
-materials(spec)            Principled materials from a table (glTF-exportable settings only); fills kit.M by name
+materials(spec)            Principled materials from a table (glTF-exportable settings only); fills kit.M by name;
+                           `tile=(t, per)` goes into the material's extras (src/world/VehicleModel.js maps the part
+                           with tile t of the engine's vehicle atlas, per times a metre)
 mesh(name, verts, faces, material)  an object from raw data
 box, sweep                 primitives: a box; a cross-section swept along a path
 join(objects, name)        one object from several; mirror_x(object) its mirror image; recalc, sharp_by_angle
@@ -34,6 +36,8 @@ def materials(spec):
             m.surface_render_method = 'BLENDED'
             m.use_transparency_overlap = False
         m.use_backface_culling = s.get('cull', False)
+        if 'tile' in s:                      # its surface in the engine's vehicle atlas: (tile, tiles per metre)
+            m['tile'], m['per'] = s['tile']
         M[name] = m
     return M
 

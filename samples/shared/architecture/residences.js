@@ -1,0 +1,347 @@
+// Ten street elevations share measured openings, roofing, porch parts and
+// landscaping. Only the envelope and silhouette need to be in the low tile.
+import { PBR, FACADE } from '@vibe/engine/world';
+import { clamp, floors } from './layout.js';
+import { local, finish, dim, brick, flags, chalk, foundation } from './masonry.js';
+import { sash, door, sconce, stairs, arch } from './openings.js';
+import { garden } from './gardens.js';
+
+const clapboard = [0xbac6ac, 0xacc3c4, 0xdecbae, 0xe8ddbd, 0x788e98, 0xf2eadd, 0xbdb7aa].map(c =>
+  finish(c, PBR.PLAIN, -10)
+);
+const brickwork = [
+  finish(0xffe4cc, PBR.BRICK_RED),
+  brick,
+  finish(0xc2a99c, PBR.BRICK_PAINTED),
+  finish(0xf2c5a2, PBR.BRICK_RED),
+  finish(0xfff6db, PBR.BRICK_PAINTED),
+];
+const shingles = [0x565352, 0x6a6152, 0x54585a, 0x514640, 0x605e55].map(c => finish(c, PBR.PLAIN, -11));
+const shutters = [0x233f35, 0x353736, 0x304151, 0x514134, 0x435854].map(c => finish(c, PBR.PLAIN, -14));
+const doors = [0x852e25, 0x315c50, 0x1e3747, 0x95652f, 0x354140, 0x5e2523].map(c => finish(c, PBR.PLAIN, -15));
+const cream = finish(0xffeed5, PBR.STUCCO_B),
+  wood = finish(0x523b2c),
+  ivory = finish(0xfff8ea);
+const double = FACADE.PAIR;
+
+function colours({ seed, form }) {
+  const red = brickwork[(seed >>> 17) % (form === 3 || form === 4 ? 5 : 4)];
+  const boards = clapboard[(seed >>> 4) % clapboard.length];
+  const timber = form === 6,
+    classical = form === 3 || form === 4 || form === 8;
+  const masonry =
+    form === 0 || form === 2 || form === 4 || form === 6 || form === 7 || (seed & 128 && (form === 5 || form === 3));
+  const wall = masonry ? red : boards;
+  return {
+    red,
+    wall,
+    upper: timber ? cream : wall,
+    gable: timber ? cream : form === 1 || form === 0 || form === 9 ? boards : wall,
+    accent: timber ? wood : seed & 256 ? chalk : ivory,
+    shut: classical || (form === 2 && seed & 512) ? shutters[(seed >>> 13) % shutters.length] : null,
+    leaf: doors[(seed >>> 20) % doors.length],
+    roof: shingles[(seed >>> 8) % shingles.length],
+  };
+}
+
+export function residencePlan(m) {
+  const { w, d, form, sign, seed } = m;
+  const colonial = form === 3 || form === 4 || form === 8;
+  const wide = form === 0 || form === 1 || form === 5 || form === 9;
+  const n = floors(m);
+  const floor = form === 7 ? 0.27 : 0.46 + ((seed >>> 11) % 3) * 0.1;
+  const fh = form === 7 ? 2.8 : colonial ? 3.08 : 2.97,
+    eave = floor + n * fh;
+  const inset = Math.min(d * 0.28, wide ? 2.15 : form === 7 ? 1.96 : 1.66);
+  const f = d / 2,
+    front = f - inset,
+    depth = d - inset;
+  const bays = colonial
+    ? Math.max(3, 2 * Math.round((w / 2.85 - 1) / 2) + 1)
+    : Math.max(2, Math.round(w / (form === 7 ? 3.77 : 2.98)));
+  const bay = w / bays;
+  const cross = (form === 1 || form === 2 || form === 6 || form === 7) && w >= 7.8;
+  const wingBays = cross ? Math.max(1, Math.round(bays * 0.4)) : 0;
+  const wing = wingBays * bay,
+    wx = (sign * (w - wing)) / 2;
+  const entry = colonial ? 0 : sign * ((Math.floor((bays - wingBays - 1) / 2) + 0.5) * bay - w / 2);
+  const porchW = wide
+    ? w - wing - 0.4
+    : Math.min(form === 2 ? 2.76 : form === 3 ? 3.66 : 3.15, w - wing - 0.33, w - 2 * Math.abs(entry) - 0.19);
+  const porchX = wide ? (-sign * wing) / 2 : entry;
+  const pitch = [0.32, 0.44, 0.68, 0.48, 0.42, 0.47, 0.65, 0.27, 0.7, 0.56][form];
+  const turn = form === 9 || (w < 7.3 && d > w * 1.4);
+  const hip = form === 4 || form === 5 || form === 7 || (form === 0 && seed & 256);
+  const rise = clamp(
+    (turn ? w : depth) * 0.5 * pitch,
+    1.26,
+    form === 8 || form === 6 || form === 2 ? 4.15 : form === 7 ? 1.94 : 3.02
+  );
+  return {
+    n,
+    floor,
+    fh,
+    eave,
+    inset,
+    f,
+    front,
+    depth,
+    bays,
+    bay,
+    wingBays,
+    wing,
+    wx,
+    entry,
+    porchW,
+    porchX,
+    wide,
+    turn,
+    hip,
+    rise,
+  };
+}
+
+// The projecting bay has front windows of its own. Omit the buried wall,
+// including its glass, and close the two short returns at the sides.
+function elevations(b, g, m, p, c, light) {
+  const { floor, fh, n, front, depth, bay, bays, entry, wing, wx, wingBays, inset } = p;
+  const { w, form, sign } = m;
+  for (let face = 0; face < 4; face++) {
+    const width = face % 2 ? depth : w;
+    const side = face % 2 ? w / 2 : depth / 2,
+      z = !face ? front : side;
+    const num = !face ? bays : Math.max(1, Math.round(width / (face === 2 ? 3.1 : 3.7)));
+    const widthBay = width / num;
+    const wall = face ? b?.at(0, -inset / 2, face) : b;
+    for (let i = 0; i < num; i++) {
+      const x = (i + 0.5) * widthBay - width * 0.5;
+      const projected = !face && wing && Math.abs(x - wx) < wing / 2;
+      const v = z + (projected ? inset - 0.06 : 0);
+      for (let j = 0; j < n; j++) {
+        const y = floor + j * fh,
+          paint = j ? c.upper : c.wall;
+        if (!face && !j && Math.abs(x - entry) < 0.1) {
+          wall?.panel(x, y, v, bay, fh, dim(paint, 0.77));
+          wall?.panel(x, y, v + 0.018, 1.2, 2.29, c.leaf, 0, 0, 1, 1);
+          continue;
+        }
+        const paired = !face && (form === 7 || ((form === 1 || form === 0) && widthBay > 3.14));
+        const panes = !face && !paired && form !== 7 ? (widthBay > 3.2 ? 3 : 2) : 0;
+        wall?.window(x, y, v, widthBay, fh, paint, i + face * 5, j, paired ? double : FACADE.SMALL, panes);
+        if (g && !face) {
+          sash(
+            g,
+            x,
+            y + fh * (paired ? 0.18 : 0.22),
+            v,
+            widthBay * (paired ? 0.9 : 0.5),
+            fh * (paired ? 0.68 : 0.62),
+            c.accent,
+            paired ? null : c.shut,
+            false,
+            light
+          );
+          if (paired) g.panel(x, y + 0.18 * fh, v + 0.051, 0.104, fh * 0.68, c.accent);
+        }
+      }
+    }
+  }
+  b?.box(0, -0.22, -inset / 2, w + 0.08, floor + 0.22, depth + 0.08, foundation, 'flrb');
+  if (b && wingBays) {
+    const length = inset - 0.06;
+    b.box(wx, -0.22, front + length * 0.5, wing + 0.09, floor + 0.22, length + 0.09, foundation, 'flr');
+    for (const s of [-1, 1]) {
+      const r = b.at(wx + (s * wing) / 2, front + length / 2, s > 0 ? 1 : 3);
+      for (let j = 0; j < n; j++) r.panel(0, floor + j * fh, 0, length, fh, j ? c.upper : c.wall);
+    }
+  }
+  if (g && !light) {
+    for (const s of [-1, 1]) {
+      const v = front + (wing && s === sign ? inset - 0.06 : 0);
+      g.box(s * (w / 2 - 0.066), floor, v + 0.024, 0.134, n * fh - 0.12, 0.076, c.accent, 'flr');
+      if (form === 4)
+        for (let k = 0; k < 14; k++) {
+          const len = k % 2 ? 0.28 : 0.43;
+          g.panel((s * (w - len)) / 2, floor + k * 0.426, v + 0.082, len, 0.408, chalk);
+        }
+    }
+  }
+}
+
+function truss(g, x, y, z, width, rise, trim, tudor) {
+  const r = width / 2;
+  g.panel(x, y, z, width, 0.143, trim);
+  if (tudor) {
+    for (const i of [-2, -1, 0, 1, 2]) {
+      const u = i * r * 0.29;
+      g.panel(x + u, y, z + 0.012, 0.117, rise * (1 - Math.abs(u) / r), trim);
+    }
+    for (const s of [-1, 1]) g.beam(x + s * r * 0.3, y, x + s * r * 0.67, y + rise * 0.34, z + 0.017, 0.117, trim);
+  } else if (rise > 0.83) {
+    const h = Math.min(0.51, rise * 0.33),
+      w = Math.min(width * 0.27, 0.92);
+    g.panel(x, y + rise * 0.31, z + 0.014, w + 0.14, h + 0.12, trim);
+    g.panel(x, y + rise * 0.31 + 0.06, z + 0.023, w, h, shutters[1]);
+  }
+}
+
+function roofs(b, g, m, p, c) {
+  const { w, form, sign } = m;
+  const { depth, front, eave, rise, turn, hip, inset, wing, wx, f } = p;
+  if (turn) {
+    b?.at(0, -inset / 2, 1).roof(0, 0, depth, w, eave, rise, c.gable, c.roof, c.accent, hip);
+    if (g && !hip) truss(g, 0, eave, front + 0.022, w, rise, c.accent, form === 6);
+  } else {
+    b?.roof(0, -inset / 2, w, depth, eave, rise, c.gable, c.roof, c.accent, hip);
+  }
+  if (wing) {
+    const height = Math.min(rise * 0.95, Math.max(1.2, wing * (form === 2 || form === 6 ? 0.52 : 0.33)));
+    const end = f - 0.06,
+      length = inset + depth * 0.5;
+    if (form === 7)
+      b?.roof(wx, end - length / 2, wing, length, eave - 0.08, 0.9, c.gable, c.roof, c.accent, true, 0.25);
+    else {
+      b?.at(wx, end - length / 2, 1).roof(
+        0,
+        0,
+        length,
+        wing,
+        eave - 0.052,
+        height,
+        c.gable,
+        c.roof,
+        c.accent,
+        false,
+        0.24
+      );
+      if (g) truss(g, wx, eave - 0.052, end + 0.022, wing, height, c.accent, form === 6);
+    }
+  }
+  if (form !== 7 || m.seed & 32) {
+    const sides = form === 4 && w > 12 ? [-1, 1] : [sign];
+    for (const s of sides) {
+      const x = s * (w / 2 - (hip ? w * 0.21 : 0.84)),
+        z = -inset * 0.5 - 0.26;
+      const top = eave + rise + 0.84;
+      b?.box(x, eave - 0.12, z, 0.78, top - eave + 0.12, 1.09, c.red);
+      b?.box(x, top - 0.13, z, 0.94, 0.18, 1.23, c.red);
+      if (g) {
+        g.box(x, top + 0.05, z, 1.03, 0.089, 1.32, flags);
+        for (const u of [-0.26, 0.26]) g.box(x, top + 0.14, z + u, 0.29, 0.23, 0.34, brick);
+      }
+    }
+  }
+  // These small roof windows are set into the roof plane. Their cheeks
+  // run back into the slope to keep the dormers grounded from the side.
+  if (b && (form === 8 || form === 5) && rise > 1.95 && !turn) {
+    const wide = form === 5,
+      z = front - 0.1 * depth,
+      width = wide ? 2.63 : 1.7;
+    const y = eave + (rise * (front - z + 0.33)) / (depth * 0.5 + 0.33) - 0.067;
+    for (const x of wide ? [0] : [-w * 0.247, w * 0.247]) {
+      const h = Math.min(wide ? 1.47 : 1.69, eave + rise - y - 0.38);
+      const span = ((depth * 0.5 + 0.33) * (h + 0.39)) / rise;
+      b.box(x, y, z - span / 2, width, h, span, c.gable, 'lr');
+      b.window(x, y, z, width, h, c.gable, x > 0 ? 6 : 1, 3, wide ? double : FACADE.PUNCHED);
+      b.at(x, z - span / 2, 1).roof(
+        0,
+        0,
+        span,
+        width,
+        y + h,
+        wide ? 0.5 : 0.68,
+        c.gable,
+        c.roof,
+        c.accent,
+        wide,
+        0.135
+      );
+    }
+  }
+}
+
+function porch(b, g, m, p, c, light) {
+  const { form } = m;
+  const { floor, entry, front, f, inset, porchW: w, porchX: x, wide } = p;
+  const z = f - inset / 2,
+    head = floor + 2.72,
+    end = f - 0.19;
+  const archway = form === 2 && w > 2.46;
+  const craftsman = form === 1 || form === 0;
+  const hip = form === 5 || form === 7 || form === 9 || form === 1;
+  const material = craftsman || archway ? c.red : foundation;
+  b?.box(x, -0.19, z, w, floor + 0.14, inset, material, 'flr');
+  b?.box(x, floor - 0.07, z, w + 0.11, 0.07, inset + 0.09, flags, 'flrt');
+  if (hip) b?.roof(x, z, w, inset, head, 0.63, c.gable, c.roof, c.accent, true, 0.23);
+  else {
+    const rise = form === 2 ? 1.56 : wide ? Math.min(1.53, w * 0.19) : 0.81;
+    b?.at(x, z - 0.24, 1).roof(0, 0, inset + 0.48, w, head, rise, c.gable, c.roof, c.accent, false, 0.21);
+    if (g) truss(g, x, head, f + 0.021, w, rise, c.accent, form === 6);
+  }
+  if (!archway) {
+    const count = wide ? Math.max(2, Math.round(w / 3.33) + 1) : 2;
+    for (let i = 0; i < count; i++) {
+      const u = x + (i / (count - 1) - 0.5) * (w - 0.45);
+      if (i && i < count - 1 && Math.abs(u - entry) < 1.01) continue;
+      const pier = craftsman ? 0.8 : 0.17;
+      const width = craftsman ? 0.48 : 0.315;
+      b?.box(u, floor, end, width, pier, width, material, 'flrtb');
+      b?.box(
+        u,
+        floor + pier,
+        end,
+        craftsman ? 0.274 : 0.206,
+        head - floor - pier - 0.1,
+        craftsman ? 0.274 : 0.206,
+        c.accent,
+        'flrb'
+      );
+      if (g) {
+        g.box(u, floor + pier - 0.055, end, width + 0.082, 0.115, width + 0.082, c.accent);
+        g.box(u, head - 0.34, end, 0.372, 0.17, 0.372, c.accent, 'flrbu');
+      }
+    }
+  } else {
+    for (const s of [-1, 1]) b?.box(x + s * (w - 0.36) * 0.5, floor, end, 0.36, head - floor - 0.1, 0.34, c.red, 'lr');
+  }
+  if (!g) return;
+  if (archway) {
+    const r = 0.747,
+      plinth = head - r - 0.36,
+      side = (w - 2 * (r + 0.138)) * 0.5;
+    arch(g, x, plinth, f + 0.015, r, 0.36, 0.138, null, c.red, chalk, 10);
+    for (const s of [-1, 1]) {
+      g.box(x + s * (w - side) * 0.5, floor, end, side, head - floor, 0.357, c.red, 'flrb');
+      g.box(x + s * (r + 0.069), floor, end, 0.138, plinth - floor, 0.48, chalk, 'flr');
+    }
+  }
+  if (wide && !light) {
+    for (const s of [-1, 1]) {
+      const a = entry + s * 1.06,
+        edge = x + s * (w * 0.5 - 0.25),
+        len = Math.abs(edge - a);
+      if ((edge - a) * s < 0.54) continue;
+      const n = Math.floor(len / 0.174);
+      for (const h of [0.16, 0.81]) g.box((a + edge) * 0.5, floor + h, end, len, 0.083, 0.102, c.accent, 'ft');
+      for (let j = 0; j < n; j++)
+        g.panel(a + (s * (j + 0.5) * len) / n, floor + 0.22, end + 0.022, 0.045, 0.62, c.accent);
+      g.box(a, floor, end, 0.112, 0.96, 0.112, c.accent);
+    }
+  }
+  door(g, entry, floor, front, c.leaf, c.accent);
+  sconce(g, entry + 0.91, floor + 1.75, front);
+  if (!light && (form === 3 || form === 4)) sconce(g, entry - 0.91, floor + 1.75, front);
+  const run = stairs(g, entry, f + 0.04, Math.min(w - 0.22, 1.97), floor, flags);
+  garden(g, m, entry, f + run, Math.min(2.18, w), light);
+}
+
+export function residence({ building, base, near, offset }, light = false) {
+  const m = building.atl,
+    p = residencePlan(m),
+    c = colours(m);
+  const b = local(base, m, offset),
+    g = local(near, m, offset);
+  elevations(b, g, m, p, c, light);
+  roofs(b, g, m, p, c);
+  porch(b, g, m, p, c, light);
+}

@@ -79,6 +79,9 @@ vec3 gC; float gH = 0.0, gR = 0.86; vec2 gTilt = vec2(0.0);
     gC *= 1.0 - 0.35 * (1.0 - smoothstep(-0.4, 0.0, w.y));            // the back face's foot in the ground
     gR = mix(0.9, 0.7, uKerbG) * (1.0 - 0.2 * scuff);
     gH = -0.8 * gThin(j, 0.004, aa);
+#ifdef WALK_WORN
+    { float chip = gChip(w.x, ${GROUND.kerb.h.toFixed(2)} - w.y, j) * step(0.05, w.y); gC = mix(gC, gC * 0.45 + 0.012, chip); gH -= 4.0 * chip; gR = mix(gR, 0.95, chip); }
+#endif
   } else {
     // ---- tops: kerb stone, brick band, flags (w = along, across from the paved edge; a corner: its first arm's frame)
     float kerb = 1.0 - smoothstep(kW - aa, kW + aa, kd);
@@ -159,6 +162,9 @@ vec3 gC; float gH = 0.0, gR = 0.86; vec2 gTilt = vec2(0.0);
     gR = mix(mix(mix(0.86 - 0.12 * walkLine, 0.9, asp), 0.92, inBand), mix(0.86, 0.66, uKerbG), kerb);
     gR = mix(gR, 0.55, cov);
     gH = (1.0 - kerb) * (-1.2 * joint * (1.0 - inBand) - 0.8 * bj * inBand - 0.8 * crack + 0.25 * broom * (1.0 - inBand) + 0.6 * cov - 1.2 * covRim) - 0.8 * kjl * kerb;
+#ifdef WALK_WORN
+    { float chip = gChip(w.x, kd, kj) * kerb * step(kind, 0.5); gC = mix(gC, gC * 0.45 + 0.012, chip); gH -= 4.0 * chip; gR = mix(gR, 0.95, chip); }
+#endif
     float settled = step(0.84, h2) * (1.0 - inBand) * (1.0 - kerb) * (1.0 - isRamp);
     gTilt = settled * (vec2(gHash(id + 3.1), gHash(id + 9.4)) - 0.5) * 0.05;
   }
@@ -175,11 +181,13 @@ export function walkStyle(style) {
  * The sidewalks' material: MeshStandardMaterial patched with the walk (no texture of its own; the stucco render of the
  * PBR array as the concrete's grain when there is one). Its uniforms are `material.userData.walk` (uTone, uBand, ...).
  * @param {{ albedo: THREE.DataArrayTexture, sizes: number[] } | null} pbr
- * @param {object | string} [style] WALK_STYLES name or { flag, band, kerb, covers, pits, tone, brick }
+ * @param {object | string} [style] WALK_STYLES name or { flag, band, kerb, covers, pits, tone, brick, worn (chipped
+ *   kerb arrises: WORLD_STANDARD 10) }
  */
 export function createWalkMaterial(pbr, style = 'default') {
   const S = walkStyle(style);
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 0 });
+  if (S.worn) m.defines.WALK_WORN = 1;
   let grain = pbr && pbr.albedo;
   if (!grain) { grain = new THREE.DataArrayTexture(new Uint8Array([128, 128, 128, 255]), 1, 1, 1); grain.needsUpdate = true; }
   const U = {
@@ -198,7 +206,16 @@ export function createWalkMaterial(pbr, style = 'default') {
       .replace('#include <common>', `#include <common>
 uniform highp sampler2DArray uGA; uniform float uGLayer, uGSize, uFlag, uBand, uKerbG, uCovers; uniform vec3 uTone, uBrick;
 varying vec3 vWalk; varying vec2 vWalkUv; varying vec3 vGP;
-${NOISE}`)
+${NOISE}
+#ifdef WALK_WORN
+// a kerb's chipped arris (style.worn): bites out of the edge here and there, more at a stone's joint (x along, d below
+// or behind the arris, j to the joint; m)
+float gChip(float x, float d, float j) {
+  float c = floor(x / 0.31), bw = 0.03 + 0.07 * gHash(vec2(c, 13.0)), at = step(j, 0.16);
+  float u = 1.0 - abs(x - (c + 0.3 + 0.4 * gHash(vec2(c, 12.0))) * 0.31) / bw;
+  return step(0.78 - 0.3 * at, gHash(vec2(c, 11.0))) * smoothstep(0.0, 0.25, u - d / (0.012 + 0.034 * gHash(vec2(c, 14.0))) - 0.4 * gNoise(vec2(x, d) * 55.0));
+}
+#endif`)
       .replace('#include <map_fragment>', `${WALK_FRAG}\ndiffuseColor.rgb *= gC;\n#include <map_fragment>`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
 roughnessFactor = gR;
@@ -232,10 +249,21 @@ float lwNoise(vec2 p) {
 }
 vec3 gLawn(vec3 photo, vec2 P, float stripes) {
   float lum = dot(photo, vec3(0.3, 0.59, 0.11)) / 0.245;
-  float big = lwNoise(P * 0.035) * 0.6 + lwNoise(P * 0.13 + 7.0) * 0.25 + lwNoise(P * 0.6 + 3.0) * 0.15;
-  vec3 lawn = mix(vec3(0.085, 0.165, 0.035), vec3(0.17, 0.185, 0.07), smoothstep(0.45, 0.85, big));
-  float st = stripes * step(0.5, fract(dot(P, vec2(0.7071)) / 12.0));
-  return lawn * clamp(0.2 + 0.8 * lum, 0.3, 1.9) * (0.85 + 0.3 * big) * (1.0 + 0.1 * st);
+  // Damp pockets, patches of clover and the drier warm ends of the blades.
+  // Rotate the second scale so the grains never share the photo's tile grid.
+  vec2 p = mat2(0.8, -0.6, 0.6, 0.8) * P;
+  float dryness = lwNoise(P * 0.049), clover = lwNoise(p * 0.294 + 7.0);
+  float detail = 1.0 - smoothstep(0.13, 0.6, max(fwidth(p.x),fwidth(p.y)));
+  float tips = mix(0.5, lwNoise(p * vec2(2.9, 4.1) + 5.4), detail);
+  float dry = smoothstep(0.34,0.8,dryness*0.56 + clover*0.29 + tips*0.15);
+  vec3 lawn = mix(vec3(0.052,0.146,0.046),vec3(0.226,0.232,0.067),dry);
+  float straw = smoothstep(0.68,0.89,0.47*clover + 0.36*tips + 0.17*dryness);
+  lawn = mix(lawn, vec3(0.325,0.245,0.113), straw*(0.57 - 0.33*stripes));
+  // Soft mowing stripes, attenuated once a footprint spans a swath.
+  float across = dot(P,vec2(0.77,0.638)) + (dryness-0.5)*0.46;
+  float bands = smoothstep(-0.27,0.27,sin(across*0.524)) - 0.5;
+  float cut = (0.056 + 0.086*stripes) * (1.0-smoothstep(1.4,5.0,fwidth(across)));
+  return lawn * clamp(0.18 + 0.86*lum,0.34,1.78) * (0.84 + 0.2*clover + 0.18*tips + cut*bands);
 }
 `;
 

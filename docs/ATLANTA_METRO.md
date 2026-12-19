@@ -1,0 +1,402 @@
+# Atlanta Drive
+
+Open `/atlanta-drive/`. Peachtree Street is the default. Press **M** or tap **Map** to
+choose one of 28 destinations. **Route** draws directions from the car. **Start here**
+warms the destination tiles and moves the car there. **City streets** avoids freeways,
+including on the trip to Stone Mountain. If you switch modes while driving, use
+**Update** to replace your route. **R** recovers the car.
+
+The loading view is a 1600 × 900 frame from Jackson Street Bridge (117,236 bytes).
+The vehicle selector that follows renders the chosen street and time live.
+The game keeps parked vehicles at least 12 metres from start points so the camera can swing behind the car.
+
+The opening view uses the live street, lighting and selected vehicle. Select a car
+by clicking or tapping its outline. With a car focused, the arrow keys change cars
+and Enter confirms the choice. Focus **Play** and press Enter to begin. When
+reduced motion is enabled, the preview stays still and Play cuts to the chase
+camera. An explicit time in a launch link overrides the saved choice for that visit.
+
+The original downtown, the neighborhood streets and the outer drives share the same world.
+There is no region switch. Use `?start=downtown&to=stone` to follow the fastest
+route from Downtown to Stone Mountain. Add `&route=city` to stay on city streets.
+Both ends accept any of the 28 map stops. Leave out `to` for free driving.
+The two freeway links start on a through lane, outside the destination list.
+
+| Drive | Start |
+| --- | --- |
+| Downtown and Midtown | `?start=downtown` or `?start=midtown` |
+| Capitol Avenue and Freedom Parkway | `?start=capitol-avenue` or `?start=freedom-parkway` |
+| Downtown Connector | `?start=connector` |
+| Northeast Expressway near the Buford Highway shops | `?start=northeast` |
+| Campus to Decatur | `?start=emory` |
+| Residential streets to the Emory gates | `?start=emory-drive&to=emory&route=city` |
+| Druid Hills to campus | `?start=druid&to=emory&route=city` |
+| Stone Mountain Village and the park loop | `?start=village` or `?start=stone` |
+| Buford Highway to Doraville | `?start=buford` |
+| Roswell Road and City Springs | `?start=sandy` |
+| Georgia Tech and Atlantic Station | `?start=tech` or `?start=atlantic` |
+| Old Fourth Ward to Inman Park and Little Five Points | `?start=fourth-ward` |
+| Virginia-Highland and Piedmont Park | `?start=highland` or `?start=piedmont` |
+| Summerhill and Grant Park | `?start=summerhill` or `?start=grant` |
+| Atlanta University Center and West End | `?start=auc` or `?start=west-end` |
+
+## Map and scale
+
+The combined playable outline covers about 83.1 km². The extension adds 532.5 km of road
+centerlines, counting each divided carriageway separately. About 401.5 km come from
+the neighborhood pass. All 152 joins match existing street endpoints. The build
+uses 13,105 mapped plot records from the extension. At the outer scale a house
+can land on the pavement. On selected Druid Hills streets the bake looks for
+space to set these homes back on the same side. Existing lots stay in place
+when the game fills gaps with additional homes, shops and apartment buildings.
+The granite dome is a dedicated low-poly mesh.
+
+I-20 reaches Northside Drive on the west and Moreland Avenue on the east. Four ramps
+connect it to Boulevard SE. The south end of the Downtown Connector joins Ralph David
+Abernathy Boulevard. These shortened links let drivers leave the freeway and continue
+on city streets in either direction. Both sides of I-85 continue under 17th Street.
+The expanded map places barriers at its own boundary. Only the original downtown
+map in development uses the old placements from `edges.json`.
+
+The Downtown Connector can have nine lanes in one direction. Traffic follows
+the painted centers across the changing road width. When a lane opens or
+closes, cars enter or leave it where there is room for a vehicle. A shared
+map vertex connects the two stretches even when their centers are offset.
+
+A bridge can lose its shoulders without losing any lanes. Cars follow
+a gradual bend across that change, using up to nine metres on either
+side of the joint. This keeps neighboring cars from braking for each
+other. At curves, the path also accounts for the overlap between the
+ends of the inner lanes so cars keep moving forward. At crossings, the main thread and the traffic worker use the same
+sampled road heights. Cars can pass above or below each other when the
+paths have at least five metres of clearance throughout the overlap.
+Merging cars still share a reservation for the lane they enter.
+
+At a ramp the map connects to a point on the freeway centerline. NPCs
+follow the acceleration lane up to its last parallel sample, then join
+the adjacent through lane. They follow the reverse path at an exit.
+The merge tests check both sides of six- and nine-lane carriageways.
+
+At John Wesley Dobbs Avenue the shoulders now continue across the bridge.
+Six short map sections use fitted widths to keep transitions away from
+the barrier ends. The southbound lanes keep the same width across Edgewood
+and widen at the merge, leaving room for ramp edge posts. The streetcar shop sits
+under the higher northbound deck. Its west wall is recessed in the game
+to clear the southbound passing lane. Its height sets the profile of the
+northbound ramp. The browser test checks both road levels, the median,
+the bridge ends and the lane beside the gantry. The roadside test checks
+both feet of every gantry tower. Each three-metre median module has its
+own chain of collision boxes. Their corners stay within the width of
+the concrete, including on diagonal stretches. The test follows each
+module from end to end and checks that the boxes overlap at the seams.
+
+On I-85 the bridge rails follow the pavement edge, including where the
+deck widens. Their collision boxes meet along the rail and project to
+its 45 cm width. The bridge test drives into the sides at 20 and 40 m/s.
+It checks the edge at the car's position on every step, because a merge
+can change the width by more than a metre during a single slide.
+
+Downtown retains its survey scale. Outside a radius of 4,250 m, radial distances
+gradually compress toward 38% of their original lengths. Lane widths, vehicles and
+floor heights stay in metres. This makes a direct cross-town drive possible within a
+game session. The game has selected blocks, approximate elevations and shortened
+interchanges. Some local crossings are flattened or joined for play. Use a real
+navigation map for travel outside the game.
+
+The street and building geometry is derived from © OpenStreetMap contributors.
+See [the data credits](../samples/public/atlanta/CREDITS.md) for the source, licence
+and the separate visual check of regional geography. The compressed extension is
+a JSON database distributed under the same ODbL licence. It contains no map tiles
+and the game makes no calls to an online map provider.
+
+## Residential streets and Emory
+
+Open `/assets/?q=atlanta+architecture` to rotate each of the ten house and three
+campus designs. Each card has a working example. The viewer loads its own
+thumbnails. Driving only needs the map, the procedural code and the texture
+arrays Atlanta already uses. No building model is fetched per address.
+
+The side of the house facing the nearest street gets the entrance. Roof
+pitch, front gables, chimneys, dormers, porch depth, window proportions,
+cladding and planting vary with the lot. The plan and colors use the original
+map coordinates, so a different start or a return drive gives the same house.
+The 28,144 residential and 107 campus models share the normal streamed batches.
+Irregular outlines, courtyards and raised buildings retain their original
+footprints. The close level adds steps, trim, garden paths and shrubs.
+
+The sill and shutters use physical geometry. The glass shader draws the narrow
+window dividers after it computes room lighting. Each divider covers a
+fraction of a pixel at a distance, so it can dim part of the light without
+switching a whole pixel on and off as the camera moves.
+
+The designs draw on the [Druid Hills district design manual](https://dekalbcountyga.gov/sites/default/files/2026-01/Druid%20Hills%20Local%20Historic%20District%20Design%20Manual.pdf#page=114)
+and [Emory's description of its early campus](https://magazine.emory.edu/issues/2011/autumn/of-note/where-we-began/index.html).
+The campus uses pale marble courses, arched openings and red tile roofs. These
+are original interpretations. No photos from those sources ship with the game.
+
+The bake places 25,099 supplemental lots alongside the projected street
+network, respecting mapped buildings, parks, water, railways, sidewalks,
+entrances and the Stone Mountain outcrop. At load time the district and sign
+checks leave 25,087 of those lots. The use of each building follows the street
+class and nearby mapped uses. These added buildings have no real addresses.
+The desktop and phone versions use the same positions.
+
+The second placement pass adds 10,674 offices, apartments and shops along
+major roads and behind the first row, for 35,761 extra buildings in play.
+It uses the game's merge profiles to keep lots out of exit tapers. Only
+walls that survive the landmark and sign checks can receive shop windows.
+The street kit supplies 1,037 shopfronts. The 234 cars outside use the same
+vehicle models as curbside parking. Low shrubs behind the guardrails use
+the existing park vegetation. The compressed map extension is 604,422 bytes.
+
+To check the view beside Buford Highway, open
+`/atlanta-drive/?start=northeast&time=19.62&clock=0`. The spacing test
+samples each side of the surface streets every 5 m. It also samples the
+outside of each one-way freeway, excluding ramps and bridges. On Northeast
+Expressway, 1,856 of 2,539 samples now meet a wall within 35 m of the
+outside edge, up from 284 before the second pass. Gaps of at least 60 m
+total 425 m, down from 10.5 km. A gap ends at a road record boundary.
+
+Rectangular plots are compacted after the street and collision passes. The
+minimap and streamed tiles read the same coordinates. The low roof and porch
+silhouettes are always part of an active tile. Smaller detail cells keep steps
+and windows visible at the edge of a neighborhood. Distant tree billboards
+and building boxes are grouped spatially for camera culling.
+
+Each streamed building mesh owns its vertex and index arrays. A block can
+finish loading before the renderer draws it. Reusing its builder for a
+neighbor must leave the first mesh intact, even if the vertices filled
+the builder exactly. The idle sweep releases only the unused builder
+storage. A packed mesh received from a worker still uses its transferred
+arrays directly.
+
+The sidewalk builder stores the main surface and close-up curb faces in
+separate lists of triangle indices. It removes the faces used by the
+retaining walls in place, then writes both lists into one index buffer.
+The split lets the renderer leave out small curb details in the distance.
+`test/memory.mjs` checks the split, triangle winding, editable geometry
+and reuse of a full building buffer.
+
+The entire map keeps its original planting positions. The nearby tree,
+shrub and grass meshes only need space for one neighborhood at a time.
+At load, each species counts the plants in overlapping blocks wider than
+the camera's detail range. The largest count bounds the space needed for
+any camera position, including shadows cast from outside the view. Each
+level gets its own buffer so the two can overlap during the fade. If the
+tree billboard bake fails, the count covers the extended 420 m range.
+
+After packing the window and sign textures the game releases their
+temporary canvas copies. The foliage atlas stays on the CPU through the
+billboard bake. The memory trim can release its pixels after upload.
+
+When a player chooses **Start here**, the previous camera can keep rendering
+while the destination loads. The tile streamer holds the destination's plan
+until its nearby tiles are ready. It loads road surfaces in 1,024 m tiles and
+checks visibility inside each tile in 256 m cells. Smaller tiles keep the
+largest Downtown Connector upload within the per-frame budget. The first
+upload releases the CPU copy of the pavement, including roads behind the car.
+Desktop startup also prepares the close retaining walls' shadows in daylight
+and at night, before the driver enters a cutting.
+
+## Regenerating the extension
+
+A normal build uses the committed `samples/public/atlanta/map/metro.json.gz`.
+Only regeneration requires Python. Install the repository's Node dependencies
+first. The game's own `samples/atlanta-drive/metro/street-context.mjs` exports
+curb and sidewalk widths, entrances and reserved space for the bake. Start in
+the repository root. Use a separate working directory for the large raw
+input and the intermediate file.
+The source for the checked-in version is Geofabrik's Georgia snapshot through
+2026-12-16 21:21:18 UTC, MD5 `82d8db2149a440d6d32a2d959a9fc6f4`.
+The latest download changes over time. If using a newer snapshot, inspect any
+displaced controls or changed junctions before replacing the packaged file.
+
+```sh
+python3 -m venv ../atlanta-map
+. ../atlanta-map/bin/activate
+python -m pip install osmium==4.4.0 networkx==3.7 shapely==2.2.0
+python tools/atlanta-metro/extract.py ../georgia.osm.pbf ../atlanta.ndjson
+python tools/atlanta-metro/bake.py ../atlanta.ndjson samples/public/atlanta/map/metro.json.gz
+npm run catalog
+node test/atlanta-metro.mjs
+node test/atlanta-architecture.mjs
+node test/atlanta-frontages.mjs
+node test/atlanta-spacing.mjs
+```
+
+The extractor excludes private access ways, driveways and addresses. The bake
+follows named corridors, builds the ramps, then matches surface approaches to
+the old map and those corridors. It discards disconnected branches, preserves
+one-way streets and simplifies blocks without moving junctions. Passing an output
+name ending in `.json` produces a road-only preview. The gzip build also places
+plots and parks, avoiding street surfaces and reserved areas.
+
+## Lighting and road surfaces
+
+Open the pause menu to change **Road surface**. **Drying** is the default.
+**After rain** leaves standing water along the wheel tracks and gutters.
+**Dry** shows the original road grain. The game saves your choice.
+The links `?surface=damp`, `?surface=wet` and `?surface=dry` set an initial
+surface for one visit. Opening a link leaves the saved setting alone.
+
+The water follows the map coordinates, even after starting in a different
+district. Lane paint, seams and repairs still show through. Moving tires
+kick up spray according to speed and the local water level. The rear wheels
+push aside the film of water, leaving a pair of tracks that follow turns
+and fade over about 1.6 seconds. These break on grass and when airborne.
+Streetlights reflect in the exposed water and the rear lights brighten it
+when braking. The three surface choices all use the same tire grip.
+Desktop uses
+a screen-space reflection pass capped at 520,000 pixels. The mobile preset
+uses the car’s local reflection texture for nearby puddles. Surfaces can
+reflect objects outside the screen more approximately than those on screen.
+
+On desktop, `taa.stableReflections` helps a light reflected in a puddle
+stay steady when you stop. The renderer estimates how much the reflected
+light varies between neighboring pixels. It can then retain fine highlights
+through small changes in the camera sample. This correction fades out by
+half a pixel of motion per frame. A missed reflection gets no correction.
+It uses the existing reflection sample. Other games default to off.
+
+The four cars reflect a small view of the surrounding buildings and trees,
+including those behind the camera. It uses the existing building shells
+and tree atlas at 512 × 512 pixels on desktop and 192 × 192 on mobile.
+A separate 256 m square grid tracks shelter under trees, between buildings
+and at the foot of walls. These textures are generated locally. No separate
+district lighting packs are required. Room lighting falls off at the
+window edges and behind partitions. Narrow details fade as they approach
+the size of a pixel to keep distant rooms steady while driving.
+
+The closest windows reuse the street grid for reflections. The shader
+tests the reflected direction against building and tree heights, then
+fades out before it reaches the grid boundary. Reflected window lights
+approximate the opposite wall. The room behind the glass moves separately.
+For office windows the opening in the wall texture sets the proportions
+of the blind, desk and light spilling from the hallway. The shelf and
+hallway are at different depths. This adds no texture requests or passes.
+
+On both presets, the renderer groups building walls into 40 m cells
+within each streamed district. The main camera and each shadow camera
+check the cells independently. The bounds include all three corners of
+each triangle, so a long wall can cross a cell boundary without being
+clipped. This saves work while keeping the same view and shadow distances.
+
+The four cars have individual trim built into their own body meshes.
+On the coupe the spoiler has a separate bank of brake LEDs beneath it.
+The pickup has ribbed steps and tie-downs on its bed rails. Each car uses
+the same geometry for its shadows. On the desktop HUD, the dial follows
+the gearbox and the red sector starts at the current engine’s redline.
+On a first visit, `?car=v8-coupe` suggests the coupe. A saved vehicle
+choice takes priority.
+
+Daylight detail sharpening fades before the streetlights take over.
+The puddles break up around aggregate and worn paint. Grass, flowers
+and shrubs reuse a small set of meshes around the current block. The
+planting checks the roads, low decks, entrances and paved paths around
+the houses. Stone Mountain adds granite outcrops and a higher tree line.
+
+North Gate Road has two travel lanes and paths on each side. The park loop
+also keeps both 1.8 m cycle lanes. These two roads omit curb parking. The
+same cross sections set the entrance sign position, traffic geometry and
+planting setbacks. The long banks reuse the near rock mesh with a separate
+visibility range and three collision boxes along each large slab. They sample
+the mountain's own mineral texture. The shrubs use the existing tree atlas.
+
+The chase camera frames each car using its length and height. On desktop,
+motion blur fades in above 22 m/s (79 km/h). It stays off on the mobile
+preset and when the system requests reduced motion at page load. Use
+`?set=postfx.motionBlur:0` to disable it for one drive.
+
+## Cars and sound
+
+The Atlanta player cars use the existing forward spot for their low
+beams. The upper edge of the cone sits about 0.72 degrees above level
+relative to the car. At 15 m on level pavement the beam illuminates
+the lane and falls below the rear window of a car ahead. The desktop
+cluster fades the light in over 12 m to reduce glare from nearby
+bodywork. Both presets use the same angles. The road shader also softens
+the first few metres of the beam. This leaves the other light sources alone
+and avoids a bright disk of light immediately in front of the car.
+
+Where an exit runs close to the freeway, resampling can put two interior
+vertices within the normal junction tolerance. The lane graph keeps the
+two paths apart unless the vertices match within 20 cm. It still joins
+real endpoints and preserves intersections. Neighboring samples of the
+same motorway that snap to a single point do not create a second junction.
+
+The NPCs include the Arc fastback, Fold pickup, Orbit robotaxi, Kiri family sedan
+and Nori hatch. These are original models generated from the shared vehicle kit.
+Only traffic uses them. The four playable cars use different exhaust, intake,
+transmission and induction settings. Tire noise changes with the surface below
+each wheel. Sound starts after a keyboard or touch gesture.
+
+Nearby moving and parked cars share the driver's street reflection and
+shade map. The reflection fades between 12 and 39 metres. The materials
+use the instance's local axes to bend the reflected street around the
+body. The Arc, Orbit, Kiri and Nori have distinct rear light guides in
+their two nearest levels. The high centre stop lamp stays dark until
+braking. Traffic draws from 32 fictional Georgia plates painted once on a
+512 × 512 sheet on desktop and 256 × 256 on mobile. The paint colour
+selects the design so it stays fixed as cars switch detail levels.
+Identical paint can yield the same registration. These details share
+existing meshes and require no extra model or image requests.
+
+Nearby parked sedans, crossovers, pickups and hatchbacks use the same
+geometry as their moving counterparts. Each replacement fits the width
+and length of the original parked car. It keeps the original parking
+position, slope, paint and collision bounds. The renderer counts the
+detailed models against the same triangle budget as moving traffic and
+switches back to the simpler batch in the distance.
+
+The Fold pickup has pressed tailgate panels with separate surface normals,
+brushed metal, a recessed handle and a plate on each bumper. At night, two
+overlapping beams brighten the road beneath the traffic. They multiply
+the local road colour so markings and wet patches stay visible. The lamps
+use the existing traffic meshes and fade above the road to limit glare.
+
+## Verification
+
+`node test/atlanta-graphics.mjs` checks the stability of the street shade
+grid as the car changes districts, the reflection camera during warm-up
+and after an interrupted frame, water spray on both quality presets
+and the seam on Stone Mountain.
+The browser city check also switches all three road surfaces and
+compares the saved choice with a temporary override.
+
+`npm run check` includes the route tests, mixed traffic, corner and merge checks
+and vehicle geometry at three distances. The traffic test drives six staggered
+cars across both ends of a bridge and checks that low crossings still block
+traffic in both versions of the simulation. The city route test checks each of the
+756 ordered pairs in both modes. The architecture test checks both levels of
+each design, each quality tier and every compact plot at two different origins.
+The spacing test samples each side of 472 km of surface streets in the
+extension every 5 m. It looks for a footprint within 35 m of the curb and
+counts runs of at least 60 m without one, ending runs at road record boundaries.
+With both placement passes the two sides have 61.6% and 63.2% coverage,
+up from 20.0% and 20.1%. Together they average 62.4%. Long gaps on
+those sides total 50.34 km, down from 467.77 km. These measurements
+describe the game geometry.
+
+Run `npm run check:atlanta` to check road widths,
+connections, building clearance, overlaps, buried roads, bridges, impacts, slope changes and
+roadside objects on the combined map. This command builds a temporary copy of the
+city with the extension and runs all seven map suites against it. The road test also
+compares wheel heights to the visible mesh so a missing bridge surface cannot pass
+just because the tire height stayed level.
+
+The full browser check includes `node test/browser/atlanta-city.mjs --all`. It changes
+and cancels a route, starts at all 28 destinations from the touch map, then revisits
+Emory Drive, Downtown and Emory University. It checks for leftover meshes, retained
+road arrays, the street names and recovery on both levels where Andrew Young
+International Boulevard crosses the Downtown Connector.
+
+To export 10-second stereo samples of the playable cars in Chrome, run the following
+from the repository root.
+
+```sh
+tools/team/gpu-share.sh node test/browser/atlanta-sound.mjs --out=../atlanta-audio
+```
+
+The audio script accelerates through the actual gearboxes, lifts and brakes with
+the game mixer in an OfflineAudioContext. It can export the earlier mix with
+`--original` for a like-for-like comparison. No recordings are downloaded.

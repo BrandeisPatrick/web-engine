@@ -37,13 +37,24 @@ system temp folder. Coordinates are the bake frame: metres from the map's centre
 | What does this place look like from here? | `node tools/checks/shots.mjs <city> tools/checks/data/<city>-shots.json <prefix>` | the pictures | about 1 min; GPU, second lane | Every before/after of the round |
 | What does a driver see on this street (signs, shop fronts, lights), from the game's own chase camera? | `node tools/checks/street-shots.mjs <page \| city> <shots.json> <prefix> [--query="&time=dusk"] [--quality=mobile] [--close] [--aim] [--traffic]` (`--close`: four more pictures per shot from 2 to 20 m, the kerb, the wall beside the car, the road surface and the driver's eye; `--aim`: pictures on foot of the surfaces nearest the car, the sidewalk, a wall, a tree's bark and a lawn, each from 3 and 8 m; `--traffic`: the moving cars and the near car models stay; a shot: `{ "name", "car": [x, z, heading] }`, `{ "name", "start": true }` or `{ "name", "shops": k }`, the k-th street with the most shop fronts; `"road": true` puts the car on the nearest street's centre line, `"look": [x, z]` turns it toward a point; the place used is printed, to pin for the after pictures) | the pictures, the same places before and after | about 1 min a page; GPU | The shop signs: New York at night and Atlanta at dusk |
 | What do the micro detail's layers look like (sand, blades, bark, wood)? | `node tools/checks/micro-layers.mjs <out.png> [--size=512]` | a picture: per layer, lit, its albedo factor, its second value | about 30 s; GPU | Bark that read as snake skin |
+| How much of what a view lacks is light, and how much models and textures? | `node tools/checks/light-ref.mjs <out> [--query="&pilot&t=noon"] [--views=shops,walk] [--tag=noon]` | A (the game's frame) beside B (the same frame, its diffuse light traced), the units check and the table of the game's indirect light over the traced one | about 2 min a view; GPU, second lane with `GPU_LIMIT=1400`, and 8 CPU threads | The pilot's light reference |
+| Bake the stored light of a region (docs/LIGHT_VOLUME.md), or bake it again after its streets changed | `node tools/checks/light-bake.mjs capture <work> --box=x0,z0,x1,z1`, then `trace <work> --tier=desktop`, then `pack <work> --tier=desktop --name=<region> --to=samples/public/<city>/light` (and the same two for `--tier=mobile`) | the store's error against the traced light by the way a face looks, and the two files a tier fetches | capture 2 to 4 min, GPU, second lane; trace 8 min for 0.16 km2 on the desktop grid, 8 CPU threads, through `cpu-run.sh` | The pilot's stored light |
 | How much did a picture change? | `node tools/checks/pictures.mjs diff a.png b.png [change.png]`, `... sheet spec.json` | `changed` near 0 % for "nothing should change" | seconds; Chrome | The test picture that differed between loads |
 | Can a car drive every ramp, bridge and main street? | `node tools/checks/drive.mjs <city> tools/checks/data/<city>-routes.json [--only=a,b]` | `all N route(s) clean` (no hits, no falls, every route done) | 1 min load, then about 30 s a route; GPU, second lane | The bridge work in Atlanta |
 | Does the traffic flow, or jam in a junction? | `node --import ./test/helpers/dom-shim.mjs tools/checks/traffic-flow.mjs <city> [--at=x,z] [--src=dir]` | measurements, no verdict: before and after a change on the same points and seeds, nothing worse | about 20 s a 10-minute run, three runs; no | "Every Midtown drive queues on Boulevard" (the divided roads' junctions) |
 | How many cars does the driver see, and from where? | `node --import ./test/helpers/dom-shim.mjs tools/checks/traffic-count.mjs <city> [--tier=mobile] [--route=a,b] [--src=dir --count=n --far=s,m]` | measurements, no verdict: cars seen at the start and on a drive at 27 m/s, by source (the fleet, the far cars, the parked cars) and distance, the cars per lane-km within 200 m and the share standing; before and after a change to the traffic | about 1 min a tier; no | "Way too many cars" (Atlanta) |
+| Do the Peachtree models work at either spawn? | `node --import ./test/helpers/dom-shim.mjs test/atlanta-details.mjs` | The mobile files stay within budget, both tiers assemble the kit, placements clear the road, light slots recycle and trees survive camera turns | 1 s, no | [Pilot views and library](PILOT.md) |
+| Do both pilot starts drive on both tiers within their first download budgets? | After the build run `tools/team/gpu-run.sh tools/team/quiet.sh node tools/checks/pilot-drive.mjs`. | Checks the route, vehicle, model counts, lights, clock and first download. Prints the frame rate over eight seconds. | GPU, main queue, quiet | [Atlanta pilot](PILOT.md) |
+| How smooth are the raised spans and the cutting with the pilot on? | `node --import ./test/helpers/dom-shim.mjs test/road-smoothness.mjs --city=atlanta --pilot` uses the same limits as the regular route. |
+| Which lamps and guide signs appear on the Connector, and do any piers block a lane? | `node --import ./test/helpers/dom-shim.mjs tools/checks/pilot-freeway-plan.mjs` |
+| What do the seven freeway views cost over two rounds? | `node tools/checks/pilot-freeway-time.mjs mobile <out.json>` or replace `mobile` with `desktop`. Use the quiet GPU queue. |
+| What does an option cost at a street view? | `node tools/checks/view-cost.mjs <page \| city> <shots.json> --queries="off=&pilot&norelief;on=&pilot" [--quality=mobile] [--hide=<object name>] [--rounds=3]` | measurements, no verdict: the variants' medians and each run | about 1.5 min per variant per round; GPU, main queue, quiet | The pilot's road surface (an option behind a query, not a commit) |
+| Do the street surface's placed pieces look right up close? | `node tools/checks/piece-shots.mjs <page \| city> <prefix> --query="&pilot" [--quality=mobile] [--at=x,z] [--types=cover,inlet]` | pictures to look at; prints each kind's count | 2 min; GPU, second lane | The first manhole collars were square by a mistaken option and the leaves were stripes |
+| Why has this carriageway no shoulder, where does this deck begin? | `node --import ./test/helpers/dom-shim.mjs tools/checks/road-list.mjs <city> x0,z0,x1,z1 [--all]` | a list to read: each freeway road in the box (bake frame) with its lanes, lane width, shoulders, and a deck's foot zones and clearance | 20 s; no browser |
 | Did this change make a view slower? | `node tools/checks/perf-ab.mjs <base-ref> [view ...]` | tip within the base's own spread, picture `same` | about 1.5 min per view per run, four runs; GPU, main queue, quiet | "One run is not a measurement" (attempts 18 and 19) |
 | Which systems make a frame's draws, and what does sending them cost the main thread? | `node tools/checks/draw-census.mjs [view ...] [--poses=a,b] [--query=k=v] [--out=f.json]` | measurements, no verdict: per pose the WebGL calls, sub-draws and triangles per pass and system, render(scene) and shadow ms, the hottest functions | about 4 min for the eight bench views; GPU, main queue, quiet | "The frame sends far more than it shows" (the batch culling lab) |
 | Is cluster LOD as good as the hand-made levels, and no slower? | `node tools/checks/cluster-ab.mjs [--tiers=desktop,mobile] [--variants=clod:,levels:noclod] [--only=text]`; a slow pass: `--pass=<landmark> [--shots]` | per view the variants' ms within each other's spread, picture change near 0 % at the bench poses; the pass: no step where the change of detail alone changes more than a few tenths of a percent of the pixels | about 15 min both tiers; GPU, main queue, quiet | The cluster LOD lab (render/ClusterLOD.js) |
+| Does the car the player drives look better than its older files, and what does a frame with it cost? | `node tools/checks/car-ab.mjs --vehicles=<folder of the older files> [--page=atlanta-drive] [--tiers=desktop,mobile] [--query=pilot&t=night]` (pictures: the game's chase camera and six fixed views round the car, old and new, per tier); `--time [--rounds=2]`: the chase view's GPU ms, the variants loaded in turn | the pictures side by side (`pictures.mjs sheet`); with `--time` the change of the medians (a tenth of a millisecond is its noise); the car files each tier fetched, in bytes | pictures 2 min a tier; `--time` 5 min; GPU (pictures: `gpu-share.sh`; `--time`: the main queue under `quiet.sh`) | the script's header |
 | What does a longer map cost, and what gives out first? | `node tools/checks/long-map.mjs [--km=5,10,20] [--tiers=desktop,mobile] [--angle=deg] [--heap] [--cpu] [--arrays] [--held]`; a city: `--page=atlanta-drive [--query=noverge]`; a saved build: `--dist=dir` | measurements, no verdict: per length and tier the load by phase, heap (at ready and after GC), raster, colliders, what goes to the traffic worker, the frame standing and driving; each per km and where heap and frame meet their budgets; `--heap`, `--cpu`: the load's allocations and time by function; `--arrays`, `--held`: the large arrays made and those still held | about 1.5 min a length and tier; GPU, main queue, quiet | "Grow the maps past their squares" (step 1 of the plan: measure first) |
 | What does a city's load build, allocate and keep, without a browser? | `node --import ./test/helpers/dom-shim.mjs tools/checks/world-load.mjs [--city=atlanta,...\|long-map:<km>] [--heap [--callers=fn]] [--cpu] [--sectors] [--held] [--runs=N]` | measurements, no verdict: the load by phase, the heap after GC, the collections while loading (young, full, the old garbage), a fingerprint of everything built (the same before and after a change to how, not what), by function what was allocated, promoted and kept | 6 s a city, 30 s with `--heap`; no | Sector streaming (step 7 of the plan): the load's garbage, measured on the CPU between GPU runs |
 | What does a city page's heap still hold as played, and what keeps a kind of object alive? | `node tools/checks/heap-held.mjs [page] [--tier=desktop] [--shapes=name:p,q;...] [--keep]`; a saved snapshot: `--read=<file.heapsnapshot>` | measurements, no verdict: as played no road of the road plan alive, its segments only in the decks' hash | about 1.5 min (and a build when dist/ is older than the sources); GPU, second lane (`--read`: no) | The road plan's paging: the browser saved less than headless, and a snapshot found who still held it |
@@ -312,7 +323,11 @@ Loads a city page once (desktop tier, 1280 x 800, no traffic, every tile loaded;
 `--stream`: the tiles streamed round the camera as in play, with the far city's boxes) and takes one picture per shot. A
 shot is `{ "name", "cam": [x, height, z], "look": [x, height, z], "fov", "far", "top" }`, heights above the ground;
 each city's list is `tools/checks/data/<city>-shots.json` (a view straight down, an oblique, a few street views).
-`--minimap` also saves the whole corner map; `--query` adds page flags (`&t=13` for midday). Sample:
+`--minimap` also saves the whole corner map; `--query` adds page flags (`&t=13` for midday). `--ms=N` also times
+each view after its picture: N runs of 24 frames as played (the harness's `bench`), printed as the median and the runs
+(`ms tower-foot 12.42 (12.26 12.55 12.39 12.29 12.87 12.42 12.48)`). That is a measurement: main queue, under
+`quiet.sh`, at a bench size (`--size=2268x1473`, or `--quality=mobile --size=1280x720`), two commits compared by
+alternating page loads (`tools/checks/pilot-landmark/ab-foot.sh` does it for the pilot's tower). Sample:
 
 ```text
 shot ellis 243 draws 2829735 triangles
@@ -340,6 +355,84 @@ sheet's spec: `{"out": "sheet.png", "title": "...", "size": 480, "panels": [{"la
 {"label": "Connector", "src": "atl-connector.png", "crop": [0.25, 0.25, 0.5, 0.5]}]}`, paths beside the spec; `"cols"`: panels
 a row (they wrap), `"aspect": true`: each panel the crop's own shape (else square).
 
+### `tools/checks/light-ref.mjs`: the same frame with traced light
+
+For each view (by default the pilot's `shops`, `cross`, `walk`, `tower-foot`) it holds the settled frame and
+takes **A**, the game's frame, and **B**, the same frame with only the diffuse light replaced by traced light (the sun
+with traced visibility, the sky with true occlusion, five bounces): same albedo, specular, exposure, tone mapping and
+post. Nothing in `src/` changes: the lit materials get a chained `onBeforeCompile` whose uniform switches between the
+game's light, a probe output (view position, normals, the albedo and the diffuse light the shader computed, in six
+float targets) and the traced light read back by `gl_FragCoord`. The triangles are the ones the vertex shaders really
+place (transform feedback of `gl_Position` at every draw, so instancing, quantised and shader-made geometry come
+along; a BatchedMesh by its own matrices), within `--near` metres and the large ones out to 1500 m;
+`tools/checks/light-ref-trace.cpp` (built with `clang++` on the first run; `trace --selftest` checks it against five
+analytic cases) traces the irradiance at the pixels' own positions. **B2** is B with the game's eye adaptation left
+free, **B3** is B with one exposure factor so the frame meters as A did (the factor is printed in stops). The screen
+AO pass is off in B, B2 and B3: the traced light carries its own occlusion. Sample:
+
+```text
+UNITS CHECK (open flat plane; traced / game) {"ratio":[1.0139,1.0438,1.0382],"ratioLum":1.0366,"sunRatioLum":1}
+shops gathered: 1139306 triangles kept of 3943870 (1083137 in the view's own pass), 510 draws, 49 materials
+shops ground in shade   {"pixels":291760,"ratio":5.65,"median":5.8,"p10":3.46,"p90":11.73,"colour":[0.99,1,0.98],"skySeen":0.18}
+```
+
+**The units check** puts a flat plane 700 m over the city, where nothing shades it, and compares the game's own sun
+and sky on it with the traced ones on an empty scene: within a few percent, or nothing else is worth reading (the
+traced sky is the game's environment map times its intensity plus the hemisphere light's sky half; the sun disc drawn
+in that map is taken out and its energy given to the sun). **The table** is the game's indirect diffuse light over the
+traced one by kind of surface (`ratio`: of the sums; the median and the 10th and 90th percentile per pixel; `colour`:
+the ratio per channel over the ratio of the luminance; `skySeen`: the cosine-weighted share of the sky a pixel sees).
+**Read B knowing its limits:** a leaf card stops a ray with a fixed chance (`--leaf`, 0.5) and passes a fixed share of
+what it reflects to its far side (`--through`, 0.7): stand-ins, so trees and the ground under them are the least sure
+part; glass and metal send light on as if matt; a pixel's rays start 2 cm off its surface (a decal layer under it would
+else shade it); cut-out overlays (decals, sign faces) are not in the traced scene; blended materials (road cracks and patches,
+stains, glass, the car's contact shadow) and all mirror light (road sheen, windows) keep the game's own, unshaded, so
+a crack reads pale on the darker road in B, as do the unlit materials it lists. The tracer runs inside the job, not
+through `cpu-run.sh`: a timing waits for the whole second-lane job, and a tracer waiting for that timing would hold both. The sheets:
+`node tools/checks/pictures.mjs sheet <out>/<tag>-<view>/sheet.json`; `parts.png` there shows the sky seen, the sun
+seen, the game's indirect light and the traced one.
+
+The views are the pilot's by name (`tools/checks/data/atlanta-pilot-cars.json` and `atlanta-pilot-shots.json`;
+`--shots=` for other files); `--trace=a,b` traces only those and takes pictures of the rest, `--quality=mobile` is the
+phone tier (pictures only). With a page that has stored light (`--query="&pilot&light"`): `--volume=<region files without -<tier>.json>
+[--tier=desktop,mobile]` adds **V**, the frame drawn from the store on the CPU as the shader reads it, and the same
+table for it (`sheet-volume.json`: A, B, V); `--today` adds the frame with the stored light switched off beside the
+one with it (`sheet-today.json`); `--time` takes no picture and prints what the stored light costs in each view: ms a
+frame with it off and on in turn, at the bench's sizes. A timing goes through `gpu-run.sh` and `quiet.sh`.
+
+### `tools/checks/light-bake.mjs`: the stored light of a region
+
+Three steps make the two files a tier of `render/LightVolume.js` fetches for one baked box (docs/LIGHT_VOLUME.md):
+
+```text
+tools/team/gpu-share.sh node tools/checks/light-bake.mjs capture <work> --box=130,60,450,560 --query="&pilot"   # 2 min
+tools/team/cpu-run.sh nice -n 10 node tools/checks/light-bake.mjs trace <work> --tier=desktop                 # 8 min (mobile: 1.5)
+node tools/checks/light-bake.mjs pack <work> --tier=desktop --name=peachtree --to=samples/public/atlanta/light
+```
+
+**capture** (one browser, a picture job) takes the page's triangles as its vertex shaders place them, from a grid of
+stations `--step` metres apart through the box (each triangle from the station nearest to it, so every place is there
+once at its near level of detail; the player's car is left out), the surfaces' colours, and the sun and the open sky
+at `--hours` steps from sunrise to sunset. **trace** sends the tier's grid of points (`TIERS` in the file; `--cell`,
+`--layers`, `--base`, `--rise` for a region with its own heights) through the tracer's bake mode
+(`tools/checks/light-ref-trace.cpp`): for each point and each of its six sides the sky seen, the sky's light after
+its bounces and the sun's after its bounces at every hour; CPU only, a few hundred MB, so it goes through `cpu-run.sh`
+and waits while someone measures. `--sample=N` traces N random points with eight times the rays, to judge a store
+before a bake. **pack** fills the points inside buildings from the air beside them (inside a deck: the sky from the
+point above, the rest from the point below), reduces the hours to three components and writes `<name>-<tier>.json`
+and `<name>-<tier>.bin.gz`. It prints the store's error against what was traced, over all the indirect light of a
+face at an hour:
+
+```text
+faces looking up         stored against traced, all indirect light: rms 4.4 %, half within 2.3 %, nine in ten within 11.9 %
+faces looking sideways   stored against traced, all indirect light: rms 11.0 %, half within 6.1 %, nine in ten within 29.5 %
+peachtree-desktop: 161 x 251 x 8 points, 224542 in the air, 2586304 bytes (1919458 sent)
+```
+
+A region is baked again whenever its streets, buildings or trees change: the three commands, both tiers, from the
+map as it is on the branch. Whether the picture from the store is still the traced one is `light-ref.mjs --volume`
+(above); `--today` there takes the game's own frame with the stored light off and on.
+
 ### `tools/checks/drive.mjs`: can a car drive it?
 
 The player's car follows each route by pure pursuit (up to 22 m/s, slower for the turn still to make within 40 m,
@@ -350,6 +443,12 @@ from the map's edge`: the cities' edge wall stands 6 m in and a route is done 10
 22 m/s met the wall as it finished; every route now ends 16 m in or more).
 Atlanta's 40 routes (`tools/checks/data/atlanta-routes.json`) are the Connector both ways in two pieces each, every
 ramp the designed map keeps (`ramp-nb-on-spring`, ...), on-and-off pairs, and the streets over the cutting.
+For [the pilot](PILOT.md#checking-the-integrated-preview), use `atlanta-pilot-routes.json` with
+`--query="&pilot&fps=30&clock=0"`. It covers the Peachtree loop, both sides of the Connector and Auburn
+Avenue below the deck. Add `--quality=mobile` for the phone graphics or append `&t=night` inside the query
+to drive at night. Traffic stays off on these routes. Use `--only=peachtree-loop --speed=11.2` for the
+posted 25 mph on the block. The default target of 22 m/s suits the freeway. The driver's speed target is
+in metres per second. Downhill coasting can take the car over the target.
 Chicago's 22 (`chicago-routes.json`) are Lake Shore Drive both ways with its Randolph and Illinois exits, the river
 bridges, Upper Wacker, Roosevelt Road, the Eisenhower westbound, streets under the L and Lake Shore Drive, and Harrison
 and Polk Streets under the rail decks out of LaSalle Street Station with Financial Place beside them; New York's 11
@@ -486,6 +585,19 @@ and 83 ms; 107 and 54), so the desktop fails as before, at the same median (13.4
 35.9); its load's high-water mark is 718 MB instead of 1,181, but its drive starts with the same heap (626 MB against
 622: the base's load reached a full collection before ready).
 
+### The hour of the day: `hour-menu`, `hour-lapse`, `hour-cost`, `hour-lab`, `capture-repeat`
+
+Probes of the day and night work, as they were used; no pass or fail. Views: `tools/checks/data/<city>-hours.json`.
+
+- `hour-menu.mjs <city> <views.json> <prefix> [mobile]`: the six Time of day choices picked on the pause card, in one load.
+- `hour-lapse.mjs <prefix> [tier]`: the pilot's start with the clock running, six pictures from golden hour to night.
+- `hour-cost.mjs <city> <desktop|mobile> <own hour|city> [rounds] [--pilot] [--q=t=night]`: ms per bench pose (`--pilot`:
+  the `shops` view) at the own hour, noon and night. Compare two commits only with the same `--q`; quiet, main queue.
+- `hour-lab.mjs <city> <tier> <views.json> <view> <prefix> <variants.json>`: one view with lamps, hemisphere, LUT or
+  environment switched (`data/hour-lab-{lamp,pool,nyc}.json`). Written, never run.
+- `capture-repeat.mjs <tier> <pose> <loads> <prefix>`: Atlanta's bench capture over several loads, a picture of each
+  distinct hash. Written, never run.
+
 ### `tools/checks/perf-ab.mjs`: did this change make a view slower?
 
 Runs `npm run perf` on the chosen views at a base commit and at the branch tip, alternated (base, tip, base, tip) in
@@ -496,6 +608,31 @@ The output is a table per pose: the base and tip runs in ms, the change of the m
 the picture. It is a measurement: run it only in the main queue under `quiet.sh`. Not run for this guide (the main
 queue stood two hours deep); its building blocks, `test/browser/perf.mjs` and the checkouts, are the ones `npm run
 perf` uses.
+
+### `tools/checks/view-cost.mjs`: what an option costs at a street view
+
+`perf-ab.mjs` compares two commits at the bench views. An option behind a query flag (a pilot feature, a `?no...`
+switch) at a place of your choosing needs something else: this loads the page once per variant and round with that
+variant's query, places the car at each view of a street-shots file (the chase camera, as played), freezes the loop
+and measures `bench()` (GPU-synchronised ms per frame) at the tier's bench size. The variants alternate over the
+rounds, so the machine's drift falls on all alike; every round is printed beside the rounds' median and lowest (when
+something else used the machine for part of the job, the lowest is the better figure: a disturbed round is only ever
+slower; the first run of this check had rounds 2 and 3 up to 6 ms over round 1). `--hide=<name>` measures
+each view again with the scene's objects of that name hidden: a part's own cost inside one page load, which is
+steadier than a difference between loads.
+
+```bash
+tools/team/gpu-run.sh tools/team/quiet.sh node tools/checks/view-cost.mjs atlanta-drive shots.json \
+  --queries="off=&pilot&norelief&nolitter&noworn;on=&pilot" --hide=road-pieces [--quality=mobile]
+```
+
+### `tools/checks/piece-shots.mjs`: the street surface's placed pieces, up close
+
+For each kind of piece of `world.pieces` (RoadPieces.js: covers, valves, inlets, drifts, loose leaves, grit) the
+nearest ones to a point, each from 2.6 m back along its own heading and from the road side, and each kind's count over
+the map. A piece that is a few centimetres high cannot be judged from the chase camera's pictures; these found a
+collar that was square by a mistaken option, leaves drawn as stripes (one texture coordinate clamped) and an inlet
+hood that read as a plank.
 
 ### `tools/checks/draw-census.mjs`: which systems make the draws, and what do they cost?
 
@@ -744,11 +881,17 @@ scripts in `tools/team/` that carry them (each says in its header which lost hou
   processes or kill what is not yours. The checks' levels take a wrapper: `node test/check.mjs full
   --gpu=tools/team/gpu-run.sh --keep-going` gives each browser step its own ticket in the main queue (the full level
   measures time: played frame, perf) and runs every step even after a failure.
+- **Before pictures from a copy, not from the worktree.** A picture job reads the files it finds when its turn comes,
+  so a worktree with a job in the queue must not change: one stood frozen for an hour behind six agents.
+  `tools/team/snap.sh <folder> [commit]` makes a copy of the worktree as of a commit (APFS clones: no disk for
+  unchanged files; no `.git`); run the copy's own `tools/checks/street-shots.mjs` for the before pictures and go on
+  working. `trash` the copy afterwards.
 - **Nothing else while someone measures.** A measurement runs inside its `gpu-run.sh` ticket under
   `tools/team/quiet.sh <command>`. It takes the quiet lock: no new second-lane job starts, and it waits for the
   running second-lane jobs, Blender runs and test suites to end. `QUIET_IDLE=1` also waits until the owner is not
   using the GPU (`wait-idle.sh`, exit 97 if so). Start every `npm test` and Blender run with
-  `tools/team/cpu-run.sh <command>`, which waits while a quiet lock is held.
+  `tools/team/cpu-run.sh <command>`, which waits while a quiet lock is held and lets one `npm test` run at a time
+  (`tools/team/cpu-run.sh timeout 900 npm test`: the timeout after the script, so the wait does not count).
 - **The picture lane gets its turn.** A second-lane job that has waited ten minutes starts before the next measurement
   (`gpu-run.sh`): a line of timing jobs back to back once kept the lane shut for an hour.
 - **Keep timing jobs rare.** Every measurement holds the machine quiet for its whole wait and run, and the second

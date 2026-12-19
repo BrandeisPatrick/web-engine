@@ -12,7 +12,11 @@
 //   and sunFar (always the farthest); shadows.kernel 'pcf' | 'fast' | 'pcss'; shadows.skipUnlit (DEFAULT_SHADOWS)
 //   (legacy: new Atmosphere(scene, renderer, opts) followed by atmo.build())
 //   atmo.update(cameraPos, dt?)    per frame: sky follows the camera, clouds drift, cascades + flare follow
-//   atmo.setTimeOfDay(hoursOrPreset) / atmo.setTime(hours)
+//   atmo.setTimeOfDay(hoursOrPreset) / atmo.setTime(hours, { async, env })
+//   (a clock's small steps in play: async, the horizon colour behind the fog and the hemisphere light taken from
+//   atmo.horizonTable(), made once while nothing is played (every quarter hour of the day in one read back, about
+//   50 ms): any read back in play waits for every frame queued before it, 15-25 ms, 300 ms with the GPU behind; env:
+//   false keeps the environment map, made again only every few steps)
 //   atmo.darkness (0 day .. 1 night), atmo.windowGlow (night emissive factor), atmo.sunDir, atmo.sunColor,
 //   atmo.fogColor, atmo.fogParams (post fog), atmo.skyCube, atmo.version (bumps on every time change)
 //   atmo.scatterDir / atmo.scatterColor: the light the post fog's forward-scatter glow and the volumetric pass use;
@@ -519,6 +523,11 @@ export class Atmosphere {
     this.envSky = patchSky(new Sky(), ct);
     this.envSky.scale.setScalar(500);
     this.envScene.add(this.envSky);
+    // PMREMGenerator.fromScene makes, compiles and frees its 'PMREM.Background' material on every call: a twin drawn
+    // with the sky (an empty box) keeps that program in use, so a clock's environment step links nothing in play
+    const keep = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ name: 'PMREM.Background', side: THREE.BackSide, depthWrite: false, depthTest: false }));
+    keep.frustumCulled = false;
+    this.envScene.add(keep);
     // sky radiance cube for the post fog (no sun disc, no clouds, no stars)
     this.skyCubeRT = new THREE.WebGLCubeRenderTarget(32, { type: THREE.HalfFloatType, generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
     this.skyCubeRT.texture.name = 'skyCube';
@@ -794,7 +803,13 @@ export class Atmosphere {
   }
   get timeOfDay() { return this.hours; }
 
-  setTime(hours) {
+  /**
+   * @param {number} hours
+   * @param {{ async?: boolean, env?: boolean, table?: boolean }} [o]  async: the horizon from horizonTable() when it
+   *   is made, no read back (header); env false: the environment map (PMREM, 4 ms of main thread) kept from the last
+   *   time; table: (horizonTable) neither the sky cube nor the horizon
+   */
+  setTime(hours, o = {}) {
     this.hours = ((hours % 24) + 24) % 24;
     const { el, az } = sunPosition(this.hours, this.sunModel);
     this.sunEl = el;
@@ -865,7 +880,7 @@ export class Atmosphere {
     this.envSky.material.uniforms.uStars.value = 0;
 
     // environment from the sky (with clouds, without stars)
-    if (this.pmrem) {
+    if (this.pmrem && o.env !== false) {
       if (this.envRT) this.envRT.dispose();
       this.envRT = this.pmrem.fromScene(this.envScene, 0, 0.1, 1000);
       this.scene.environment = this.envRT.texture;
@@ -876,26 +891,18 @@ export class Atmosphere {
     const eu = this.envSky.material.uniforms;
     const envWarm = eu.uEnvWarm.value;
     eu.uDisc.value = 0; eu.uClouds.value = 0; eu.uEnvWarm.value = 0;
-    if (this.renderer) this.cubeCam.update(this.renderer, this.envScene);
-    const hor = this.sampleHorizon();
+    if (this.renderer && !o.table) this.cubeCam.update(this.renderer, this.envScene);
+    const hor = o.table ? this.horizon : o.async && this._horTable ? this._horizonAt(this.hours) : this.sampleHorizon();
     eu.uDisc.value = 1; eu.uClouds.value = 1; eu.uEnvWarm.value = envWarm;
-    this.horizon = hor;
-
-    // scene fog (no-post path): tone-mapped horizon colour (three applies fog after tone mapping)
-    const exp = (this.renderer && this.renderer.toneMappingExposure) ?? 1;
-    const tm = this.renderer && this.renderer.toneMapping === THREE.NoToneMapping ? new THREE.Color(clamp(hor.r * exp, 0, 1), clamp(hor.g * exp, 0, 1), clamp(hor.b * exp, 0, 1)) : acesFilmic(hor, exp);
-    this.fog.color.copy(tm);
+    this._applyHorizon(hor);
     this.fog.density = this.fogDensity[0] + this.fogDensity[1] * this.darkness;
-    this.fogPost.color.copy(hor);
     // post fog parameters
     const fp = this.fogParams;
     fp.haze = L.haze; fp.mist = L.mist;
     fp.sunScatter = moonLit ? this.moonScatter : 0.05 * day * (1 - smoothstep(25 * DEG, 45 * DEG, el));
     if (tk && !moonLit) fp.sunScatter = Math.max(fp.sunScatter, tk.scatter * this.twilightKeyAmount); // the haze glows toward the afterglow
 
-    // hemisphere: sky dome colour from the horizon, ground = warm bounce of the sun (city lights at night)
-    const hn = hor.clone().multiplyScalar(1 / Math.max(0.03, Math.max(hor.r, hor.g, hor.b)));
-    this.hemi.color.copy(hn).lerp(new THREE.Color(0.5, 0.66, 1.0), 0.5 + 0.3 * this.darkness); // shade reads cool/blue
+    // hemisphere: sky dome colour from the horizon (_applyHorizon), ground = warm bounce of the sun (city lights at night)
     const bounce = new THREE.Color(0.42, 0.37, 0.31).lerp(this.sunColor, 0.45 * day);
     this.hemi.groundColor.copy(bounce).lerp(new THREE.Color(0.55, 0.36, 0.2), this.darkness * 0.8);
     this.hemi.intensity = L.hemi;
@@ -905,6 +912,66 @@ export class Atmosphere {
     this.version++;
   }
 
+  // what follows the horizon colour: the scene fog (no-post path: tone-mapped, three applies fog after tone mapping),
+  // the post fog and the hemisphere light's sky colour (shade reads cool / blue)
+  _applyHorizon(hor) {
+    this.horizon = hor;
+    const exp = (this.renderer && this.renderer.toneMappingExposure) ?? 1;
+    const tm = this.renderer && this.renderer.toneMapping === THREE.NoToneMapping ? new THREE.Color(clamp(hor.r * exp, 0, 1), clamp(hor.g * exp, 0, 1), clamp(hor.b * exp, 0, 1)) : acesFilmic(hor, exp);
+    this.fog.color.copy(tm);
+    this.fogPost.color.copy(hor);
+    const hn = hor.clone().multiplyScalar(1 / Math.max(0.03, Math.max(hor.r, hor.g, hor.b)));
+    this.hemi.color.copy(hn).lerp(new THREE.Color(0.5, 0.66, 1.0), 0.5 + 0.3 * this.darkness);
+  }
+
+  /**
+   * The horizon of every `step` hours of the day in one read back (the clock's setTime({ async }) interpolates it):
+   * call it while nothing is played (under the loading bar, a pause). Made once; the hour is put back.
+   * @param {number} [step]
+   */
+  horizonTable(step = 0.25) {
+    const r = this.renderer;
+    if (!r || this._horTable) return;
+    const h0 = this.hours, n = Math.round(24 / step), S = 16, eu = this.envSky.material.uniforms, prevRT = r.getRenderTarget();
+    const rt = new THREE.WebGLRenderTarget(S * 8, S * n, { type: THREE.FloatType, depthBuffer: false }), cam = new THREE.PerspectiveCamera(60, 1, 0.1, 1000);
+    rt.scissorTest = true;
+    for (let i = 0; i < n; i++) {
+      this.setTime(i * step, { env: false, table: true });
+      const warm = eu.uEnvWarm.value;
+      eu.uDisc.value = 0; eu.uClouds.value = 0; eu.uEnvWarm.value = 0; // as sampleHorizon sees the sky
+      for (let k = 0; k < 8; k++) {
+        const a = (k / 8) * Math.PI * 2;
+        cam.lookAt(Math.cos(a), -0.02, Math.sin(a));
+        rt.viewport.set(k * S, i * S, S, S);
+        rt.scissor.copy(rt.viewport); // a render clears only its own view
+        r.setRenderTarget(rt);
+        r.render(this.envScene, cam);
+      }
+      eu.uDisc.value = 1; eu.uClouds.value = 1; eu.uEnvWarm.value = warm;
+    }
+    const buf = new Float32Array(S * 8 * S * n * 4);
+    r.readRenderTargetPixels(rt, 0, 0, S * 8, S * n, buf);
+    r.setRenderTarget(prevRT);
+    rt.dispose();
+    const row = S * 8 * S * 4, table = [];
+    for (let i = 0; i < n; i++) {
+      let sr = 0, sg = 0, sb = 0, m = 0;
+      for (let j = i * row; j < (i + 1) * row; j += 4) if (isFinite(buf[j]) && isFinite(buf[j + 1]) && isFinite(buf[j + 2])) { sr += buf[j]; sg += buf[j + 1]; sb += buf[j + 2]; m++; }
+      table.push(m ? new THREE.Color(sr / m, sg / m, sb / m) : new THREE.Color(0.6, 0.65, 0.7));
+    }
+    this._horTable = { step, table };
+    this.setTime(h0);
+  }
+
+  _horizonAt(h) { // horizonTable, between its two hours
+    const { step, table } = this._horTable, f = h / step, i = Math.floor(f) % table.length;
+    return table[i].clone().lerp(table[(i + 1) % table.length], f - Math.floor(f));
+  }
+
+  /**
+   * The horizon's mean colour (8 views of the sky, read back: a wait for the GPU).
+   * @returns {THREE.Color}
+   */
   sampleHorizon() {
     const r = this.renderer;
     const out = new THREE.Color(0.6, 0.65, 0.7);

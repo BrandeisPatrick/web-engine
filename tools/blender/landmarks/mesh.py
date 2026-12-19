@@ -17,6 +17,9 @@ Mesh collects faces with a material, UVs and a vertex colour:
   .arcade(ring, y0, y1, y2, stone, glass, ...)  the foot of a building: piers in front of glass under a lintel
   .punch(a, b, y0, y1, mat, holes, depth, glass)  a wall with rectangular openings set back
   .arch(a, b, y0, y1, mat, half, spring, ...)   a wall with one round-headed opening
+Front(mesh, a, b) is one wall line with coordinates of its own (s along it, d behind it, y up), for what a person
+sees from the sidewalk: a wall with any openings (opening, oculus: square or round heads, circles) in rusticated
+courses, their reveals, moulded frames and stepped orders, mullions, and boxes (piers, doors, canopies, lamps).
 
 UVs are metres divided by the material's tile size (materials.MATS): every repeating texture is a small tile that
 wraps (the sampler repeats in u and v), and one tile stands for a whole number of bays and floors, so windows line
@@ -150,6 +153,203 @@ def ring_at(ring, t):
         if s > 0 and -1e-9 <= u <= 1 + 1e-9 and (best is None or s < best):
             best = s
     return (d[0] * best, d[1] * best)
+
+
+def opening(s0, s1, ya, yb, round=False, segs=8):
+    """An opening of a Front between s0 and s1 from ya to yb, with a semicircular head when round (its crown at yb):
+    (lower edge, upper edge), each a line of (s, y) from left to right."""
+    if not round:
+        return [(s0, ya), (s1, ya)], [(s0, yb), (s1, yb)]
+    r, c = (s1 - s0) / 2, (s0 + s1) / 2
+    return [(s0, ya), (s1, ya)], [(c - r * math.cos(math.pi * k / segs), yb - r + r * math.sin(math.pi * k / segs)) for k in range(segs + 1)]
+
+
+def oculus(c, y, r, segs=12):
+    """A round opening of a Front, centre (c, y): (lower edge, upper edge)."""
+    h = segs // 2
+    return ([(c - r * math.cos(math.pi * k / h), y - r * math.sin(math.pi * k / h)) for k in range(h + 1)],
+            [(c - r * math.cos(math.pi * k / h), y + r * math.sin(math.pi * k / h)) for k in range(h + 1)])
+
+
+def _yat(line, s):
+    for (s0, y0), (s1, y1) in zip(line, line[1:]):
+        if s0 - 1e-9 <= s <= s1 + 1e-9:
+            return y0 if s1 - s0 < 1e-9 else y0 + (y1 - y0) * (s - s0) / (s1 - s0)
+    return line[0][1] if s < line[0][0] else line[-1][1]
+
+
+def _clip(line, sa, sb):
+    return [(sa, _yat(line, sa))] + [p for p in line if sa + 1e-6 < p[0] < sb - 1e-6] + [(sb, _yat(line, sb))]
+
+
+def _loop(pts):
+    out = []
+    for p in pts:
+        if not out or math.dist(p, out[-1]) > 1e-6:
+            out.append(p)
+    return out[:-1] if len(out) > 1 and math.dist(out[0], out[-1]) < 1e-6 else out
+
+
+def outline(hole):
+    """An opening's outline, anticlockwise seen from outside, its lower edge first."""
+    return _loop(hole[0] + hole[1][::-1])
+
+
+class Front:
+    """One wall line a -> b (ground points, facing as an edge of an outward ring does) in coordinates of its own: s
+    metres along it (a on the left, seen from outside), d metres behind it (negative: proud of it), y up. tu: metres
+    a tile across for the materials given (default: the material's own), u0: where its u starts."""
+
+    def __init__(self, m, a, b, u0=0.0, tu=None):
+        self.m, self.a, self.b, self.u0, self.tu = m, a, b, u0, tu or {}
+        self.L = math.dist(a, b)
+        self.e = ((b[0] - a[0]) / self.L, (b[1] - a[1]) / self.L)
+        self.o = (-self.e[1], self.e[0])
+
+    def P(self, s, d, y):
+        return (self.a[0] + self.e[0] * s - self.o[0] * d, y, self.a[1] + self.e[1] * s - self.o[1] * d)
+
+    def at(self, s, d=0.0):
+        return (self.a[0] + self.e[0] * s - self.o[0] * d, self.a[1] + self.e[1] * s - self.o[1] * d)
+
+    def sheet(self, pts, d, mat, fit=None):
+        """A face parallel to the wall d behind it: pts (s, y), anticlockwise seen from outside; the wall's uvs, or
+        with fit = (s0, y0, metres a pane across, up) whole panes of the material's tile from that corner."""
+        if fit:
+            (cx, cy), (s0, y0, pw, ph) = cells(mat), fit
+            uv = [((s - s0) / pw / cx, (y - y0) / ph / cy) for s, y in pts]
+        else:
+            tu, tv = self.tu.get(mat, tile(mat)[0]), tile(mat)[1]
+            uv = [((self.u0 + s) / tu, y / tv) for s, y in pts]
+        self.m.face([self.P(s, d, y) for s, y in pts], mat, uv)
+
+    def poly(self, pts, mat, k=1.0):
+        """Any flat face: pts (s, d, y), anticlockwise seen from where it shows; shaded k."""
+        with self.m.shaded(k):
+            self.m.poly([self.P(*p) for p in pts], mat)
+
+    def slab(self, s0, s1, y0, y1, d0, d1, mat, sides='fltrb', k=1.0):
+        """A box from depth d0 (its front) to d1: f front, l and r sides, t top, b underside, k back."""
+        for c in sides:
+            pts, sh = {'f': (((s0, d0, y0), (s1, d0, y0), (s1, d0, y1), (s0, d0, y1)), 1.0),
+                       'l': (((s0, d1, y0), (s0, d0, y0), (s0, d0, y1), (s0, d1, y1)), 0.85),
+                       'r': (((s1, d0, y0), (s1, d1, y0), (s1, d1, y1), (s1, d0, y1)), 0.85),
+                       't': (((s0, d0, y1), (s1, d0, y1), (s1, d1, y1), (s0, d1, y1)), 1.0),
+                       'b': (((s0, d1, y0), (s1, d1, y0), (s1, d0, y0), (s0, d0, y0)), SOFFIT),
+                       'k': (((s1, d1, y0), (s0, d1, y0), (s0, d1, y1), (s1, d1, y1)), 0.7)}[c]
+            self.poly(pts, mat, k * sh)
+
+    def rust(self, s0, s1, y0, y1, mat, pitch, g=0.11, dp=0.05, d=0.0):
+        """A plain stretch of wall in rusticated courses: a V joint g high and dp deep on every multiple of `pitch`
+        in height (where the stone tile paints its joints)."""
+        y, k, gap = y0, math.floor(y0 / pitch + 1e-6), 0.0
+        while y < y1 - 1e-6:
+            k += 1
+            top = min(y1, k * pitch)
+            cut = g / 2 if top < y1 - 1e-6 else 0.0
+            self.sheet([(s0, y + gap), (s1, y + gap), (s1, top - cut), (s0, top - cut)], d, mat)
+            if cut:
+                with self.m.shaded(0.6):                # the side of the joint that looks down
+                    self.m.face([self.P(s0, d + dp, top), self.P(s1, d + dp, top), self.P(s1, d, top + cut), self.P(s0, d, top + cut)], mat,
+                                [((self.u0 + s) / tile(mat)[0], yy / tile(mat)[1]) for s, yy in ((s0, top), (s1, top), (s1, top + cut), (s0, top + cut))])
+                self.m.face([self.P(s0, d, top - cut), self.P(s1, d, top - cut), self.P(s1, d + dp, top), self.P(s0, d + dp, top)], mat,
+                            [((self.u0 + s) / tile(mat)[0], yy / tile(mat)[1]) for s, yy in ((s0, top - cut), (s1, top - cut), (s1, top), (s0, top))])
+            y, gap = top, cut
+
+    def _piece(self, bottom, top, mat, rust, d):
+        level = lambda ln: len(ln) == 2 and abs(ln[0][1] - ln[1][1]) < 1e-6
+        if level(bottom) and level(top):
+            (sa, ya), (sb, _), yb = bottom[0], bottom[1], top[0][1]
+            pitch, ra, rb = rust or (1.0, yb, yb)
+            for lo, hi, on in ((ya, min(yb, ra), False), (max(ya, ra), min(yb, rb), True), (max(ya, rb), yb, False)):
+                if hi - lo > 1e-6 and on:
+                    self.rust(sa, sb, lo, hi, mat, pitch, d=d)
+                elif hi - lo > 1e-6:
+                    self.sheet([(sa, lo), (sb, lo), (sb, hi), (sa, hi)], d, mat)
+            return
+        xs = sorted({round(p[0], 6) for p in bottom + top})     # a curved edge: one strip to every point of it
+        for xa, xb in zip(xs, xs[1:]):
+            pts = _loop([(xa, _yat(bottom, xa)), (xb, _yat(bottom, xb)), (xb, _yat(top, xb)), (xa, _yat(top, xa))])
+            if len(pts) > 2 and abs(area(pts)) > 1e-6:
+                self.sheet(pts, d, mat)
+
+    def wall(self, y0, y1, mat, holes=(), rust=None, d=0.0, s0=0.0, s1=None):
+        """The wall between y0 and y1 (from s0 to s1: default all of it) round the openings in holes (opening,
+        oculus; one may stand above another, none may cross). rust: (pitch, from, to): its plain stretches between
+        those heights in rusticated courses."""
+        s1 = self.L if s1 is None else s1
+        xs = sorted({s0, s1} | {round(v, 6) for lo, _ in holes for v in (lo[0][0], lo[-1][0]) if s0 < v < s1})
+        for sa, sb in zip(xs, xs[1:]):
+            mid = (sa + sb) / 2
+            edge = [(sa, y0), (sb, y0)]
+            for lo, up in sorted((h for h in holes if h[0][0][0] <= mid <= h[0][-1][0]), key=lambda h: _yat(h[0], mid)):
+                self._piece(edge, _clip(lo, sa, sb), mat, rust, d)
+                edge = _clip(up, sa, sb)
+            self._piece(edge, [(sa, y1), (sb, y1)], mat, rust, d)
+
+    def reveal(self, hole, d0, d1, mat, glass=None, sill=True, k=0.8, fit=None, base=None):
+        """The sides of an opening from depth d0 back to d1 (jambs, head, sill unless sill is False), and its glass
+        at d1 (fit: (panes across, up) of the glass's tile over the opening, else the wall's uvs; base: the glass
+        starts at this height, below the spring of a round head, and the opening is open under it)."""
+        pts = outline(hole)
+        for i, (p, q) in enumerate(zip(pts, pts[1:] + pts[:1])):
+            L = math.dist(p, q)
+            if L < 1e-6 or (not sill and i < len(hole[0]) - 1):
+                continue
+            self.poly([(p[0], d1, p[1]), (p[0], d0, p[1]), (q[0], d0, q[1]), (q[0], d1, q[1])], mat,
+                      min(1.0, k * (1 + 0.3 * (q[0] - p[0]) / L)))
+        if glass:
+            sa, sb = hole[0][0][0], hole[0][-1][0]
+            ya, yb = min(p[1] for p in hole[0]), max(p[1] for p in hole[1])
+            with self.m.shaded(RECESS):
+                self.sheet([(s, max(y, base or y)) for s, y in pts], d1, glass, fit and (sa, ya, (sb - sa) / fit[0], (yb - ya) / fit[1]))
+
+    def ring(self, outer, inner, d, mat, sill=False):
+        """The step between two openings of one shape (as many points), the smaller inside the larger, at depth d."""
+        a, b = outline(outer), outline(inner)
+        for i in range(len(a)):
+            if sill or i >= len(outer[0]) - 1:
+                j = (i + 1) % len(a)
+                self.sheet([a[i], a[j], b[j], b[i]], d, mat)
+
+    def frame(self, hole, w, proud, mat, sill=False):
+        """A moulding w wide round an opening, standing proud of the wall (run its reveal from -proud)."""
+        pts = outline(hole)
+        n, out = len(pts), []
+        for i in range(n):
+            ns = []
+            for a, b in ((pts[i - 1], pts[i]), (pts[i], pts[(i + 1) % n])):
+                L = math.dist(a, b) or 1.0
+                ns.append(((b[1] - a[1]) / L, -(b[0] - a[0]) / L))
+            f = w / max(1 + ns[0][0] * ns[1][0] + ns[0][1] * ns[1][1], 0.5)
+            out.append((pts[i][0] + (ns[0][0] + ns[1][0]) * f, pts[i][1] + (ns[0][1] + ns[1][1]) * f))
+        if not sill:                                    # the legs end square on the sill line
+            for i in (0, len(hole[0]) - 1):
+                out[i] = (pts[i][0] + (-w if i == 0 else w), pts[i][1])
+        for i in range(n):
+            if not sill and i < len(hole[0]) - 1:
+                continue
+            j = (i + 1) % n
+            self.sheet([out[i], out[j], pts[j], pts[i]], -proud, mat)
+            L = math.dist(out[i], out[j]) or 1.0
+            self.poly([(out[i][0], -proud, out[i][1]), (out[i][0], 0, out[i][1]), (out[j][0], 0, out[j][1]), (out[j][0], -proud, out[j][1])], mat,
+                      min(1.0, 0.8 * (1 - 0.3 * (out[j][0] - out[i][0]) / L)))
+
+    def bars(self, hole, d, mat, sv=(), yh=(), w=0.08, t=0.08):
+        """Mullions over an opening's glass at depth d, standing t in front of it: uprights at each s of sv, rails at
+        each height of yh, cut to the opening's shape."""
+        lo, up = hole
+        for s in sv:
+            self.slab(s - w / 2, s + w / 2, _yat(lo, s), _yat(up, s), d - t, d, mat, 'flr')
+        for y in yh:
+            cs = [lo[0][0], lo[-1][0]]
+            for line in (lo, up):
+                for (sa, ya), (sb, yb) in zip(line, line[1:]):
+                    if (ya - y) * (yb - y) < 0:
+                        cs.append(sa + (sb - sa) * (y - ya) / (yb - ya))
+            ok = [c for c in cs if _yat(lo, c) - 1e-6 <= y <= _yat(up, c) + 1e-6]
+            if len(ok) > 1 and max(ok) - min(ok) > w:
+                self.slab(min(ok), max(ok), y - w / 2, y + w / 2, d - t, d, mat, 'ftb')
 
 
 class Mesh:

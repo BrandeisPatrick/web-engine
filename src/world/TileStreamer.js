@@ -50,6 +50,7 @@ export class TileStreamer {
     this._last = { x: Infinity, y: 0, z: 0, t: 0 };
     this._vel = { x: 0, z: 0 };
     this._sincePlan = 1e9;
+    this._warming = null;
     this.enabled = true;
     this.onCommit = null;  // (tile, level, view, fromLevel) => void  (instrumentation: pop-in checks)
     this.stats = { tiles: 0, built: 0, pending: 0, building: 0, builds: 0, disposed: 0, upgrades: 0, cancelled: 0, msThisFrame: 0, maxMsFrame: 0, bytesThisFrame: 0, residentBytes: 0 };
@@ -122,7 +123,7 @@ export class TileStreamer {
    */
   update(view, dt = 0) {
     const S = this.stats;
-    if (!this.enabled || !this.tiles.length) { S.msThisFrame = 0; return; }
+    if (!this.enabled || this._warming || !this.tiles.length) { S.msThisFrame = 0; return; }
     const t0 = now();
     // camera velocity (direction of travel) from its movement; a jump (teleport) resets it
     const P = this._prev || (this._prev = { x: Infinity, z: 0 }), L = this._last;
@@ -251,18 +252,37 @@ export class TileStreamer {
   // ---------------------------------------------------------------- load time
   /**
    * Build (and commit) every tile the policy wants within `radius` of the view, plus pinned tiles, before the game
-   * starts (the loading screen waits only for these). Yields to the event loop every ~sliceMs.
+   * starts or the camera jumps. Yields to the event loop every ~sliceMs.
    */
   async prewarm(view, { radius = 500, onProgress = null, sliceMs = 40 } = {}) {
+    // A live camera can still tick while the next neighborhood is loading.
+    // The plan and build queue have a single owner until the last commit.
+    // Otherwise the old camera can reset a queued tile's want to zero,
+    // attaching a mesh that the scheduler then believes was never built.
+    while (this._warming) await this._warming;
+    let release;
+    this._warming = new Promise(resolve => { release = resolve; });
+    try {
+      return await this._prewarm(view, { radius, onProgress, sliceMs });
+    } finally {
+      this._last.x = Infinity; // re-plan from the live camera, including after a cancelled jump
+      this._warming = null;
+      release();
+    }
+  }
+
+  async _prewarm(view, { radius, onProgress, sliceMs }) {
     this._lastFrame = null;
     let k = 0, ts = now(), total = 0;
     for (let pass = 0; pass < 4; pass++) { // parents first, then the children they enable
       this._plan(view);
-      const list = this.tiles.filter((t) => t.want > t.level && !t.task && (t.pinned || (t.parent && t.parent.pinned) || t.d <= radius));
+      const list = this.tiles.filter((t) => t.want > t.level && (t.pinned || (t.parent && t.parent.pinned) || t.d <= radius));
       if (!list.length) break;
       total += list.length;
       for (const t of list) {
-        this._start(t, t.want);
+        // Finish any work the preceding driving frame already started.
+        if (t.task && t.task.level !== t.want) this._cancel(t);
+        if (!t.task) this._start(t, t.want);
         while (t.task && !t.task.done) {
           if (t.task.iter) this._step(t);
           else await t.task.promise.catch(() => {});
@@ -274,7 +294,6 @@ export class TileStreamer {
         if (onProgress) onProgress(Math.min(1, k / Math.max(total, 1)), t);
       }
     }
-    this._last.x = Infinity; // re-plan on the first update
     return k;
   }
 

@@ -60,7 +60,8 @@
   "plain": {
    "diff": "tile_plain_diff.jpg",
    "nor": "tile_plain_nor.jpg",
-   "arm": "tile_plain_arm.jpg"
+   "arm": "tile_plain_arm.jpg",
+   "lit": "tile_plain_lit.png"
   }
  },
  "landmarks": {
@@ -99,7 +100,7 @@
     },
     "rootError": 10.408,
     "bytes": 104720,
-    "ms": 86
+    "ms": 202
    }
   },
   "tower-stepped": {
@@ -137,7 +138,7 @@
     },
     "rootError": 53.603,
     "bytes": 206772,
-    "ms": 107
+    "ms": 256
    }
   },
   "tower-twin": {
@@ -157,25 +158,40 @@
     "name": "191 Peachtree Tower",
     "records": 7
    },
-   "footprint_radius": 67.4,
+   "footprint_radius": 67.9,
    "triangles": {
-    "near": 4684,
-    "mid": 706,
-    "far": 180
+    "near": 4603,
+    "mid": 910,
+    "far": 178,
+    "detail": 22197
    },
-   "bytes": 106232,
+   "bytes": 427020,
+   "detail": "tower-twin.detail",
    "clusters": {
     "file": "tower-twin.clod.glb",
-    "levels": 6,
-    "clusters": 79,
+    "levels": 5,
+    "clusters": 77,
     "triangles": {
-     "finest": 4684,
-     "all": 9679,
-     "roots": 359
+     "finest": 4603,
+     "all": 9269,
+     "roots": 800
     },
-    "rootError": 47.225,
-    "bytes": 145760,
-    "ms": 78
+    "rootError": 35.144,
+    "bytes": 135936,
+    "ms": 129
+   },
+   "dense": {
+    "file": "tower-twin-dense.clod.glb",
+    "levels": 6,
+    "clusters": 320,
+    "triangles": {
+     "finest": 22197,
+     "all": 39968,
+     "roots": 6461
+    },
+    "rootError": 30.288,
+    "bytes": 519988,
+    "ms": 511
    }
   },
   "tower-cylinder": {
@@ -195,25 +211,25 @@
     "name": "The Westin Peachtree Plaza, Atlanta",
     "records": 2
    },
-   "footprint_radius": 88,
+   "footprint_radius": 85.4,
    "triangles": {
-    "near": 3676,
+    "near": 3852,
     "mid": 792,
     "far": 234
    },
-   "bytes": 84568,
+   "bytes": 86424,
    "clusters": {
     "file": "tower-cylinder.clod.glb",
     "levels": 5,
-    "clusters": 59,
+    "clusters": 66,
     "triangles": {
-     "finest": 3676,
-     "all": 7157,
-     "roots": 240
+     "finest": 3852,
+     "all": 7619,
+     "roots": 260
     },
-    "rootError": 56.311,
-    "bytes": 108584,
-    "ms": 54
+    "rootError": 61.157,
+    "bytes": 113684,
+    "ms": 58
    }
   },
   "capitol": {
@@ -251,7 +267,7 @@
     },
     "rootError": 11.749,
     "bytes": 282660,
-    "ms": 138
+    "ms": 216
    },
    "dense": {
     "file": "capitol-dense.clod.glb",
@@ -265,7 +281,7 @@
     },
     "rootError": 13.141,
     "bytes": 581172,
-    "ms": 544
+    "ms": 1582
    }
   },
   "stadium": {
@@ -303,8 +319,13 @@
     },
     "rootError": 76,
     "bytes": 82600,
-    "ms": 39
+    "ms": 171
    }
   }
+ },
+ "night": {
+  "frac": 0.8,
+  "gain": 0.6,
+  "about": "tiles.<t>.lit: R window glass, G a number per window, B the light (< 0.5 warm, to 0.9 cool, 1 always on in the vertex colour); the game lights them by the city's night factor"
  }
 }

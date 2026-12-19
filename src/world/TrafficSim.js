@@ -54,6 +54,7 @@ const AHEAD_R0 = 170, AHEAD_R1 = 360; // m: a freeway car may appear in view thi
 const AHEAD_KEEP = 640;     // ...and one in view on a freeway is kept to this distance, past the recycle radius
 const CELL = 32;            // collider grid cell
 const CONF_D = 3.0;         // connectors whose paths come closer than this conflict (car width + margin)
+const CONF_H = 5;           // m between driving surfaces to let traffic pass on separate levels
 const HSTEP_FINE = 1.5;     // m, spacing of the baked ground-height samples along a lane (kept where needed)...
 const HTOL = 0.015;         // ...m: samples dropped (spacing x2 / x4) where the straight line stays this close
 const KEY_OFF = 4096;
@@ -221,6 +222,20 @@ function laneY(L, s) {
   return h[i] + (h[i + 1] - h[i]) * u;
 }
 
+// Two paths can overlap on the map while crossing on different decks.
+// Require vertical clearance between the two height ranges. Include the
+// samples on either side of the overlap to cover the interpolated slope.
+function separateLevels(conn, other, s0 = 0, s1 = other.len) {
+  const a = conn.hy, b = other.hy;
+  let lo = a[0], hi = a[0];
+  for (let j = 1; j < a.length; j++) { lo = Math.min(lo, a[j]); hi = Math.max(hi, a[j]); }
+  const start = Math.max(0, Math.floor(s0 * other.hk));
+  const end = Math.min(b.length - 1, Math.ceil(s1 * other.hk));
+  let min = b[start], max = b[start];
+  for (let j = start + 1; j <= end; j++) { min = Math.min(min, b[j]); max = Math.max(max, b[j]); }
+  return lo - max >= CONF_H || min - hi >= CONF_H;
+}
+
 function ptSegD2(px, pz, ax, az, bx, bz) {
   const dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz;
   let t = L2 > 1e-9 ? ((px - ax) * dx + (pz - az) * dz) / L2 : 0;
@@ -251,12 +266,16 @@ function nearest(ls, x, z, atEnd) {
 const lineAngle = (ax, az, bx, bz) => { const d = Math.abs(ax * bx + az * bz); return Math.acos(Math.min(1, d)); };
 /** Half width of a road style's lanes (the paved width less parking lanes and shoulders). */
 const laneFrame = (st) => Math.max(1.3, st.hw - st.parkW - (st.sh ? (st.sh[0] + st.sh[1]) / 2 : 0));
+const laneShift = (st) => st.sh ? (st.sh[0] - st.sh[1]) / 2 : 0;
 /** [lanes forward, lanes backward] for a road style (same rule as the lane builder). */
 function laneSplit(st) {
-  if (st.oneway) return [Math.max(1, Math.min(6, st.lanes)), 0];
+  // Keep the painted spacing on wide freeways (Atlanta has up to nine
+  // lanes on one carriageway). Retain a bound for bad map data.
+  if (st.oneway) return [Math.max(1, Math.min(st.base === 'motorway' ? 12 : 6, st.lanes)), 0];
   const n = Math.max(1, Math.min(4, Math.floor(st.lanes / 2)));
   return [n, n];
 }
+
 /** 2D oriented-box overlap (SAT). Boxes: centre, forward unit (fx,fz), half length / half width. */
 function obb2(ax, az, afx, afz, ahl, ahw, bx, bz, bfx, bfz, bhl, bhw) {
   const dx = bx - ax, dz = bz - az;
@@ -281,7 +300,7 @@ export class TrafficSim {
    * @param {Array} [o.signals]  buildSignalInfos(...) ([{ x, z, a, b, ha, hb, si, offset }])
    * @param {(x, z, yRef) => number} [o.groundAt]  drivable-surface height (world.getGroundHeight) for the height bake
    * @param {{heights: Float32Array, index: Uint32Array}} [o.baked]  pre-baked heights (worker) instead of groundAt
-   * @param {{x, z}} [o.spawn]  initial vehicles spread around this point
+   * @param {{x: number, z: number, fx?: number, fz?: number}|null} [o.spawn]  initial centre, optional forward direction
    * @param {number} [o.seed=7]
    * @param {number} [o.count=250]
    * @param {{freeway: number, street: number}|null} [o.density]  cars per lane-km within recycleRadius of the camera,
@@ -289,11 +308,17 @@ export class TrafficSim {
    * @param {Object<string, number>|null} [o.mix]  fleet share per vehicle type, renormalised (null: the default split)
    * @param {number} [o.recycleRadius]  a vehicle farther than this from the view is recycled (m; default 700)
    * @param {number} [o.spawnRadius=620]  recycled vehicles reappear within this distance of the view (m)
+   * @param {boolean} [o.anticipate=false]  read bends, passing gaps and player cut-ins before reaching them
+   * @param {boolean} [o.populateOnJump=false]  place a fresh local fleet on long fast-travel jumps
+   * @param {number} [o.minCars=0]  density floor on sparse networks, subject to available lane length
    */
-  constructor({ roads = [], signals = [], groundAt = null, baked = null, spawn = null, seed = 7, count = 250, density = null, mix = null, recycleRadius = RECYCLE_R, spawnRadius = 620 } = {}) {
+  constructor({ roads = [], signals = [], groundAt = null, baked = null, spawn = null, seed = 7, count = 250, density = null, mix = null, recycleRadius = RECYCLE_R, spawnRadius = 620, anticipate = false, populateOnJump = false, minCars = 0 } = {}) {
     // opt-in area (a walking game keeps the fleet close): vehicles beyond recycleRadius (m from the camera) respawn
     // 110..spawnRadius m away; the initial spread is 14..spawnRadius around the spawn. Defaults: 700 / 620 as before
     this.recycleR = recycleRadius; this.spawnR = spawnRadius;
+    this.anticipate = anticipate;
+    this.populateOnJump = populateOnJump;
+    this.minCars = Math.max(0, minCars);
     this.density = density || null;
     this.mix = mix || null; // opt-in fleet mix ({ taxi: 0.3, ... }, see typeCounts); null = TRAFFIC_TYPES shares
     this.roads = roads; this.sigInfos = signals; this.groundAt = groundAt; this.baked = baked;
@@ -332,10 +357,21 @@ export class TrafficSim {
       const st = R.st;
       if (!st || st.minor || !DRIVABLE.has(st.base) || !R.pts || R.pts.length < 2 || (R.tpts && R.tpts.length < 2)) continue; // (tpts []: closed, Edges.js)
       // hs: a deck's profile; a ground road's own surface where a cutting lowers some (the lane graph joins by it)
-      out.push({
-        pts: R.tpts || R.pts, bridge: !!R.bridge, hs: R.bridge ? R.ths || R.hs || null : net.cut ? (R.tpts || R.pts).map((p) => net.gh(p[0], p[1])) : null, filler: !!R.filler, name: R.name,
+      const pts = R.tpts || R.pts;
+      const road = {
+        pts, bridge: !!R.bridge, hs: R.bridge ? R.ths || R.hs || null : net.cut ? pts.map((p) => net.gh(p[0], p[1])) : null, filler: !!R.filler, name: R.name,
         st: { minor: st.minor, base: st.base, hw: st.hw, parkW: st.parkW, sh: st.sh, lanes: st.lanes, oneway: st.oneway, link: st.link, markings: st.markings },
-      });
+      };
+      if (R.taper?.pts !== pts) { out.push(road); continue; }
+      const { runs, lanePts, rampStart, rampEnd } = R.taper;
+      if (!runs) { out.push({ ...road, lanePts, rampStart, rampEnd }); continue; }
+      // Split where a full lane opens or closes. Keep the surviving
+      // centres fixed by counting the unavailable strip as shoulder.
+      for (const { start, end, left, right } of runs) {
+        const sh = [st.sh[0] + left * st.laneW, st.sh[1] + right * st.laneW];
+        out.push({ ...road, pts: pts.slice(start, end + 1), lanePts: lanePts.slice(start, end + 1), hs: road.hs && road.hs.slice(start, end + 1),
+          st: { ...road.st, lanes: st.lanes - left - right, sh } });
+      }
     }
     return out;
   }
@@ -357,18 +393,23 @@ export class TrafficSim {
     if (!this.roads.length || !this.target) return false;
     const t0 = performance.now();
     this._buildGraph();
+    if (this.anticipate) this._previewLanes();
     const t1 = performance.now();
+    // Conflict checks use the same sampled heights in the host and worker.
+    if (this.baked) this._attachHeights(this.baked); else this._bakeHeights();
+    const t2 = performance.now();
+    this._buildConflicts();
+    this._buildZones();
+    this._laneHash = null; // the placement grid is only needed while building
+    const t3 = performance.now();
     this._buildControls();
     this._buildSpawnPoints();
     this._buildArea();
-    const t2 = performance.now();
-    if (this.baked) this._attachHeights(this.baked); else this._bakeHeights();
-    const t3 = performance.now();
     this._buildVehicles();
     this._spawnInitial();
     this.stats.buildMs = Math.round(performance.now() - t0);
-    this.stats.graphMs = Math.round(t1 - t0);
-    this.stats.heightMs = Math.round(t3 - t2);
+    this.stats.graphMs = Math.round(t1 - t0 + t3 - t2);
+    this.stats.heightMs = Math.round(t2 - t1);
     return true;
   }
 
@@ -378,7 +419,7 @@ export class TrafficSim {
     const roads = this.roads;
     // ---- snap vertices (height-aware so decks don't join the streets below)
     const SN2 = 1.6 * 1.6, cell = 4, P = [], grid = new Map();
-    const snap = (x, z, h, ri) => {
+    const snap = (x, z, h, interior) => {
       const i0 = Math.floor(x / cell), k0 = Math.floor(z / cell);
       let best = -1, bd = SN2;
       for (let di = -1; di <= 1; di++) for (let dk = -1; dk <= 1; dk++) {
@@ -386,23 +427,34 @@ export class TrafficSim {
         for (const id of a) {
           const p = P[id]; if (Math.abs(p.h - h) > 1.2) continue;
           const d2 = (p.x - x) ** 2 + (p.z - z) ** 2;
+          // The first samples after a freeway fork can still lie inside
+          // the snap radius. Joining the roads again here creates a false
+          // crossing and forces every through lane to turn into the ramp.
+          // Keep actual shared vertices and all endpoint connections.
+          if (d2 > 0.2 ** 2 && interior && p.interior && interior !== p.interior) continue;
           if (d2 < bd) { bd = d2; best = id; }
         }
       }
       if (best < 0) {
-        best = P.length; P.push({ x, z, h, n: 0, last: -1, self: 0, node: -1 });
+        best = P.length; P.push({ x, z, h, n: 0, last: -1, self: 0, node: -1, interior });
         const k = ckey(i0, k0); let a = grid.get(k); if (!a) { a = []; grid.set(k, a); } a.push(best);
       }
-      const p = P[best];
-      if (p.last !== ri) { p.n++; p.last = ri; } else p.self++;
       return best;
     };
     const rv = roads.map((R, ri) => {
       const ids = [];
+      const kind = R.st.base === 'motorway' ? (R.st.link ? 2 : 1) : 0;
       for (let i = 0; i < R.pts.length; i++) {
         const h = R.hs ? R.hs[i] || 0 : 0;
-        const id = snap(R.pts[i][0], R.pts[i][1], h, ri);
-        if (ids.length && ids[ids.length - 1].id === id) continue;
+        const interior = i > 0 && i < R.pts.length - 1 ? kind : 0;
+        const id = snap(R.pts[i][0], R.pts[i][1], h, interior), p = P[id];
+        const adjacent = ids.length && ids[ids.length - 1].id === id;
+        if (!interior) p.interior = 0;
+        // Nearby samples of one motorway segment collapse into one
+        // point. Only a later return to it creates a self-intersection.
+        if (p.last !== ri) { p.n++; p.last = ri; }
+        else if (!kind || !adjacent) p.self++;
+        if (adjacent) continue;
         ids.push({ id, i });
       }
       return ids;
@@ -420,19 +472,26 @@ export class TrafficSim {
       for (let k = 1; k < ids.length; k++) {
         if (!isNode(k)) continue;
         const a = nodeOf(ids[start].id), b = nodeOf(ids[k].id);
-        const pts = [[a.x, a.z]];
+        // The graph uses shared nodes. Offset a motorway's lane frame at
+        // the join only after snapping it to the adjoining carriageway.
+        const pts = [R.lanePts?.[ids[start].i] || [a.x, a.z]];
         const hs = R.bridge && R.hs ? [P[ids[start].id].h] : null; // the deck profile (height reference for the bake)
-        for (let q = start + 1; q < k; q++) { const v = R.pts[ids[q].i]; pts.push([v[0], v[1]]); if (hs) hs.push(R.hs[ids[q].i] || 0); }
-        pts.push([b.x, b.z]);
+        for (let q = start + 1; q < k; q++) { const i = ids[q].i, v = R.lanePts?.[i] || R.pts[i]; pts.push([v[0], v[1]]); if (hs) hs.push(R.hs[i] || 0); }
+        pts.push(R.lanePts?.[ids[k].i] || [b.x, b.z]);
         if (hs) hs.push(P[ids[k].id].h);
-        start = k;
         const cum = cumPts(pts), len = cum[cum.length - 1];
+        // The last diagonal of an auxiliary lane ties its graph to the
+        // freeway centre line. Start the turn at the last parallel sample.
+        // A width-based trim alone can send cars into an interior lane.
+        const trimA = R.rampStart && !start && pts.length > 2 ? cum[1] : 0;
+        const trimB = R.rampEnd && k === ids.length - 1 && pts.length > 2 ? len - cum[cum.length - 2] : 0;
+        start = k;
         if (len < 0.4 || (a === b && len < 8)) continue;
         const e = {
           id: edges.length, pts, cum, len, a, b, st, bridge: !!R.bridge, filler: !!R.filler,
           rank: RANK[st.base] ?? 1, hw: st.hw,
           v0: R.filler ? 12 : (st.link ? Math.min(17, (SPEED[st.base] || 11) * 0.8) : (SPEED[st.base] || 11)) * (R.bridge && st.base === 'motorway' ? 1.05 : 1),
-          trimA: 0, trimB: 0, name: R.name, hs,
+          trimA, trimB, name: R.name, hs,
         };
         edges.push(e);
         const dA = Math.min(6, len * 0.5), pA = pointAt(pts, cum, dA), pB = pointAt(pts, cum, len - dA);
@@ -458,10 +517,24 @@ export class TrafficSim {
         let t = 0;
         if (r > 0) t = n.ends.length >= 3 ? r + (end.e.st.markings === 1 ? 4.4 : 0.8) : r * 0.8;
         t = Math.max(t, acute);
-        if (n.ends.length === 2 && r === 0 && !acute) { // lane-count change at a continuation: taper over the connector
+        if (n.ends.length === 2 && r === 0 && !acute) { // a continuation: taper changes over the connector
           const o = n.ends[0] === end ? n.ends[1] : n.ends[0];
           const dl = Math.abs(laneSplit(end.e.st)[end.start ? 1 : 0] - laneSplit(o.e.st)[o.start ? 0 : 1]) + Math.abs(laneSplit(end.e.st)[end.start ? 0 : 1] - laneSplit(o.e.st)[o.start ? 1 : 0]);
           if (dl > 0) t = Math.min(16, 8 + 4 * dl);
+          else {
+            // A shoulder can end without losing a lane. Taper the shift
+            // so each car stays clear of the neighboring lane.
+            // On a bend the inner lane ends overlap by up to the half
+            // width times the sine of the deflection. Leave room for a
+            // forward curve there and keep the middle of short sections.
+            const a = end.e.st, b = o.e.st;
+            if (end.start !== o.start && a.oneway && b.oneway &&
+                a.base === 'motorway' && b.base === 'motorway' && !a.link && !b.link) {
+              const shift = Math.abs(laneFrame(a) - laneFrame(b)) + Math.abs(laneShift(a) - laneShift(b));
+              const overlap = Math.max(a.hw, b.hw) * Math.abs(end.dx * o.dz - end.dz * o.dx);
+              if (shift > 0.05 || overlap > 1e-3) t = Math.min(end.e.len / 3, shift > 0.05 ? 9 : 1 + overlap);
+            }
+          }
         }
         end.trim = t;
         if (end.start) end.e.trimA = Math.max(end.e.trimA, t); else end.e.trimB = Math.max(end.e.trimB, t);
@@ -474,7 +547,7 @@ export class TrafficSim {
       const avail = Math.max(0, e.len - 1.2);
       if (tA + tB > avail) { const k = avail / (tA + tB); tA *= k; tB *= k; }
       const centre = cutPolyline(e.pts, e.cum, tA, e.len - tB);
-      const st = e.st, ch = laneFrame(st), f = st.sh ? (st.sh[0] - st.sh[1]) / 2 : 0; // f: the lane frame's shift (shoulders)
+      const st = e.st, ch = laneFrame(st), f = laneShift(st);
       let nf, nb, w;
       [nf, nb] = laneSplit(st);
       w = st.oneway ? (2 * ch) / nf : ch / nf;
@@ -539,8 +612,6 @@ export class TrafficSim {
         }
       }
     }
-    this._buildConflicts();
-    this._buildZones();
     this.stats.nodes = nodes.length; this.stats.edges = edges.length; this.stats.lanes = this.laneCount; this.stats.connectors = nConn;
   }
 
@@ -575,6 +646,11 @@ export class TrafficSim {
           const i = arr[j + 1];
           const dx = M.x[i + 1] - M.x[i], dz = M.z[i + 1] - M.z[i], l = Math.hypot(dx, dz) || 1;
           if (Math.abs((dx * P0.dx + dz * P0.dz) / l) < 0.8) continue;
+          // Only count overlap along the other lane. On a 16 m section
+          // two of four samples can be within 2.2 m of the *ends* of its
+          // neighbours, cutting every lane of a continuous road.
+          const along = (P0.x - M.x[i]) * dx + (P0.z - M.z[i]) * dz;
+          if ((i === 0 && along < 0) || (i === M.x.length - 2 && along > l * l)) continue;
           if (ptSegD2(P0.x, P0.z, M.x[i], M.z[i], M.x[i + 1], M.z[i + 1]) < 2.2 * 2.2) hit = M.id;
         }
         if (hit >= 0) { hits++; votes.set(hit, (votes.get(hit) || 0) + 1); }
@@ -612,7 +688,8 @@ export class TrafficSim {
         if (A.bb[1] < B.bb[0] || B.bb[1] < A.bb[0] || A.bb[3] < B.bb[2] || B.bb[3] < A.bb[2]) continue;
         // straight pairs: centrelines 2.5 m apart are fine; turning bodies sweep wider
         const dd = A.turn === 'S' && B.turn === 'S' ? 2.5 * 2.5 : D2;
-        if (A.dst === B.dst || polyMinD2(A, B, dd) < dd) { A.conf.push(B.id); B.conf.push(A.id); n++; }
+        if (A.dst !== B.dst && (polyMinD2(A, B, dd) >= dd || separateLevels(A, B))) continue;
+        A.conf.push(B.id); B.conf.push(A.id); n++;
       }
     }
     this.stats.conflicts = n;
@@ -644,6 +721,7 @@ export class TrafficSim {
       for (const [id, r] of hit) {
         const M = lanes[id];
         if (r[1] < 2.5) continue; // grazes the very start of a lane (exit of the same junction): ignore
+        if (separateLevels(C, M, r[0], r[1])) continue;
         const z = { lane: M, conn: C, s0: Math.max(0, r[0]), s1: Math.min(M.len, r[1]) };
         C.lz.push(z);
         (M.zones || (M.zones = [])).push(z);
@@ -822,7 +900,7 @@ export class TrafficSim {
     if (!d) return;
     let most = 0;
     for (const key of G.keys()) { const lk = this._laneKm(Math.floor(key / 8192) - KEY_OFF, (key % 8192) - KEY_OFF); most = Math.max(most, d.freeway * lk[0] + d.street * lk[1]); }
-    this.target = Math.ceil(most * 1.15) + 8;
+    this.target = Math.ceil(Math.max(most, this.minCars) * 1.15) + 8;
   }
 
   /** Lane-km of freeway and street within the recycle radius of 64 m cell (ci, ck): [freeway, street], reused. */
@@ -842,7 +920,8 @@ export class TrafficSim {
     if ((c.x - W[2]) ** 2 + (c.z - W[3]) ** 2 < 256) return W;
     const lk = this._laneKm(Math.floor(c.x / 64), Math.floor(c.z / 64)), N = this.vehicles.length, d = this.density;
     const f = d ? d.freeway * lk[0] : lk[0] + lk[1] > 0 ? (N * lk[0]) / (lk[0] + lk[1]) : 0, s = d ? d.street * lk[1] : N - f;
-    const k = Math.min(1, N / (f + s || 1));
+    const floor = d ? Math.min(this.minCars, 11 * (lk[0] + lk[1])) : 0;
+    const k = Math.min(N, Math.max(floor, f + s)) / (f + s || 1);
     W[0] = f * k; W[1] = s * k; W[2] = c.x; W[3] = c.z;
     return W;
   }
@@ -1080,25 +1159,66 @@ export class TrafficSim {
       }
     });
     this.typeCounts = counts;
+    // Rendering needs a contiguous block per type. Spawn in proportional order
+    // independently, so even sparse outer roads get a mix of models.
+    this._spawnOrder = this.vehicles;
+    if (this.density && this.mix) {
+      const rank = v => (v.ii + 0.5) / counts[v.type];
+      this._spawnOrder = this.vehicles.slice().sort((a,b) => rank(a) - rank(b) || a.id - b.id);
+    }
   }
 
-  _spawnInitial() {
+  // Give a newly loaded street a couple of moving cars in view. Use actual
+  // safe spawn points, including across bends, and leave braking room. The
+  // ordinary recycle path still never introduces a car in front of the player.
+  _inFront(sp, cls, distance) {
+    if (!Number.isFinite(sp.fx) || !Number.isFinite(sp.fz)) return null;
+    const ids = this._ring(sp.x, sp.z, 16, this.spawnR)[cls];
+    let best = null, score = Infinity;
+    for (const id of ids) {
+      const p = this.spawnPts[id], dx = p.x - sp.x, dz = p.z - sp.z;
+      const along = dx * sp.fx + dz * sp.fz, side = Math.abs(dx * sp.fz - dz * sp.fx);
+      if (along < 32 || along > 135 || side > 4 + 0.16 * along) continue;
+      const value = Math.abs(along - distance) + side * 2 + this.rnd() * 12;
+      if (value >= score || !this._laneFree(p.lane, p.s, 18) || this._anyNear(p.x, p.z, 25)) continue;
+      best = p; score = value;
+    }
+    return best;
+  }
+
+  _startAtPlayer(pl) {
+    // A map jump leaves the entire simulation area. Clear old right-of-way
+    // claims before reusing the same GPU slots around the destination.
+    for (const v of this.vehicles) {
+      this._releaseAll(v);
+      v.active = v.fadeIn = false;
+      v.lane = -1;
+    }
+    for (const l of this._touched) l.veh.length = 0;
+    this._touched.length = 0;
+    this._rebuildGrid();
+    this._spawnInitial(pl);
+  }
+
+  _spawnInitial(sp = this.spawn) {
     // over the lanes round the spawn (camera unknown during load), each class to its share; a count places every car
-    const sp = this.spawn, all = !this.density;
+    const all = !this.density;
     this._cam.set(sp.x, 30, sp.z);
     const left = this._want().slice(0, 2);
     let n = 0;
-    for (const v of this.vehicles) {
+    for (const v of this._spawnOrder) {
       const k = left[0] >= left[1] ? 0 : 1;
       if (left[k] < 0.5 && !all) break;
-      const p = this._pickSpawn(sp.x, sp.z, 16, this.spawnR, false, left[k] < 0.5 ? -1 : k) || (all ? this._pickSpawn(sp.x, sp.z, 16, this.spawnR, false, -1) : null);
+      const ahead = this.populateOnJump && n < 2 && this._inFront(sp, k, n ? 94 : 43);
+      const p = ahead || this._pickSpawn(sp.x, sp.z, 16, this.spawnR, false, left[k] < 0.5 ? -1 : k) || (all ? this._pickSpawn(sp.x, sp.z, 16, this.spawnR, false, -1) : null);
       if (!p) { left[k] = 0; continue; }
       left[this.lanes[p.lane].rank >= 5 ? 0 : 1]--;
       this._place(v, p);
       v.active = true; n++;
+      if (this.populateOnJump) indexVehicle(this._grid, this._gridKeys, v);
     }
     this.count = n;
-    this._rebuildGrid();
+    if (!this.populateOnJump) this._rebuildGrid();
   }
 
   // ================================================================ simulation
@@ -1115,6 +1235,9 @@ export class TrafficSim {
     const pv = this._plV, pl = this._pl;
     if (pl && dt > 0) {
       const vx = (pl.x - pv.px) / dt, vz = (pl.z - pv.pz) / dt, ok = pv.ok && vx * vx + vz * vz < 3600;
+      if (this.populateOnJump && pv.ok && !ok && (pl.x - pv.px) ** 2 + (pl.z - pv.pz) ** 2 > this.recycleR ** 2) {
+        this._startAtPlayer(pl);
+      }
       pv.x = ok ? vx : 0; pv.z = ok ? vz : 0; pv.px = pl.x; pv.pz = pl.z; pv.ok = true;
     } else if (!pl) pv.ok = false;
     if (dt > 0) {
@@ -1184,7 +1307,12 @@ export class TrafficSim {
       if (a.length > 1) a.sort((p, q) => p.s - q.s);
       for (let i = 0; i < a.length; i++) a[i].bi = i;
     }
-    for (const v of V) if (v.active) v.acc = this._accel(v, h);
+    for (const v of V) if (v.active) {
+      const target = this._accel(v, h);
+      // Ease into acceleration and coasting. Always apply requested braking
+      // immediately, including when a player cuts in or a light changes.
+      v.acc = this.anticipate && target > 0 ? Math.min(target, Math.max(0, v.acc) + h * 3.8) : target;
+    }
     for (const v of V) {
       if (!v.active) continue;
       v.v = Math.max(0, v.v + v.acc * h);
@@ -1300,6 +1428,49 @@ export class TrafficSim {
     return dx * v.fx + dz * v.fz > 0.5 && Math.abs(-dx * v.fz + dz * v.fx) < (v.W + u.W) * 0.5 + 0.4;
   }
 
+  _previewLanes() {
+    // A long lane can contain several bends far from a junction. Sample both
+    // sides of real shape points, keeping a target speed only where it matters.
+    const a = {}, b = {};
+    for (const lane of this.lanes) {
+      if (lane.conn) {
+        if (lane.rank < 5 || lane.turn !== 'S') continue;
+        const peers = lane.node.conns.filter(k => k.dst === lane.dst && k.src !== lane.src && k.turn === 'S'
+          && this.lanes[k.src].rank >= 5);
+        if (peers.length) lane.merges = peers;
+        continue;
+      }
+      const span = lane.rank >= 5 ? 17 : 8;
+      for (let i = 1; i < lane.cum.length - 1; i++) {
+        const s = lane.cum[i], x = lane.x[i], z = lane.z[i];
+        sampleLane(lane, s - span, a); sampleLane(lane, s + span, b);
+        const ax = x - a.x, az = z - a.z, bx = b.x - x, bz = b.z - z;
+        const cross = Math.abs(ax * bz - az * bx);
+        if (cross < 0.12) continue;
+        const radius = Math.hypot(ax, az) * Math.hypot(bx, bz) * Math.hypot(b.x - a.x, b.z - a.z) / (2 * cross);
+        const speed2 = Math.max(4.4 ** 2, radius * 2.75);
+        if (speed2 < lane.v0 * lane.v0) (lane.bends ||= []).push({ s, speed2 });
+      }
+    }
+  }
+
+  _mergeSpeed(v, connector, dist, speed) {
+    if (!connector.merges || dist < 6 || dist > 115 || v.v < 4) return speed;
+    const d = dist + connector.len, eta = d / v.v;
+    for (const other of connector.merges) {
+      const src = this.lanes[other.src], u = src.veh[src.veh.length - 1];
+      if (!u || u.v < 3 || u.path[0] !== other.id) continue;
+      const arrival = (src.len - u.s - u.L / 2 + other.len) / u.v;
+      // Let the earlier vehicle enter first. For a near tie the through
+      // carriageway has priority, then stable car id. No mutual waiting.
+      const ramp = +!!this.lanes[connector.src].edge.st.link - +!!src.edge.st.link;
+      if (Math.abs(eta - arrival) <= 0.32 ? (ramp < 0 || (!ramp && v.id < u.id)) : eta < arrival) continue;
+      const safe = arrival + 1.4 + (u.L + GAP0) / u.v;
+      if (safe > eta) speed = Math.min(speed, Math.max(v.v - 2.2 * Math.min(eta, 1.8), d / safe));
+    }
+    return speed;
+  }
+
   _accel(v, h) {
     const lanes = this.lanes, L = lanes[v.lane], vel = v.v, T = v.T, amax = v.amax;
     let v0 = L.v0 * (L.conn ? Math.min(1, v.drv) : v.drv);
@@ -1364,6 +1535,11 @@ export class TrafficSim {
     // ---- gates (lane end -> junction) along the planned path + curve speeds
     let off = -v.s, elem = L, idx = -1, gates = 0;
     while (elem) {
+      if (elem.bends) for (const bend of elem.bends) {
+        const d = off + bend.s;
+        if (d > 170) break;
+        if (d >= -halfL) v0 = Math.min(v0, Math.sqrt(bend.speed2 + 3.85 * Math.max(0, d - v.L)));
+      }
       if (idx >= 0) {
         const vc = elem.v0 * Math.min(1, v.drv);
         if (vc < v0) v0 = Math.min(v0, Math.sqrt(vc * vc + 2 * 1.8 * Math.max(0, off - halfL)));
@@ -1373,6 +1549,7 @@ export class TrafficSim {
       const endD = off + elem.len - halfL;
       if (!elem.conn) {
         if (nextId < 0) { obst(endD - 0.4, 0, 0.6, 'deadend'); if (idx < 0 && vel < 0.3 && endD < 3) v.deadT += h; break; }
+        if (idx === -1 && this.anticipate) v0 = this._mergeSpeed(v, lanes[nextId], endD, v0);
         if (endD < 90 && gates < 2) {
           gates++;
           if (elem.ctrl === CTRL_YIELD) v0 = Math.min(v0, Math.sqrt(36 + 4 * Math.max(0, endD)));
@@ -1396,6 +1573,16 @@ export class TrafficSim {
         const ef = pl.hl * Math.abs(pl.fx * v.fx + pl.fz * v.fz) + pl.hw * Math.abs(-pl.fz * v.fx + pl.fx * v.fz);
         const el = pl.hl * Math.abs(-pl.fx * v.fz + pl.fz * v.fx) + pl.hw * Math.abs(pl.fz * v.fz + pl.fx * v.fx);
         const pv = this._plV;
+        if (this.anticipate && along > 5 && along < 45 && lat > el + v.W * 0.5 + 0.35 && lat < 5.5) {
+          // The player is still beside our lane but moving into it. Lift
+          // early and let the normal following rule handle the actual entry.
+          const signed = -dx * v.fz + dz * v.fx;
+          const closing = -Math.sign(signed) * (-pv.x * v.fz + pv.z * v.fx);
+          const ahead = pv.x * v.fx + pv.z * v.fz;
+          if (closing > 0.65 && ahead > 0 && ahead < vel && (lat - el - v.W * 0.5) / closing < 1.1) {
+            v0 = Math.min(v0, Math.max(vel - 2.2, ahead + Math.max(0, along / T - vel)));
+          }
+        }
         if (along > 0 && along < 25 + halfL + ef) {
           if (lat < v.W * 0.5 + el + 0.35) obst(along - halfL - ef, Math.max(0, pv.x * v.fx + pv.z * v.fz), 5.0, 'player');
         } else if (along > 0) {
@@ -1445,7 +1632,7 @@ export class TrafficSim {
       else have[k]++; // stays where it is
     }
     // a density: the cars a class lacks, from those waiting
-    if (this.density) for (const v of V) {
+    if (this.density) for (const v of this._spawnOrder) {
       if (budget <= 0 || (want[0] - have[0] < 1 && want[1] - have[1] < 1)) break;
       if (v.active) continue;
       budget--;
@@ -1634,6 +1821,14 @@ export function queryVehicleGrid(G, x, z, radius, out) {
   return out;
 }
 
+function indexVehicle(G, keys, v) {
+  const k = ckey(Math.floor(v.x / CELL), Math.floor(v.z / CELL));
+  let a = G.get(k);
+  if (!a) { a = []; G.set(k, a); }
+  if (!a.length) keys.push(k);
+  a.push(v);
+}
+
 /** Rebuild a vehicle grid (Map ckey -> [vehicle]) from objects with x, z, active; keys = reusable key list. */
 export function rebuildVehicleGrid(G, keys, vehicles) {
   if (G.size > 6000) { G.clear(); keys.length = 0; }
@@ -1641,10 +1836,6 @@ export function rebuildVehicleGrid(G, keys, vehicles) {
   keys.length = 0;
   for (const v of vehicles) {
     if (!v.active) continue;
-    const k = ckey(Math.floor(v.x / CELL), Math.floor(v.z / CELL));
-    let a = G.get(k);
-    if (!a) { a = []; G.set(k, a); }
-    if (!a.length) keys.push(k);
-    a.push(v);
+    indexVehicle(G, keys, v);
   }
 }

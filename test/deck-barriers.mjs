@@ -21,7 +21,7 @@ import { MapWorld, registerVehicleModel } from '@vibe/engine/world';
 import { VehicleController } from '@vibe/engine/physics';
 import { profileAt } from '../src/world/RoadMerges.js';
 import { BRIDGE } from '../src/world/standard.js';
-import { pastEnd } from '../src/world/Cutting.js';
+import { pastEnd, deckBoxes } from '../src/world/Cutting.js';
 import { prepareAtlanta, ATL_ROADS } from '../samples/atlanta-drive/dress.js';
 import { CHI_ROADS } from '../samples/chicago-drive/dress.js';
 import { FLEET_CARS, carSpec } from '../samples/shared/fleet.js';
@@ -39,9 +39,58 @@ for (const k of ['info', 'log', 'warn']) console[k] = () => {};
 let failures = 0;
 const line = (ok, text) => { if (!ok) failures++; log(`${ok ? 'PASS' : 'FAIL'}  ${text}`); };
 
+// A shallow I-85 bend pushed a pickup off course while its body was
+// still 11 cm clear. Check both faces, including a tapered deck where
+// the road's normal only tells us which side of the rail is inside.
+{
+  let bad = 0, checked = 0;
+  for (let k = 0; k < 360; k++) {
+    const theta = k * Math.PI / 180, x = Math.cos(theta), z = Math.sin(theta);
+    const a = [1662, -5115], len = k % 7 ? 9.63 : 0.17, tilt = k % 2 ? 0.06 : 0;
+    for (const sign of [-1, 1]) {
+      const nx = -z * sign, nz = x * sign, boxes = [];
+      const inward = [nx * Math.cos(tilt) + x * Math.sin(tilt), nz * Math.cos(tilt) + z * Math.sin(tilt)];
+      deckBoxes(a, [a[0] + len * x, a[1] + len * z], inward, () => [0, 2], boxes);
+      if (!boxes.length) bad++;
+      let last;
+      for (const b of boxes) {
+        const d = ((b[0] + b[2]) / 2 - a[0]) * nx + ((b[4] + b[5]) / 2 - a[1]) * nz;
+        const h = (Math.abs(nx) * (b[2] - b[0]) + Math.abs(nz) * (b[5] - b[4])) / 2;
+        if (Math.abs(d + h) > 1e-7 || Math.abs(d - h + BRIDGE.barrier[0]) > 1e-7 ||
+            Math.hypot(nx - b[6], nz - b[7]) > 1e-7 || Math.min(b[2] - b[0], b[5] - b[4]) < 0.3) bad++;
+        if (last && (b[0] > last[2] || b[2] < last[0] || b[4] > last[5] || b[5] < last[4])) bad++;
+        last = b;
+        checked++;
+      }
+    }
+  }
+  line(!bad, `deck boxes meet along the drawn barrier without entering the road (${checked} boxes, ${bad} errors)`);
+}
+
+// Signed lateral limits at the car's current station. The Connector
+// gains almost 2 m over one slide. Other tapers lose width instead.
+function limits(R, s) {
+  const [f, eL, eR] = profileAt(R, s), hw = R.st.hw;
+  return [f - hw - eL, f + hw + eR];
+}
+function pastEdge(R, side, { s, lat }) {
+  const [left, right] = limits(R, s);
+  // The run belongs to this side. A ramp can open on the far side.
+  return side > 0 ? lat - right : left - lat;
+}
+{
+  const ramp = { st: { hw: 6 }, prof: [
+    { off: 0, c0: 0, c1: 40, side: 1, v0: 0, v1: 4 },
+    { off: 0, c0: 0, c1: 40, side: -1, v0: 4, v1: 0 },
+  ] };
+  line(pastEdge(ramp, 1, { s: 10, lat: 8 }) > 0 && pastEdge(ramp, 1, { s: 30, lat: 8 }) < 0 &&
+       pastEdge(ramp, -1, { s: 10, lat: -8 }) < 0 && pastEdge(ramp, -1, { s: 30, lat: -8 }) > 0,
+       'deck containment follows narrowing and widening edges at every step');
+}
+
 /**
  * Every edge of every raised deck, sampled every STEP m: { R, side (1, -1, 'start', 'end'), s, x, z, nx, nz, y (surface),
- * e (paved width from the centre line to this edge), w (the whole paved width), drop, why }.
+ * w (the whole paved width), drop, why }.
  */
 function deckEdges(world) {
   const net = world.net, cols = [], res = [];
@@ -68,32 +117,32 @@ function deckEdges(world) {
   };
   for (const R of net.roads) {
     if (!R.bridge || !R.hs || R.st.minor) continue;
-    const P = R.dpts, S = R.ds, L = S[S.length - 1], hw = R.st.hw;
+    const P = R.dpts, S = R.ds, L = S[S.length - 1];
     const sample = (s) => {
       let i = 0; while (i < S.length - 2 && S[i + 1] < s) i++;
       const t = Math.max(0, Math.min(1, (s - S[i]) / (S[i + 1] - S[i] || 1)));
       const dx = P[i + 1][0] - P[i][0], dz = P[i + 1][1] - P[i][1], l = Math.hypot(dx, dz) || 1;
       return { x: P[i][0] + dx * t, z: P[i][1] + dz * t, dx: dx / l, dz: dz / l, y: R.hs[i] + (R.hs[i + 1] - R.hs[i]) * t + 0.05 };
     };
-    const judge = (x, z, nx, nz, y, side, s, e, w = 0) => {
+    const judge = (x, z, nx, nz, y, side, s, w = 0) => {
       const qx = x + nx * OUT, qz = z + nz * OUT;
       const land = Math.max(...[-1, 0, 1].map((k) => world.getGroundHeight(qx + nz * k * CRACK / 2, qz - nx * k * CRACK / 2, y, DROP)));
       const drop = y - land, o = other(R, qx, qz, y);
       let why = drop <= DROP + TOL ? (o ? 'road' : 'level') : null;
       const box = why ? null : guard(x, z, nx, nz, y) || guard(x, z, nx, nz, y, CRACK / 2);
       if (!why) why = !box ? (o ? 'hole' : higher(R, qx, qz, y) ? 'beside a higher deck' : 'no collider') : box.top < BRIDGE.barrier[2] - TOL ? 'low collider' : box.thick < 0.3 ? 'thin collider' : 'held';
-      res.push({ R, side, s, x, z, nx, nz, y, e, w, drop, why });
+      res.push({ R, side, s, x, z, nx, nz, y, w, drop, why });
     };
     for (let s = STEP / 2; s < L; s += STEP) {
-      const q = sample(s), [f, eL, eR] = R.prof ? profileAt(R, s) : [0, 0, 0];
+      const q = sample(s), [left, right] = limits(R, s);
       for (const sg of [-1, 1]) {
-        const e = sg > 0 ? f + hw + eR : hw + eL - f, nx = -q.dz * sg, nz = q.dx * sg;
-        judge(q.x + nx * e, q.z + nz * e, nx, nz, q.y, sg, s, e, 2 * hw + eL + eR);
+        const e = sg > 0 ? right : -left, nx = -q.dz * sg, nz = q.dx * sg;
+        judge(q.x + nx * e, q.z + nz * e, nx, nz, q.y, sg, s, right - left);
       }
     }
     for (const end of [0, 1]) { // across each end
-      const s = end ? L - 0.01 : 0.01, q = sample(s), dx = end ? q.dx : -q.dx, dz = end ? q.dz : -q.dz, [f, eL, eR] = R.prof ? profileAt(R, s) : [0, 0, 0];
-      for (let u = -(hw + eL - f) + STEP / 2; u < f + hw + eR; u += STEP) judge(q.x - q.dz * u, q.z + q.dx * u, dx, dz, q.y, end ? 'end' : 'start', s, 0);
+      const s = end ? L - 0.01 : 0.01, q = sample(s), dx = end ? q.dx : -q.dx, dz = end ? q.dz : -q.dz, [left, right] = limits(R, s);
+      for (let u = left + STEP / 2; u < right; u += STEP) judge(q.x - q.dz * u, q.z + q.dx * u, dx, dz, q.y, end ? 'end' : 'start', s);
     }
   }
   return res;
@@ -150,7 +199,7 @@ function drive(phys, E, s0, s1, v, deg) {
     if (hit) spin = Math.max(spin, Math.abs(car.angularVelocity.y));
     const p = car.position, q = onRoad(E.R, p.x, p.z);
     if (!(q.s > s0 && q.s < s1)) break; // past the stretch: an opening or the deck's end
-    past = Math.max(past, q.lat * E.side - E.e);
+    past = Math.max(past, pastEdge(E.R, E.side, q));
     sank = Math.max(sank, q.y - p.y);
     if (!Number.isFinite(p.x + p.y + p.z)) { past = Infinity; break; }
   }

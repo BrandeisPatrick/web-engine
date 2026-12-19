@@ -3,12 +3,13 @@
 // no step a wheel meets over LIMIT.step and no change of grade over a car length over LIMIT.grade. The places found and
 // not fixed yet are listed in KNOWN with the reason and printed, not judged; in Atlanta's cutting a place is judged
 // against CUT_LIMIT instead (two ramps' pavings side by side at different heights, a ramp leaving the main line at its
-// gore: printed). Where a wheel reads another height than the road drawn under it is printed (counts), not judged.
+// gore: printed). Differences between the wheels and the mesh are reported. In Atlanta the two must be on the same
+// level. A shoulder vertex at street height once removed a bridge over the Downtown Connector from the road mesh.
 // Rule 1.13 too (bends in tools/road-smoothness.mjs): a main road's centre line (motorway to tertiary, a class with
 // BENDS.km or more) bends over ALIGN.bend degrees in a metre at most BENDS.main times a km; the other classes and the
 // notches (two ways' ends meeting on different lines) are printed. One map with --city=<name> [--map=<city.json>]
 // (npm run map:check).
-// Run: node --import ./test/helpers/dom-shim.mjs test/road-smoothness.mjs
+// Run: node --import ./test/helpers/dom-shim.mjs test/road-smoothness.mjs [--city=atlanta]
 import { checkMapSmoothness, places, SMOOTH, bends } from '../tools/road-smoothness.mjs';
 import { mapCities } from './helpers/cities.mjs';
 import { ALIGN } from '../src/world/standard.js';
@@ -16,7 +17,7 @@ import { prepareAtlanta, ATL_ROADS } from '../samples/atlanta-drive/dress.js';
 import { CHI_ROADS } from '../samples/chicago-drive/dress.js';
 
 const CITIES = { // each with its game's road options: the decks' heights and the cutting decide the surface
-  atlanta: { prepare: prepareAtlanta, roads: ATL_ROADS },
+  atlanta: { prepare: prepareAtlanta, roads: { ...ATL_ROADS, viaduct: true, relief: true } },
   chicago: { roads: CHI_ROADS },
   nyc: { roads: { bridgeRules: true } },
   miami: { roads: { bridgeRules: true } },
@@ -89,6 +90,13 @@ for (const { city, file } of mapCities(Object.keys(CITIES))) {
   failures += over.length ? 1 : 0;
   log(`${over.length ? 'FAIL' : 'PASS'}  ${city}: main roads under ${BENDS.main} bends over ${ALIGN.bend} deg in a metre per km (${main.map(per).join(', ')})`);
   log(`      ${city}: the other classes: ${Object.entries(b.groups).filter((e) => !judged(e)).map(per).join(', ')}; ${b.notches.length} notches (not judged)`);
+  if (city === 'atlanta') {
+    // Check every sample before grouping. A nearby missing triangle must not hide a jump to another level.
+    const wrongLevel = r.bumps.drawn.filter(p => p.v !== null && Math.abs(p.v) > SMOOTH.deckStep);
+    failures += wrongLevel.length ? 1 : 0;
+    const at = wrongLevel.slice(0, 4).map(p => `${p.name} at (${p.x}, ${p.z}) off by ${p.v.toFixed(2)} m`);
+    log(`${wrongLevel.length ? 'FAIL' : 'PASS'}  ${city}: wheels within one deck step of the rendered road (${wrongLevel.length} samples over ${SMOOTH.deckStep} m) ${at.join(', ')}`.trim());
+  }
   const off = places(r.bumps.drawn).filter((p) => p.v !== null && Math.abs(p.v) > 0.05);
   log(`      ${city}: ${off.length} places where a wheel reads over 5 cm off the road drawn (not judged): ${off.slice(0, 4).map((p) => `${p.v.toFixed(2)} m at (${p.x}, ${p.z})`).join('; ')}`);
 }

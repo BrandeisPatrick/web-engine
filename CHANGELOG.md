@@ -1,6 +1,135 @@
 # Changelog
 
 ## Unreleased
+- On touchscreens Atlanta places MAP beside the minimap and wraps long street names. Short
+  screens use the minimap's compass and leave room between the accelerator and reset buttons.
+- City start cards keep the time selector outside the car choices. On narrow phones all four
+  Atlanta cars fit in two rows.
+- The Atlanta pilot adds the Rondelle and Whitlock lobbies, furnished shop windows, a cinema, open
+  parking decks, Woodruff Park's fountain, transit stops and fittings along the Connector. The Asset
+  Library has 22 reusable pieces under `/assets/?q=peachtree+pilot`. The optional lighting maps
+  include the new structures. Low lamps can share a streetlight pool at their own brightness.
+- The Torval pickup has new wheels, a toolbox, a step bumper, a detailed tailgate and a rolled
+  exhaust. All three files used by the mobile tier are smaller.
+- The southbound approach to the Dobbs viaduct curves up under Ellis. The pickup now crosses the
+  joint without bottoming its suspension in the 22 m/s drive check.
+- Both Atlanta pilot starts now use the same integrated build. The Downtown Connector spans John Wesley
+  Dobbs Avenue in both directions, the northbound exit signs point to Fort Street and the approaches
+  connect to the cutting under Ellis Street. Deck gantry placement and wider lane paint follow the pilot options.
+- Morning, noon, golden hour, dusk and night follow each city's sun path. Atlanta and Chicago aim street lamps
+  down on both tiers. New York fades its night colour grade as daylight returns.
+- The pickup's distant bumper keeps its paint. The desktop player model adds headrests, projectors and dampers.
+- The street surface as a shape (pilot, `atlanta-drive/?pilot`; docs/WORLD_STANDARD.md section 10): MapWorld
+  `roads: { relief: true }` gives the road depth near the camera on both tiers. New `src/world/RoadRelief.js`: lips at
+  patches, trenches, cuts and the gutter pan, the street's fall to the gutter in the normal, a damp line and silt at
+  the kerb's foot, and ravelling, alligator cracks and small potholes from one relief layer drawn on the GPU at load
+  (`MaterialSynth.js` `synthRelief`), read once per pixel and not at all past its fade; on the detail tier a
+  pothole's floor is found along the view ray. New `src/world/RoadPieces.js` (`world.pieces`): manhole covers in a
+  frame and a collar of patched asphalt, water valves and kerb inlets (a grate, a hood with a dark throat) as real
+  geometry in one batch, in place of the flat covers, and with `ground: { litter: true }` leaf drifts and loose leaves
+  in the gutter under the street trees and grit before the corners; every piece is decided by a hash of its own
+  position. `ground: { worn: true }` chips the kerbs' arrises. Nothing is downloaded; without the options nothing is
+  compiled or built. Figures: `SURFACE` and `PIECES` in `standard.js`. New checks: `tools/checks/piece-shots.mjs`
+  (close pictures of each kind of piece) and `tools/checks/view-cost.mjs` (what an option costs at street views,
+  variants alternated).
+- The freeway surface (pilot, the Downtown Connector part; docs/WORLD_STANDARD.md section 10.1). With concrete and
+  relief enabled, three faults fixed in `RoadMaterial.js` and `RoadNetwork.js`: a ramp (`*_link`) on a concrete
+  freeway is asphalt from edge to edge, one road (its lane was pale concrete between two strips of black asphalt; the
+  ribbon's flag 2048); a freeway's lane lines are 15 cm wide (they were a street's 10), worn a third as much as a
+  street's, and on concrete they and the right edge line sit on a black band, which runs on for a dash's length
+  behind each dash (white on pale grey alone left six lanes reading as one slab); a concrete slab's tone stays within 15 % of the mean (it was 25 %) and a joint is overbanded
+  with tar slab by slab (tiles of another shade without readable joints, and black lines from barrier to barrier,
+  looked like seams between pieces of road). The normal freeway paint stays in place with relief disabled. With `roads: { relief: true }` a concrete freeway
+  gets its own depth: sawn joints as grooves with stained concrete beside them, slabs cracked and sealed, with a
+  broken corner or patched in asphalt, the oil band down each lane in place of dark wheel paths, the slabs' edge over
+  a cracked asphalt shoulder, a deck as one pour, raised markers in the lane lines' gaps at every distance; as placed
+  pieces a deck's expansion joints (at its ends and every 32 m, in place of the detail tier's drawn ones), grates in
+  the right shoulder and, with `ground: { litter: true }`, what is swept to the edges and into the gores.
+  `test/browser/flicker-move.mjs --pose=<name>` starts its paths from another bench pose (the freeway).
+- Day and night in every city (the city kit, `samples/shared/city-game.js`): a "Time of day" on the start and pause
+  cards (the city's own hour, Morning, Noon, Golden hour, Dusk, Night; saved; `?time=` / `?t=` still win) and a "Clock
+  running" switch (saved, default still; Atlanta's `?pilot` runs it by default; `?clock=<minutes a day>`): a day in about
+  24 minutes, slower round sunrise and sunset, the hour small on the corner map. Everything that depends on the hour
+  follows it in play: lamps, windows, signs, the car's and traffic's lamps, the moon's shadow schedule, exposure and
+  grade. The desktop tier of Atlanta and Chicago makes its clustered lights at every hour and switches its lamps with
+  the hour (the pool by day, the cluster after dark: before, the hour chose once at load). The other side of the day is
+  compiled under the loading bar by a warm-up of its own, so crossing dusk compiles nothing. The presets follow sun elevation in each city. New York's night stars and facade light follow the hour (they were read once from `?t=night`). Miami's 1 to 4 keys are
+  gone (the setting is the one way). New: `GameShell.addSelect(key, label, options, { start })` and `startSide()`;
+  `Atmosphere.setTime(h, { async, env })` for a clock's small steps (0.1 to 0.3 ms: the horizon colour from
+  `atmo.horizonTable()`, read back once while nothing is played, in place of a read back that waits on the GPU, 15 to
+  300 ms; the environment map every 8th step, PMREM's background program kept so it links nothing). `tools/checks/shots.mjs --time=`
+  picks the hour on the pause card. `VITE_CACHE_DIR` gives a dev server its own pre-bundled deps (worktrees sharing one
+  `node_modules` re-optimised each other's).
+- The crew-cab pickup, detailed (docs/PILOT.md "Car"): a pressed tailgate with a rolled top lip, a handle in a sunk
+  bezel and the invented maker's word TORVAL in raised letters; tail lamps with a light pipe, brake fins, an amber
+  cell and a reversing lamp behind a fluted cover; body-colour bumpers that are black where they tuck under, the
+  rear one a step with a pad, parking sensors, reflectors and plate lamps; a hitch receiver, a larger exhaust tip,
+  rail caps, a grille of blades over a perforated mesh with the word on its spine. Its surfaces come from the
+  vehicle atlas, drawn on the player's GPU: plastic grain, sprayed bed liner, ribbed rubber, perforated mesh,
+  leather (four new tiles; a model names a tile by a material's extras, `tools/blender/README.md`).
+- A level of its own for the car the player drives: `player.glb` beside `hero.glb`, `mid.glb` and `far.glb`
+  (`loadVehicleModel(type, { player: true })`, `makeVehicleParts(type, { lod: 'player' })`; `export_game.py
+  --player`). The desktop tier loads it for the driven car only; traffic and phones draw the hero level, and the
+  pickup's three files a phone downloads are smaller than before. `tools/checks/car-ab.mjs`: the driven car in the
+  game against its older files, pictures and frame cost.
+- The pilot's landmark: Atlanta's twin tower (`tower-twin`) is rebuilt to be seen from its sidewalk. Its street
+  fronts, base and crowns were designed after reading public descriptions and looking at openly licensed photographs
+  (the sources and what was taken from them, in words, are in the notes of `tools/blender/landmarks/atlanta.py`,
+  section 3; nothing is traced or copied and the model carries no name or lettering of the building). West street: an
+  entrance front set back between two wings, one great round arch from the ground in two stepped orders with gridded
+  glass, a porch 3.6 m deep with three double bronze doors (posts, stiles, kick plates, brass pulls) under a canopy,
+  a lit lobby behind them (a room 4 m deep with a desk, columns and ceiling lights; no pane is drawn in the doors),
+  pilasters on plinth blocks, lanterns, rusticated courses cut on the stone tile's own joints, shop arches and side doors with rooms behind them,
+  two tiers of tall arched windows, round windows, an entablature and a cornice. Avenue side: an open loggia of
+  paired piers with a brick floor, lit ceiling panels and lanterns in front of arched doorways, a great window above.
+  Shafts: the punched windows are real openings 0.35 m deep up to the first belt (75 m), the tile above. Crowns: on
+  each shaft a set-back open pavilion of square piers and arches with a lit core, corner turrets, a pyramid and a
+  finial, over a parapet with a grille frieze and a plain band that carries the tower's invented name.
+  New in the landmark tools: `Front` (mesh.py), a wall line with real openings (reveals, mouldings, stepped orders,
+  mullions, V-jointed courses); a fourth level, `detail`, for a landmark seen from its sidewalk (`detail=<budget>` in
+  its record; `tools/cluster-lod.mjs` builds the desktop's dense hierarchy from it); a night layer kept to the tiles a
+  city names (`LIT.tiles`; Atlanta: the plain tile's glow cell, so lobbies, lanterns and crowns light at night and
+  every window stays as it was). A place in names.json can hang its crown name under a height (`records.top`).
+  `tools/checks/shots.mjs --ms=N` times each view.
+  The desktop draws the detail level (22,197 triangles, `tower-twin-dense.clod.glb`, 519,988 bytes); the phone the
+  hierarchy of a rebuilt near level (4,603 triangles, 81 fewer than before: the porch, the doors, the lobby room, the
+  loggia and the crowns, with the stone tile's painted joints and panes in place of the cut courses, mullions,
+  mouldings and deep shaft windows). Landmark files a phone fetches: 1,448,336 to 1,439,380 bytes; the desktop's
+  1,746,848 to 2,121,944. Frame cost, the old tower and the new by turns, three page loads each, the median of seven
+  runs a load (`tools/checks/pilot-landmark/ab-foot.sh`; `?pilot`, no traffic): desktop at 2268x1473, at the tower's
+  foot 12.13, 12.10, 12.57 to 12.55, 12.29, 12.42 ms, at the entrance 14.10, 15.11, 14.13 to 14.29, 14.25, 14.59 ms,
+  the bench view `downtown` 13.47, 18.33, 13.12 to 12.86, 12.65, 12.55 ms; phone tier at 1280x720, foot 3.02, 3.09,
+  3.08 to 3.05, 4.08, 3.12 ms, entrance 3.81, 3.82, 3.83 to 4.03, 6.02, 3.88 ms, `downtown` 3.12, 3.11, 3.09 to
+  3.09, 5.11, 3.12 ms (the second page load of the new tower on the phone tier and of the old on the desktop were
+  disturbed). On the integrated build a fresh mobile-tier entrance view measured 4.25 ms
+  (4.42, 4.25, 4.22, 4.18 and 4.34 ms). The lobby glow is emissive only.
+- Stored light for the pilot region, unfinished and a trial behind `atlanta-drive/?pilot&light`
+  (`render/LightVolume.js`, docs/LIGHT_VOLUME.md): in the Peachtree and Connector boxes the indirect light comes from a 3D
+  texture baked by `tools/checks/light-bake.mjs` (the sky each place sees and the light its surroundings send back by
+  the hour). The noon study still shows errors under overhangs.
+  Without `&light`: no file fetched, the module not loaded.
+- A light reference for any view (`tools/checks/light-ref.mjs`, docs/CHECKS.md): the game's frame beside the same
+  frame with its diffuse light traced (sun, sky, five bounces), a units check and a table of where the game's indirect
+  light is most wrong. A dev tool: nothing in `src/` changes.
+- The pilot region (docs/PILOT.md): one part of downtown Atlanta, Peachtree Street from Andrew Young International
+  Boulevard to the park, is finished first on both tiers before anything is spread over a city. `atlanta-drive/?pilot`
+  starts there; its fixed views are `tools/checks/data/atlanta-pilot-cars.json` and `atlanta-pilot-shots.json`.
+  The region has a freeway part too: 700 m of the Downtown Connector from the Andrew Young International Boulevard
+  bridge to Edgewood Avenue, with its ramps (`?pilot=highway` starts on it, southbound; its views are named `fw-`).
+- Fixed: Atlanta's southbound Connector over Auburn and Edgewood Avenues lay on the ground with the streets through it,
+  a building's wall against its left edge and no barrier: the bridge tag starting 15 m short of Auburn Avenue was taken
+  for a ramp's foot on that street. It is a deck now, with its barriers (one 0.9 m gap at its mitred start closed too);
+  `test/world-bridges.mjs` fails on a freeway bridge on the ground with a street through it, and lists the two
+  at-grade crossings a cutting cannot climb to in time (John Wesley Dobbs Avenue, Leonard Tate Street).
+- Fixed: a delineator stood in front of a guardrail's terminal at the John Wesley Dobbs Avenue exit (26 such posts in
+  Atlanta). No delineator stands within 1.6 m of a guardrail now; `test/verge.mjs` checks it.
+- Pilot, freeway part (`?pilot`, Atlanta only, docs/PILOT.md): `roads.viaduct` (the freeway's viaducts with girders,
+  bents and walled approaches, WORLD_STANDARD rule 2.6c), `roadside.dressed` (exit direction signs at the gores, guide
+  and street-name panels on the street bridges, the names of the streets under a viaduct on its barrier, no light gap
+  of twice the spacing; rule 5.10) and Vegetation `undergrowth` (the freeway verge's woods in shrub masses and tall
+  grass, desktop only). Kit pieces reused: no new file, nothing more for a phone to download.
+- Fixed: Atlanta's world settings threw on the dev pages that pass no query (`samples/dev/landmarks.js`,
+  `wall-kit.js`), since the pilot's start read the query unguarded.
 - Building designs: a real building can carry its own design, looked up and written by someone (here an AI) in place of
   the style `pickStyle` draws by chance. A design file (`samples/public/<city>/map/designs.json`, ENGINE.md "Building
   designs") holds one small record per building: year, style family, wall material and colour, trim, window type and
