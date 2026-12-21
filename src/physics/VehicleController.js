@@ -40,6 +40,7 @@
 
 import { Vector3, Quaternion } from 'three';
 import { obbVsAabb, obbFromPose, sweepToContact, bounceVelocity } from './collision.js';
+import { clamp } from '../core/mathDet.js';
 
 export const G = 9.81;
 const RHO = 1.225;
@@ -87,10 +88,13 @@ export const ROADSTER_SPEC = deepFreeze({
   // ---- tyres (simplified Pacejka: F = mu Fz sin(C atan(B alpha))) --------------------------------
   mu: 1.35, Bf: 14, Br: 16, C: 1.45,
   rearGrip: 1,               // rear grip multiplier: above 1 the front lets go first at the limit (understeer, no spin)
+  muLong: 1,                 // longitudinal peak grip / lateral peak grip (a road tyre brakes and drives ~15 % harder than it corners)
   tyreLowSpeed: 2.0,         // slip-angle denominator floor (m/s)
   gripCap: 0.95,             // traction control / ABS: longitudinal force limit as a fraction of grip
-  handbrakeGrip: 0.38,       // rear grip multiplier with the handbrake on
-  handbrakeForce: 0.8,       // handbrake rear brake force, fraction of rear grip
+  rearBrakeRelief: 0.7,      // cornering brake control: the rear brake limit drops by this x the rear tyres' lateral use
+                             // (0..1), so full braking in a bend keeps the tail; 0: off (the tail swings out)
+  handbrakeForce: 0.8,       // the handbrake locks the rear wheels: their sliding grip as a fraction of their peak grip,
+                             // pointed against the tyres' sliding velocity (straight: it brakes; sideways: the tail slides)
   // ---- steering ---------------------------------------------------------------------------------
   maxSteer: 35 * DEG,
   steerBase: 0.10,           // speed-sensitive limit: base + gain * atan(L mu g / u^2) + slipGain * |beta|
@@ -183,11 +187,11 @@ export const ROAD_CAR_SPEC = deepFreeze({
   suspensionTravel: 0.15, suspensionSag: 0.4, suspensionDamping: 0.55, antiRoll: 0.45,
   stepHeight: 0.22,
   // tyres: street rubber, a progressive slide
-  mu: 1.0, Bf: 10, Br: 11, C: 1.4, gripCap: 0.92,
+  mu: 1.0, Bf: 10, Br: 11, C: 1.4, muLong: 1.15, gripCap: 0.92,
   // powertrain: ~110 kW, rear-wheel drive, limiter at 56 m/s (~200 km/h)
   motorPeakForce: 6000, motorPower: 110e3, vMax: 56, limiterRamp: 4,
   reverseMax: 8, reverseForce: 4000, frontDrive: 0,
-  brakeDecel: 10,
+  brakeDecel: 12.5,
   // aero: Cd 0.32 x 2.1 m^2, almost no downforce
   CdA: 0.67, CdA_side: 2.4, CdA_top: 4.2, ClA: 0.1, downforceFront: 0.45, Crr: 0.012,
   // no thruster / flight package, no boost
@@ -197,7 +201,7 @@ export const ROAD_CAR_SPEC = deepFreeze({
 });
 
 const GEOMETRY_DIMS = ['length', 'width', 'height'];
-const WHEEL_DIMS = ['axleFront', 'axleRear', 'halfTrack'];
+const WHEEL_DIMS = ['axleFront', 'axleRear', 'halfTrack', 'halfTrackRear'];
 
 /**
  * Merge a partial spec over ROADSTER_SPEC. Contact geometry the caller did not give is derived from the
@@ -214,7 +218,8 @@ export function resolveVehicleSpec(spec = ROADSTER_SPEC) {
   const s = { ...base, ...spec };
   const changed = (keys) => keys.some((k) => k in spec && spec[k] !== base[k]);
   if (!('wheels' in spec) && changed(WHEEL_DIMS)) {
-    s.wheels = [[-s.halfTrack, 0, s.axleFront], [s.halfTrack, 0, s.axleFront], [-s.halfTrack, 0, s.axleRear], [s.halfTrack, 0, s.axleRear]];
+    const hr = s.halfTrackRear ?? s.halfTrack; // the rear track defaults to the front one
+    s.wheels = [[-s.halfTrack, 0, s.axleFront], [s.halfTrack, 0, s.axleFront], [-hr, 0, s.axleRear], [hr, 0, s.axleRear]];
   }
   if (changed(GEOMETRY_DIMS)) {
     const hw = s.width / 2, hl = s.length / 2, top = s.height - 0.03;
@@ -253,17 +258,19 @@ const _ca = new Vector3();
 const EMPTY = [];
 const Y_AXIS = new Vector3(0, 1, 0);
 
-const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
+// a wall hit turns the car at most to the wall's line in this time (s): a glance off a barrier leaves it about
+// parallel to the barrier, as a real car scraping a wall, instead of spinning it
+const GLANCE_T = 0.25;
 const num = (x) => (typeof x === 'number' && Number.isFinite(x) ? x : 0);
 const mult = (x) => (typeof x === 'number' && x >= 0 && x < Infinity ? x : 1); // surface multiplier (bad -> 1)
 
 /**
- * @typedef {Partial<typeof ROADSTER_SPEC>} VehicleSpec
+ * @typedef {Partial<typeof ROADSTER_SPEC> & { halfTrackRear?: number }} VehicleSpec
  *   A vehicle spec: any subset of ROADSTER_SPEC's fields (see ROADSTER_SPEC for all of them and their units). The main
  *   ones: mass (kg); length / width / height (m); axleFront / axleRear (local z of the axles, front negative),
- *   halfTrack, wheelRadius (m); motorPower (W), motorPeakForce (N), vMax (m/s limiter), frontDrive (0 rear .. 1 front);
- *   brakeDecel (m/s^2); mu (tyre grip); maxSteer (rad); suspensionTravel (m); flight (false = no thrusters);
- *   airControl ('flight' | 'arcade' | 'none').
+ *   halfTrack, halfTrackRear (m, optional: the rear one when it differs), wheelRadius (m); motorPower (W),
+ *   motorPeakForce (N), vMax (m/s limiter), frontDrive (0 rear .. 1 front); brakeDecel (m/s^2); mu (tyre grip);
+ *   maxSteer (rad); suspensionTravel (m); flight (false = no thrusters); airControl ('flight' | 'arcade' | 'none').
  */
 /**
  * @typedef {object} VehicleControls  the controls object step() reads (VehicleInput's fields of the same names)
@@ -718,8 +725,8 @@ export class VehicleController {
     // grip per axle from the per-wheel surface multipliers (all 1 without a surface provider)
     const mu = S.mu * (Wh[0].mu + Wh[1].mu + Wh[2].mu + Wh[3].mu) * 0.25; // speed-sensitive steering limit
     const muF = S.mu * (Wh[0].mu + Wh[1].mu) * 0.5;
-    const muRs = S.mu * S.rearGrip * (Wh[2].mu + Wh[3].mu) * 0.5;
-    const muR = handbrake ? muRs * S.handbrakeGrip : muRs;
+    const muR = S.mu * S.rearGrip * (Wh[2].mu + Wh[3].mu) * 0.5;
+    const kx = S.muLong ?? 1; // longitudinal / lateral peak grip (the friction ellipse's long axis)
 
     // sideslip & speed-sensitive steering
     const absU = Math.abs(u);
@@ -760,30 +767,39 @@ export class VehicleController {
       if (u < -0.3 && throttle > 0) { drive = 0; brakeF = throttle * m * S.brakeDecel; }
       if (brake > 0) { brakeF = Math.max(brakeF, brake * m * S.brakeDecel); this.braking = true; }
     }
-    // handbrake locks the rear (rear brake force)
-    const hbF = handbrake ? S.handbrakeForce * muR * FzR : 0;
-
-    // split per axle, traction control / ABS limit
+    // split per axle (brakes by the axle loads, as an ideal proportioning valve), traction control / ABS limit
     let FxF = drive * S.frontDrive, FxR = drive * (1 - S.frontDrive);
     const bF = brakeF * (Fz > 0 ? FzF / Fz : 0.6), bR = brakeF - bF;
     const stopCap = (m * absU) / dt; // brakes cannot reverse motion within a step
     FxF -= dir * Math.min(bF, stopCap * 0.5 + 1e-6);
-    FxR -= dir * Math.min(bR + hbF, stopCap * 0.5 + 1e-6);
-    const capF = S.gripCap * muF * FzF, capR = S.gripCap * muR * FzR;
+    FxR -= dir * Math.min(bR, stopCap * 0.5 + 1e-6);
+    const capF = S.gripCap * kx * muF * FzF, capR = S.gripCap * kx * muR * FzR;
     FxF = clamp(FxF, -capF, capF);
     FxR = clamp(FxR, -capR, capR);
+    // cornering brake control (as EBD / ESC): the rear brakes give way by the rear tyres' lateral use, so a car braking
+    // in a bend keeps its tail (straight on, the rear brakes fully); the front still brakes to its ABS limit
+    const pR = pac(S.C, S.Br, alphaR); // the rear tyres' lateral use, -1..1 of their peak
+    if (S.rearBrakeRelief > 0 && dir * FxR < 0) {
+      const rb = capR * Math.max(0.4, 1 - S.rearBrakeRelief * Math.abs(pR));
+      if (dir * FxR < -rb) FxR = -dir * rb;
+    }
+    // the handbrake locks the rear wheels: they slide with sliding friction against the contact patches' velocity
+    // (u, latR), so straight on it brakes and sideways the tail slides; below 1 m/s it holds like a parking brake
+    const fs = handbrake ? S.handbrakeForce * muR * FzR : 0, vs = Math.max(Math.hypot(longR, latR), 1);
+    if (handbrake) FxR = clamp(-fs * longR / vs, -stopCap * 0.5 - 1e-6, stopCap * 0.5 + 1e-6);
     // rolling resistance (scaled by the mean surface crr multiplier)
     const crr = (Wh[0].crr + Wh[1].crr + Wh[2].crr + Wh[3].crr) * 0.25;
     const rr = Math.min(S.Crr * crr * Fz, stopCap * 0.2);
     FxR -= dir * rr * 0.5; FxF -= dir * rr * 0.5;
 
     // ---- lateral (combined slip via friction ellipse) --------------------------
-    const availF = Math.sqrt(Math.max(0, 1 - (FxF / (muF * FzF + 1e-6)) ** 2));
-    const availR = Math.sqrt(Math.max(0, 1 - (FxR / (muR * FzR + 1e-6)) ** 2));
+    const availF = Math.sqrt(Math.max(0, 1 - (FxF / (kx * muF * FzF + 1e-6)) ** 2));
+    const availR = Math.sqrt(Math.max(0, 1 - (FxR / (kx * muR * FzR + 1e-6)) ** 2));
     // low speed: fade lateral force to avoid jitter at standstill
     const fade = clamp((spdNow + 0.2) / 1.5, 0.15, 1);
     const FyF = -muF * FzF * pac(S.C, S.Bf, alphaF) * availF * fade;
-    const FyR = -muR * FzR * pac(S.C, S.Br, alphaR) * availR * fade;
+    let FyR = -muR * FzR * pR * availR * fade;
+    if (handbrake) FyR = -fs * latR / Math.max(vs, vLow) * fade;
 
     // to body frame
     let FFwd = FxF * cd + FyF * sd + FxR;
@@ -998,7 +1014,8 @@ export class VehicleController {
     obbFromPose(p, this.quaternion, this._obbCY, _ax, null);
     // swept test for fast motion: stop at the first penetrating sub-position
     sweepToContact(p, _prevPos, S.sweepStep, () => this._anyPenetration(colliders));
-    const e = S.wallRestitution, muW = S.wallFriction;
+    const e = S.wallRestitution, muW = S.wallFriction, h = this.heading, fx = -Math.sin(h), fz = -Math.cos(h);
+    let kick = 0, kickMax = 0;
     for (let iter = 0; iter < 4; iter++) {
       let hit = false;
       for (let ci = 0; ci < colliders.length; ci++) {
@@ -1018,17 +1035,20 @@ export class VehicleController {
         if (impact > 0) {
           this.impact = Math.max(this.impact, impact);
           if (impact > S.wallDamageSpeed) this.damage = Math.min(1, this.damage + (impact - S.wallDamageSpeed) * S.wallDamagePerMs);
-          // yaw kick from an off-centre hit: arm = closest point of the box to the vehicle centre
+          // yaw kick from an off-centre hit: arm = closest point of the box to the vehicle centre; the step's kicks turn
+          // the car no faster than to the wall's line in GLANCE_T (the angle between its heading and the wall)
           if (Math.abs(_n.y) < 0.7) {
             const cx = clamp(p.x, b.minX, b.maxX) - p.x, cz = clamp(p.z, b.minZ, b.maxZ) - p.z;
             const J = (1 + e) * impact * m;
             const tq = (cz * _n.x - cx * _n.z) * J; // (r x J).y
-            this.angularVelocity.y += clamp((tq / S.yawInertia) * S.wallYawKick, -2, 2);
+            kick += clamp((tq / S.yawInertia) * S.wallYawKick, -2, 2);
+            kickMax = Math.max(kickMax, Math.asin(Math.min(1, Math.abs(fx * _n.x + fz * _n.z) / (Math.hypot(_n.x, _n.z) || 1))) / GLANCE_T);
           }
         }
       }
       if (!hit) break;
     }
+    if (kick) this.angularVelocity.y += clamp(kick, -kickMax, kickMax);
   }
 
   _anyPenetration(colliders) {

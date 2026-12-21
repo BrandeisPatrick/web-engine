@@ -28,6 +28,7 @@ const MODULES = {
   '@vibe/engine/audio': () => import('@vibe/engine/audio'),
   '@vibe/engine/world': () => import('@vibe/engine/world'),
   'three/addons/loaders/GLTFLoader.js': () => import('three/addons/loaders/GLTFLoader.js'),
+  'three/addons/libs/meshopt_decoder.module.js': () => import('three/addons/libs/meshopt_decoder.module.js'),
   'three/addons/utils/SkeletonUtils.js': () => import('three/addons/utils/SkeletonUtils.js'),
   'three/addons/environments/RoomEnvironment.js': () => Promise.resolve({ RoomEnvironment }),
 };

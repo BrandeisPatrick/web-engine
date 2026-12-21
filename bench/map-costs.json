@@ -1,0 +1,138 @@
+{
+ "about": "What a map costs, by its city.json (docs/bigmaps/budget.md). file: fitted by tools/checks/map-budget.mjs --fit on the cities below (their OpenStreetMap counts in fit). atlanta, heap, download: the readings everything else is scaled from: Atlanta's charted area, city.json and colliders (headless, tools/checks/world-load.mjs), its JS heap after GC at ready in the browser (ENGINE.md, Sectors, the load's scratch let go of), the heap's fixed part (a map of no length: the long map's readings at 5 to 20 km, tools/checks/long-map.mjs), its download (bench/baseline/apple-m4.json assetMB). bake: seconds an Overpass request, as this tool's count requests took on 2026-12-09 (25 to 40 s, mostly the server's queue; no bake keeps its timings, and a bake's requests return far more, so it is a floor).",
+ "cities": {
+  "atlanta": "samples/public/atlanta/map/city.json",
+  "chicago": "samples/public/chicago/map/city.json",
+  "nyc": "samples/public/nyc/map/city.json",
+  "miami": "samples/public/miami/map/city.json"
+ },
+ "atlanta": {
+  "km2": 14.04,
+  "mapMB": 1.84,
+  "gzMB": 0.51,
+  "colliders": 164615
+ },
+ "heap": {
+  "desktop": {
+   "atlantaMB": 396,
+   "fixedMB": 135
+  },
+  "phone": {
+   "atlantaMB": 261,
+   "fixedMB": 94
+  }
+ },
+ "download": {
+  "desktop": {
+   "atlantaMB": 25.05
+  },
+  "phone": {
+   "atlantaMB": 9.19
+  }
+ },
+ "bake": {
+  "secondsPerRequest": 30
+ },
+ "fit": {
+  "atlanta": {
+   "km2": 14.04,
+   "refs": {
+    "buildings": 67986,
+    "roads": 40179,
+    "areas": 21309,
+    "uses": 4306,
+    "points": 1480,
+    "coast": 0
+   },
+   "bytes": {
+    "total": 1928757,
+    "gz": 532361,
+    "buildings": 909285,
+    "roads": 559860,
+    "areas": 284297,
+    "uses": 95437,
+    "points": 25030,
+    "coast": 0,
+    "rest": 54848
+   }
+  },
+  "chicago": {
+   "km2": 6.55,
+   "refs": {
+    "buildings": 28959,
+    "roads": 28772,
+    "areas": 34769,
+    "uses": 7573,
+    "points": 10176,
+    "coast": 0
+   },
+   "bytes": {
+    "total": 1382138,
+    "gz": 382316,
+    "buildings": 337810,
+    "roads": 406753,
+    "areas": 365268,
+    "uses": 0,
+    "points": 144739,
+    "coast": 103243,
+    "rest": 24325
+   }
+  },
+  "nyc": {
+   "km2": 2.25,
+   "refs": {
+    "buildings": 39873,
+    "roads": 4023,
+    "areas": 4617,
+    "uses": 525,
+    "points": 1014,
+    "coast": 803
+   },
+   "bytes": {
+    "total": 656126,
+    "gz": 163335,
+    "buildings": 536474,
+    "roads": 65164,
+    "areas": 34374,
+    "uses": 4240,
+    "points": 14015,
+    "coast": 1449,
+    "rest": 410
+   }
+  },
+  "miami": {
+   "km2": 6.76,
+   "refs": {
+    "buildings": 16856,
+    "roads": 8295,
+    "areas": 2497,
+    "uses": 1157,
+    "points": 770,
+    "coast": 3613
+   },
+   "bytes": {
+    "total": 458449,
+    "gz": 139224,
+    "buildings": 271976,
+    "roads": 113120,
+    "areas": 37698,
+    "uses": 0,
+    "points": 10875,
+    "coast": 24469,
+    "rest": 311
+   }
+  }
+ },
+ "file": {
+  "bytesPerRef": {
+   "buildings": 13.38,
+   "roads": 14.09,
+   "areas": 11.42,
+   "uses": 20.63,
+   "points": 14.48,
+   "coast": 5.87
+  },
+  "restShare": 0.0184,
+  "gzip": 0.2751
+ }
+}

@@ -4,7 +4,7 @@
 // (test/miami-car.mjs) and the page drive exactly the same car; both quality tiers share it (identical physics).
 //
 // Targets (checked by test/miami-car.mjs): 0-100 km/h ~5.5 s, top speed ~250 km/h (drag-limited before the 72 m/s
-// limiter), 100-0 km/h in ~37 m, a 60 m radius bend held at 80 km/h, a progressive rear-biased slide that comes
+// limiter), 100-0 km/h in ~36 m (test/drive-targets.mjs), a 60 m radius bend held at 80 km/h, a progressive rear-biased slide that comes
 // back when the throttle is lifted, handbrake turns, and a soft enough suspension that kerbs, sidewalks and the
 // beach ramp read through the body (dive, squat, roll); a steer key held through a fast bend (throttle held or lifted)
 // never spins it (rearGrip), and full key at speed asks for about the grip limit (steerBase).
@@ -37,12 +37,11 @@ export const CAR_SPEC = {
   suspensionDamping: 0.52,
   antiRoll: 0.42,
   // ---- tyres: street rubber; lower B than the Roadster = a wider, more progressive peak (a slide you can catch)
-  mu: 1.04, Bf: 10.5, Br: 11.5, C: 1.42,
+  mu: 1.04, Bf: 10.5, Br: 11.5, C: 1.42, muLong: 1.15,
   rearGrip: 1.1,             // the rear holds a little more than the front: at the limit the nose runs wide first (a
                              // held key no longer spins the car); throttle, a lift or the handbrake still bring the tail out
   tyreLowSpeed: 2.0,
   gripCap: 0.92,
-  handbrakeGrip: 0.34,
   handbrakeForce: 0.85,
   // ---- steering: speed sensitive (full lock when parking, ~3.4 deg at 100 km/h, ~2 deg at 200): full key asks for
   // about the grip limit at speed, not 4x it (a darting turn-in); the slip term adds lock to catch a slide
@@ -57,7 +56,7 @@ export const CAR_SPEC = {
   reverseMax: 8, reverseForce: 4800,
   frontDrive: 0,
   // ---- brakes
-  brakeDecel: 11,
+  brakeDecel: 13,
   // ---- aero: Cd 0.30 x 2.0 m^2
   CdA: 0.6, CdA_side: 2.4, CdA_top: 4.2, ClA: 0.22, downforceFront: 0.45, Crr: 0.012,
   // ---- no flight package: jumps are ballistic, a touch of arcade air control

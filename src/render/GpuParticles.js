@@ -659,7 +659,10 @@ export class GpuParticleSystem {
       }
     }
     let rows = 0;
-    if (st.window > 0) {
+    // the first update runs the compute pass even with nothing alive (0 rows: draws nothing, both targets hold the
+    // initial state) so its two programs compile then, in engine.warmUp()'s dry frames, not at the first spawn in play
+    if (st.window > 0 || !this._computed) {
+      this._computed = true;
       u.uDt.value = dt; u.uSpawnStart.value = st.start; u.uSpawnCount.value = n;
       u.uFloor.value = Number.isFinite(this.floor) ? this.floor : -1e30; // null / -Infinity / NaN = no floor
       u.uBounce.value = this.bounce;

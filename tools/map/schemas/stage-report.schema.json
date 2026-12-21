@@ -1,0 +1,26 @@
+{
+  "title": "A map stage's report: .cache/map/<city>/reports/<stage>.json",
+  "v": 1,
+  "provisional": "from the plan (section 2); tools/map/run.mjs on feat/map-pipeline writes it",
+  "file": ".cache/map/<city>/reports/<stage>.json (not committed)",
+  "writer": "tools/map/run.mjs, one per stage run",
+  "readers": "npm run map -- <city> status / check; the map inspector (?issues=: every item with an at, labelled by t)",
+  "type": "object",
+  "required": ["stage", "city", "ok", "counts", "issues", "ms"],
+  "additionalProperties": false,
+  "properties": {
+    "stage": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+    "city": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+    "ok": { "type": "boolean" },
+    "counts": { "type": "object", "additionalProperties": { "type": "number" }, "description": "what the stage counted, by name" },
+    "issues": {
+      "type": "array",
+      "items": {
+        "description": "t says what is wrong; at is where (bake frame); other fields are the stage's own",
+        "type": "object", "required": ["t", "at"],
+        "properties": { "t": { "type": "string" }, "at": { "$ref": "#/definitions/point" } }
+      }
+    },
+    "ms": { "type": "number", "min": 0 }
+  }
+}

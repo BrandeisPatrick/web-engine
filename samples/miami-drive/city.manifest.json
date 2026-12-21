@@ -1,0 +1,25 @@
+{
+  "v": 1, "id": "miami", "page": "miami-drive", "name": "Miami",
+  "frame": { "lat": 25.7785, "lon": -80.1365 },
+  "map": "samples/public/miami/map",
+  "stages": {
+    "bake": { "size": 2600, "outer": 9000 },
+    "edits": { "file": "map-edits.json" },
+    "design": {},
+    "fit": {},
+    "align": {},
+    "split": {}
+  },
+  "world": {
+    "prepare": "world.js#prepareMiamiData",
+    "roads": { "bridgeRules": true },
+    "verge": true,
+    "streetKit": "miami"
+  },
+  "check": {
+    "routes": "tools/checks/data/miami-routes.json",
+    "shots": "tools/checks/data/miami-shots.json",
+    "gates": { "bridges": "judged", "rail": "printed", "roadside": "judged", "real-map": "counted" }
+  },
+  "budget": { "views": ["miami-drive", "miami-drive-mobile"], "poses": ["chase", "strip", "beach", "car"] }
+}

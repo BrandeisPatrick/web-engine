@@ -114,8 +114,61 @@ export function sanitizeRing(ring, minLen = 0.05) {
   return out;
 }
 
+/** `ring` clipped to the convex polygon `clip` (Sutherland-Hodgman; either winding), or null when nothing is left. */
+export function clipRing(ring, clip) {
+  const o = Math.sign(signedArea(clip)) || 1;
+  let out = ring;
+  for (let i = 0; i < clip.length && out.length; i++) {
+    const [ax, az] = clip[i], [bx, bz] = clip[(i + 1) % clip.length], src = out;
+    const side = (p) => o * ((bx - ax) * (p[1] - az) - (bz - az) * (p[0] - ax));
+    out = [];
+    for (let k = 0; k < src.length; k++) {
+      const p = src[k], q = src[(k + 1) % src.length], sp = side(p), sq = side(q);
+      if (sp >= 0) out.push(p);
+      if ((sp >= 0) !== (sq >= 0)) { const t = sp / (sp - sq); out.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]); }
+    }
+  }
+  return sanitizeRing(out);
+}
+
 export function polylineLength(p) {
   let L = 0;
   for (let i = 1; i < p.length; i++) L += Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]);
   return L;
 }
+
+/** A land / pier ring for landAt; big rings (coastlines) get an exact row index (landAt outside the raster is hot at load). */
+export const landPoly = (r) => ({ ring: r, bb: ringBounds(r), idx: r.length > 48 ? new RingIndex(r) : null });
+
+/**
+ * MapWorld.isLand on its data: true without land rings; else the raster (a PagedRaster) where it covers (x, z) (a cell
+ * with `waterBit` is water), else inside a land or a pier ring (landPoly entries).
+ */
+export function landAt(x, z, raster, waterBit, land, piers) {
+  if (!land.length) return true;
+  if (raster) { const v = raster.at(x, z); if (v >= 0) return !(v & waterBit); }
+  for (const L of land) { const b = L.bb; if (x >= b.minX && x <= b.maxX && z >= b.minZ && z <= b.maxZ && (L.idx ? L.idx.contains(x, z) : pointInRing(x, z, L.ring))) return true; }
+  for (const L of piers) { const b = L.bb; if (x >= b.minX && x <= b.maxX && z >= b.minZ && z <= b.maxZ && (L.idx ? L.idx.contains(x, z) : pointInRing(x, z, L.ring))) return true; }
+  return false;
+}
+
+/**
+ * The street grid's dominant angle (radians, modulo 90 degrees) in each quadrant round (cx, cz), from the map's own
+ * streets (records { p, c }; paths and service ways left out): [x >= cx and z >= cz, x >= cx and z < cz, x < cx and
+ * z < cz, x < cx and z >= cz] (quadOf). MapWorld's context ring and Edges' land past an outline lie on it.
+ */
+export function gridAngles(roads, cx, cz) {
+  const acc = [[0, 0], [0, 0], [0, 0], [0, 0]];
+  for (const r of roads) {
+    if (!r || !r.p || /^(footway|path|steps|cycleway|service|pedestrian|track)$/.test(r.c)) continue;
+    for (let i = 0; i + 1 < r.p.length; i++) {
+      const a = r.p[i], c = r.p[i + 1], dx = c[0] - a[0], dz = c[1] - a[1], L = Math.hypot(dx, dz);
+      if (L < 5) continue;
+      const th = Math.atan2(dz, dx) * 4, q = quadOf((a[0] + c[0]) / 2, (a[1] + c[1]) / 2, cx, cz);
+      acc[q][0] += Math.cos(th) * L; acc[q][1] += Math.sin(th) * L;
+    }
+  }
+  return acc.map(([c, s]) => Math.atan2(s, c) / 4);
+}
+/** The quadrant of (x, z) round (cx, cz), as gridAngles counts them. */
+export const quadOf = (x, z, cx, cz) => (x >= cx ? (z >= cz ? 0 : 1) : (z >= cz ? 3 : 2));

@@ -7,6 +7,7 @@
 //   weathering  surface breakup in world space for MeshStandardMaterial walls and props: macro value / hue / roughness
 //               variation, dirt rising from the ground, rain streaks, dust on ledges, sun fading, paint chips
 //               (GLSL_WEATHERING: the same as a GLSL library for custom shaders; bakeWeathering: into vertex colours)
+//   microDetail (MicroDetail.js) sand, lawn blades, bark and grain within a few metres
 //   time / view uniforms shared by any number of materials (createTimeUniforms / updateTimeUniforms)
 //
 //   applyPatches(wallMaterial, [weathering({ grime: 0.4, streaks: 0.35 })]);   // non-flat walls in one line
@@ -21,8 +22,10 @@
 //
 // Displacements are applied after the instance matrix and before the model matrix (InstancedMesh-friendly;
 // world space for meshes at the scene root). `mpInstancePos` (world position of the instance / object origin)
-// is available to every patch for per-instance phase and distance.
+// is available to every patch for per-instance phase and distance. A set of fragment-only patches leaves the vertex
+// shader as it is (its includes stay for the patches chained after: night New York's wet streets anchor on them).
 import * as THREE from 'three';
+import { smoothstep } from './noise.js';
 
 /** Interleaved gradient noise (stable per pixel), 0..1. Used for dithered fades. */
 export const GLSL_IGN = /* glsl */'float mpIGN( vec2 p ) { return fract( 52.9829189 * fract( dot( p, vec2( 0.06711056, 0.00583715 ) ) ) ); }\n';
@@ -285,7 +288,6 @@ function wxNoiseJS(x, y, z) {
   const L = (a, b, t) => a + (b - a) * t, H = (a, b, c) => wxHashJS(ix + a, iy + b, iz + c);
   return L(L(L(H(0, 0, 0), H(1, 0, 0), fx), L(H(0, 1, 0), H(1, 1, 0), fx), fy), L(L(H(0, 0, 1), H(1, 0, 1), fx), L(H(0, 1, 1), H(1, 1, 1), fx), fy), fz);
 }
-const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 /**
  * The weathering at one point, on the CPU: { mul: [r, g, b] albedo multiplier, rough: roughness delta } for a surface
@@ -301,7 +303,7 @@ export function weatheringAt(o, p, n, h) {
   const s = k.scale, sd = (k.seed % 1000) * 17.31;
   const qx = p[0] * s, qy = p[1] * s, qz = p[2] * s;
   const m1 = wxNoiseJS(qx * 0.29 + sd, qy * 0.29 + sd, qz * 0.29 + sd), m2 = wxNoiseJS(qx * 1.07 + sd + 11.7, qy * 1.07 + sd + 11.7, qz * 1.07 + sd + 11.7);
-  const m = 0.65 * m1 + 0.35 * m2, wall = 1 - smooth(0.55, 0.9, Math.abs(n[1]));
+  const m = 0.65 * m1 + 0.35 * m2, wall = 1 - smoothstep(0.55, 0.9, Math.abs(n[1]));
   const v = 1 + k.macro * (m - 0.5) * 2, hd = k.hue * (m2 - 0.5) * 2;
   let col = [v * (1 + hd), v * (1 + hd * 0.15), v * (1 - hd * 0.9)];
   let rough = k.roughness * ((m2 - 0.5) * 1.4 + (m1 - 0.5) * 0.8);
@@ -311,17 +313,17 @@ export function weatheringAt(o, p, n, h) {
     let tx = -n[2], tz = n[0]; const tl = Math.hypot(tx, tz) || 1; tx /= tl; tz /= tl;
     const u = (p[0] * tx + p[2] * tz) * s, y = p[1] * s / Math.max(0.1, k.streakLength);
     const c1 = wxNoiseJS(u * 2.7, y * 0.6, sd + 3.1), c2 = wxNoiseJS(u * 8.5, y * 1.9, sd + 7.9);
-    const st = smooth(0.52, 0.85, c1 * 0.68 + c2 * 0.42) * smooth(0.4, 0.75, wxNoiseJS(u * 0.42, y * 0.18, sd + 1.3)) * wall * k.streaks;
+    const st = smoothstep(0.52, 0.85, c1 * 0.68 + c2 * 0.42) * smoothstep(0.4, 0.75, wxNoiseJS(u * 0.42, y * 0.18, sd + 1.3)) * wall * k.streaks;
     mul(mix3(st)); rough += st * 0.08;
   }
   if (k.grime > 0) {
     const e = wxNoiseJS(p[0] * s * 1.9, p[2] * s * 1.9, sd + 5);
-    let g = 1 - smooth(0, k.grimeHeight * (0.5 + 0.9 * e), h);
+    let g = 1 - smoothstep(0, k.grimeHeight * (0.5 + 0.9 * e), h);
     g = Math.min(1, Math.max(0, g * (0.7 + 0.6 * m1) * (0.35 + 0.65 * wall) * k.grime));
     mul(mix3(g)); rough += (1 - rough) * g * 0.4;
   }
   if (k.dust > 0) {
-    const up = Math.min(1, smooth(0.6, 0.95, n[1]) * k.dust * (0.45 + 0.8 * m2));
+    const up = Math.min(1, smoothstep(0.6, 0.95, n[1]) * k.dust * (0.45 + 0.8 * m2));
     col = col.map((c, i) => c + (c * G[i] * 0.9 - c) * up);
   }
   return { mul: col, rough };
@@ -402,7 +404,8 @@ function patchFragment(fs, patches) {
 const SURFACE_ANCHOR = '#include <normal_fragment_maps>';
 
 /**
- * Install patches on a material (chains an existing onBeforeCompile). Returns the material; the merged uniforms
+ * Install patches on a material (chains an existing onBeforeCompile; the vertex shader is changed only when a patch
+ * has a vertex part or wants the world position). Returns the material; the merged uniforms
  * are on material.userData.patchUniforms and the patch list on material.userData.patches.
  * @param {import('three').Material} material
  * @param {object[]} patches
@@ -414,7 +417,8 @@ export function applyPatches(material, patches, { cacheKey } = {}) {
   material.onBeforeCompile = (sh, r) => {
     if (prev && prev !== THREE.Material.prototype.onBeforeCompile) prev.call(material, sh, r);
     Object.assign(sh.uniforms, uniforms);
-    sh.vertexShader = patchVertex(sh.vertexShader, patches);
+    // (fragment-only patches leave the vertex shader as it is: a later patch's anchors there, e.g. project_vertex, stay)
+    if (patches.some((p) => p.vertexPars || p.vertexBegin || p.worldPosition)) sh.vertexShader = patchVertex(sh.vertexShader, patches);
     sh.fragmentShader = patchFragment(sh.fragmentShader, patches);
   };
   const key = cacheKey || `mp:${patches.map((p) => p.key).join('|')}`;

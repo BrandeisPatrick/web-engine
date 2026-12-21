@@ -4,7 +4,8 @@
 //
 // Constants: channel, vitePort, defaultSize, benchSize, readyTimeoutMs, headlessArgs, headedArgs, legacyGlobals,
 // ignoreConsole.
-// Helpers: repoRoot, parseArgs(argv), parseSize('WxH'), startVite({ port, configFile }), resolvePage(vite, id),
+// Helpers: repoRoot, pageTotals, parseArgs(argv), parseSize('WxH'), startVite({ port, configFile }), serveStatic(dir),
+// builtDist(dir), resolvePage(vite, id),
 // launchChrome({ headless, args }), watchErrors(page), loadSample(page, url, errors) -> session, waitReady,
 // ensureReady, evalStep(page, errors, session, fn, arg, { ms, what }), withTimeout(promise, ms, what),
 // onSignals(cleanup), threeAddonImports(), formatTable(rows, cols), today(), stamp().
@@ -158,6 +159,54 @@ export async function startVite({ port = vitePort, configFile } = {}) {
   return { server, base, port: actual, close: () => server.close() };
 }
 
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json',
+  '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.ktx2': 'image/ktx2', '.glb': 'model/gltf-binary',
+  '.bin': 'application/octet-stream', '.wasm': 'application/wasm', '.svg': 'image/svg+xml', '.txt': 'text/plain' };
+/**
+ * Serve a built folder (dist/, or a copy of it saved before a change) on 127.0.0.1, no caching: the production build as
+ * it is, without Vite (played-frame.mjs, tools/checks/long-map.mjs --dist).
+ * @param {string} dir
+ * @returns {Promise<{ base: string, close: () => void }>}
+ */
+export async function serveStatic(dir) {
+  const http = await import('node:http');
+  const server = http.createServer((req, res) => {
+    let p = path.join(dir, decodeURIComponent(new URL(req.url, 'http://x').pathname));
+    if (p.startsWith(dir) && fs.existsSync(p) && fs.statSync(p).isDirectory()) p = path.join(p, 'index.html');
+    if (!p.startsWith(dir) || !fs.existsSync(p)) { res.writeHead(404); res.end(); return; }
+    res.writeHead(200, { 'content-type': TYPES[path.extname(p).toLowerCase()] || 'application/octet-stream', 'cache-control': 'no-store' });
+    fs.createReadStream(p).pipe(res);
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  return { base: `http://127.0.0.1:${server.address().port}`, close: () => server.close() };
+}
+
+/** Newest modification time (ms) of a file under `dir`, skipping the folders in `skip`. */
+function newest(dir, skip) {
+  let t = 0;
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    const p = path.join(dir, e.name);
+    if (e.isDirectory()) { if (!skip.has(p)) t = Math.max(t, newest(p, skip)); } else t = Math.max(t, fs.statSync(p).mtimeMs);
+  }
+  return t;
+}
+/**
+ * The production build to serve with serveStatic: `dir` as it is (a copy of dist/ saved before a change; it must hold
+ * index.html), or with no `dir` the repository's dist/, built first (npm run build) when it is missing or older than
+ * src/ and samples/ (samples/public apart). -> the folder
+ * @param {string} [dir]
+ */
+export async function builtDist(dir) {
+  if (dir) { dir = path.resolve(dir); if (!fs.existsSync(path.join(dir, 'index.html'))) throw new Error(`no index.html in ${dir}`); return dir; }
+  const dist = path.join(repoRoot, 'dist'), index = path.join(dist, 'index.html');
+  const builtAt = fs.existsSync(index) ? fs.statSync(index).mtimeMs : 0;
+  if (builtAt < Math.max(newest(path.join(repoRoot, 'src'), new Set()), newest(path.join(repoRoot, 'samples'), new Set([path.join(repoRoot, 'samples', 'public')])))) {
+    console.log(`${builtAt ? 'dist/ is older than the sources' : 'no dist/'}: npm run build`);
+    (await import('node:child_process')).execSync('npm run build', { cwd: repoRoot, stdio: 'inherit' });
+  }
+  return dist;
+}
+
 async function fetchHtml(url) {
   try {
     const r = await withTimeout(fetch(url, { headers: { accept: 'text/html' } }), 30000, `GET ${url}`);
@@ -189,6 +238,18 @@ export async function resolvePage({ server, base }, id) {
 export async function launchChrome({ headless = true, args } = {}) {
   const { chromium } = await import('playwright');
   return chromium.launch({ channel, headless, args: args || (headless ? headlessArgs : headedArgs) });
+}
+
+/**
+ * Runs IN the page (pass it to page.evaluate): the JS heap and the downloaded asset bytes so far (images, models, data, audio;
+ * no scripts). The measure of `assetMB` in npm run perf and of the city picker's sizes (tools/city-cards.mjs).
+ */
+export function pageTotals() {
+  if (typeof window.gc === 'function') { window.gc(); window.gc(); }
+  const pm = performance.memory, re = /\.(jpe?g|png|webp|avif|ktx2|hdr|exr|glb|gltf|bin|json|cube|mp3|ogg|wav|wasm)(\?|$)/i;
+  let bytes = 0;
+  for (const e of performance.getEntriesByType('resource')) if (re.test(e.name) && !/node_modules|@vite|@fs/.test(e.name)) bytes += e.encodedBodySize || e.decodedBodySize || 0;
+  return { heapMB: pm ? pm.usedJSHeapSize / 1048576 : null, assetMB: bytes / 1048576 };
 }
 
 /**

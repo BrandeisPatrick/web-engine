@@ -18,7 +18,8 @@ city-scale worlds come as plain JavaScript modules in one package, `@vibe/engine
 
 ## Demos
 
-Each demo runs in the browser on a computer or a phone, with nothing to install.
+Four cities to drive in, each in the browser on a computer or a phone, with nothing to install. For now the
+landing page opens Atlanta, the one city being worked on; the other three are paused and open from their links below.
 
 <table>
   <tr>
@@ -29,9 +30,20 @@ Each demo runs in the browser on a computer or a phone, with nothing to install.
     <td valign="top"><b><a href="https://brandeispatrick.github.io/web-engine/nyc-night/">Night NYC</a></b><br>Midtown Manhattan at dusk, behind the wheel: a yellow cab, a sedan or an interceptor, slow to fast. Buildings baked from OpenStreetMap, street lamps, signs and headlights as clustered lights, wet-street reflections, traffic and pedestrians.</td>
     <td valign="top"><b><a href="https://brandeispatrick.github.io/web-engine/miami-drive/">Miami drive</a></b><br>South Beach at dusk, behind the wheel. Vehicle physics and driving feel, a detailed hero car, palms, hotels and a dune road.</td>
   </tr>
+  <tr>
+    <td width="50%"><a href="https://brandeispatrick.github.io/web-engine/atlanta-drive/"><img src="docs/before-after/atlanta-merge.jpg" alt="Atlanta: an on-ramp joining the Downtown Connector at golden hour, with the corner map bottom left"></a></td>
+    <td width="50%"><a href="https://brandeispatrick.github.io/web-engine/chicago-drive/"><img src="docs/before-after/chicago-river.jpg" alt="Chicago: the river from a bridge in the Loop on a clear day, with towers on both banks"></a></td>
+  </tr>
+  <tr>
+    <td valign="top"><b><a href="https://brandeispatrick.github.io/web-engine/atlanta-drive/">Atlanta</a></b><br>Downtown at golden hour. The Downtown Connector, an on-ramp that merges into traffic and an exit that leaves it, pickups and SUVs, cones and barriers the car knocks over.</td>
+    <td valign="top"><b><a href="https://brandeispatrick.github.io/web-engine/chicago-drive/">Chicago</a></b><br>The Loop on a clear cold day. The river and its bridges, the elevated tracks over the street, delivery vans in made-up company liveries.</td>
+  </tr>
 </table>
 
-Every demo has a graphics setting (Miami: the gear button; Night NYC: the pause card): **Mac / desktop** (full lighting) or **Phone / tablet**
+Traffic is eight cars and vans modelled in Blender (a saloon, a coupe, an SUV, a pickup, three vans and a step van),
+each at three levels of detail, with a different mix in each city. A corner map shows the streets around the car.
+
+Every city has a graphics setting on its pause card: **Mac / desktop** (full lighting) or **Phone / tablet**
 (lighter, saves battery). The demo recommends one for the device and remembers the choice; `?quality=desktop|mobile`
 in the URL forces one.
 
@@ -137,6 +149,30 @@ quality tiers and reduces the result to one score (100 means every pose meets it
 an improvement only if the score rises and the picture, the draw counters and the memory use stay inside their
 guards. [bench/README.md](bench/README.md) describes the score, the guards and the baseline.
 
+## How this was built
+
+The four-cities round (Atlanta and Chicago, the Blender cars, the corner map, freeway merges, the city picker, the
+speed work, and a second day of fixes after the owner drove it) was built in a night and a day by one person
+directing a team of AI agents:
+
+| Role | Model | What it did |
+|---|---|---|
+| Orchestrator, 1 session | Claude Fable 5.2 | Planned the tracks, wrote the briefs, reviewed pictures and diffs, merged, kept the metrics |
+| Engineers and base modellers, 34 agents | Claude Opus 5.5 | Engine features, the new cities, tests, measurement, the first model of every car |
+| Detail modellers, 8 agents | Claude Fable 5.2 | Took each Blender car from a base shape to a finished model; the freeway kit; Atlanta's leaves and bark |
+| Page plumbing, 1 agent | Claude Sonnet 5.5 | The city picker |
+
+By the evening of 6 December 43 agents had made about 9,800 tool calls over about twenty-three hours on one Mac mini
+(71 agents by the afternoon of the 7th), each track in its own git worktree and branch. After every merged track the same seven numbers were measured and appended to
+[`metric/attempts.jsonl`](metric/attempts.jsonl) with the model that did the work, so a change that made the picture
+prettier and the game slower shows as exactly that. The numbers caught a freeze the released build already had,
+shaders compiling in the middle of play, and a metric that measured the wrong thing (and was replaced).
+
+**[The build story](docs/BUILD_STORY.md)** has the whole account: the team, the house rules, the two-model car
+pipeline, what the metric taught, and what went wrong. **[metric/README.md](metric/README.md)** is the scoreboard.
+**[docs/stories](docs/stories/README.md)** tells ten single episodes on their own, each from the owner's own words:
+how the flashing road was found, how the real map was used, how the subagents were run, and more.
+
 ## Requirements
 
 | Needs | Version |
@@ -161,7 +197,14 @@ changed in each.
 - [docs/BEFORE-AFTER.md](docs/BEFORE-AFTER.md): captures of the demos before and after the latest release.
 - [docs/ASSETS.md](docs/ASSETS.md): the asset catalogue, generated by `tools/catalog-assets.mjs`.
 - [bench/README.md](bench/README.md): how performance is scored and guarded.
+- [metric/README.md](metric/README.md): the few numbers every change is measured by, and each attempt's row.
+- [docs/BUILD_STORY.md](docs/BUILD_STORY.md): how the four-cities round was built by a team of AI agents.
+- [docs/stories/](docs/stories/README.md): short stories of single episodes from that round.
 - [tools/README.md](tools/README.md): the map, terrain and texture bakers.
+- [docs/CHECKS.md](docs/CHECKS.md): every check that answers "is this wrong, and where?" without a person driving the
+  game, with its command; and how agents share one machine.
+- [docs/MAP_GUIDE.md](docs/MAP_GUIDE.md): how to extend a city's map or add a city, step by step, with the gate after
+  each step (`npm run map:check -- <city>`).
 
 ## Development
 
@@ -181,6 +224,7 @@ changed in each.
 | `npm run types` | Emits TypeScript declarations into `types/`; `npm run types:check` compiles a strict TypeScript consumer against them |
 | `npm run smoke` | Drives the demos in Chrome with Playwright and checks stability and the look limits |
 | `npm run bench` | Measures frame times per pose ([design notes, "Measurement protocol"](docs/DESIGN-NOTES.md#measurement-protocol)) |
+| `npm run map:check -- <city>` | Every map gate that needs no browser, for one city or any `city.json` ([docs/MAP_GUIDE.md](docs/MAP_GUIDE.md)) |
 | `npm run perf` | Computes the performance score and compares it with the committed baseline; `bench/LOOP.md` is the runbook for an unattended optimisation loop |
 | `npm run deploy` | Builds and publishes the live site. It is deployed separately and may trail `main` |
 | `npm run pack:check` | Lists the package tarball |
@@ -198,7 +242,7 @@ Installed as a git submodule listed in a game's `workspaces`, the engine resolve
   size.
 - Render flags shared by the demos are in `samples/shared/fx-flags.js`: `?gbuffer=1`, `?aa=taa|fxaa|msaa`,
   `?shadows=pcf|fast|pcss`, `?cascades=2|3|4`, `?ssr=1`, `?volumetric=1`, `?motionblur=1`, `?dof=1`,
-  `?lut=warm|bleach`, `?aonormals=gbuffer`, `?fps=60`.
+  `?lut=warm|bleach`, `?aonormals=gbuffer`.
 - `?look=low` (nyc-night, miami-drive): the earlier low-key grade of the same scene (darker, one warm hue family).
   The default is the brighter, two-temperature open look (`?look=open` still works), the one the smoke look gate
   checks; `low` is checked only for a black or blown-out frame.

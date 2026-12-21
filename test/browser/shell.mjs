@@ -12,7 +12,16 @@
 //   5. a lost WebGL context while paused (WEBGL_lose_context): the engine's Reload notice is on top, the shell steps
 //      aside (pause card and pause button gone, canvas veiled, input off, bus paused, shell.lost), and Esc, P, resume()
 //      and toggle() neither change the state nor restart the loop (engine stopped, frameCount still).
-// Screenshots of the start card (desktop, 375 px) and the pause card go to --out=<dir> (default: the OS temp folder).
+//   6. landscape: true on a 375 x 812 touch screen: the turn-sideways notice covers everything and play pauses under it;
+//      turned to 812 x 375 the notice goes and play resumes; a game the player paused stays paused through a turn.
+//   7. a city (atlanta-drive, the kit's GameShell) on a phone held sideways, touch, a notched phone's safe-area insets,
+//      at 844 x 390, 667 x 375, 740 x 360 and 932 x 430: Play and Resume show without scrolling, the start card says the
+//      game has sound, the start tap asks for fullscreen and the landscape lock; in play the HUD panels, the touch
+//      controls and the pause button do not overlap and stay inside the safe area, the touch buttons are at least 44 px,
+//      RST is 30 px or more from GAS and from the pause button, the HUD text is at least 7 px; the pause card's targets
+//      are at least 44 px tall.
+// Screenshots of the start card (desktop, 375 px, phone sideways) and the pause card go to --out=<dir> (default: the
+// OS temp folder).
 // Needs Chrome and the GPU: run it through the machine's GPU lock.
 //   node test/browser/shell.mjs [--out=<dir>]
 // Exit code 1 on a failed check, a console error or a page error.
@@ -206,6 +215,115 @@ try {
       JSON.stringify({ resumed, state: b.state, running: b.running, frames: `${a.frames} -> ${b.frames}` }));
     check('lost: no console or page errors', errors.length === 0, errors.slice(0, 3).join(' | '));
     await page.close();
+  }
+
+  // ---------------------------------------------------------------- 6. landscape: true, held upright then turned
+  {
+    const { page, errors } = await open({ width: 375, height: 812 }, '', { isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+    // a second shell on the page, made with landscape: true (starter-walk's own shell does not ask for it)
+    await page.evaluate(async (src) => {
+      const { GameShell } = await import(src);
+      const s = /** @type {any} */ (window).__rot = new GameShell({ landscape: true, loading: false, autostart: true, storageKey: 'shell-rotate-test' });
+      await s.ready();
+      await new Promise((r) => setTimeout(r, 50));
+    }, `${fs}/src/ui/GameShell.js`);
+    const ROT = () => {
+      const s = /** @type {any} */ (window).__rot, n = s.rotateNotice;
+      return { state: s.state, shown: !!n && getComputedStyle(n).display !== 'none', z: n ? +getComputedStyle(n).zIndex : 0 };
+    };
+    let r = await page.evaluate(ROT);
+    check('upright: the turn-sideways notice covers the screen, above the loading screen', r.shown && r.z > 100, JSON.stringify(r));
+    check('upright: play paused under it', r.state === 'paused', r.state);
+    await page.screenshot({ path: path.join(out, 'rotate-375.png') });
+    await page.setViewportSize({ width: 812, height: 375 }); await sleep(300);
+    r = await page.evaluate(ROT);
+    check('sideways: the notice goes and play resumes', !r.shown && r.state === 'playing', JSON.stringify(r));
+    await page.evaluate(() => /** @type {any} */ (window).__rot.pause('click'));
+    await page.setViewportSize({ width: 375, height: 812 }); await sleep(300);
+    await page.setViewportSize({ width: 812, height: 375 }); await sleep(300);
+    r = await page.evaluate(ROT);
+    check('a game the player paused stays paused through a turn', r.state === 'paused', r.state);
+    check('rotate: no errors', errors.length === 0, errors.slice(0, 3).join(' | '));
+    await page.close();
+  }
+
+  // ---------------------------------------------------------------- 7. a city on a phone held sideways
+  {
+    const ctx = await browser.newContext({ viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+    const page = await ctx.newPage();
+    // a notched phone held sideways: its safe-area insets (Chrome's override; without it they stay 0)
+    const cdp = await ctx.newCDPSession(page);
+    const insets = await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 0, left: 47, right: 47, bottom: 21 } }).then(() => true, () => false);
+    // the start tap's fullscreen and landscape lock, counted (and kept from resizing the headless page)
+    await page.addInitScript(() => {
+      const n = /** @type {any} */ (window).__fs = { full: 0, lock: 0 };
+      Element.prototype.requestFullscreen = function () { n.full++; return Promise.resolve(); };
+      if (screen.orientation) screen.orientation.lock = () => { n.lock++; return Promise.resolve(); };
+    });
+    const errors = watchErrors(page);
+    const session = await loadSample(page, vite.base + await resolvePage(vite, 'atlanta-drive'), errors);
+    if (session.status !== 'ready') throw new Error(`atlanta-drive not ready: ${session.note}`);
+    const PHONE = () => {
+      const box = (e) => { const r = e.getBoundingClientRect(); return { x: r.left, y: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height }; };
+      const shown = (e) => { const s = getComputedStyle(e), r = e.getBoundingClientRect(); return s.display !== 'none' && s.visibility !== 'hidden' && r.width > 0; };
+      const p = Object.assign(document.createElement('div'), { style: 'position:fixed;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)' });
+      document.body.append(p); const ps = getComputedStyle(p);
+      const safe = { x: parseFloat(ps.paddingLeft), y: parseFloat(ps.paddingTop), r: innerWidth - parseFloat(ps.paddingRight), b: innerHeight - parseFloat(ps.paddingBottom) };
+      p.remove();
+      const sh = window.__sample.shell, name = (e) => e.textContent.trim() || 'stick';
+      const controls = [...document.querySelectorAll('.ui-touch-stick,.ui-touch-btn')].filter(shown).map((e) => ({ id: name(e), ...box(e) }));
+      if (shown(sh.pauseButton)) controls.push({ id: 'pause', ...box(sh.pauseButton) });
+      const hud = [...document.querySelectorAll('.ui-root > *')].filter((e) => shown(e) && !e.matches('.ui-flash,.ui-help')).map((e) => ({ id: e.className, ...box(e) }));
+      let font = 99; // the smallest HUD text as drawn (its CSS size times the scales above it)
+      for (const e of document.querySelectorAll('.ui-root *')) {
+        if (!shown(e) || ![...e.childNodes].some((c) => c.nodeType === 3 && c.textContent.trim())) continue;
+        let s = parseFloat(getComputedStyle(e).fontSize);
+        for (let q = e; q && q !== document.body; q = q.parentElement) { const t = getComputedStyle(q).transform; if (t !== 'none') { const m = new DOMMatrix(t); s *= Math.hypot(m.a, m.b); } }
+        font = Math.min(font, s);
+      }
+      const card = sh.state === 'title' ? sh.startCard : sh.state === 'paused' ? sh.pauseCard : null;
+      const targets = card ? [...card.querySelectorAll('button,a[href],input')].filter(shown).map((e) => ({ id: e.textContent.trim().slice(0, 16) || e.id, ...box(e.matches('.ui-shell-sw') ? e.closest('.ui-shell-row') : e) })) : [];
+      return { safe, controls, hud, font, card: card && box(card), main: card && box(sh.state === 'title' ? sh.startButton : sh.resumeButton), targets,
+        sound: !!document.querySelector('.ui-shell-card.show .ui-shell-snd'), state: sh.state };
+    };
+    const hit = (a, b) => a.x < b.r && b.x < a.r && a.y < b.b && b.y < a.b;
+    const inside = (e, s) => e.x >= s.x - 0.5 && e.r <= s.r + 0.5 && e.y >= s.y - 0.5 && e.b <= s.b + 0.5;
+    const gap = (a, b) => Math.hypot(Math.max(0, a.x - b.r, b.x - a.r), Math.max(0, a.y - b.b, b.y - a.b));
+    const list = (xs) => xs.slice(0, 4).join('; ');
+    if (!insets) console.log('NOTE  this Chrome cannot emulate safe-area insets (Emulation.setSafeAreaInsetsOverride): checked without a notch');
+    for (const [w, h] of [[844, 390], [667, 375], [740, 360], [932, 430]]) {
+      await page.setViewportSize({ width: w, height: h }); await sleep(400);
+      const tag = `${w}x${h}`;
+      if (w !== 844) { await page.evaluate(() => window.__sample.shell.resume('test')); await sleep(600); }
+      else { // the start card, then the start tap
+        const s = await page.evaluate(PHONE);
+        check(`${tag}: Play shows without scrolling, inside the safe area`, s.state === 'title' && s.main.b <= s.card.b && inside(s.card, s.safe), JSON.stringify({ card: s.card, play: s.main }));
+        check(`${tag}: the start card says the game has sound`, s.sound);
+        await page.screenshot({ path: path.join(out, 'start-card-phone-844.png') });
+        await page.tap('.ui-shell-card.show .ui-shell-btn'); await sleep(900);
+        const fs = await page.evaluate(() => /** @type {any} */ (window).__fs);
+        check('phone: the start tap asks for fullscreen and the landscape lock', fs.full === 1 && fs.lock === 1, JSON.stringify(fs));
+      }
+      let s = await page.evaluate(PHONE);
+      const all = [...s.controls, ...s.hud], over = [];
+      for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) if (hit(all[i], all[j])) over.push(`${all[i].id} / ${all[j].id}`);
+      check(`${tag}: HUD and touch controls do not overlap`, s.state === 'playing' && over.length === 0, list(over));
+      const outside = all.filter((e) => !inside(e, s.safe)).map((e) => e.id);
+      check(`${tag}: nothing under the notch or the home indicator`, outside.length === 0, list(outside));
+      const small = s.controls.filter((c) => Math.min(c.w, c.h) < 44).map((c) => `${c.id} ${c.w}x${c.h}`);
+      check(`${tag}: touch buttons at least 44 px`, small.length === 0, list(small));
+      const c = Object.fromEntries(s.controls.map((e) => [e.id, e]));
+      check(`${tag}: RST at least 30 px from GAS and from the pause button`, gap(c.RST, c.GAS) >= 30 && gap(c.RST, c.pause) >= 30, `${gap(c.RST, c.GAS).toFixed(0)} / ${gap(c.RST, c.pause).toFixed(0)} px`);
+      check(`${tag}: HUD text at least 7 px`, s.font >= 7, `${s.font.toFixed(1)} px`);
+      await page.tap('.ui-shell-pause'); await sleep(700);
+      s = await page.evaluate(PHONE);
+      check(`${tag}: Resume shows without scrolling`, s.state === 'paused' && s.main.b <= s.card.b && inside(s.card, s.safe), JSON.stringify({ card: s.card, resume: s.main }));
+      const tiny = s.targets.filter((t) => t.h < 44).map((t) => `${t.id} ${t.w.toFixed(0)}x${t.h.toFixed(0)}`);
+      check(`${tag}: pause card targets at least 44 px tall`, tiny.length === 0, list(tiny));
+      if (w === 844) await page.screenshot({ path: path.join(out, 'pause-card-phone-844.png') });
+    }
+    check('phone: no errors', errors.length === 0, errors.slice(0, 3).join(' | '));
+    await ctx.close();
   }
 } catch (e) {
   failed++;

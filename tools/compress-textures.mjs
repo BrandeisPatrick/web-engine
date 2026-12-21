@@ -11,7 +11,7 @@
 //   --uastc diff,white_stucco,red_bricks_04/diff   promote maps / sets / set-maps to UASTC (default: normals only)
 //   --etc1s nor_gl                                 demote to ETC1S (smallest files, visibly blocky normals)
 //   --basis public/basis   copy three's basis_transcoder.{js,wasm} there (KTX2Loader.setTranscoderPath); --basis-only
-//   export async function compressTextures(opts) / copyTranscoder(dest)
+//   export async function compressTextures(opts) / copyTranscoder(dest) / encodeKtx2(rgba, job) (one picture drawn by a tool)
 //
 // Encoder: the official Basis Universal encoder compiled to WASM, from the `ktx2-encoder` npm package (MIT wrapper;
 // Basis Universal is Apache-2.0, see node_modules/ktx2-encoder/THIRD_PARTY_NOTICES.md), driven through its low-level
@@ -85,6 +85,19 @@ async function encodeOne(B, TF, deps, job) {
   const t0 = performance.now();
   const img = deps.jpeg.decode(await fs.readFile(job.src), { useTArray: true, formatAsRGBA: true, maxMemoryUsageInMB: 1024 });
   const tDec = performance.now();
+  const { buf, psnr, levels } = encodeImage(B, TF, deps.ktx, img, job);
+  const tEnc = performance.now();
+  await fs.mkdir(path.dirname(job.out), { recursive: true });
+  await fs.writeFile(job.out, buf);
+  return { bytes: buf.length, width: img.width, height: img.height, levels, psnr, decodeMs: tDec - t0, encodeMs: tEnc - tDec, ms: performance.now() - t0 };
+}
+
+/**
+ * One RGBA image ({ data, width, height }, rows top first) to a .ktx2 buffer, Y-flipped ("ru"), with mips. job: codec
+ * ('uastc' | 'etc1s'), srgb, normal, alpha (keep the alpha channel), clamp (mips filtered without wrapping: an atlas),
+ * quality, effort, uastcLevel, rdo. Returns { buf, psnr (mip 0, over the channels encoded), levels }.
+ */
+function encodeImage(B, TF, ktx, img, job) {
   const e = new B.BasisEncoder();
   let buf;
   try {
@@ -93,8 +106,8 @@ async function encodeOne(B, TF, deps, job) {
     e.setFormatMode(job.codec === 'uastc' ? TF.cUASTC_LDR_4x4.value : TF.cETC1S.value);
     if (job.normal) e.setNormalMapPreset(); else if (job.srgb) e.setSRGBPreset(); else e.setLinearPreset();
     e.setSRGBOptions(!!job.srgb); // perceptual metric + sRGB mip filtering + sRGB transfer function in the DFD
-    e.setMipGen(true); e.setMipWrapping(true); e.setMipSRGB(!!job.srgb); e.setMipRenormalize(!!job.normal);
-    e.setYFlip(true); e.setCheckForAlpha(false); e.setForceAlpha(false);
+    e.setMipGen(true); e.setMipWrapping(!job.clamp); e.setMipSRGB(!!job.srgb); e.setMipRenormalize(!!job.normal);
+    e.setYFlip(true); e.setCheckForAlpha(false); e.setForceAlpha(!!job.alpha);
     if (job.codec === 'uastc') {
       e.setPackUASTCFlags(job.uastcLevel); e.setKTX2UASTCSupercompression(true);
       if (job.rdo > 0) { e.setRDOUASTC(true); e.setRDOUASTCQualityScalar(job.rdo); }
@@ -107,12 +120,11 @@ async function encodeOne(B, TF, deps, job) {
     if (!n) throw new Error('encode failed');
     buf = out.slice(0, n);
   } finally { e.delete(); }
-  const tEnc = performance.now();
   // orientation metadata: rows are stored bottom-up (Y-flipped), i.e. "ru"
-  const c = deps.ktx.read(buf);
+  const c = ktx.read(buf);
   c.keyValue.KTXorientation = 'ru';
-  buf = deps.ktx.write(c, { keepWriter: true });
-  // quality: transcode mip 0 back to RGBA32 and compare with the decoded JPG (rows flipped back)
+  buf = ktx.write(c, { keepWriter: true });
+  // quality: transcode mip 0 back to RGBA32 and compare with the source (rows flipped back)
   const k = new B.KTX2File(buf);
   let psnr = null, levels = 0;
   try {
@@ -120,7 +132,7 @@ async function encodeOne(B, TF, deps, job) {
     levels = k.getLevels();
     const dst = new Uint8Array(k.getImageTranscodedSizeInBytes(0, 0, 0, 13));
     if (!k.transcodeImage(dst, 0, 0, 0, 13 /* cTFRGBA32 */, 0, -1, -1)) throw new Error('transcode failed');
-    const W = img.width, H = img.height, ch = job.normal ? 2 : job.srgb ? 3 : 1;
+    const W = img.width, H = img.height, ch = job.normal ? 2 : job.alpha ? 4 : job.srgb ? 3 : 1;
     let se = 0;
     for (let y = 0; y < H; y++) {
       const s = (H - 1 - y) * W * 4, d = y * W * 4;
@@ -129,9 +141,14 @@ async function encodeOne(B, TF, deps, job) {
     const mse = se / (W * H * ch);
     psnr = mse > 0 ? +(10 * Math.log10((255 * 255) / mse)).toFixed(2) : 99;
   } finally { k.close(); k.delete(); }
-  await fs.mkdir(path.dirname(job.out), { recursive: true });
-  await fs.writeFile(job.out, buf);
-  return { bytes: buf.length, width: img.width, height: img.height, levels, psnr, decodeMs: tDec - t0, encodeMs: tEnc - tDec, ms: performance.now() - t0 };
+  return { buf, psnr, levels };
+}
+
+/** encodeImage on the main thread, for a tool that draws its own picture (tools/sign-atlas.mjs). */
+export async function encodeKtx2(img, job) {
+  const deps = await encoderDeps();
+  const B = await new deps.NodeBasisEncoder().init();
+  return encodeImage(B, B.basis_tex_format, deps.ktx, img, job);
 }
 
 // ------------------------------------------------------------------ main thread

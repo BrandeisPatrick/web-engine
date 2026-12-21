@@ -13,15 +13,17 @@ export class UILayer extends Widget {
    * @param {object} [o]
    * @param {HTMLElement} [o.parent=document.body]
    * @param {string} [o.className]  extra classes on the root
-   * @param {object|false} [o.autoScale]  { refW: 1440, refH: 900, minW: 820, min: 0.45, max: 1.25 }:
-   *        scale = clamp(min(w / refW, h / refH, w / minW), min, max)
+   * @param {object|false} [o.autoScale]  { refW: 1440, refH: 900, minW: 820, min: 0.45, max: 1.25, touchMin: 0.8 }:
+   *        scale = clamp(min(w / refW, h / refH, w / minW), min, max), and at least touchMin on a touch-first screen
+   *        (pointer: coarse): a phone is held close, and a desktop HUD at 0.45 is unreadable there
    */
   constructor(o = {}) {
     super(o);
     this.el = el('div', `ui-root${o.className ? ` ${o.className}` : ''}`);
     if (o.zIndex != null) this.el.style.zIndex = String(o.zIndex);
     this.mount(o.parent || document.body);
-    this.autoScale = o.autoScale === false ? null : { refW: 1440, refH: 900, minW: 820, min: 0.45, max: 1.25, ...(o.autoScale || {}) };
+    this.autoScale = o.autoScale === false ? null : { refW: 1440, refH: 900, minW: 820, min: 0.45, max: 1.25, touchMin: 0.8, ...(o.autoScale || {}) };
+    this._coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
     this.scale = 1;
     this._scaleCbs = [];
     this._onResize = this._onResize.bind(this);
@@ -33,7 +35,7 @@ export class UILayer extends Widget {
 
   _onResize() {
     const a = this.autoScale, w = window.innerWidth, h = window.innerHeight;
-    const s = clamp(Math.min(w / a.refW, h / a.refH, w / a.minW), a.min, a.max);
+    const s = Math.max(clamp(Math.min(w / a.refW, h / a.refH, w / a.minW), a.min, a.max), this._coarse ? a.touchMin : 0);
     this.scale = s;
     this.el.style.setProperty('--ui-scale', s.toFixed(3));
     for (const cb of this._scaleCbs) cb(s);

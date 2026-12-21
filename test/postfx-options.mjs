@@ -680,6 +680,8 @@ const keysOf = (fx) => fx.composer.passes.map((p) => fx._passKeys.get(p)).join()
   check('get(): existing paths', s.get('aa') === 'auto' && s.get('gbuffer') === true && s.get('jitter') === true && s.get('taa.blend') === 0.9 && s.get('ao.enabled') === true && s.get('bloom.enabled') === true);
   s.set('taa.blend', 0.8);
   check("set('taa.blend') still reaches the live pass", s.taaPass.blend === 0.8 && s.taaOptions.blend === 0.8);
+  check("taa.ao: off by default; set('taa.ao') reaches the live pass, linked to the AO pass", s.taaPass.ao === false && (s.set('taa.ao', true), s.taaPass.ao === true && s.taaPass.aoPass === s.aoPass));
+  s.set('taa.ao', false);
 
   // SSR's march jitter (off by default since the TAA hook cannot converge it; requested here) only while TAA runs; ssr.jitter stays the request
   check('SSR jitter off by default (request and effect)', s.ssrPass.jitter === false && s.get('ssr.jitter') === false);

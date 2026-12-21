@@ -14,8 +14,7 @@
 import { AudioBus } from './AudioBus.js';
 import { noiseBuffer, loopSource, makeFilter, makeGain, chain, OscStack, LFO, NoiseVoice } from './Synth.js';
 import { CityAmbience } from './Ambience.js';
-
-function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
+import { clamp } from '../core/mathDet.js';
 
 /**
  * @typedef {object} VehicleAudioState  what VehicleAudio.update reads each frame

@@ -19,7 +19,9 @@
 //   1 head, 2 tail/brake, 3 amber, 4 lit sign, 5/6 police red/blue; HD / mid use n +- d for a part that glows
 //   at 1 - 2d of its lamp, e.g. 2.35 = a tail-lamp rib at 30 %), aSurf (roughness, metalness, clearcoat).
 //   HD / mid pack these as aSurf4 (roughness, metalness, clear coat, paint) and aUvT (atlas u, v, tile code, aLamp).
-// Local frame: forward = -Z, up = +Y, right = +X, origin on the ground between the axles.
+// Local frame: forward = -Z, up = +Y, right = +X, origin on the ground at the middle of the body's length.
+// Types modelled in Blender join at run time (VehicleModel.js: loadVehicleModel -> registerVehicleType): the same API
+// and levels, built from their model files instead of BASE.
 //
 //   makeVehicleGeometry(type, { lod, livery }) -> THREE.BufferGeometry; LOD 0 / 1: a fresh clone (userData: tris, spec)
 //                                          livery (bus only): { lower, stripe } vertex materials ({ c, rough, metal, cc })
@@ -41,10 +43,9 @@
 //                                          glass (opt-in): the HD glass / lens material (blended, opacity in aSurf.y);
 //                                          hd (opt-in): reads the HD / mid packed layout + the atlas (see its JSDoc)
 import * as THREE from 'three';
-
-const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
-const lerp = (a, b, t) => a + (b - a) * t;
-const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+import { getLiveryAtlas, liveryUniforms, LIVERY_COLS, LIVERY_ROWS, LIVERY_CELLS, LIVERY_GUTTER } from './Liveries.js';
+import { releaseArray } from '../render/Memory.js';
+import { clamp, lerp, smoothstep, mulberry32 } from './geom.js';
 
 // ------------------------------------------------------------------ part builder (shared with furniture.js)
 /**
@@ -52,11 +53,27 @@ const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t 
  * { c: [r,g,b] linear, paint 0|1, lamp, rough, metal, cc (clearcoat), emit }.
  */
 export class PartBuilder {
-  constructor() { this.P = []; this.N = []; this.C = []; this.A = []; }
-  get triCount() { return this.P.length / 9; }
+  // growable Float64 buffers (doubles, so the values are those plain arrays held), read as exact-length views; the old
+  // copy handed back at once when one grows (Atlanta's traffic: 0.4 GB of them at load)
+  constructor() { this.n = 0; this._cap = 0; this._fn = [0, 0, 1]; this._grow(256); }
+  _grow(cap) {
+    this._cap = cap;
+    for (const [k, w] of this._widths()) { const a = new Float64Array(cap * w), old = this['_' + k]; if (old) { a.set(old); releaseArray(old); } this['_' + k] = a; }
+  }
+  _widths() { return [['P', 3], ['N', 3], ['C', 3], ['A', 6]]; }
+  /** Its arrays handed back at once (packed: nothing reads the builder again). */
+  release() { for (const [k] of this._widths()) releaseArray(this['_' + k]); }
+  get P() { return this._P.subarray(0, this.n * 3); }
+  get N() { return this._N.subarray(0, this.n * 3); }
+  get C() { return this._C.subarray(0, this.n * 3); }
+  get A() { return this._A.subarray(0, this.n * 6); }
+  get triCount() { return this.n / 3; }
   _v(p, n, m) {
-    this.P.push(p[0], p[1], p[2]); this.N.push(n[0], n[1], n[2]); this.C.push(m.c[0], m.c[1], m.c[2]);
-    this.A.push(m.paint || 0, m.lamp || 0, m.rough ?? 0.5, m.metal ?? 0, m.cc ?? 0, m.emit ?? 0);
+    if (this.n === this._cap) this._grow(this._cap * 2);
+    const i = this.n * 3, j = this.n * 6, P = this._P, N = this._N, C = this._C, A = this._A;
+    P[i] = p[0]; P[i + 1] = p[1]; P[i + 2] = p[2]; N[i] = n[0]; N[i + 1] = n[1]; N[i + 2] = n[2]; C[i] = m.c[0]; C[i + 1] = m.c[1]; C[i + 2] = m.c[2];
+    A[j] = m.paint || 0; A[j + 1] = m.lamp || 0; A[j + 2] = m.rough ?? 0.5; A[j + 3] = m.metal ?? 0; A[j + 4] = m.cc ?? 0; A[j + 5] = m.emit ?? 0;
+    this.n++;
   }
   /** Triangle; with vertex normals the winding is fixed to agree with them, else flat & as given. */
   tri(a, b, c, m, na, nb, nc) {
@@ -66,9 +83,9 @@ export class PartBuilder {
     if (fl < 1e-10) return;
     fx /= fl; fy /= fl; fz /= fl;
     if (na) {
-      if (fx * (na[0] + nb[0] + nc[0]) + fy * (na[1] + nb[1] + nc[1]) + fz * (na[2] + nb[2] + nc[2]) < 0) { [b, c] = [c, b]; [nb, nc] = [nc, nb]; }
+      if (fx * (na[0] + nb[0] + nc[0]) + fy * (na[1] + nb[1] + nc[1]) + fz * (na[2] + nb[2] + nc[2]) < 0) { const t = b, tn = nb; b = c; c = t; nb = nc; nc = tn; }
       this._v(a, na, m); this._v(b, nb, m); this._v(c, nc, m);
-    } else { const n = [fx, fy, fz]; this._v(a, n, m); this._v(b, n, m); this._v(c, n, m); }
+    } else { const n = this._fn; n[0] = fx; n[1] = fy; n[2] = fz; this._v(a, n, m); this._v(b, n, m); this._v(c, n, m); }
   }
   /** Quad a-b-c-d with an outward normal hint n (flat). */
   quad(a, b, c, d, m, n) {
@@ -80,17 +97,18 @@ export class PartBuilder {
     const M = matrix || new THREE.Matrix4(), NM = new THREE.Matrix3().getNormalMatrix(M);
     const v = new THREE.Vector3(), n = new THREE.Vector3();
     const cnt = idx ? idx.count : pos.count;
-    const P = [], Nn = [];
-    for (let i = 0; i < cnt; i++) {
-      const k = idx ? idx.getX(i) : i;
-      v.fromBufferAttribute(pos, k).applyMatrix4(M); P.push([v.x, v.y, v.z]);
-      if (nor) { n.fromBufferAttribute(nor, k).applyMatrix3(NM).normalize(); Nn.push([n.x, n.y, n.z]); }
-    }
+    // one triangle at a time into six scratch vertices (no array per vertex)
+    const P = [[0, 0, 0], [0, 0, 0], [0, 0, 0]], Nn = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
     for (let i = 0; i + 2 < cnt; i += 3) {
-      const m = typeof mat === 'function' ? mat(i / 3, P[i], P[i + 1], P[i + 2]) : mat;
+      for (let j = 0; j < 3; j++) {
+        const k = idx ? idx.getX(i + j) : i + j;
+        v.fromBufferAttribute(pos, k).applyMatrix4(M); v.toArray(P[j]);
+        if (nor) n.fromBufferAttribute(nor, k).applyMatrix3(NM).normalize().toArray(Nn[j]);
+      }
+      const m = typeof mat === 'function' ? mat(i / 3, P[0], P[1], P[2]) : mat;
       if (!m) continue;
-      if (nor) this.tri(P[i], P[i + 1], P[i + 2], m, Nn[i], Nn[i + 1], Nn[i + 2]);
-      else this.tri(P[i], P[i + 1], P[i + 2], m);
+      if (nor) this.tri(P[0], P[1], P[2], m, Nn[0], Nn[1], Nn[2]);
+      else this.tri(P[0], P[1], P[2], m);
     }
     return this;
   }
@@ -173,7 +191,7 @@ export class PartBuilder {
    * 'furniture': aSurf(rough, metal, emit, paint).
    */
   build(layout = 'vehicle') {
-    const n = this.P.length / 3;
+    const n = this.n;
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.P, 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(this.N, 3));
@@ -439,7 +457,7 @@ function buildCar(B, s, lod) {
     const yb = Math.max(botF(f), archY(z));
     let ym = Math.min(top, belt), yt = Math.max(top, ym);
     if (f < Z.cowl - 0.005 || f > Z.deck + 0.003) { ym = top; yt = top; }
-    const k = sstep(0.015, 0.28, yt - ym);
+    const k = smoothstep(0.015, 0.28, yt - ym);
     const hw = planF(f) * hwMax, hwT = hw * s.roofW, H = Math.max(0.02, ym - yb);
     const p = [[hw * 0.93, yb], [hw * 0.995, yb + 0.34 * H], [hw, yb + 0.74 * H], [hw * 0.955, ym - 0.012 * Math.min(1, H / 0.1)]];
     if (s.bed && f >= s.bed - 1e-4) {
@@ -590,7 +608,7 @@ function buildBoxTruck(B, s, lod) {
     const yb = Math.max(botF(g), archY(z));
     let ym = Math.min(top, belt), yt = Math.max(top, ym);
     if (g < Z.cowl - 0.005) { ym = top; yt = top; }
-    const k = sstep(0.015, 0.3, yt - ym);
+    const k = smoothstep(0.015, 0.3, yt - ym);
     const hw = planF(g) * hwc, hwT = hw * s.roofW, H = Math.max(0.02, ym - yb);
     const p = [[hw * 0.96, yb], [hw * 0.995, yb + 0.34 * H], [hw, yb + 0.74 * H], [hw * 0.985, ym - 0.01]];
     const wbX = lerp(hw * 0.75, lerp(hw * 0.97, hwT, 0.3), k), wbY = lerp(ym + 0.01, ym + 0.02, k);
@@ -785,8 +803,7 @@ let _atlas = null;
 export function getVehicleAtlas() {
   if (_atlas) return _atlas;
   const N = 512, T = 128, D = new Uint8Array(N * N * 4);
-  let seed = 0x9e3779b9;
-  const rnd = () => { seed |= 0; seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const rnd = mulberry32(0x9e3779b9);
   const tileNoise = (P) => { const g = Array.from({ length: P * P }, rnd); return (u, v) => { // tileable smooth value noise, period 1
     const x = u * P, y = v * P, i = Math.floor(x), j = Math.floor(y), fx = x - i, fy = y - j, sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
     const G = (a, b) => g[((b % P + P) % P) * P + ((a % P + P) % P)];
@@ -848,8 +865,11 @@ export function getVehicleAtlas() {
  * PartBuilder that also records aUv (box-mapped metres by the triangle's dominant axis, or `uv(p, n, id)` when set)
  * and aTex (atlas tile, tiles per unit) per vertex, from the material's tex / ts or the TEXOF table.
  */
-class TexBuilder extends PartBuilder {
-  constructor() { super(); this.U = []; this.X = []; this.uv = null; this._ax = 2; this._uvq = null; }
+export class TexBuilder extends PartBuilder {
+  constructor() { super(); this.uv = null; this._ax = 2; this._uvq = null; }
+  _widths() { return [...super._widths(), ['U', 2], ['X', 2]]; }
+  get U() { return this._U.subarray(0, this.n * 2); }
+  get X() { return this._X.subarray(0, this.n * 2); }
   tri(a, b, c, m, na, nb, nc) {
     const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
     const fx = Math.abs(uy * vz - uz * vy), fy = Math.abs(uz * vx - ux * vz), fz = Math.abs(ux * vy - uy * vx);
@@ -868,12 +888,13 @@ class TexBuilder extends PartBuilder {
     this._uvq = null;
   }
   _v(p, n, m) {
+    const i = this.n * 2;
     super._v(p, n, m);
     const t = texOf(m);
     let u = 0, v = 0;
-    const q = this._uvq && this._uvq.find((e) => e.src === p);
+    const Q = this._uvq, q = Q && (Q[0].src === p ? Q[0] : Q[1].src === p ? Q[1] : Q[2].src === p ? Q[2] : null);
     if (q) { u = q[0]; v = q[1]; } else if (t) { const ax = this._ax; u = ax === 0 ? p[2] : p[0]; v = ax === 1 ? p[2] : p[1]; }
-    this.U.push(u, v); this.X.push(t ? t[0] : -1, t ? t[1] : 0);
+    const U = this._U, X = this._X; U[i] = u; U[i + 1] = v; X[i] = t ? t[0] : -1; X[i + 1] = t ? t[1] : 0;
   }
 }
 
@@ -930,7 +951,13 @@ const TEXOF = new Map([
   [HM.tread, [1, 1]], [HM.groove, [1, 1]], [HM.sidewall, [2, 1]], [HM.disc, [3, 1]], [HM.lensHead, [4, 40]], [HM.lensAmber, [4, 40]],
   [HM.headRefl, [5, 45]], [HM.bowl, [5, 60]], [HM.lensTail, [5, 40]], [HM.plate, [8, 1]],
 ]);
-const texOf = (m) => (m.tex != null ? [m.tex, m.ts ?? 1] : TEXOF.get(m) || null);
+const TEXM = new WeakMap(); // one [tex, ts] per material with its own tex (texOf runs per vertex)
+const texOf = (m) => {
+  if (m.tex == null) return TEXOF.get(m) || null;
+  let t = TEXM.get(m);
+  if (!t || t[0] !== m.tex || t[1] !== (m.ts ?? 1)) TEXM.set(m, (t = [m.tex, m.ts ?? 1]));
+  return t;
+};
 const v2n = (x, y) => { const l = Math.hypot(x, y) || 1; return [x / l, y / l]; };
 const bz2 = (a, b, c, t) => { const u = 1 - t; return [u * u * a[0] + 2 * u * t * b[0] + t * t * c[0], u * u * a[1] + 2 * u * t * b[1] + t * t * c[1]]; };
 const bz3 = (a, b, c, d, t) => {
@@ -970,10 +997,10 @@ function carFrame(s) {
     const f = fr(z), top = topF(f), belt = beltF(f), ybs = botF(f), yb = Math.max(ybs, archY(z));
     let ym = Math.min(top, belt), yt = Math.max(top, ym);
     if (f < Z.cowl - 0.005 || f > Z.deck + 0.003) { ym = top; yt = top; }
-    const k = sstep(0.015, 0.28, yt - ym);
+    const k = smoothstep(0.015, 0.28, yt - ym);
     // HD: the glass reaches its full width sooner where the greenhouse meets the hood / deck (broad windscreen and
     // rear window bases instead of LOD 0's wedge); heights (and so every silhouette) are buildCar's
-    const kx = sstep(0, 0.1, yt - ym);
+    const kx = smoothstep(0, 0.1, yt - ym);
     const hw = planF(f) * hwMax, hwT = hw * s.roofW, H = Math.max(0.02, ym - yb), Hn = Math.max(0.02, ym - ybs);
     const p = [[hw * 0.93, yb], [hw * 0.995, yb + 0.34 * H], [hw, yb + 0.74 * H], [hw * 0.955, ym - 0.012 * Math.min(1, H / 0.1)]];
     const bed = !!(s.bed && f >= s.bed - 1e-4);
@@ -1023,8 +1050,8 @@ function hdSection(K, s, lay, lo = false) {
     c[1] = Math.max(yRs, c[0] + fw[0] + fw[1] + gap); c[2] = Math.max(yBt, c[1] + fw[1] + fw[2] + gap);
     c[2] = Math.min(c[2], top - fw[2] - gap); c[1] = Math.min(c[1], c[2] - fw[2] - fw[1] - gap); c[0] = Math.min(c[0], c[1] - fw[1] - fw[0] - gap);
     const door = f > lay.door0 && f < lay.door1 ? 1 : 0, bump = f < lay.bumpF || f > lay.bumpR ? 1 : 0;
-    const rsOn = sstep(yQ + 0.006, yQ + 0.02, c[1] - fw[1]);
-    const dDb = 0.0032 * door * sstep(yQ + 0.002, yQ + 0.01, c[0] - fw[0]);
+    const rsOn = smoothstep(yQ + 0.006, yQ + 0.02, c[1] - fw[1]);
+    const dDb = 0.0032 * door * smoothstep(yQ + 0.002, yQ + 0.01, c[0] - fw[0]);
     // over an arch the side points spread evenly over the band left above the lip (w: how far the lip has risen)
     let yPrev = yQ, rank = 0;
     const wA = clamp((yQ - yQn) / 0.1, 0, 1);
@@ -1068,8 +1095,8 @@ function hdSection(K, s, lay, lo = false) {
     add(P7, '-');
     // arch flares: the side below the character line bulges out around the arches
     let fl = 0;
-    for (const za of [zF, zR]) fl = Math.max(fl, sstep(rA + 0.22, rA - 0.02, Math.abs(st.zq - za)));
-    if (fl > 0 && !bed) for (let j = 0; j < idx.P2; j++) P[j][0] += 0.004 * fl * sstep(y2 + 0.005, y2 - 0.2, P[j][1]);
+    for (const za of [zF, zR]) fl = Math.max(fl, smoothstep(rA + 0.22, rA - 0.02, Math.abs(st.zq - za)));
+    if (fl > 0 && !bed) for (let j = 0; j < idx.P2; j++) P[j][0] += 0.004 * fl * smoothstep(y2 + 0.005, y2 - 0.2, P[j][1]);
     // where the character line lifts over an arch (eyebrow) its crease softens to a smooth normal: no lumps at the lip
     const soft = clamp((y2 - a.y2n) / 0.03, 0, 1);
     // offsets along the section normal: features, the station's V-groove, the rolled-end inset
@@ -1372,7 +1399,7 @@ function buildCarHD(s, lo = false) {
   const c3 = Math.cos(3 * Math.PI / 180), c9 = Math.cos(9 * Math.PI / 180);
   for (let i = 0; i < S; i++) for (const j of dups) for (const [ka, kb] of [[j, j + 1], [NR - 1 - j, NR - 2 - j]]) {
     const na = NN[i][ka], nb = NN[i][kb], d = na[0] * nb[0] + na[1] * nb[1] + na[2] * nb[2];
-    const t = sstep(c3, c9, d) * (j === idx.P2 ? 1 - secs[i].soft : 1); // 0 = blend fully, 1 = keep hard
+    const t = smoothstep(c3, c9, d) * (j === idx.P2 ? 1 - secs[i].soft : 1); // 0 = blend fully, 1 = keep hard
     if (t >= 1) continue;
     const avg = [na[0] + nb[0], na[1] + nb[1], na[2] + nb[2]];
     const al = Math.hypot(...avg) || 1;
@@ -1813,7 +1840,9 @@ function plate(B, x, y, z, dir) { // the number, frame and band come from the at
  * uint16 (normalized), aSurf4 uint8 (normalized: roughness, metalness, clear coat, paint), aUvT float32 (atlas u, v,
  * tile + 1 + 32 x tiles per unit, aLamp). 41 B per unique vertex (a non-indexed layout: 72 B per triangle corner).
  * Five vertex attributes, so an instanced draw with colour, brake and previous matrices stays within 16: read only
- * by createVehicleMaterial({ hd: true }). Groups: [start, count] in indices.
+ * by createVehicleMaterial({ hd: true }). Groups: [start, count] in indices. An entry with a wheel code `w` (2 front
+ * wheel, 3 rear wheel, 4 front caliper) adds a sixth, aWheel int16 (its translation `t` in cm, w): the traffic's HD
+ * level turns those parts about their hub (Traffic.js patchWheels; 0 elsewhere).
  */
 function packGeometry(list) {
   let n = 0; for (const { B } of list) n += B.P.length / 3;
@@ -1823,8 +1852,9 @@ function packGeometry(list) {
   let cap = 1; while (cap < n * 2) cap <<= 1;
   const table = new Int32Array(cap).fill(-1), mask = cap - 1, q = new Int32Array(19), f32 = new Float32Array(1), i32 = new Int32Array(f32.buffer);
   const fb = (v) => { f32[0] = v; return i32[0]; };
+  const wh = list.some((e) => e.w) ? new Int16Array(n * 4) : null;
   let u = 0, o = 0;
-  for (const { B, t } of list) {
+  for (const { B, t, w = 0 } of list) {
     const P = B.P, N = B.N, C = B.C, A = B.A, U = B.U, X = B.X, m = P.length / 3, tx0 = t ? t[0] : 0, ty0 = t ? t[1] : 0, tz0 = t ? t[2] : 0;
     for (let i = 0; i < m; i++, o++) {
       const k = i * 3, a = i * 6;
@@ -1833,9 +1863,9 @@ function packGeometry(list) {
       q[6] = Math.round(clamp(C[k], 0, 1) * 65535); q[7] = Math.round(clamp(C[k + 1], 0, 1) * 65535); q[8] = Math.round(clamp(C[k + 2], 0, 1) * 65535);
       q[9] = A[a] ? 255 : 0; q[10] = fb(A[a + 1]);
       q[11] = Math.round(clamp(A[a + 2], 0, 1) * 255); q[12] = Math.round(clamp(A[a + 3], 0, 1) * 255); q[13] = Math.round(clamp(A[a + 4], 0, 1) * 255);
-      q[14] = U ? fb(U[i * 2]) : 0; q[15] = U ? fb(U[i * 2 + 1]) : 0; q[16] = X ? X[i * 2] : -1; q[17] = X ? Math.round(X[i * 2 + 1]) : 0;
+      q[14] = U ? fb(U[i * 2]) : 0; q[15] = U ? fb(U[i * 2 + 1]) : 0; q[16] = X ? X[i * 2] : -1; q[17] = X ? Math.round(X[i * 2 + 1]) : 0; q[18] = w;
       let h = 2166136261;
-      for (let j = 0; j < 18; j++) h = Math.imul(h ^ q[j], 16777619);
+      for (let j = 0; j < 19; j++) h = Math.imul(h ^ q[j], 16777619);
       h &= mask;
       let found = -1;
       for (;;) {
@@ -1844,7 +1874,8 @@ function packGeometry(list) {
         const e3 = e * 3, e2 = e * 2;
         if (posI[e3] === q[0] && posI[e3 + 1] === q[1] && posI[e3 + 2] === q[2] && nor[e3] === q[3] && nor[e3 + 1] === q[4] && nor[e3 + 2] === q[5]
           && col[e3] === q[6] && col[e3 + 1] === q[7] && col[e3 + 2] === q[8] && pai[e] === q[9] && lamI[e] === q[10]
-          && sur[e3] === q[11] && sur[e3 + 1] === q[12] && sur[e3 + 2] === q[13] && uvI[e2] === q[14] && uvI[e2 + 1] === q[15] && tx[e2] === q[16] && tx[e2 + 1] === q[17]) { found = e; break; }
+          && sur[e3] === q[11] && sur[e3 + 1] === q[12] && sur[e3 + 2] === q[13] && uvI[e2] === q[14] && uvI[e2 + 1] === q[15] && tx[e2] === q[16] && tx[e2 + 1] === q[17]
+          && (!wh || wh[e * 4 + 3] === w)) { found = e; break; }
         h = (h + 1) & mask;
       }
       if (found < 0) {
@@ -1853,6 +1884,7 @@ function packGeometry(list) {
         posI[e3] = q[0]; posI[e3 + 1] = q[1]; posI[e3 + 2] = q[2]; nor[e3] = q[3]; nor[e3 + 1] = q[4]; nor[e3 + 2] = q[5];
         col[e3] = q[6]; col[e3 + 1] = q[7]; col[e3 + 2] = q[8]; pai[found] = q[9]; lamI[found] = q[10];
         sur[e3] = q[11]; sur[e3 + 1] = q[12]; sur[e3 + 2] = q[13]; uvI[e2] = q[14]; uvI[e2 + 1] = q[15]; tx[e2] = q[16]; tx[e2 + 1] = q[17];
+        if (w) { const e4 = found * 4; wh[e4] = Math.round(tx0 * 100); wh[e4 + 1] = Math.round(ty0 * 100); wh[e4 + 2] = Math.round(tz0 * 100); wh[e4 + 3] = w; }
       }
       index[o] = found;
     }
@@ -1870,6 +1902,7 @@ function packGeometry(list) {
   }
   g.setAttribute('aSurf4', new THREE.BufferAttribute(s4, 4, true));
   g.setAttribute('aUvT', new THREE.BufferAttribute(ut, 4));
+  if (wh) g.setAttribute('aWheel', new THREE.BufferAttribute(wh.slice(0, u * 4), 4));
   g.setIndex(new THREE.BufferAttribute(u > 65535 ? index : new Uint16Array(index), 1));
   g.computeBoundingBox(); g.computeBoundingSphere();
   g.userData.tris = n / 3;
@@ -1885,6 +1918,7 @@ const HD_TYPES = new Set(['sedan', 'hatchback', 'suv', 'pickup', 'minivan', 'pol
 const _hdCache = new Map();
 /** HD ('hd') or mid ('mid') builders of a type (not cached: the packed geometry is, see hdGeometry). */
 function hdBuild(type, level) {
+  if (MODELS.has(type)) return MODELS.get(type)(level);
   const s = BASE[type] || BASE.sedan;
   if (!HD_TYPES.has(type)) { // vans / box truck / bus: the LOD-0 build, no separate glass
     const Bq = new PartBuilder();
@@ -1904,9 +1938,12 @@ function hdGeometry(type, level = 'hd') {
   const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
   const r = hdBuild(type, level), spec = VEHICLE_SPECS[type] || VEHICLE_SPECS.sedan;
   const opaque = [{ B: r.B }, { B: r.I }];
-  if (r.wheels) for (const k of ['FL', 'FR', 'RL', 'RR']) opaque.push({ B: r.wheels[k], t: r.pivots[k] }, { B: r.calipers[k], t: r.pivots[k] });
+  // the HD level's wheels and front calipers carry their hub (aWheel): the traffic rolls and steers them
+  const wc = (k, cal) => (level === 'mid' ? 0 : k[0] === 'F' ? (cal ? 4 : 2) : cal ? 0 : 3);
+  if (r.wheels) for (const k of ['FL', 'FR', 'RL', 'RR']) opaque.push({ B: r.wheels[k], t: r.pivots[k], w: wc(k, false) }, { B: r.calipers[k], t: r.pivots[k], w: wc(k, true) });
   let nO = 0; for (const { B } of opaque) nO += B.P.length / 3;
   g = packGeometry([...opaque, { B: r.G }]);
+  for (const { B } of [...opaque, { B: r.G }]) B.release(); // (Atlanta's desktop traffic: 0.3 GB at ready otherwise)
   if (level !== 'mid') { g.addGroup(0, nO, 0); g.addGroup(nO, g.index.count - nO, 1); }
   g.userData.spec = spec; g.userData.type = type; g.userData.lod = level;
   g.userData.glassTris = r.G.triCount; g.userData.shared = true;
@@ -1935,8 +1972,8 @@ export function makeVehicleGeometry(type, opts = {}) {
   let g = _cache.get(key);
   if (!g) {
     const s = BASE[type] || BASE.sedan;
-    const B = new PartBuilder();
-    if (type === 'bus') buildBus(B, s, lod, livery || DEFAULT_BUS_LIVERY);
+    const B = MODELS.has(type) ? MODELS.get(type)('far').B : new PartBuilder();
+    if (MODELS.has(type)) { /* the model's far level (VehicleModel.js) */ } else if (type === 'bus') buildBus(B, s, lod, livery || DEFAULT_BUS_LIVERY);
     else if (type === 'boxtruck') buildBoxTruck(B, s, lod);
     else buildCar(B, s, lod);
     g = B.build('vehicle');
@@ -1951,6 +1988,22 @@ export function makeVehicleGeometry(type, opts = {}) {
 
 /** Types with a real HD build (the others' HD level is their LOD 0 with an empty glass group). */
 export const VEHICLE_HD_TYPES = [...HD_TYPES];
+
+const MODELS = new Map();
+/**
+ * Add a type built outside this file (VehicleModel.js does it for a Blender car): from then on VEHICLE_SPECS,
+ * VEHICLE_TYPES, VEHICLE_HD_TYPES, makeVehicleGeometry (LOD 0 / 1 = its 'far' level) and makeVehicleParts know it.
+ * @param {string} type
+ * @param {{L: number, W: number, H: number, Hc: number, WB: number, wheelR: number, track: number, ohF: number}} spec
+ * @param {(level: 'hd'|'mid'|'far') => any} build  fresh builders { B, G, I, wheels, calipers, pivots, reverse } per call
+ */
+export function registerVehicleType(type, spec, build) {
+  VEHICLE_SPECS[type] = spec;
+  MODELS.set(type, build);
+  HD_TYPES.add(type);
+  for (const list of [VEHICLE_TYPES, VEHICLE_HD_TYPES]) if (!list.includes(type)) list.push(type);
+  for (const c of [_cache, _hdCache]) for (const k of [...c.keys()]) if (k.startsWith(`${type}:`)) c.delete(k);
+}
 
 /**
  * HD car as separate geometries for a drivable / hero car (built fresh on every call, not cached: the caller owns
@@ -1972,7 +2025,7 @@ export function makeVehicleParts(type, opts = {}) {
   const out = {
     body: one(r.B), glass: one(r.G), interior: one(r.I), wheels, calipers: bw(r.calipers),
     pivots: r.pivots ? Object.fromEntries(Object.entries(r.pivots).map(([k, p]) => [k, new THREE.Vector3(p[0], p[1], p[2])])) : null,
-    spec: VEHICLE_SPECS[type] || VEHICLE_SPECS.sedan,
+    spec: VEHICLE_SPECS[type] || VEHICLE_SPECS.sedan, reverse: r.reverse || null,
   };
   out.tris = [out.body, out.glass, out.interior, ...Object.values(wheels || {}), ...Object.values(out.calipers || {})].reduce((a, g) => a + g.userData.tris, 0);
   out.buildMs = (typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0;
@@ -2007,7 +2060,9 @@ export function pickVehicleColor(rnd, kind = 'car', out = new THREE.Color()) {
 
 // ------------------------------------------------------------------ material
 /**
- * Clearcoated paint, glass and lamps from the vertex attributes. userData.u.uDark (0..1) scales lamps.
+ * Clearcoated paint, glass and lamps from the vertex attributes. userData.u.uDark (0..1) scales lamps. An instance
+ * colour whose red is over 2 carries a van livery (Liveries.js liveryColor: red = paint + 2 x (cell + 1)): `Livery`
+ * faces sample that atlas cell (hd) or take its average colour (LOD 0 / far, attribute aLivery).
  * @param {{brake?: boolean, lamps?: boolean, glass?: boolean, hd?: boolean, envIntensity?: number|null}} [o] brake: per-instance `aBrake` drives brake-light intensity;
  *        lamps: false = parked cars (no lit lamps)
  * @param {boolean} [o.glass] opt-in: the HD glass / lens material (geometry group 1 of the HD level, makeVehicleParts
@@ -2027,9 +2082,10 @@ export function createVehicleMaterial({ brake = true, lamps = true, glass = fals
   if (envIntensity != null) m.envMapIntensity = envIntensity;
   const u = { uDark: { value: 0 } };
   if (hd) u.tVehAtlas = { value: getVehicleAtlas() };
+  getLiveryAtlas(); // drawn here once a van body registered (Liveries.js); shared uniforms
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uDark = u.uDark;
-    if (hd) sh.uniforms.tVehAtlas = u.tVehAtlas;
+    if (hd) { sh.uniforms.tVehAtlas = u.tVehAtlas; sh.uniforms.tLivery = liveryUniforms.tLivery; } else sh.uniforms.uLivAvg = liveryUniforms.uLivAvg;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
 attribute float aPaint; attribute float aLamp; attribute vec3 aSurf;${brake ? '\nattribute float aBrake;' : ''}
@@ -2046,7 +2102,9 @@ tintC = instanceColor.xyz;
 #ifdef USE_BATCHING_COLOR
 tintC = getBatchingColor( getIndirectIndex( gl_DrawID ) );
 #endif
-vColor = mix( vColor, vColor * tintC, aPaint );
+float livK = floor( tintC.r * 0.5 ); tintC.r -= 2.0 * livK; // a livery's atlas cell + 1 rides in the red (liveryColor)
+vColor = mix( vColor, vColor * tintC, aPaint );${hd ? '' : `
+if ( livK > 0.5 && aLivery.z > 0.5 ) vColor = uLivAvg[ int( livK ) - 1 ]; // far level: the livery's average colour`}
 vSurf = aSurf;
 vLampE = vec3( 0.0 );
 ${lamps ? `float brk = ${brake ? 'aBrake' : '0.0'};
@@ -2059,10 +2117,12 @@ else if ( aLamp > 5.5 ) vLampE = vec3( 0.08, 0.2, 1.0 ) * ( uDark * 0.5 );
 vLampE *= 1.0 - 2.0 * abs( aLamp - floor( aLamp + 0.5 ) ); // HD: code n +- d glows at 1 - 2d (integer codes: x1)${hd ? `
 if ( aLamp > 1.5 && aLamp < 2.5 ) vLampE = vec3( 1.0, 0.25, 0.11 ) * vLampE.r * ( 1.1 + uDark * 1.3 ); // warm tail / brake light, into the bloom at night` : ''}` : ''}${hd ? `
 vTexP = vec3( aUv * aTex.y, aTex.x ); vObjPos = position; vPaint = aPaint;
+if ( livK > 0.5 && abs( aUvT.z - 992.0 ) < 0.5 ) { vTexP = vec3( aUv, -1.0 - livK ); vColor = vec3( 1.0 ); } // Livery faces: the cell
 vDirt = ( aLamp < 0.5 && aSurf.y < 0.95 && aTex.x > -0.5 ? 1.0 : 0.0 ) * ( 1.0 - smoothstep( 0.16, 0.52, position.y ) );` : ''}`);
     if (hd) sh.vertexShader = sh.vertexShader
       .replace('attribute float aPaint; attribute float aLamp; attribute vec3 aSurf;', 'attribute vec4 aSurf4; attribute vec4 aUvT;\n#define aPaint aSurf4.w\n#define aSurf aSurf4.xyz\n#define aUv aUvT.xy\n#define aLamp aUvT.w\n#define aTex vec2( mod( aUvT.z, 32.0 ) - 1.0, floor( aUvT.z / 32.0 ) )')
       .replace('#include <common>', '#include <common>\nvarying vec3 vTexP; varying vec3 vObjPos; varying float vPaint; varying float vDirt;');
+    else sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\nattribute vec3 aLivery; uniform vec3 uLivAvg[ ${LIVERY_CELLS} ];`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vLampE; varying vec3 vSurf;')
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vSurf.x;')
@@ -2071,7 +2131,12 @@ vDirt = ( aLamp < 0.5 && aSurf.y < 0.95 && aTex.x > -0.5 ? 1.0 : 0.0 ) * ( 1.0 -
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vLampE;');
     if (hd) sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
-uniform sampler2D tVehAtlas; varying vec3 vTexP; varying vec3 vObjPos; varying float vPaint; varying float vDirt;
+uniform sampler2D tVehAtlas; uniform sampler2D tLivery; varying vec3 vTexP; varying vec3 vObjPos; varying float vPaint; varying float vDirt;
+vec4 vehLivery( float cell, vec2 uv, vec2 gx, vec2 gy ) { // the cell's band (v: 0 rear, 1 right, 2 left; Liveries.js)
+  float k = clamp( floor( uv.y * 3.0 ), 0.0, 2.0 ); vec2 f = clamp( vec2( uv.x, uv.y * 3.0 - k ), 0.0, 1.0 );
+  vec2 c = vec2( mod( cell, ${LIVERY_COLS}.0 ), floor( cell / ${LIVERY_COLS}.0 ) ), s = vec2( ${(1 - 2 * LIVERY_GUTTER[0]).toFixed(4)} / ${LIVERY_COLS}.0, -${(1 - 2 * LIVERY_GUTTER[1]).toFixed(4)} / ${LIVERY_ROWS}.0 );
+  vec2 p = vec2( ( c.x + ${LIVERY_GUTTER[0]} + f.x * ${(1 - 2 * LIVERY_GUTTER[0]).toFixed(4)} ) / ${LIVERY_COLS}.0, ( c.y + ( 2.0 - k + ${LIVERY_GUTTER[1]} + ( 1.0 - f.y ) * ${(1 - 2 * LIVERY_GUTTER[1]).toFixed(4)} ) / 3.0 ) / ${LIVERY_ROWS}.0 );
+  return vec4( textureGrad( tLivery, p, gx * s, gy * s ).rgb * 0.25, 0.5 ); }
 float vehNoise( vec3 p ) { vec3 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f );
   float a = fract( sin( dot( i, vec3( 12.99, 78.23, 37.71 ) ) ) * 43758.5 ), b = fract( sin( dot( i + vec3( 1, 0, 0 ), vec3( 12.99, 78.23, 37.71 ) ) ) * 43758.5 );
   float c = fract( sin( dot( i + vec3( 0, 0, 1 ), vec3( 12.99, 78.23, 37.71 ) ) ) * 43758.5 ), d = fract( sin( dot( i + vec3( 1, 0, 1 ), vec3( 12.99, 78.23, 37.71 ) ) ) * 43758.5 );
@@ -2084,7 +2149,7 @@ vec3 vehBump( vec3 n, float h, vec3 sx, vec3 sy, float fd ) { vec2 dh = vec2( dF
       .replace('#include <color_fragment>', `#include <color_fragment>
 float vehId = floor( vTexP.z + 0.5 );
 vec2 vehGx = dFdx( vTexP.xy ), vehGy = dFdy( vTexP.xy );
-vec4 vehT = vehId > -0.5 ? vehTile( vehId, vTexP.xy, vehGx, vehGy ) : vec4( 0.25, 0.25, 0.25, 0.5 );
+vec4 vehT = vehId > -0.5 ? vehTile( vehId, vTexP.xy, vehGx, vehGy ) : vehId < -1.5 ? vehLivery( -2.0 - vehId, vTexP.xy, vehGx, vehGy ) : vec4( 0.25, 0.25, 0.25, 0.5 );
 diffuseColor.rgb *= vehT.rgb * 4.0;
 float vehBs = vehId < -0.5 ? 0.0 : vehId < 0.5 ? 0.00003 : vehId < 1.5 ? 0.002 : vehId < 2.5 ? 0.0006 : vehId < 3.5 ? 0.0002 : vehId < 5.5 ? 0.0005 : vehId < 7.5 ? 0.00025 : vehId < 8.5 ? 0.0005 : 0.0;
 float vehH = vehT.a * vehBs;

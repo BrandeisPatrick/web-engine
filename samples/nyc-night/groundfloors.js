@@ -315,7 +315,8 @@ export function buildGroundFloors(o) {
       }
     } else {
       // roller shutter: housing, guide rails, slats, bottom rail with a handle and padlock boxes
-      const a = s0 + 0.32, b = s1 - 0.32, yH = yG - 0.3, oS = 0.27, sc = lin(R() < 0.6 ? '#7a7c7a' : R() < 0.5 ? '#5a6062' : '#6a5a48');
+      const a = s0 + 0.32, b = s1 - 0.32, yH = yG - 0.3, oS = 0.27, r = R(), r2 = r < 0.6 ? 0 : R(); // bare steel, or painted
+      const sc = lin(r < 0.6 ? (r < 0.3 ? '#8a8c8a' : '#6e7476') : r2 < 0.25 ? '#3f5e4a' : r2 < 0.5 ? '#6e3a32' : r2 < 0.75 ? '#3a4c6a' : '#8a7244');
       box(K, F, a, b, yH, yG, 0, 0.38, sc.map((v) => v * 0.8), MAT.steel, 'fb');
       box(K, F, a, a + 0.07, g, yH, 0.2, 0.36, sc.map((v) => v * 0.7), MAT.steel, 'flr'); box(K, F, b - 0.07, b, g, yH, 0.2, 0.36, sc.map((v) => v * 0.7), MAT.steel, 'flr');
       K.quad(F.P(a + 0.07, g + 0.1, oS), F.P(b - 0.07, g + 0.1, oS), F.P(b - 0.07, yH, oS), F.P(a + 0.07, yH, oS), F.N, sc.map((v) => v * (0.75 + 0.25 * R())), MAT.slats);

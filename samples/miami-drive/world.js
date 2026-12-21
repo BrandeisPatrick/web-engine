@@ -8,9 +8,10 @@
 //     + marquees, each name invented, drawn on a canvas atlas), a sand beach east of the boardwalk with lifeguard huts,
 //     tall coconut palms along the beach, glossy wet-look asphalt (puddle mask over the road material's roughness);
 //     option decoTrim: false leaves the hotels' eyebrows / porches / lobbies to buildings.js (the neon stays put)
-//   - extra lights: the plugin owns a slot list after the lamps in the world's ClusteredLights (desktop); neon,
-//     the car's lamps (car.js) and anything else register with `lights.set(...)` each frame. Phones (no clustered
-//     lights): neon and car tail-light glow are emissive + additive ground splashes only.
+//   - extra lights: neon, the Dune Road's lamp, the beach lamps and huts set slots 0..95 of the city kit's CityLights
+//     (samples/shared/city-lights.js: after the lamps in the world's ClusteredLights, desktop) each frame; the car
+//     (car.js) sets 100..106. Phones (no clustered lights): neon and car tail-light glow are emissive + additive ground
+//     splashes only.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { MapWorld } from '@vibe/engine/world';
@@ -31,10 +32,10 @@ const PASTEL = ['#f6b8c8', '#a9e5d0', '#9ed6e6', '#f7e39a', '#f7c39c', '#cdb7ee'
 const WHITE = ['#f6f1e6', '#efe8da', '#f9f6f0', '#e9e3d6', '#f2ece0'];
 export const DECO_ROADS = /^(Ocean Drive|Collins Avenue|Washington Avenue|Española Way|Espanola Way)$/;
 
-/** Hotel / diner names on the neon (invented). */
+/** Hotel / diner names on the neon (invented; tools/checks/names.mjs passes each). */
 export const NEON_NAMES = [
-  'AZURINE', 'CORALINE', 'MOONGLOW', 'SUNDIAL', 'VELVET TIDE', 'MARISOL', 'LA SIRENA', 'ORCHID', 'NEPTUNE', 'SEAGLASS',
-  'PALOMA', 'LUNA AZUL', 'STARFISH', 'TIDEWATER', 'BAHIA', 'SOLANA', 'MANGO', 'CABANA', 'HIBISCUS', 'MIRAMAR',
+  'AZURINE', 'CORALINE', 'MOONGLOW', 'SUNDIAL', 'VELVET HOUR', 'MARISOL', 'LA SIRENA', 'ORCHID', 'NEPTUNE', 'SEAGLASS',
+  'PALOMA', 'LUNA AZUL', 'SEA STAR', 'TIDEWATER', 'BAHIA', 'SOLEADO', 'GUAVA', 'CABANA', 'HIBISCUS', 'MIRAMAR',
 ];
 // the reference's palette: warm white, red and amber, with one accent (a rose pink) used sparingly
 const NEON_COLORS = [[1, 0.8, 0.58], [1, 0.16, 0.08], [1, 0.48, 0.12], [1, 0.8, 0.58], [1, 0.62, 0.3], [1, 0.16, 0.08], [1, 0.24, 0.42]];
@@ -90,26 +91,26 @@ export function prepareMiamiData(data) {
   return data;
 }
 
-/** MapWorld options for the tier (q = resolveQuality() settings). */
-export function miamiWorldOptions({ scene, renderer, map, q, timeOfDay, plugins, camera }) {
-  const W = q.world;
+/** MapWorld look options for the tier (q = resolveQuality() settings; the city kit adds the map, traffic, streaming, lights). */
+export function miamiWorldOptions({ q, plugins, camera }) {
   return {
-    scene, renderer,
-    data: { map, farlandUrl: false },
-    terrain: false,                                   // Miami Beach is flat (1-2 m): the flat ground is right
-    timeOfDay,
     atmosphere: {
       sun: MIAMI_SUN, timePresets: MIAMI_PRESETS, camera,
-      shadows: { ...q.shadows, near: 45, far: [200, 420, 650] },
+      shadows: { near: 45, far: [200, 420, 650], ...q.shadows }, // the tier's near (the city demos' desktop: 60) over 45
       cloudWind: [6, 2],
       // the dusk look: the afterglow stays the key light after sunset (warm, low, from the glow), soft clouds lit
       // by their relief toward the sun, and a warmer, brighter sky fill while the sun is low (engine options, off by default)
       twilightKey: { intensity: 0.9, elevation: 5 }, cloudStyle: 'lit', lowSunEnv: true,
     },
     pbrSize: q.textures.maxSize >= 2048 ? 1024 : 512,
+    roads: { bridgeRules: true }, // decks by the world standard (section 2); the map's designed places: map-edits.json
+    verge: true, // grass or concrete beside every road, kerbed islands behind the exits' gores (WORLD_STANDARD 6)
     // Ocean Drive between 8th and 9th Street, northbound (bake frame: x east, z south), the deco district
     spawn: { at: { x: 550.4, z: -9.6, heading: -0.1948, name: 'Ocean Drive' } },
-    buildings: { style: { oldProb: () => 0, victorianProb: () => 0, namedRe: /^$/ } },
+    // massing off: the district's buildings are buildings.js's (their own crowns, lobbies and roof plant); the engine's
+    // massing cost +0.2 ms on the chase pose, which is over its budget already. kit 'miami': the game loads the building
+    // kit (desktop), buildings.js places its Miami pieces (the engine's buildings take none of it)
+    buildings: { style: { oldProb: () => 0, victorianProb: () => 0, namedRe: /^$/, massing: false, kit: 'miami' } },
     props: {
       seed: 305,
       streets: {
@@ -120,58 +121,17 @@ export function miamiWorldOptions({ scene, renderer, map, q, timeOfDay, plugins,
     },
     vegetation: {
       rules: [{ road: () => true, species: 'palm', share: 0.86, other: 'round', radius: 40 }],
+      // the broadleaf trees a deep, muted green: the atlas's yellow-green leaves went lime under the warm dusk light
+      leafTint: { round: [0.14, 0.3, 0.22, 1] },
       mix: {
         residential: [['palm', 0.7], ['round', 0.3]], minor: [['palm', 0.75], ['round', 0.25]], major: [['palm', 0.9], ['round', 0.1]],
         osm: [['palm', 0.75], ['round', 0.25]], park: [['palm', 0.6], ['round', 0.4]], garden: [['palm', 0.7], ['round', 0.3]],
         open: [['palm', 0.7], ['round', 0.3]], forest: [['palm', 0.5], ['round', 0.5]],
       },
     },
-    traffic: W.traffic > 0 ? { count: W.traffic, seed: 11, hd: W.trafficHd || false } : false,
-    streaming: { radius: W.streamRadius, spawnRadius: Math.min(500, W.streamRadius) },
-    lights: q.lights.clustered ? {
-      clustered: true, clusteredRange: q.lights.clusteredRange,
-      cluster: { maxLights: 1024, zFar: 420, cutoff: q.lights.cutoff || 0 },
-    } : undefined,
     water: q.postfx.gbuffer ? { refraction: true } : undefined,
-    physics: true,
     plugins,
   };
-}
-
-// ------------------------------------------------------------------ extra lights (after the lamps in the cluster list)
-/**
- * A small list of demo lights written into world.clustered after the lamp lights every frame (the lamp pool owns
- * indices 0..pushed-1 and resets the count when it refills). Each slot: set(i, x, y, z, range, r, g, b) or
- * spot(i, ..., dx, dy, dz, cosInner, cosOuter); slots not set this frame are cleared.
- */
-export class ExtraLights {
-  constructor(max = 160) {
-    this.max = max; this.n = 0;
-    this.d = new Float32Array(max * 14); this.on = new Uint8Array(max); this.spotF = new Uint8Array(max);
-    this.base = 0; this.used = 0;
-  }
-  set(i, x, y, z, range, r, g, b) { const o = i * 14, d = this.d; d[o] = x; d[o + 1] = y; d[o + 2] = z; d[o + 3] = range; d[o + 4] = r; d[o + 5] = g; d[o + 6] = b; this.on[i] = 1; this.spotF[i] = 0; this.n = Math.max(this.n, i + 1); }
-  spot(i, x, y, z, range, r, g, b, dx, dy, dz, ci, co) { this.set(i, x, y, z, range, r, g, b); const o = i * 14, d = this.d; d[o + 7] = dx; d[o + 8] = dy; d[o + 9] = dz; d[o + 10] = ci; d[o + 11] = co; this.spotF[i] = 1; }
-  off(i) { this.on[i] = 0; }
-  /** Write into the cluster list after the lamps (call inside world.update, after the props). */
-  flush(world) {
-    const C = world.clustered;
-    if (!C || !world.props || !world.props.lightPool) return;
-    const base = world.props.lightPool.mode === 'clustered' ? world.props.lightPool.pushed : 0;
-    // clear what we wrote last frame beyond the lamps (if the lamp count shrank, the pool already reset them)
-    let k = base;
-    const d = this.d;
-    for (let i = 0; i < this.n; i++) {
-      if (!this.on[i]) continue;
-      const o = i * 14;
-      if (this.spotF[i]) C.setSpot(k, d[o], d[o + 1], d[o + 2], d[o + 3], d[o + 4], d[o + 5], d[o + 6], 2, d[o + 7], d[o + 8], d[o + 9], d[o + 10], d[o + 11]);
-      else C.setLight(k, d[o], d[o + 1], d[o + 2], d[o + 3], d[o + 4], d[o + 5], d[o + 6], 2);
-      k++;
-    }
-    for (let i = k; i < base + this.used; i++) C.clearLight(i);
-    this.used = k - base;
-    this.base = base;
-  }
 }
 
 // ------------------------------------------------------------------ neon signs (canvas atlas)
@@ -255,7 +215,7 @@ function signGeometry(list) {
 
 // ------------------------------------------------------------------ the plugin
 /**
- * @param {object} o  lights: ExtraLights | null (desktop), lod: 'high' | 'low', sand: loadTextureSet() result (or null)
+ * @param {object} o  lights: CityLights | null (desktop: samples/shared/city-lights.js, slots 0..95), lod: 'high' | 'low', sand: loadTextureSet() result (or null)
  */
 export function miamiPlugin(o = {}) {
   const lights = o.lights || null;
@@ -292,7 +252,7 @@ export function miamiPlugin(o = {}) {
       let nameI = 0;
       const pick = (seed) => NEON_COLORS[seed % NEON_COLORS.length];
       for (const b of data.buildings) {
-        if (!b.p || b.p.length < 3 || b.h > 40 || b.h < 6) continue;
+        if (!b.p || b.p.length < 3 || b.h > 40 || b.h < 6 || (b._lm && !b._lm.startsWith('miami-'))) continue; // not on a hand-built landmark
         const [cx, cz] = centroidOf(b.p);
         const dO = ocean.length ? distToPolylines(cx, cz, ocean).d : Infinity;
         const dS = strip.length ? distToPolylines(cx, cz, strip).d : Infinity;
@@ -469,7 +429,6 @@ export function miamiPlugin(o = {}) {
           const k = 12 * on; lights.set(i++, H.x, (H.y || 0) + 3.2, H.z, 9, k, k * 0.75, k * 0.45);
         }
         for (; i < 96; i++) lights.off(i);
-        lights.flush(world);
       }
     },
   };

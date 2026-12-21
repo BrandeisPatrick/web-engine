@@ -30,7 +30,7 @@ export function buildStructures(o) {
   const SQ = o.square, R2 = (o.radius ?? 650) ** 2;
   for (const b of world.data.buildings) {
     if (T.length >= (o.towers ?? 90)) break;
-    const p = b && b.p; if (!p || p.length < 4 || !(b.h > 14) || b.h > 75 || (b.mh || 0) > 0.5 || (o.skip && o.skip.has(b))) continue; // skip: crowns.js tops
+    const p = b && b.p; if (!p || p.length < 4 || !(b.h > 14) || b.h > 75 || (b.mh || 0) > 0.5 || b._lm || (o.skip && o.skip.has(b))) continue; // skip: crowns.js tops
     let cx = 0, cz = 0, minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
     for (const v of p) { cx += v[0]; cz += v[1]; minX = Math.min(minX, v[0]); maxX = Math.max(maxX, v[0]); minZ = Math.min(minZ, v[1]); maxZ = Math.max(maxZ, v[1]); }
     cx /= p.length; cz /= p.length;

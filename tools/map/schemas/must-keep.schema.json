@@ -1,0 +1,60 @@
+{
+  "title": "must-keep.json: what a city's design must not lose, judged on its baked map",
+  "v": 1,
+  "file": "samples/<page>/must-keep.json",
+  "writer": "by hand, from the city's design document (docs/cities/<city>.md section 1)",
+  "readers": "tools/checks/must-keep.mjs, samples/dev/map-inspect.js (feat/map-inspect, 1e2ffcf)",
+  "description": "docs/bigmaps/inspector.md (feat/map-inspect). Every item has an id (its number in the design document) and says. planned (true or the reason) marks a design target the map does not have yet: judged and printed, not failed.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "about": { "$ref": "#/definitions/text" },
+    "roads": { "type": "array", "items": { "$ref": "#/definitions/road" } },
+    "connections": { "type": "array", "items": { "$ref": "#/definitions/connection" } },
+    "places": { "type": "array", "items": { "$ref": "#/definitions/place" } }
+  },
+  "definitions": {
+    "id": { "type": "string", "pattern": "^[A-Za-z0-9]+$" },
+    "planned": { "type": ["boolean", "string"] },
+    "road": {
+      "description": "a road of that name is in the map, of one of class when given; with at, it passes within within m (15) of each place, and there: deck or not, crosses another road with no junction, one-way toward a compass point",
+      "type": "object", "required": ["id", "says", "name"], "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/definitions/id" }, "says": { "type": "string" }, "name": { "type": "string" },
+        "class": { "anyOf": [{ "$ref": "#/definitions/roadClass" }, { "type": "array", "items": { "$ref": "#/definitions/roadClass" }, "minItems": 1 }] },
+        "at": { "type": "array", "items": { "$ref": "#/definitions/point" } }, "within": { "type": "number", "min": 0 },
+        "deck": { "type": "boolean" }, "crosses": { "type": "string" }, "oneway": { "enum": ["n", "s", "e", "w"] },
+        "planned": { "$ref": "#/definitions/planned" }
+      }
+    },
+    "end": {
+      "description": "a place, a road's name, or that road near that place",
+      "anyOf": [
+        { "$ref": "#/definitions/point" },
+        { "type": "string" },
+        { "type": "object", "additionalProperties": false, "properties": { "road": { "type": "string" }, "at": { "$ref": "#/definitions/point" }, "within": { "type": "number", "min": 0 } } }
+      ]
+    },
+    "connection": {
+      "description": "a car drives from from to to through the via places in order, on the drivable road graph; classes or names keep it on those roads; max the longest drive in m; both: the way back too",
+      "type": "object", "required": ["id", "says", "from", "to"], "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/definitions/id" }, "says": { "type": "string" },
+        "from": { "$ref": "#/definitions/end" }, "via": { "type": "array", "items": { "$ref": "#/definitions/end" } }, "to": { "$ref": "#/definitions/end" },
+        "classes": { "type": "array", "items": { "$ref": "#/definitions/roadClass" }, "minItems": 1 },
+        "names": { "type": "array", "items": { "type": "string" }, "minItems": 1 },
+        "max": { "type": "number", "min": 0 }, "both": { "type": "boolean" }, "planned": { "$ref": "#/definitions/planned" }
+      }
+    },
+    "place": {
+      "description": "building: one of at least height m holds the place or stands within within m (40); park, water: the place lies in one; open: no building within radius m; start: a start of that name; charted: inside the outline",
+      "type": "object", "required": ["id", "says", "kind"], "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/definitions/id" }, "says": { "type": "string" },
+        "kind": { "enum": ["building", "park", "water", "open", "start", "charted"] },
+        "at": { "$ref": "#/definitions/point" }, "height": { "type": "number", "min": 0 }, "within": { "type": "number", "min": 0 },
+        "radius": { "type": "number", "min": 0 }, "name": { "type": "string" }, "planned": { "$ref": "#/definitions/planned" }
+      }
+    }
+  }
+}

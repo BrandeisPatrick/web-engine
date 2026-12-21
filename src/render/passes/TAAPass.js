@@ -83,8 +83,18 @@
 //   pattern (Halton 32, 64), a 9-tap depth range and luminance-weighted blending changed nothing that mattered.
 //   4. Fresh history: the windowed upsample of 1. TAA_SSR composites into every tap; TAA_SSR_REUSE fetches the normal
 //      and velocity at pin's internal texel and shifts by the jitter change over the internal size.
-// API: render(renderer, writeBuffer, readBuffer), setSize(w, h), setUpscale(w, h), reset(), texture, ssr, upscale,
-// inputWidth / inputHeight, upscaleWindow, dispose(); taaFilterWeights(jx, jy), taaUpscaleMeanWeight(rx, ry).
+// AO before the resolve (option `ao`, PostFX taa.ao; PostFX sets `aoPass` and shares the final pass's tAdapt, uAO,
+// uAE, uExposure, uAoLit, uAoTint): the final pass's AO applied to every current-frame tap and the fresh output (after
+// the SSR composite, as there), so it accumulates in the history like the colour. The AO comes from this frame's
+// jittered depth: applied after the resolve it alternated with the jitter at every silhouette and fine edge (leaves,
+// kerbs, poles), flicker standing still (flicker.mjs scale 1: avenue 0.391 / 43.2 -> 0.318 / 33.0, square 0.374 / 46.5
+// -> 0.319 / 40.9; AO off 0.320 / 34.3, 0.315 / 40.4). The AO value is this pixel's (aoPass.upsample 'depth': the final pass's
+// depth-aware tap at its own depth, AO_UPSAMPLE_DEPTH; none on the sky); per tap the final pass's rules (a hot tap
+// keeps its energy, look.aoLit keeps a lit tap's light, look.aoTint). aoApplied: it did this frame (the final pass
+// then skips its AO). Derived text (TAA_AO_FRAGMENT, TAA_UPSCALE_AO_FRAGMENT): the plain texts stay the pinned ones.
+// API: render(renderer, writeBuffer, readBuffer), setSize(w, h), setUpscale(w, h), reset(), texture, ssr, ao, aoPass,
+// aoApplied, upscale, inputWidth / inputHeight, upscaleWindow, dispose(); taaFilterWeights(jx, jy),
+// taaUpscaleMeanWeight(rx, ry); replaceOnce(text, from, to) (derived shader texts).
 // Perspective cameras and a standard depth buffer (not reversedDepthBuffer / logarithmicDepthBuffer): the depth
 // reprojection and disocclusion test linearise depth with near / far. Output is NaN / Inf-safe (black).
 import * as THREE from 'three';
@@ -342,6 +352,62 @@ export const TAA_UPSCALE_FRAGMENT = FRAG_HEAD + /* glsl */`
       gl_FragColor = vec4( finite( itm( mix( h, cur, wn ) ) ), z );
     }`;
 
+// AO before the resolve (see the header): the final pass's aoAt and AO lines (its text is pinned at 0.7.0) as
+// taaAoAt (once per pixel, at its own depth d) and taaAoApply (per tap)
+const AO_HEAD = /* glsl */`
+    uniform sampler2D tAO, tAdapt;
+    uniform float uAO, uAoLit, uExposure;
+    uniform vec3 uAoTint;
+    uniform vec4 uAE;
+    float taaAo = 1.0, taaAE = 1.0; // this pixel's AO, the eye adaptation
+    void taaAoAt( float d ) {
+      taaAE = uAE.y > 0.0 ? clamp( pow( uAE.x / exp2( textureLod( tAdapt, vec2( 0.5 ), 0.0 ).r ), uAE.y ), uAE.z, uAE.w ) : 1.0;
+      if ( d >= 1.0 ) { taaAo = 1.0; return; } // the sky
+    #ifdef AO_UPSAMPLE_DEPTH
+      float z = linearDepth( d );
+      ivec2 mx = textureSize( tAO, 0 ) - 1;
+      vec2 p = vUv * vec2( mx + 1 ) - 0.5, f = fract( p );
+      ivec2 i = ivec2( floor( p ) );
+      vec2 a = texelFetch( tAO, clamp( i, ivec2( 0 ), mx ), 0 ).rg;
+      vec2 b = texelFetch( tAO, clamp( i + ivec2( 1, 0 ), ivec2( 0 ), mx ), 0 ).rg;
+      vec2 c = texelFetch( tAO, clamp( i + ivec2( 0, 1 ), ivec2( 0 ), mx ), 0 ).rg;
+      vec2 e = texelFetch( tAO, clamp( i + 1, ivec2( 0 ), mx ), 0 ).rg;
+      vec4 w = vec4( ( 1.0 - f.x ) * ( 1.0 - f.y ), f.x * ( 1.0 - f.y ), ( 1.0 - f.x ) * f.y, f.x * f.y )
+             * max( vec4( 1e-3 ), 1.0 - abs( vec4( a.y, b.y, c.y, e.y ) - z ) / ( 0.06 * z + 0.15 ) );
+      taaAo = dot( w, vec4( a.x, b.x, c.x, e.x ) ) / dot( w, vec4( 1.0 ) );
+    #else
+      taaAo = texture2D( tAO, vUv ).r;
+    #endif
+    }
+    vec3 taaAoApply( vec3 c ) {
+      float lum = dot( c, vec3( 0.2126, 0.7152, 0.0722 ) );
+      float ao = mix( taaAo, 1.0, smoothstep( 2.0, 10.0, lum ) ); // emissives / hot highlights keep their energy
+      ao = mix( ao, 1.0, uAoLit * smoothstep( 0.16, 0.85, lum * uExposure / 0.6 * taaAE ) ); // look.aoLit
+      float a = mix( 1.0, ao, uAO );
+      return c * a * mix( vec3( 1.0 ), vec3( 1.0 / max( a, 1e-3 ) ), uAoTint ); // look.aoTint
+    }
+`;
+const HISTORY_AT = '    vec3 historyAt( vec2 uv ) {';
+const TAP = 'texelFetch( tColor, clamp( ip + ivec2( X, Y ), ivec2( 0 ), mx ), 0 ).rgb', FRESH = 'texelFetch( tColor, ip, 0 ).rgb';
+function withAO(frag, up) {
+  const wrap = (t, fn, e) => replaceOnce(t, `${fn}( ${e} )`, `${fn}( taaAoApply( ${e} ) )`);
+  const bp = up ? 'ivec2 bp = ic;' : 'ivec2 bp = ip;';
+  let t = replaceOnce(replaceOnce(frag, HISTORY_AT, AO_HEAD + HISTORY_AT), bp, `${bp} taaAoAt( d );`);
+  if (up) return wrap(t, 'tm', 'TAAU_COL( q )'); // the upscaled fresh output is the filtered taps
+  for (const [fn, e] of [['tm', TAP], ['tm', `engineSsrComposite( ${TAP}, ssrC )`], ['finite', FRESH], ['finite', `engineSsrComposite( ${FRESH}, ssrC )`]]) t = wrap(t, fn, e);
+  return t;
+}
+/** @internal The resolve with AO before it (option ao), at the output size and upscaling. */
+export const TAA_AO_FRAGMENT = withAO(TAA_SHADER.fragmentShader, false);
+export const TAA_UPSCALE_AO_FRAGMENT = withAO(TAA_UPSCALE_FRAGMENT, true);
+
+/** @internal `text` with `from` replaced by `to`, exactly once (a derived shader text must not silently miss its anchor). */
+export function replaceOnce(text, from, to) {
+  const i = text.indexOf(from);
+  if (i < 0 || text.indexOf(from, i + 1) >= 0) throw new Error(`shader anchor not found once: ${from}`);
+  return text.slice(0, i) + to + text.slice(i + from.length);
+}
+
 /**
  * Mean of exp(-2.29 d^2) over the nearest-sample offset d (output px) of an upscaled TAA resolve: per axis the nearest
  * sample lies uniformly within half an internal pixel, 0.5 * out / in output px. Normalises the per-frame weight.
@@ -363,7 +429,7 @@ export class TAAPass extends Pass {
    * @param {import('../CameraHistory.js').CameraHistory} history
    * @param {import('../GBuffer.js').GBuffer} gbuffer velocity + normal (flags) attachments
    * @param {object} [o] blend (0.9), clamp ('variance'), gamma (1), sharpen (0), filter ('catmull-rom'),
-   *   historyFormat ('rgba16f'), reject ('quad'), velocityFirst (false), snap (false)
+   *   historyFormat ('rgba16f'), reject ('quad'), velocityFirst (false), snap (false), ao (false)
    */
   constructor(camera, history, gbuffer, o = {}) {
     super();
@@ -391,6 +457,12 @@ export class TAAPass extends Pass {
     this.ssr = null;
     this._ssrOn = false; // TAA_SSR defined
     this._ssrReuse = false; // TAA_SSR_REUSE defined
+    /** Apply the AO pass's occlusion before the resolve (see the header). */
+    this.ao = !!(o.ao ?? false);
+    /** @type {{ enabled: boolean, aoTexture: THREE.Texture, upsample?: string } | null} the AO pass (PostFX sets it) */
+    this.aoPass = null;
+    this._aoOn = false; // the AO text in use
+    this._aoDepth = false; // AO_UPSAMPLE_DEPTH defined
     this._w = 1; this._h = 1;
     this._inW = 0; this._inH = 0; // upscaling: the internal (input) size, 0 = off (input = output size)
     this._density = 1; // internal px per output px (1 without upscaling)
@@ -417,6 +489,9 @@ export class TAAPass extends Pass {
         uNear: { value: 0.1 }, uFar: { value: 1000 },
         uRes: { value: new THREE.Vector2(1, 1) },
         uInRes: { value: new THREE.Vector2(1, 1) }, uUp: { value: new THREE.Vector3(1, 1, 1) }, // TAA_UPSCALE only
+        // the AO text only (all but tAO shared with the final pass by PostFX)
+        tAO: { value: null }, tAdapt: { value: null }, uAO: { value: 0 }, uAoLit: { value: 0 }, uAoTint: { value: new THREE.Vector3() },
+        uExposure: { value: 1 }, uAE: { value: new THREE.Vector4() },
       },
       vertexShader: TAA_SHADER.vertexShader,
       fragmentShader: TAA_SHADER.fragmentShader,
@@ -475,6 +550,8 @@ export class TAAPass extends Pass {
   get inputHeight() { return this._inH || this._h; }
   /** True while the resolve upscales (TAA_UPSCALE). */
   get upscale() { return this._inW > 0; }
+  /** True when the last render applied the AO (the final pass skips its own). */
+  get aoApplied() { return this._aoOn; }
 
   /**
    * Upscale from an internal input of width x height px (the scene / G-buffer size) to the output size of setSize();
@@ -486,11 +563,16 @@ export class TAAPass extends Pass {
     const w = width > 0 ? Math.max(1, width | 0) : 0, h = w > 0 ? Math.max(1, height | 0) : 0;
     if (w === this._inW && h === this._inH) return;
     this._inW = w; this._inH = h;
-    const m = this.material, on = w > 0;
-    m.fragmentShader = on ? TAA_UPSCALE_FRAGMENT : TAA_SHADER.fragmentShader;
-    if (on) m.defines.TAA_UPSCALE = 1; else delete m.defines.TAA_UPSCALE;
+    const m = this.material;
+    if (w > 0) m.defines.TAA_UPSCALE = 1; else delete m.defines.TAA_UPSCALE;
+    this._syncText();
     m.needsUpdate = true;
     this._syncUpscale(); // the history (output size) is kept
+  }
+
+  _syncText() {
+    const up = this._inW > 0, ao = this._aoOn;
+    this.material.fragmentShader = up ? (ao ? TAA_UPSCALE_AO_FRAGMENT : TAA_UPSCALE_FRAGMENT) : (ao ? TAA_AO_FRAGMENT : TAA_SHADER.fragmentShader);
   }
 
   render(renderer, writeBuffer, readBuffer) {
@@ -499,6 +581,11 @@ export class TAAPass extends Pass {
     const reuse = ssrOn && (s.interval ?? 1) > 1;
     if (ssrOn !== this._ssrOn || reuse !== this._ssrReuse) {
       this._ssrOn = ssrOn; this._ssrReuse = reuse; this._syncDefines();
+    }
+    const ap = this.aoPass, aoOn = this.ao && ap !== null && ap.enabled, aoDepth = aoOn && ap.upsample === 'depth';
+    if (aoOn !== this._aoOn || aoDepth !== this._aoDepth) {
+      this._aoOn = aoOn; this._aoDepth = aoDepth;
+      this._syncText(); this._syncDefines(); this.material.needsUpdate = true;
     }
     const fresh = this._reset || h.fresh || f !== this._lastFrame + 1; // a skipped frame leaves a stale history
     this._reset = false;
@@ -509,6 +596,7 @@ export class TAAPass extends Pass {
     u.tNormal.value = gb.normal;
     u.tHistory.value = this._rt[this._cur].texture;
     u.tSSR.value = ssrOn ? s.texture : null;
+    u.tAO.value = aoOn ? ap.aoTexture : null;
     this._cur ^= 1;
     u.uFresh.value = fresh ? 1 : 0;
     // upscaling: k = the internal samples per output pixel; each keeps the weight it has at scale 1 (blend), the clip box
@@ -568,6 +656,7 @@ export class TAAPass extends Pass {
       TAA_SNAP: this._snap,
       TAA_SSR: this._ssrOn,
       TAA_SSR_REUSE: this._ssrReuse,
+      AO_UPSAMPLE_DEPTH: this._aoDepth,
     };
     let changed = false;
     for (const k in want) {

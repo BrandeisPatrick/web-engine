@@ -1,177 +1,93 @@
-// Road network: carriageway ribbons with procedural lane markings / crosswalks / stop lines (shader),
+// Road network: carriageway ribbons with procedural lane markings / crosswalks / stop lines (shader), sized by the world
+// standard (standard.js via roadStyle: lanes, shoulders paved outside the edge lines, parking lanes, 4.5 m minimum),
 // sidewalks with kerbs, minor paths, elevated decks (profile solved over the bridge graph) with
-// barriers and piers, and rail tracks. With a GroundSurface (Terrain.js) everything follows the real
-// terrain: ground roads get a smoothed centre-line profile (junction nodes pinned so crossing roads
+// barriers and piers, and rail tracks. A deck's barrier stands, drawn and with its collider (`barriers`), wherever the
+// drop beside its edge is more than BRIDGE.drop, and nowhere another road goes on at its height (barrierRuns). With a
+// GroundSurface (Terrain.js) everything follows the real terrain: ground roads get a smoothed centre-line profile (junction nodes pinned so crossing roads
 // agree) whose corridors flatten the ground surface; ribbons, sidewalks, paths and rails are sampled
-// from that surface; elevated decks start at the real ground at their grounded ends. Long suspended bridges can hold
-// their decks level over the water (`deckHolds` option, e.g. a bay crossing's upper / lower decks).
+// from that surface; elevated decks start at the real ground at their grounded ends. A deck is raised only where
+// something passes under it (docs/WORLD_STANDARD.md section 2, figures in standard.js BRIDGE): a street, ramp or lower
+// deck, a service road, a railway track (clear height + deck depth, at most a 6 % grade, no sag between two
+// crossings), or water (the water rule, kept for every deck joined to one over water). A way tagged bridge whose deck
+// lies on the ground along its whole length is built as an ordinary road of its class (prepare() solves the decks
+// once dry, then parses again). Long suspended bridges can hold their decks level over the water (`deckHolds`
+// option, e.g. a bay crossing's upper / lower decks).
+// Freeway merges, exits and lane-count changes (RoadMerges.js, run in prepare()): no junction box where a ramp joins;
+// the carriageway widens / narrows along the road (segEdges, carriageway) and a chevron gore fills the wedge (gores()).
+// The road surface is not drawn here: build() registers each piece of it (a ribbon, a gore, the cutting's floor) with
+// `paving` (RoadPaving.js), which draws and trims it per tile near the camera (MapWorld _buildRoads), each piece from
+// its own packed numbers (packRibbon); meshes() makes the rest (sidewalks, structures, rails, tactile pads). Once the
+// world is loaded, dropPlan() lets go of the plan but what play reads (MapWorld's first update).
+// Road vertex buffer (RoadBuf.v), read by the road shader: aRoad = (ac across, s along, hw, pw), aRoad2 = (lanes,
+// oneway, mode, eR), aRoad3 = (eL, flags: 1 white left edge + 2 kerbed + 4 deck + 8 x a driveway's apron in dm, left /
+// right shoulder), aInt = junction data, aRoad4 = the marks (RoadMarkings.js: the next junction's code for traffic
+// arriving along the way, the previous one's against it, the road's own). mode = markings (0 none, 1 street, 2 freeway), 3 gore (chevrons; ac across the
+// strip, s from the nose) or 4 a car park laid out in bays (MapWorld ground.lots: ac / s a layout's frame, oneway the lot's tone). eR / eL: extra carriageway width (m) beyond the lane frame
+// on the right / left (> 0 an extra lane with a dotted line, < 0 a lane closing); the lane lines and edge lines follow
+// them, so the edge lines stay continuous through a taper. Traffic follows list[].tpts (the lane frame's shift and a
+// ramp's run along its extra lane; TrafficSim.roadsFrom).
 import * as THREE from 'three';
-import { SegmentHash, MinHeap } from '../physics/spatial.js';
-import { clamp, signedArea } from './geom.js';
+import { SegmentHash, PackedSegments, MinHeap } from '../physics/spatial.js';
+import { clamp, signedArea, pointInPoly } from './geom.js';
+import { shapeMerges, profileAt, GORE_W } from './RoadMerges.js';
+import { ROAD, LINK, MIN_PAVED, MIN_PAVED_TWO_WAY, MIN_MAP_LANE, MAX_MAP_WIDTH, BRIDGE, RANK, BIKE, GROUND, CUT } from './standard.js';
+import { easeProfile } from './DeckProfile.js';
+import { planCut, cutSurface, cutMeshes, bridgeOver, isFreeway, lineBoxes, pastEnd } from './Cutting.js';
+import { CutSurface } from './Terrain.js';
+import { junctionMarks, laneUse, MARKING_STYLES } from './RoadMarkings.js';
+import { railDecks } from './RailDecks.js';
+import { releaseArray } from '../render/Memory.js';
+import { RoadPaving } from './RoadPaving.js';
+
+/** Kerb faces darken toward the road: grime and splash at the foot (vertex colour of the bottom edge). */
+const KERB_FOOT = [0.42, 0.41, 0.39];
+const hash01 = (x, z) => { const h = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453; return h - Math.floor(h); };
 
 export const RBIT = { ROAD: 1, BUILDING: 2, WATER: 4, PARK: 8, SERVICE: 16, SIDEWALK: 32, PROP: 64 };
 
-const LANE_W = { motorway: 3.7, trunk: 3.6, primary: 3.5, secondary: 3.4, tertiary: 3.3, unclassified: 3.2, residential: 3.2, living_street: 3.0, service: 3.0, busway: 3.5, road: 3.2 };
 const MINOR = new Set(['pedestrian', 'footway', 'path', 'cycleway', 'track', 'steps', 'bridleway']);
 const MAJOR = new Set(['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'unclassified', 'residential', 'living_street', 'road']);
 
+/**
+ * A map road's section by the world standard (standard.js ROAD / LINK): lanes, laneW (each lane's width), sh [left,
+ * right] shoulders (paved, outside the lane frame; a two-way road gets the right figure both sides), parkW (parking
+ * lane each side), hw (half the paved width = lanes + shoulders + parking lanes), sidewalk (each side, outside hw; the
+ * map's `sw` where the bake took it out to the building line, standard.js FRONTAGE).
+ * A street's bike lanes (map `bk`, standard.js BIKE) are shoulders: lanes | bike lane | parking lane | kerb.
+ * The ribbon is centred on the map's line; the lane frame sits (sh[0] - sh[1]) / 2 to its right. A map width `w`
+ * (or the bake's fitted one, tools/fit-roads.mjs) wins when it gives MIN_MAP_LANE a lane; parking lanes, then
+ * shoulders give way to it.
+ */
 export function roadStyle(r) {
   const cls = r.c || 'residential';
   if (MINOR.has(cls)) {
-    const w = cls === 'pedestrian' ? clamp(r.w || 7, 3, 20) : cls === 'steps' ? 2.5 : cls === 'track' ? 3 : clamp(r.w || 2.4, 1.2, 6);
-    return { cls, base: cls, minor: true, hw: w / 2, lanes: 0, oneway: false, parkW: 0, markings: 0, sidewalk: 0, major: false, drivable: cls === 'pedestrian' || cls === 'track' };
+    const w = cls === 'pedestrian' ? clamp(r.w || 7, MIN_PAVED, 20) : cls === 'steps' ? 2.5 : cls === 'track' ? MIN_PAVED : clamp(r.w || 2.4, 1.2, 6);
+    return { cls, base: cls, minor: true, hw: w / 2, lanes: 0, laneW: 0, sh: [0, 0], oneway: false, parkW: 0, markings: 0, sidewalk: 0, major: false, drivable: cls === 'pedestrian' || cls === 'track' };
   }
   const link = cls.endsWith('_link');
   const base = link ? cls.slice(0, -5) : cls;
   const oneway = !!r.o;
-  let lanes = r.l || 0;
-  if (!lanes) {
-    const def = { motorway: oneway ? 3 : 4, trunk: oneway ? 2 : 4, primary: oneway ? 2 : 4, secondary: 2, tertiary: 2, busway: 1, service: 1, living_street: 1 };
-    lanes = link ? 1 : def[base] ?? (oneway ? 1 : 2);
-  }
-  let laneW = LANE_W[base] ?? 3.2;
-  if (base === 'service') { lanes = Math.min(lanes, 2); laneW = r.sv === 'driveway' || r.sv === 'alley' ? 2.9 : 3.0; }
-  const parkW = !r.b && !link && /^(secondary|tertiary|residential|unclassified|living_street)$/.test(base) ? 2.4 : 0;
-  let w = lanes * laneW + 2 * parkW;
-  if (r.w > lanes * 2.6 && r.w < 60) w = r.w;
+  const S0 = ROAD[base === 'service' && /^(alley|driveway)$/.test(r.sv) ? r.sv : cls] || (link ? LINK : ROAD.residential);
+  const S = oneway && r.ex && S0.oneway ? { ...S0, ...S0.oneway } : S0;
+  const lanes = r.l || S.lanes[oneway ? 1 : 0];
+  const lane = lanes === 1 && S.solo ? S.solo : S.lane;
+  let sL = oneway ? S.shoulder[0] : S.shoulder[1], sR = S.shoulder[1], park = r.b ? 0 : S.park;
   const markings = base === 'motorway' || base === 'trunk' ? 2 : base === 'service' || base === 'living_street' ? 0 : 1;
-  const sidewalk = !r.b && !link && /^(primary|secondary|tertiary|residential|unclassified|living_street|trunk)$/.test(base)
-    ? (/^(primary|secondary|trunk)$/.test(base) ? 3.4 : 2.7) : 0;
-  return { cls, base, link, minor: false, oneway, lanes, laneW, parkW: Math.min(parkW, w / 4), hw: w / 2, markings, sidewalk, major: MAJOR.has(base), drivable: true };
+  if (r.bk && markings === 1 && !r.b) { const bw = [0, BIKE.lane, BIKE.track]; sL += bw[r.bk[0]] || 0; sR += bw[r.bk[1]] || 0; } // bike lanes
+  let w = lanes * lane + sL + sR + 2 * park;
+  if (r.w >= lanes * MIN_MAP_LANE && r.w < MAX_MAP_WIDTH) w = r.w;
+  w = Math.max(w, oneway ? MIN_PAVED : MIN_PAVED_TWO_WAY);
+  if (w - lanes * lane < 2 * park - 1e-6) park = 0; // a narrower width loses its parking lanes, then its shoulders, then lane width
+  const k = sL + sR > 0 ? clamp((w - 2 * park - lanes * lane) / (sL + sR), 0, 1) : 0;
+  sL *= k; sR *= k;
+  return {
+    cls, base, link, minor: false, oneway, lanes, laneW: (w - 2 * park - sL - sR) / lanes, sh: [sL, sR], parkW: park, hw: w / 2,
+    markings, sidewalk: r.b ? 0 : S.walk && (r.sw || S.walk), major: MAJOR.has(base), drivable: true,
+  };
 }
 
 // ------------------------------------------------------------------ materials
-/** asphalt: procedural canvas texture (8 m tile); pbr (optional): {map, normalMap, roughnessMap, size} photo set
- *  tiled at its real-world size, with the procedural texture kept as a large-scale patch / crack layer. */
-export function createRoadMaterial(asphalt, pbr = null) {
-  const m = new THREE.MeshStandardMaterial({ map: pbr ? pbr.map : asphalt, roughness: 0.92, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
-  const macro = { uMacro: { value: asphalt }, uMacroK: { value: 1 } };
-  if (pbr) {
-    const r = 8 / (pbr.size || 3); // ribbon uv = metres / 8
-    for (const t of [pbr.map, pbr.normalMap, pbr.roughnessMap]) if (t) t.repeat.set(r, r);
-    if (pbr.normalMap) { m.normalMap = pbr.normalMap; m.normalScale.set(0.7, 0.7); }
-    if (pbr.roughnessMap) { m.roughnessMap = pbr.roughnessMap; m.roughness = 1; }
-    macro.uMacroK.value = 1 / r;
-  }
-  m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, macro);
-    sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', `#include <common>
-attribute vec4 aRoad; attribute vec4 aRoad2; attribute vec4 aInt;
-varying vec4 vRoad; varying vec4 vRoad2; varying vec4 vInt;`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>
-vRoad = aRoad; vRoad2 = aRoad2; vInt = aInt;`);
-    sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>
-varying vec4 vRoad; varying vec4 vRoad2; varying vec4 vInt;
-float rLine(float d, float w, float aa) { return 1.0 - smoothstep(w - aa, w + aa, abs(d)); }
-float rBand(float x, float a, float b, float aa) { return smoothstep(a - aa, a + aa, x) * (1.0 - smoothstep(b - aa, b + aa, x)); }
-float rHash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
-uniform sampler2D uMacro; uniform float uMacroK;`)
-      .replace('#include <map_fragment>', `#include <map_fragment>
-${pbr ? `{ // procedural patches / cracks / tone over the photo asphalt (8 m tile)
-  vec3 mc = texture2D(uMacro, vMapUv * uMacroK * 0.31 + 0.17).rgb;
-  vec3 mc2 = texture2D(uMacro, vMapUv * uMacroK * 0.083 + 0.61).rgb;
-  diffuseColor.rgb *= clamp(mc.g / 0.048, 0.6, 1.35) * clamp(mc2.g / 0.048, 0.8, 1.2) * 0.92;
-}` : ''}
-float rPaint = 0.0; vec3 rPaintCol = vec3(0.86); float rTrack = 0.0; float rPatchK = 0.0;
-{
-  float ac = vRoad.x, s = vRoad.y, hw = vRoad.z, pw = vRoad.w;
-  float lanes = vRoad2.x, ow = vRoad2.y, mode = vRoad2.z;
-  float ch = hw - pw;
-  float aaA = fwidth(ac) * 0.6 + 0.002;
-  float aaS = fwidth(s) * 0.6 + 0.002;
-  float dP = s - vInt.x, dN = vInt.z - s;
-  float dI = dN; float rI = vInt.w; float sideN = 1.0;
-  if (dP < dN) { dI = dP; rI = vInt.y; sideN = -1.0; }
-  float rA = abs(rI);              // junction half-width (negative: geometric junction, no stop line)
-  float hasI = step(0.01, rA);
-  float ad = abs(ac);
-  // the junction box is shared by several ribbons: keep it plain (identical world-space asphalt)
-  float box = mix(1.0, smoothstep(rA - 0.4, rA + 1.0, dI), hasI);
-  // lane geometry: lane width + coordinate across the lanes of one direction
-  float nL = ow < 0.5 ? max(1.0, floor(lanes * 0.5 + 0.01)) : max(1.0, lanes);
-  float lw = ow < 0.5 ? ch / nL : 2.0 * ch / nL;
-  float lx = ow < 0.5 ? ad : ac + ch;
-  float paintWear = 0.0;
-  if (hw > 0.5) {
-    // ---- wear: darker polished tyre tracks in every lane, oil drip strip near stop lines
-    float f = (fract(lx / lw) - 0.5) * lw;                // metres from the lane centre
-    float inLanes = step(ad, ch - 0.05);
-    float wp = 1.0 - smoothstep(0.16, 0.46, abs(abs(f) - 0.8));
-    float mk = texture2D(uMacro, vec2(s * 0.011, ac * 0.04 + hw * 0.1) + 0.37).g / 0.048;
-    float stopZone = hasI * (1.0 - smoothstep(6.0, 30.0, dI)) * smoothstep(rA + 4.0, rA + 7.0, dI);
-    float drip = (1.0 - smoothstep(0.1, 0.38, abs(f))) * stopZone;
-    rTrack = clamp(wp * clamp(0.45 + 0.4 * mk, 0.3, 1.0) + drip * 0.8, 0.0, 1.0) * inLanes * box;
-    paintWear = wp * inLanes;
-    // ---- utility-cut patches: lane-sized rectangles of newer (dark) or older (grey) asphalt + sealed seams
-    vec2 cell = vec2(floor(s / 11.0), floor((ac + hw) / 3.3));
-    float h0 = rHash(cell + vec2(hw * 1.7, lanes * 0.37));
-    if (h0 < 0.14) {
-      float u = s - cell.x * 11.0, v = ac + hw - cell.y * 3.3;
-      float l0 = 0.5 + rHash(cell + 1.7) * 3.0, l1 = l0 + 1.8 + rHash(cell + 3.1) * 6.0;
-      float w0 = 0.2 + rHash(cell + 5.3) * 0.6, w1 = 3.3 - 0.2 - rHash(cell + 7.9) * 0.8;
-      float inP = rBand(u, l0, l1, aaS) * rBand(v, w0, w1, aaA);
-      float seam = inP * (1.0 - rBand(u, l0 + 0.06, l1 - 0.06, aaS) * rBand(v, w0 + 0.06, w1 - 0.06, aaA));
-      rPatchK = (h0 < 0.085 ? -1.0 : 1.0) * inP * box * step(ad, hw - 0.2);
-      diffuseColor.rgb *= 1.0 - 0.4 * seam * box;
-    }
-    // long trench patch along a lane (water / gas main), now and then
-    float cs = floor(s / 60.0), ht = rHash(vec2(cs, floor(lx / lw) + hw * 0.13));
-    if (ht < 0.07) {
-      float u = s - cs * 60.0, t0 = 4.0 + rHash(vec2(cs, 2.2)) * 20.0, t1 = t0 + 14.0 + rHash(vec2(cs, 3.3)) * 22.0;
-      float c0 = (floor(lx / lw) + 0.25 + rHash(vec2(cs, 4.4)) * 0.4) * lw;
-      float inT = rBand(u, t0, t1, aaS) * rBand(lx, c0, c0 + 0.9, aaA);
-      rPatchK = min(rPatchK, -inT * box);
-    }
-    diffuseColor.rgb *= 1.0 - 0.17 * rTrack;
-    if (rPatchK < 0.0) diffuseColor.rgb *= 1.0 + 0.17 * rPatchK;                       // fresh, darker asphalt
-    else if (rPatchK > 0.0) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.33)) * 1.25), rPatchK * 0.8); // old grey patch
-  }
-  float white = 0.0, yellow = 0.0;
-  if (mode > 0.5) {
-    float cw0 = rA + 1.0, cw1 = rA + 4.0, st0 = cw1 + 1.2, st1 = st0 + 0.45;
-    // lane lines end at the stop line (crosswalk zone on motorways: just short of the junction)
-    float keep = hasI > 0.5 ? (mode < 1.5 ? smoothstep(st1 + 0.15, st1 + 0.5, dI) : smoothstep(rA + 0.6, rA + 1.2, dI)) : 1.0;
-    float dash = rBand(fract(s / 12.0), 0.0, 0.25, aaS / 12.0);     // 3 m dashes, 9 m gaps (US urban)
-    float kk = floor(lx / lw + 0.5);                                // nearest lane divider
-    float divider = (kk >= 1.0 && kk < nL - 0.5) ? rLine(lx - kk * lw, 0.05, aaA) * dash : 0.0;
-    if (ow < 0.5) {
-      // two-way: double yellow centre line (two 10 cm lines, 10 cm apart)
-      if (lanes >= 2.0) yellow = rLine(ad - 0.1, 0.05, aaA);
-      white = divider;
-    } else {
-      white = divider;
-      if (mode > 1.5) yellow = rLine(ac + ch - 0.3, 0.075, aaA);    // freeway left edge
-    }
-    if (pw > 0.1) white = max(white, rLine(ad - ch, 0.05, aaA));     // parking-lane lines
-    else if (mode > 1.5) white = max(white, rLine(ow < 0.5 ? ad - (ch - 0.3) : ac - (ch - 0.3), 0.075, aaA));
-    white *= keep; yellow *= keep;
-    if (mode < 1.5 && hasI > 0.5) {
-      // continental crosswalk: 0.6 m bars on 1.2 m centres, symmetric about the road axis, crisp ends
-      float bars = rBand(fract(ac / 1.2 + 0.25), 0.0, 0.5, aaA / 1.2);
-      float cw = rBand(dI, cw0, cw1, aaS) * bars * step(ad, hw - 0.3);
-      white = max(white, cw);
-      // stop line 1.2 m before the crosswalk, approach lanes only (one-way: only before the next junction)
-      if (rI > 0.0) {
-        float side = ow > 0.5 ? step(0.0, sideN) : step(0.0, ac * sideN) * smoothstep(0.2, 0.24, ad);
-        white = max(white, rBand(dI, st0, st1, aaS) * side * step(ad, ch - 0.15));
-      }
-      paintWear *= 1.0 - rBand(dI, cw0 - 0.5, st1 + 0.5, aaS) * 0.6;   // crosswalks / stop lines kept crisp
-    }
-  }
-  float wear = (0.72 + 0.4 * clamp(diffuseColor.g * 3.0, 0.0, 1.0)) * (1.0 - 0.35 * paintWear);
-  rPaint = clamp(max(white, yellow) * wear, 0.0, 1.0);
-  rPaintCol = yellow > white ? vec3(0.86, 0.6, 0.08) : vec3(0.9, 0.9, 0.88);
-  diffuseColor.rgb = mix(diffuseColor.rgb, rPaintCol, rPaint);
-}`)
-      .replace('#include <roughnessmap_fragment>', pbr ? `#include <roughnessmap_fragment>
-roughnessFactor *= (1.0 - 0.14 * rTrack) * (rPatchK < 0.0 ? 0.94 : 1.0);
-roughnessFactor = mix(roughnessFactor, 0.6, rPaint);` : `float roughnessFactor = mix(roughness * (1.0 - 0.14 * rTrack), 0.6, rPaint);`);
-  };
-  m.customProgramCacheKey = () => (pbr ? 'roadster-road-pbr-2' : 'roadster-road-2');
-  return m;
-}
+export { createRoadMaterial } from './RoadMaterial.js';
 
 /** Yellow truncated-dome tactile warning pads (uv: 0.5 m tiles of 8 x 8 domes). */
 let _tactileMat = null;
@@ -198,40 +114,86 @@ export function createTactileMaterial() {
 }
 
 // ------------------------------------------------------------------ buffers
+// Vertex attributes are typed arrays that double when full (`n` vertices in use, `cap` room), not plain arrays grown by
+// push: at a city's load those were hundreds of MB of large arrays copied on growth, garbage that outlived the young
+// collections (heap high-water, and a long full collection later in the drive). Float64 where the build reads values
+// back (positions, normals; every attribute of the road buffer, which RoadPaving's trim mixes), so the mesh is what plain
+// arrays made, to the bit; the rest Float32, as the mesh holds them. Indices stay plain arrays (small integers).
+/** Room for `n` more vertices in buffer B (attrs: [name, size, array type]): every attribute doubled when full (the old
+ *  copy handed back at once: at Atlanta's load 0.5 GB of them waited for a full collection). */
+function room(B, attrs, n) {
+  if (B.n + n <= B.cap) return;
+  const cap = Math.max(2 * B.cap, B.n + n, 256);
+  for (const [k, d, T] of attrs) { const a = new T(cap * d), old = B[k]; if (old) { a.set(old.subarray(0, B.n * d)); releaseArray(old); } B[k] = a; }
+  B.cap = cap;
+}
+/** The first n vertices' values of attribute A (size d) as a mesh attribute: Float32, a copy of exactly what is used. */
+const attr = (A, n, d) => new THREE.BufferAttribute(A instanceof Float32Array ? (A.length === n * d ? A : A.slice(0, n * d)) : new Float32Array(A.subarray(0, n * d)), d);
+/** A buffer builds once: after it, the arrays its mesh did not take handed back at once (Atlanta: about 0.3 GB). */
+function spent(B, g) { const kept = new Set(Object.values(g.attributes).map((a) => a.array)); for (const [k] of B.attrs) if (!kept.has(B[k])) releaseArray(B[k]); }
+
+const ROAD_ATTRS = [['pos', 3, Float64Array], ['nor', 3, Float64Array], ['uv', 2, Float64Array], ['r', 4, Float64Array], ['r2', 4, Float64Array], ['r3', 4, Float64Array], ['int', 4, Float64Array], ['r4', 3, Float64Array]];
 class RoadBuf {
-  constructor() { this.pos = []; this.uv = []; this.r = []; this.r2 = []; this.int = []; this.nor = []; this.idx = []; this.n = 0; }
-  v(x, y, z, ac, s, hw, pw, lanes, ow, mode, ip, rp, inx, rn, n) {
-    this.pos.push(x, y, z); if (n) this.nor.push(n[0], n[1], n[2]); else this.nor.push(0, 1, 0); this.uv.push(x / 8, z / 8);
-    this.r.push(ac, s, hw, pw); this.r2.push(lanes, ow, mode, 0); this.int.push(ip, rp, inx, rn);
+  constructor() { this.idx = []; this.n = 0; this.cap = 0; room(this, ROAD_ATTRS, 0); }
+  get attrs() { return ROAD_ATTRS; }
+  /**
+   * x3: [eR, eL, flags] (RoadMerges.js profile, RoadMaterial.js flags; default none); sh: [left, right] shoulders;
+   * x4: the marks (RoadMarkings.js codes; default none).
+   * @param {number[]} [x4]
+   */
+  v(x, y, z, ac, s, hw, pw, lanes, ow, mode, ip, rp, inx, rn, n, x3, sh, x4) {
+    if (this.n === this.cap) room(this, ROAD_ATTRS, 1);
+    const i = this.n, a = 2 * i, b = 3 * i, c = 4 * i, P = this.pos, N = this.nor;
+    P[b] = x; P[b + 1] = y; P[b + 2] = z;
+    if (n) { N[b] = n[0]; N[b + 1] = n[1]; N[b + 2] = n[2]; } else { N[b] = 0; N[b + 1] = 1; N[b + 2] = 0; }
+    this.uv[a] = x / 8; this.uv[a + 1] = z / 8;
+    const R = this.r, R2 = this.r2, R3 = this.r3, I = this.int, R4 = this.r4;
+    R[c] = ac; R[c + 1] = s; R[c + 2] = hw; R[c + 3] = pw;
+    R2[c] = lanes; R2[c + 1] = ow; R2[c + 2] = mode; R2[c + 3] = x3 ? x3[0] : 0;
+    R3[c] = x3 ? x3[1] : 0; R3[c + 1] = x3 ? x3[2] : 0; R3[c + 2] = sh ? sh[0] : 0; R3[c + 3] = sh ? sh[1] : 0;
+    I[c] = ip; I[c + 1] = rp; I[c + 2] = inx; I[c + 3] = rn;
+    R4[b] = x4 ? x4[0] : 0; R4[b + 1] = x4 ? x4[1] : 0; R4[b + 2] = x4 ? x4[2] : 0;
     return this.n++;
   }
+  /** Attribute k's values in use (a view). @param {string} k */
+  values(k) { const d = ROAD_ATTRS.find((e) => e[0] === k)[1]; return this[k].subarray(0, this.n * d); }
   build(mat) {
     if (!this.n) return null;
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
-    g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nor, 3));
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
-    g.setAttribute('aRoad', new THREE.Float32BufferAttribute(this.r, 4));
-    g.setAttribute('aRoad2', new THREE.Float32BufferAttribute(this.r2, 4));
-    g.setAttribute('aInt', new THREE.Float32BufferAttribute(this.int, 4));
+    const g = new THREE.BufferGeometry(), n = this.n;
+    g.setAttribute('position', attr(this.pos, n, 3));
+    g.setAttribute('normal', attr(this.nor, n, 3));
+    g.setAttribute('uv', attr(this.uv, n, 2));
+    g.setAttribute('aRoad', attr(this.r, n, 4));
+    g.setAttribute('aRoad2', attr(this.r2, n, 4));
+    g.setAttribute('aRoad3', attr(this.r3, n, 4));
+    g.setAttribute('aInt', attr(this.int, n, 4));
+    g.setAttribute('aRoad4', attr(this.r4, n, 3));
     g.setIndex(this.n > 65535 ? new THREE.Uint32BufferAttribute(this.idx, 1) : new THREE.Uint16BufferAttribute(this.idx, 1));
-    g.computeBoundingSphere();
+    g.computeBoundingSphere(); spent(this, g);
     const m = new THREE.Mesh(g, mat);
     m.receiveShadow = true; m.matrixAutoUpdate = false; m.updateMatrix();
     return m;
   }
 }
 
-/** Generic buffer: position, normal, uv, color. */
+const SOLID_ATTRS = [['pos', 3, Float64Array], ['nor', 3, Float64Array], ['uv', 2, Float32Array], ['col', 3, Float32Array]];
+/**
+ * Generic buffer: position, normal, uv, color. Triangles added while `detail` is set (the walk's faces: tag; a car
+ * park's wheel stops) are the low relief: kept apart (idxD) and built last, as MeshChunker's triangle class 1
+ * (geometry.userData.triClass, classStarts), for a TileBatch (MeshChunker.js detailFar) to draw near the camera only.
+ */
 export class SolidBuf {
-  constructor(uvScale = 1) { this.pos = []; this.nor = []; this.uv = []; this.col = []; this.idx = []; this.n = 0; this.uvScale = uvScale; }
+  constructor(uvScale = 1) { this.idx = []; this.idxD = []; this.detail = false; this.n = 0; this.cap = 0; this.uvScale = uvScale; room(this, this.attrs, 0); }
+  get attrs() { return SOLID_ATTRS; }
   v(x, y, z, nx, ny, nz, c, u, w) {
-    this.pos.push(x, y, z); this.nor.push(nx, ny, nz);
+    if (this.n === this.cap) room(this, this.attrs, 1);
     if (u === undefined) {
       if (Math.abs(ny) >= 0.5) { u = x / this.uvScale; w = z / this.uvScale; }
       else { u = (x * Math.abs(nz) + z * Math.abs(nx)) / this.uvScale; w = y / this.uvScale; }
     }
-    this.uv.push(u, w); this.col.push(c[0], c[1], c[2]);
+    const i = this.n, b = 3 * i, P = this.pos, N = this.nor, C = this.col;
+    P[b] = x; P[b + 1] = y; P[b + 2] = z; N[b] = nx; N[b + 1] = ny; N[b + 2] = nz;
+    this.uv[2 * i] = u; this.uv[2 * i + 1] = w; C[b] = c[0]; C[b + 1] = c[1]; C[b + 2] = c[2];
     return this.n++;
   }
   /** Triangle with automatic winding so the face normal agrees with (nx,ny,nz) of its first vertex. */
@@ -240,13 +202,13 @@ export class SolidBuf {
     const ax = P[a * 3], ay = P[a * 3 + 1], az = P[a * 3 + 2];
     const ux = P[b * 3] - ax, uy = P[b * 3 + 1] - ay, uz = P[b * 3 + 2] - az;
     const vx = P[c * 3] - ax, vy = P[c * 3 + 1] - ay, vz = P[c * 3 + 2] - az;
-    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
-    if (nx * N[a * 3] + ny * N[a * 3 + 1] + nz * N[a * 3 + 2] >= 0) this.idx.push(a, b, c); else this.idx.push(a, c, b);
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, I = this.detail ? this.idxD : this.idx;
+    if (nx * N[a * 3] + ny * N[a * 3 + 1] + nz * N[a * 3 + 2] >= 0) I.push(a, b, c); else I.push(a, c, b);
   }
   quad(a, b, c, d) { this.tri(a, b, c); this.tri(a, c, d); }
-  /** Vertical or arbitrary quad from 4 points with explicit normal. */
-  quadP(p0, p1, p2, p3, n, c) {
-    const a = this.v(p0[0], p0[1], p0[2], n[0], n[1], n[2], c), b = this.v(p1[0], p1[1], p1[2], n[0], n[1], n[2], c);
+  /** Vertical or arbitrary quad from 4 points with explicit normal (cLow: the colour of p0 and p1). */
+  quadP(p0, p1, p2, p3, n, c, cLow = c) {
+    const a = this.v(p0[0], p0[1], p0[2], n[0], n[1], n[2], cLow), b = this.v(p1[0], p1[1], p1[2], n[0], n[1], n[2], cLow);
     const cc = this.v(p2[0], p2[1], p2[2], n[0], n[1], n[2], c), d = this.v(p3[0], p3[1], p3[2], n[0], n[1], n[2], c);
     this.quad(a, b, cc, d);
   }
@@ -263,23 +225,53 @@ export class SolidBuf {
     this.quadP([P[0][0], y0, P[0][1]], [P[1][0], y0, P[1][1]], [P[2][0], y0, P[2][1]], [P[3][0], y0, P[3][1]], [0, -1, 0], c);
     return P;
   }
+  /** The WALK kind of what follows (WalkBuf's vertices): a face (WALK.face) is detail. @param {number} [kind] */
+  tag(kind = 0) { this.detail = (kind & WALK.face) !== 0; }
   build(mat, { cast = false, receive = true } = {}) {
     if (!this.n) return null;
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
-    g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nor, 3));
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
-    g.setIndex(this.n > 65535 ? new THREE.Uint32BufferAttribute(this.idx, 1) : new THREE.Uint16BufferAttribute(this.idx, 1));
-    g.computeBoundingSphere();
+    const g = new THREE.BufferGeometry(), D = this.idxD.length, I = D ? this.idx.concat(this.idxD) : this.idx, n = this.n;
+    g.setAttribute('position', attr(this.pos, n, 3));
+    g.setAttribute('normal', attr(this.nor, n, 3));
+    g.setAttribute('uv', attr(this.uv, n, 2));
+    g.setAttribute('color', attr(this.col, n, 3));
+    if (this.aux) g.setAttribute('aWalk', attr(this.aux, n, 3));
+    g.setIndex(this.n > 65535 ? new THREE.Uint32BufferAttribute(I, 1) : new THREE.Uint16BufferAttribute(I, 1));
+    if (D) Object.assign(g.userData, { triClass: new Uint8Array(I.length / 3).fill(1, this.idx.length / 3), classStarts: [0, this.idx.length, I.length] });
+    g.computeBoundingSphere(); spent(this, g);
     const m = new THREE.Mesh(g, mat);
     m.castShadow = cast; m.receiveShadow = receive; m.matrixAutoUpdate = false; m.updateMatrix();
     return m;
   }
 }
 
+/**
+ * The sidewalks' buffer for the walk material (Ground.js). uv = (along, across) / 6: metres along the street and out
+ * from its paved edge on the tops (a corner: in its first arm's frame), (along, height) on the
+ * faces; aWalk = (metres to the kerb line, metres to the frontage, kind): kind is the WALK value tag() set for the
+ * vertices that follow, plus WALK.main on a main street's sidewalk (its brick band).
+ */
+export const WALK = { strip: 0, ramp: 1, corner: 3, face: 4, main: 8 };
+const WALK_ATTRS = [...SOLID_ATTRS, ['aux', 3, Float32Array]];
+class WalkBuf extends SolidBuf {
+  constructor() { super(6); this.kind = 0; }
+  get attrs() { return WALK_ATTRS; }
+  /** @param {number} [kind] */
+  tag(kind = 0) { super.tag(kind); this.kind = kind; }
+  /** @param {number[]} [a] [metres to the kerb line, metres to the frontage] */
+  v(x, y, z, nx, ny, nz, c, u, w, a) {
+    const i = super.v(x, y, z, nx, ny, nz, c, u, w), A = this.aux;
+    A[3 * i] = a ? a[0] : 0; A[3 * i + 1] = a ? a[1] : 0; A[3 * i + 2] = this.kind;
+    return i;
+  }
+}
+
 // ------------------------------------------------------------------ polyline helpers
-function prep(pts) {
+/**
+ * Arc lengths, segment directions and the mitre per vertex of a polyline. a0 / a1: the direction ([dx, dz], unit) of
+ * the road that goes on before its first / after its last vertex (a deck piece joined to the next: its end mitred to
+ * the joint; w its half width); without, an end is square to its own segment.
+ */
+export function prep(pts, a0 = null, a1 = null, w = 0, M = null) {
   const n = pts.length;
   const d = [], s = [0];
   for (let i = 0; i < n - 1; i++) {
@@ -291,13 +283,30 @@ function prep(pts) {
   // miter (right-pointing) per vertex
   const m = [];
   for (let i = 0; i < n; i++) {
-    const a = d[Math.max(0, i - 1)], b = d[Math.min(n - 2, i)];
+    const a = i === 0 && a0 ? a0 : d[Math.max(0, i - 1)], b = i === n - 1 && a1 ? a1 : d[Math.min(n - 2, i)];
     const na = [-a[1], a[0]], nb = [-b[1], b[0]];
     let mx = na[0] + nb[0], mz = na[1] + nb[1];
     const l = Math.hypot(mx, mz);
     if (l < 1e-3) { mx = nb[0]; mz = nb[1]; } else { mx /= l; mz /= l; }
     const k = 1 / Math.max(0.5, mx * nb[0] + mz * nb[1]);
     m.push([mx * k, mz * k]);
+  }
+  // M: a cross-section's own line at a vertex (a branch over the deck it leaves takes that deck's: their cross-sections
+  // are one there), where the road runs within 45 degrees of that deck
+  if (M) for (let i = 0; i < n; i++) if (M[i]) {
+    const b = d[Math.min(n - 2, i)], c = M[i][0] * -b[1] + M[i][1] * b[0];
+    if (Math.abs(c) > 0.7) m[i] = [M[i][0] / c, M[i][1] / c]; else M[i] = null;
+  }
+  // past a mitred end (and the lines M gives from it) the cross-sections turn back to the road's own over twice the
+  // mitre's reach at the edge (a short segment after a sharp joint is not crossed by the joint's own mitre)
+  for (const [j0, a, sg] of [[0, a0, 1], [n - 1, a1, -1]]) {
+    let j = j0;
+    while (M && M[j + sg] && j + sg > 0 && j + sg < n - 1) j += sg;
+    const dj = d[sg > 0 ? j : j - 1], F = a ? 2 * w * Math.abs(m[j][0] * dj[0] + m[j][1] * dj[1]) : 0;
+    for (let i = j + sg; i > 0 && i < n - 1 && Math.abs(s[i] - s[j]) < F; i += sg) {
+      const u = Math.abs(s[i] - s[j]) / F;
+      m[i] = [m[j][0] * (1 - u) + m[i][0] * u, m[j][1] * (1 - u) + m[i][1] * u];
+    }
   }
   return { d, s, m, L: s[n - 1] };
 }
@@ -311,7 +320,7 @@ export function samplePolyline(pts, pp, s) {
   const t = clamp((s - S[i]) / (pp.d[i][2] || 1), 0, 1);
   return [pts[i][0] + (pts[i + 1][0] - pts[i][0]) * t, pts[i][1] + (pts[i + 1][1] - pts[i][1]) * t, pp.d[i][0], pp.d[i][1], i, t];
 }
-function subdivide(pts, maxLen, flags) {
+export function subdivide(pts, maxLen, flags) {
   const out = [], fl = [];
   for (let i = 0; i < pts.length; i++) {
     out.push(pts[i]); fl.push(flags ? flags[i] : 0);
@@ -331,11 +340,15 @@ function subdivide(pts, maxLen, flags) {
  * from the end; see RoadNetwork.footZone), with a vertex exactly where each zone ends. Keeps the input point
  * objects for the original vertices (R.dints matches them by identity). Returns { pts, flags, s } (s: arc length).
  */
-function subdivideDeck(pts, flags, pp, zone, fine = 4, coarse = 18) {
+function subdivideDeck(pts, flags, pp, zone, extra = [], fine = 4, coarse = 18) {
   const L = pp.L, za = Math.min(zone[0] || 0, L), zb = Math.min(zone[1] || 0, L);
+  // no two cuts within 0.5 m (a zone's end first): crossingCuts gives the same place twice where one street ends 2 m
+  // before the next begins, and a zero-length segment doubles prep's mitre there (the deck flared to twice its width)
   const cuts = [];
-  if (za > 0 && za < L) cuts.push(za);
-  if (zb > 0 && L - zb > 0 && Math.abs(L - zb - za) > 0.5) cuts.push(L - zb);
+  const add = (c) => { if (cuts.every((q) => Math.abs(q - c) > 0.5)) cuts.push(c); };
+  if (za > 0 && za < L) add(za);
+  if (zb > 0 && L - zb > 0) add(L - zb);
+  extra.forEach(add);
   const inZone = (s) => (za > 0 && s < za + 1e-6) || (zb > 0 && s > L - zb - 1e-6);
   const out = [], fl = [], ss = [];
   for (let i = 0; i < pts.length; i++) {
@@ -376,9 +389,79 @@ function insertVertices(pts, pp, ss) {
   return out;
 }
 const key = (p) => `${Math.round(p[0] * 10)},${Math.round(p[1] * 10)}`;
+/**
+ * Carriageway edges per segment i of a polyline from the road's profile (RoadMerges.js): [left, right, frame shift]
+ * at vertex i, then the same at vertex i + 1 (offsets along the miter, + right). null: no profile (+-hw).
+ */
+function segEdges(R, pp) {
+  if (!R.prof) return null;
+  const hw = R.st.hw, out = [];
+  const at = (s, b) => { const [f, eL, eR] = profileAt(R, s, b); return [f - hw - eL, f + hw + eR, f]; };
+  for (let i = 0; i + 1 < pp.s.length; i++) out.push([...at(pp.s[i], 1), ...at(pp.s[i + 1], -1)]);
+  return out;
+}
+const plainEdges = (hw) => [-hw, hw, 0, -hw, hw, 0];
+/**
+ * A ribbon part's inputs (ribbonPart's arguments after rank) packed into one Float64Array, so that the road surface's
+ * plan holds no road objects (RoadPaving: ribbon() draws a tile's part from these numbers): a header, then the points,
+ * their arc lengths and mitres, the heights, the deck's foot zone, the edges, the junctions and the white edge.
+ */
+const RB_HEAD = 14;
+/** What dropPlan keeps (with every number, text and function). */
+const PLAN_KEPT = new Set(['paving', 'segHash', 'deckHash', 'minimap', 'minimapClass', 'minimapLanes', 'surface', 'raster', 'bounds', 'markStyle']);
+function packRibbon(pts, pp, hs, st, ints, zone, E, white, kerb, apron, use) {
+  const n = pts.length, nI = ints.length, nW = white ? white.length : -1;
+  const F = new Float64Array(RB_HEAD + 5 * n + (hs ? n : 0) + (zone ? n : 0) + (E ? 6 * (n - 1) : 0) + 4 * nI + 2 * Math.max(nW, 0));
+  F.set([n, nI, (hs ? 1 : 0) + (zone ? 2 : 0) + (E ? 4 : 0) + (kerb ? 8 : 0), nW, st.hw, st.lanes, st.oneway ? 1 : 0, st.markings, st.parkW, st.sh[0], st.sh[1], apron, use, 0]);
+  let o = RB_HEAD;
+  for (let i = 0; i < n; i++) { F[o++] = pts[i][0]; F[o++] = pts[i][1]; F[o++] = pp.s[i]; F[o++] = pp.m[i][0]; F[o++] = pp.m[i][1]; }
+  if (hs) for (let i = 0; i < n; i++) F[o++] = hs[i];
+  if (zone) for (let i = 0; i < n; i++) F[o++] = zone[i] ? 1 : 0;
+  if (E) for (let i = 0; i + 1 < n; i++) for (let k = 0; k < 6; k++) F[o++] = E[i][k];
+  for (const q of ints) { F[o++] = q.s; F[o++] = q.r ?? NaN; F[o++] = q.a || 0; F[o++] = q.b || 0; }
+  for (let k = 0; k < nW; k++) { F[o++] = white[k][0]; F[o++] = white[k][1]; }
+  return F;
+}
+/** The box of points [[x, z]...] as x0, z0, x1, z1 (a paving part's cover). */
+export function boxOf(Q) {
+  let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+  for (const [x, z] of Q) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z; }
+  return [x0, z0, x1, z1];
+}
+/** The drawn quad of segment i (as ribbon() draws it): its left and right corners at the start, then at the end. */
+function segQuad(pts, pp, E, i, hw) {
+  const a = pts[i], b = pts[i + 1], ma = pp.m[i], mb = pp.m[i + 1], e = E ? E[i] : plainEdges(hw);
+  return [[a[0] + ma[0] * e[0], a[1] + ma[1] * e[0]], [a[0] + ma[0] * e[1], a[1] + ma[1] * e[1]], [b[0] + mb[0] * e[3], b[1] + mb[1] * e[3]], [b[0] + mb[0] * e[4], b[1] + mb[1] * e[4]]];
+}
+/**
+ * Height of a deck segment's drawn surface at (x, z): its quad's two triangles as ribbon() draws them (left start, left
+ * end, right start; right start, left end, right end), ha along the start and hb along the end; NaN off the quad. A
+ * wheel reads what is drawn: no plateau past a vertex, no other segment's slope on the inside of a bend.
+ */
+export function deckTop(s, x, z) {
+  const [p0, p1, p2, p3] = s.q;
+  const tri = (a, b, c, ya, yb, yc) => {
+    const den = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1]);
+    const u = ((b[1] - c[1]) * (x - c[0]) + (c[0] - b[0]) * (z - c[1])) / den, v = ((c[1] - a[1]) * (x - c[0]) + (a[0] - c[0]) * (z - c[1])) / den;
+    return u >= -1e-6 && v >= -1e-6 && u + v <= 1 + 1e-6 ? u * ya + v * yb + (1 - u - v) * yc : NaN;
+  };
+  const h = tri(p0, p2, p1, s.ha, s.hb, s.ha);
+  return h === h ? h : tri(p1, p2, p3, s.ha, s.hb, s.hb);
+}
+/** A deck's depth, road surface to underside (standard 2.3). */
+export const deckDepth = (R) => (/^(motorway|trunk)/.test(R.st.cls) ? BRIDGE.depth.freeway : BRIDGE.depth.other);
+/** SegmentHash entry geometry of segment i: the carriageway's middle line and half width (the wider end's). */
+function carriageway(pts, pp, E, i, hw) {
+  const a = pts[i], b = pts[i + 1];
+  if (!E) return { ax: a[0], az: a[1], bx: b[0], bz: b[1], hw };
+  const e = E[i], ma = pp.m[i], mb = pp.m[i + 1], ca = (e[0] + e[1]) / 2, cb = (e[3] + e[4]) / 2;
+  return { ax: a[0] + ma[0] * ca, az: a[1] + ma[1] * ca, bx: b[0] + mb[0] * cb, bz: b[1] + mb[1] * cb, hw: Math.max(e[1] - e[0], e[4] - e[3]) / 2 };
+}
 // ramp-foot zones (RoadNetwork.footZone): sampling step, give-up gap to the next street / service road, reach from a
 // grounded end (m), and the lift of a deck pinned to a street it runs over (its ribbon draws on top of the street's
 // instead of z-fighting)
+// what a pier may not stand on
+const PIER_BLOCK = RBIT.ROAD | RBIT.SERVICE | RBIT.SIDEWALK | RBIT.BUILDING;
 const FOOT_STEP = 0.5, FOOT_GAP = 15, FOOT_GAP_SERVICE = 30, FOOT_MAX = 60, ZONE_LIFT = 0.02;
 
 // ------------------------------------------------------------------ network
@@ -393,43 +476,179 @@ export const DEFAULT_DECK_HOLD = { top: 58, lowerGap: 9, anchorage: 146, minWet:
 
 export class RoadNetwork {
   /**
-   * @param {{ roads: object[], rail?: object[], raster: object, isWater: Function, surface: object, deckHolds?: object[] }} o
-   *   roads, rail (city.json arrays), raster (Raster with RBIT bits), isWater(x, z), surface (GroundSurface),
+   * @param {{ roads: object[], rail?: object[], buildings?: object[], raster: object, isWater: Function, surface: object, bounds?: object, deckHolds?: object[], cut?: boolean | string, cutAt?: number[], bridgeRules?: boolean, bascule?: boolean, railDecks?: boolean | string, walk?: boolean, signals?: number[][], markings?: string, sector?: number }} o
+   *   roads, rail, buildings (city.json arrays; a deck clears a building's roof), raster (Raster with RBIT bits), isWater(x, z), surface (GroundSurface), bounds (the map's box),
    *   deckHolds: [{ name: RegExp, ...DEFAULT_DECK_HOLD }] suspended decks held level over the water (none by default)
+   *   cut: the freeways ride in cuttings under the streets ('kit': a wall kit draws the walls); bridgeRules: the standard's bridge rules decide the decks (cut implies it)
+   *   cutAt: [x, z] the cutting's cells are laid from ([0, 0]; MapWorld: a point fixed in the bake frame, so they stay put whatever the world is built round)
+   *   bascule: the city's bridges over water are movable bridges at street level (Chicago's river): over the water a deck targets no more height than over land
+   *   railDecks: the tracks cross roads, a cutting, water and lower tracks on decks (RailDecks.js, standard 2.1d; 'steel': steel girders on cross beams); else a track's bridge piece is left out
+   *   walk: the sidewalks, kerbs and corners in their own buffer for the walk material (Ground.js; meshes(..., walkMat))
+   *   signals: the map's traffic signals [[x, z]]; markings: the city's marking style (RoadMarkings.js MARKING_STYLES)
+   *   sector: the grid (m) the road surface's pieces are indexed on (`paving`, RoadPaving.js; MapWorld: streaming.sector)
    */
-  constructor({ roads, rail, raster, isWater, surface, deckHolds = [] }) {
+  constructor({ roads, rail, buildings, raster, isWater, surface, bounds, deckHolds = [], cut = false, cutAt = null, bridgeRules = false, bascule = false, railDecks = false, walk = false, signals = [], markings = 'default', sector = 256 }) {
+    this.bascule = bascule;
+    this.railDecks = railDecks;     // the tracks' decks (RailDecks.js): this.railPlan, this.railDeckHash once built
+    this.signals = signals || [];   // the map's traffic signals [[x, z]] and the city's marking style (RoadMarkings.js)
+    this.markStyle = MARKING_STYLES[markings] || MARKING_STYLES.default;
+    this.markBoxes = [];            // the junctions hatched ("don't block the box"), RoadMarkings.js
+    this.rules = bridgeRules || cut; // standard 2.1-2.1b decide which bridges are built (a city that opts in)
+    this.cut = cut;                 // standard 2.1c: a street's bridge over a freeway stays level, the freeway is lowered (Cutting.js)
+    this.cutAt = cutAt;
+    this.cutReq = [];               // [{ w, x, z, ext }] where a street's deck crosses freeway way w (the decide probe)
+    this.walls = [];                // a cutting's wall colliders [minX, minY, maxX, maxY, minZ, maxZ, nx, nz] (Cutting.lineBoxes)
     this.deckHolds = (deckHolds || []).filter((h) => h && h.name).map((h) => ({ ...DEFAULT_DECK_HOLD, ...h }));
     this.heldDecks = [];
     this.input = roads || [];
     this.surface = surface || null; // GroundSurface (heightAt/normalAt/baseAt) or null = flat
     this.corridors = [];            // ground-road profiles for GroundSurface.applyCorridors
     this.railIn = rail || [];
+    this.buildingsIn = buildings || [];
     this.raster = raster;           // Raster with RBIT bits (city area)
+    this.bounds = bounds || null;   // the map's box {minX, maxX, minZ, maxZ}: a deck cut off there keeps its height
     this.isWater = isWater || (() => false);
-    this.roadBuf = new RoadBuf();
-    this.solid = new SolidBuf(6);   // sidewalks, kerbs, paths, bridge structure, piers (concrete)
+    this.paving = new RoadPaving({ cell: sector, newBuf: () => new RoadBuf() }); // the road surface, built per tile (RoadPaving.js)
+    this.solid = new SolidBuf(6);   // paths, bridge structure, piers (concrete); the sidewalks too without `walk`
+    this.walk = walk ? new WalkBuf() : this.solid; // sidewalks, kerbs, corners (Ground.js's walk material)
     this.railBuf = new SolidBuf(1);
     this.deckHash = new SegmentHash(16);
     this.segHash = new SegmentHash(16); // ground-level drivable carriageways
     this.list = [];                 // processed roads for props: {pts, pp, st, ints:[{s,r}], bridge, hs, filler}
     this.piers = [];                // collider boxes [minX,minY,maxX,maxY,minZ,maxZ]
+    this.barriers = [];             // decks' barrier colliders (the same form)
     this.minimap = [];
     this.minimapClass = [];
+    this.minimapLanes = [];
+    this.minors = [];               // minor paths [st, pts, pp], drawn once every carriageway is in segHash (minorRibbons)
   }
 
   /** Ground surface height / normal (0 / up without a surface). */
   gh(x, z) { return this.surface ? this.surface.heightAt(x, z) : 0; }
+  /** Ground height before a cutting (Cutting.js): where a deck, a building or the open ground stands. */
+  top(x, z) { return this.surface ? this.surface.topAt(x, z) : 0; }
+  /** A point's node in the network (a ramp's gore vertices alias the main road's). */
+  nodeKey(p) { return this.alias.get(key(p)) || key(p); }
   gn(x, z) { return this.surface ? this.surface.normalAt(x, z, [0, 1, 0]) : [0, 1, 0]; }
   /** SolidBuf vertex on the ground surface + yOff, with the surface normal. */
-  vg(S, x, z, yOff, c) { const n = this.gn(x, z); return S.v(x, this.gh(x, z) + yOff, z, n[0], n[1], n[2], c); }
+  vg(S, x, z, yOff, c, u, w, a) { const n = this.gn(x, z); return S.v(x, this.gh(x, z) + yOff, z, n[0], n[1], n[2], c, u, w, a); }
   quadG(S, p0, p1, p2, p3, yOff, c) { S.quad(this.vg(S, p0[0], p0[1], yOff, c), this.vg(S, p1[0], p1[1], yOff, c), this.vg(S, p2[0], p2[1], yOff, c), this.vg(S, p3[0], p3[1], yOff, c)); }
 
   /** Parse roads, intersections, raster and ground-road height profiles (-> this.corridors). */
   prepare() {
     this._prepared = true;
+    this.indoor = this.rules ? this.indoorRamps() : new Set();
+    this.parse(new Set());
+    // a way tagged bridge with nothing under it is an ordinary road of its class (sidewalks included): solve the
+    // decks once, then parse again with those ways' bridge tags cleared. A bridge that cannot climb over what it
+    // crosses within BRIDGE.maxGrade is built on the ground too, and the freeway it crossed rides a deck over it
+    // (standard 2.1b): its whole freeway network becomes deck, solved again, and whatever of it lies on the ground
+    // is an ordinary road again. A city that has not opted in (bridgeRules) builds every bridge the map tags.
+    const ground = this.rules ? this.solveBridges(this.roads, true, true) : new Set(), { flat, raise } = this.rules ? this.swap : (this.swap = { flat: new Set(), raise: new Set() });
+    for (const r of flat) ground.add(r);
+    if (raise.size) { this.parse(ground, raise); for (const r of this.solveBridges(this.roads, true)) ground.add(r); }
+    if (ground.size) this.parse(ground, raise);
+    this.groundedBridges = ground.size;
+    const roads = this.roads;
+
+    // ---- raster of ground-level carriageways (needed before sidewalks / piers); a ramp-foot zone is paving too
+    if (this.raster) {
+      for (const R of roads) {
+        if (R.st.minor || R.filler) continue;
+        if (R.bridge) { for (const poly of R.zonePolys) this.raster.fillPolygon([poly], RBIT.ROAD); continue; }
+        const pp = prep(R.pts), E = segEdges(R, pp);
+        const bit = R.st.base === 'service' ? RBIT.SERVICE : RBIT.ROAD;
+        for (let i = 0; i < R.pts.length - 1; i++) {
+          const [p0, p1, p2, p3] = segQuad(R.pts, pp, E, i, R.st.hw);
+          this.raster.fillPolygon([[p0, p2, p3, p1]], bit);
+        }
+      }
+    }
+
+    // a city with cuttings: the freeway goes down under the streets' decks (standard 2.1c); its open ground is
+    // road to the props and trees
+    if (this.cut && this.surface) {
+      this.cutPlan = planCut(this);
+      const d = cutSurface(this, this.cutPlan);
+      if (d) {
+        this.surface.cut = new CutSurface(d, (x, z) => this.surface.topAt(x, z));
+        this.lowKeys = new Set([...this.cutPlan.lowered.values()].flatMap((l) => l.pts.map((p) => this.nodeKey(p))));
+        if (this.raster) this.raster.fillPolygon(d.rings, RBIT.ROAD);
+        // every other road over it goes across on a deck
+        const over = bridgeOver(this, this.surface.cut, this.cutPlan);
+        if (over) { this.input = over; this.parse(ground, raise); }
+      }
+    }
+    this.joinEnds(this.roads);
+    this.groundProfiles(this.roads);
+  }
+
+  /**
+   * Where one ground road goes on as another (their two ends meet, no other road there) turning under 45 degrees, each
+   * end is mitred to the joint (R.a0 / R.a1, prep's), not square to itself: square ends at a bend leave a wedge of
+   * ground open on its outside (standard 1.13). A sharper turn keeps square ends, as decks do, and so do service ways
+   * (a driveway's short pieces round a sharp bend folded: a 1.4 cm step in Atlanta).
+   */
+  joinEnds(roads) {
+    const ends = new Map(), inner = new Set();
+    for (const R of roads) {
+      if (R.st.minor || R.filler) continue;
+      const P = R.pts, n = P.length;
+      for (let i = 1; i + 1 < n; i++) inner.add(key(P[i]));
+      if (R.st.cls === 'service') continue;
+      for (const e of [0, 1]) { const k = key(P[e ? n - 1 : 0]); (ends.get(k) || ends.set(k, []).get(k)).push([R, e]); }
+    }
+    for (const [k, l] of ends) {
+      if (l.length !== 2 || inner.has(k) || l.some(([R]) => R.bridge)) continue;
+      const out = l.map(([R, e]) => { // each road's direction out of it at the joint
+        const P = R.pts, n = P.length, a = P[e ? n - 2 : 1], b = P[e ? n - 1 : 0], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+        return [(b[0] - a[0]) / L, (b[1] - a[1]) / L];
+      });
+      if (out[0][0] * out[1][0] + out[0][1] * out[1][1] > -Math.SQRT1_2) continue;
+      l.forEach(([R, e], j) => { const d = out[1 - j]; if (e) R.a1 = [-d[0], -d[1]]; else R.a0 = d; });
+    }
+  }
+
+  /**
+   * Service ways tagged bridge that serve the inside of a building (a car park's or an arena's ramps): more than
+   * half their length inside building footprints (the raster), or joined only to such ways. Not built.
+   */
+  indoorRamps() {
+    const out = new Set(), R = this.raster;
+    if (!R) return out;
+    const svc = this.input.filter((r) => r && r.b && r.c === 'service' && Array.isArray(r.p) && r.p.length > 1);
+    for (const r of svc) {
+      let n = 0, inside = 0;
+      for (let i = 0; i + 1 < r.p.length; i++) {
+        const a = r.p[i], b = r.p[i + 1], k = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 2));
+        for (let j = 0; j < k; j++) { n++; if (R.get(a[0] + (b[0] - a[0]) * j / k, a[1] + (b[1] - a[1]) * j / k) & RBIT.BUILDING) inside++; }
+      }
+      if (inside > n / 2) out.add(r);
+    }
+    const at = new Map(); // point -> ways through it
+    for (const r of this.input) if (r && Array.isArray(r.p)) for (const p of r.p) { const k = key(p), l = at.get(k); if (l) l.push(r); else at.set(k, [r]); }
+    for (let grew = true; grew; ) {
+      grew = false;
+      for (const r of svc) {
+        if (out.has(r)) continue;
+        const touch = [r.p[0], r.p[r.p.length - 1]].flatMap((p) => at.get(key(p)).filter((q) => q !== r));
+        if (touch.length && touch.every((q) => out.has(q))) { out.add(r); grew = true; }
+      }
+    }
+    return out;
+  }
+
+  /**
+   * Roads, merges, intersections, junctions and ramp-foot zones from the input; `ground`: input ways built as ground
+   * roads; `raise`: freeway ways built as decks below every street's bridge (layer 0.5).
+   */
+  parse(ground, raise = new Set()) {
     const roads = [];
-    for (const r of this.input) {
-      if (!r || !Array.isArray(r.p) || r.p.length < 2) continue;
+    for (let r of this.input) {
+      if (!r || !Array.isArray(r.p) || r.p.length < 2 || this.indoor.has(r)) continue;
+      const src = r;
+      if (ground.has(r)) r = { ...r, b: 0, ly: 0 };
+      else if (raise.has(r)) r = { ...r, b: 1, ly: this.cut ? r.ly || 1 : 0.5, g: null }; // its map ends (g) were the old bridge's; with cuttings the map's own viaduct, carried on
       const pts = r.p.filter((p) => p && isFinite(p[0]) && isFinite(p[1]));
       if (pts.length < 2) continue;
       // drop zero-length steps
@@ -442,9 +661,13 @@ export class RoadNetwork {
       }
       if (P.length < 2) continue;
       const st = roadStyle(r);
-      roads.push({ r, pts: P, flags: F, st, bridge: !!(r.b || (r.ly > 0 && /^(motorway|trunk)/.test(st.cls))) && !st.minor, filler: !!r.filler });
+      roads.push({ r, src, pts: P, flags: F, st, bridge: !!(r.b || (r.ly > 0 && /^(motorway|trunk)/.test(st.cls))) && !st.minor, filler: !!r.filler });
     }
     this.roads = roads;
+    // ---- freeway merges / exits / lane-count tapers (RoadMerges.js): bends ramp ends, adds vertices and profiles
+    const mg = shapeMerges(roads);
+    this.alias = mg.alias; this.tnodes = mg.tnodes;
+    this.merges = { merges: mg.merges, exits: mg.exits, laneChanges: mg.laneChanges, skipped: mg.skipped };
 
     // ---- intersections: crossing half-widths per flagged node
     const nodes = new Map();
@@ -458,7 +681,7 @@ export class RoadNetwork {
         const dirs = [];
         if (i > 0) dirs.push(Math.atan2(R.pts[i][1] - R.pts[i - 1][1], R.pts[i][0] - R.pts[i - 1][0]));
         if (i < R.pts.length - 1) dirs.push(Math.atan2(R.pts[i + 1][1] - R.pts[i][1], R.pts[i + 1][0] - R.pts[i][0]));
-        e.push({ ri, i, hw: R.st.hw + (R.st.sidewalk ? 0 : 0), dirs, bridge: R.bridge, service: R.st.base === 'service' });
+        e.push({ ri, i, hw: R.st.hw, walk: R.st.sidewalk || 0, dirs, bridge: R.bridge, service: R.st.base === 'service' });
       });
     }
     const lineAngle = (a, b) => { let d = Math.abs(a - b) % Math.PI; return Math.min(d, Math.PI - d); };
@@ -474,14 +697,16 @@ export class RoadNetwork {
         // a bend between two ways of a street (plus only footpaths at the node) is not an intersection
         if (e.reduce((a, o) => a + o.dirs.length, 0) < 3) return;
         const myDir = Math.atan2(R.pts[Math.min(i + 1, R.pts.length - 1)][1] - R.pts[Math.max(0, i - 1)][1], R.pts[Math.min(i + 1, R.pts.length - 1)][0] - R.pts[Math.max(0, i - 1)][0]);
-        let r = 0;
+        let r = 0, w = 0; // the crossing's half width; its sidewalk (a driveway's apron, the road shader)
         for (const o of e) {
           if (roads[o.ri] === R || o.service) continue;
-          if (o.dirs.some((a) => lineAngle(a, myDir) > 0.45)) r = Math.max(r, o.hw);
+          if (o.dirs.some((a) => lineAngle(a, myDir) > 0.45)) { r = Math.max(r, o.hw); w = Math.max(w, o.walk); }
         }
-        if (r > 0) R.ints.push({ s: pp.s[i], r, i });
+        if (r > 0) R.ints.push({ s: pp.s[i], r, i, w });
       });
     }
+    this.markBoxes = junctionMarks(roads, nodes, key, this.signals, this.markStyle); // what each approach paints
+    laneUse(roads, this.markStyle);
     // junctions (for the sidewalk corners): flagged nodes where at least one road got an intersection
     this.junctions = [];
     for (const e of nodes.values()) {
@@ -498,22 +723,6 @@ export class RoadNetwork {
     }
     this.findGeometricJunctions(roads);
     this.footZones(roads);
-
-    // ---- raster of ground-level carriageways (needed before sidewalks / piers); a ramp-foot zone is paving too
-    if (this.raster) {
-      for (const R of roads) {
-        if (R.st.minor || R.filler) continue;
-        if (R.bridge) { for (const poly of R.zonePolys) this.raster.fillPolygon([poly], RBIT.ROAD); continue; }
-        const pp = prep(R.pts);
-        const bit = R.st.base === 'service' ? RBIT.SERVICE : RBIT.ROAD;
-        for (let i = 0; i < R.pts.length - 1; i++) {
-          const a = R.pts[i], b = R.pts[i + 1], ma = pp.m[i], mb = pp.m[i + 1], hw = R.st.hw;
-          this.raster.fillPolygon([[[a[0] - ma[0] * hw, a[1] - ma[1] * hw], [b[0] - mb[0] * hw, b[1] - mb[1] * hw], [b[0] + mb[0] * hw, b[1] + mb[1] * hw], [a[0] + ma[0] * hw, a[1] + ma[1] * hw]]], bit);
-        }
-      }
-    }
-
-    this.groundProfiles(roads);
   }
 
   /**
@@ -611,7 +820,8 @@ export class RoadNetwork {
         for (let i = 0; i < n; i++) h[i] = tmp[i];
       }
       R.ghs = h;
-      this.corridors.push({ pts: R.gpts, hs: h, core: R.st.hw + (R.st.sidewalk || 0) + 3, blend: 8 });
+      const extra = R.prof ? Math.max(0, ...segEdges(R, prep(R.gpts)).map((e) => Math.max(-e[0], e[1], -e[3], e[4]) - R.st.hw)) : 0;
+      this.corridors.push({ pts: R.gpts, hs: h, core: R.st.hw + extra + (R.st.sidewalk || 0) + 3, blend: 8 });
     }
   }
 
@@ -622,8 +832,17 @@ export class RoadNetwork {
     this.solveBridges(roads);
     // ---- sidewalk corners, kerb ramps, tactile pads (sets the per-side sidewalk cuts)
     this.buildCorners();
+    // ---- driveways and alleys: where one crosses a sidewalk, the sidewalk stops at flared sides (sidewalks()) and its
+    // ribbon draws a concrete apron there (the road shader, from the junction's sidewalk width)
+    this.svcHash = new SegmentHash(16);
+    for (const R of roads) {
+      if (R.st.base !== 'service' || R.bridge || R.filler) continue;
+      const P = R.gpts || R.pts;
+      for (let i = 0; i + 1 < P.length; i++) this.svcHash.add({ ax: P[i][0], az: P[i][1], bx: P[i + 1][0], bz: P[i + 1][1], hw: R.st.hw });
+    }
 
-    // ---- geometry
+    // ---- geometry (decks last: their piers keep off every sidewalk)
+    const decks = [];
     for (const R of roads) {
       const st = R.st;
       if (st.minor) { this.minorPath(R); continue; }
@@ -636,52 +855,177 @@ export class RoadNetwork {
         mints = ints.concat(R.xints.map((q) => ({ s: q.s, r: -q.r }))).sort((a, b) => a.s - b.s);
         pts = insertVertices(pts, prep(pts), R.xints.map((q) => q.s));
       }
-      const pp = prep(pts);
-      this.ribbon(pts, pp, R.bridge ? R.hs : null, st, mints, R.bridge ? R.dzone : null);
-      if (R.bridge) this.deckStructure(R, pts, pp);
+      const pp = R.bridge ? R.dpp : prep(pts, R.a0, R.a1, st.hw), E = segEdges(R, pp);
+      const apron = st.base === 'service' && !R.bridge ? Math.max(0, ...R.ints.map((q) => q.w || 0)) : 0;
+      this.ribbonPart(st.markings ? 2 : 1, (RANK[st.base] || 0) + (st.link ? -0.5 : 0), pts, pp, R.bridge ? R.hs : null, st, mints, R.bridge ? R.dzone : null, R.prof ? E : null, R.whiteEdge, !R.bridge && !R.filler && st.sidewalk > 0, apron, R.use);
+      if (R.bridge) decks.push([R, pts, pp, E]);
       else if (!R.filler) this.sidewalks(R, pts, pp);
       // hs: per-point height such that the drivable surface is hs + 0.05 (decks AND ground roads)
       const hs = R.bridge ? R.hs : pts.map((p) => this.gh(p[0], p[1]));
       if (!R.bridge) {
         // ext: hw -> round end caps, so the outside wedge of a bend and the junction interior count as carriageway
-        for (let i = 0; i < pts.length - 1; i++) this.segHash.add({ ax: pts[i][0], az: pts[i][1], bx: pts[i + 1][0], bz: pts[i + 1][1], ha: hs[i] + 0.05, hb: hs[i + 1] + 0.05, hw: st.hw, ext: st.hw, road: R });
+        for (let i = 0; i < pts.length - 1; i++) this.segHash.add({ ...carriageway(pts, pp, E, i, st.hw), ha: hs[i] + 0.05, hb: hs[i + 1] + 0.05, ext: st.hw, road: R });
       } else {
         // a ramp-foot zone is ground carriageway (asphalt lift, sidewalk cut), not deck: see footZones
-        for (let i = 0; i < pts.length - 1; i++) if (R.dzone[i] && R.dzone[i + 1]) this.segHash.add({ ax: pts[i][0], az: pts[i][1], bx: pts[i + 1][0], bz: pts[i + 1][1], ha: hs[i] + 0.05, hb: hs[i + 1] + 0.05, hw: st.hw, ext: 0.6, road: R, zone: true });
+        for (let i = 0; i < pts.length - 1; i++) if (R.dzone[i] && R.dzone[i + 1]) this.segHash.add({ ...carriageway(pts, pp, E, i, st.hw), ha: hs[i] + 0.05, hb: hs[i + 1] + 0.05, ext: 0.6, road: R, zone: true });
       }
-      this.list.push({ pts, pp, st, ints, bridge: R.bridge, hs, hg: R.bridge ? R.hg : null, filler: R.filler, name: R.r.n });
-      if (!R.filler) { this.minimap.push(pts.map((p) => [p[0], p[1]])); this.minimapClass.push(st.cls); }
+      const entry = { pts, pp, st, ints, bridge: R.bridge, hs, hg: R.bridge ? R.hg : null, filler: R.filler, name: R.r.n };
+      // with a profile: the distance (m) from the centre line to the carriageway's edge on `side` (+1 right / -1 left)
+      if (R.prof) entry.edge = (s, side) => { const [f, eL, eR] = profileAt(R, s); return side > 0 ? f + st.hw + eR : st.hw + eL - f; };
+      if (R.prof || R.head || R.tail) Object.assign(entry, this.trafficPath(R, pts, pp, hs));
+      this.list.push(entry);
+      if (!R.filler) { this.minimap.push(pts.map((p) => [p[0], p[1]])); this.minimapClass.push(st.cls); this.minimapLanes.push(st.lanes); }
     }
+    this.minorRibbons();
+    for (const d of decks) this.deckStructure(...d);
+    if (this.surface && this.surface.cut) this.walls = cutMeshes(this, this.surface.cut, (x, z) => this.top(x, z)); // (its floor: tier 0, under its roads)
+    this.gores(); // tier 1.5: in the wedge the two roads leave
     this.rails();
   }
 
+  /**
+   * The road surface's piece for a ribbon (paving: who keeps the ground, then a part that draws it), covered segment
+   * by segment. tier: 2 a road with markings, 1 without; rank: its class (a ramp half a class below); the rest:
+   * ribbon()'s inputs, packed (packRibbon).
+   */
+  ribbonPart(tier, rank, pts, pp, hs, st, ints, zone = null, E = null, white = null, kerb = false, apron = 0, use = 0) {
+    const V = this.paving, F = packRibbon(pts, pp, hs, st, ints, zone, E, white, kerb, apron, use);
+    const g = V.part(V.piece(tier, rank, st.hw), (B) => this.ribbon(B, F));
+    for (let i = 0; i + 1 < pts.length; i++) V.cover(g, ...boxOf(segQuad(pts, pp, E, i, st.hw)));
+    return g;
+  }
+
+  /** Drivable surface height - 0.05 of road R at arc s (its deck's solved profile, or the ground at (x, z)). */
+  surfaceAt(R, s, x, z) {
+    if (!R.bridge || !R.hs) return this.gh(x, z);
+    const S = R.ds; let i = 0; while (i < S.length - 2 && S[i + 1] < s) i++;
+    return R.hs[i] + (R.hs[i + 1] - R.hs[i]) * clamp((s - S[i]) / (S[i + 1] - S[i] || 1), 0, 1);
+  }
+
+  /**
+   * Traffic's polyline of a road with a profile or a merge (RoadMerges.js): the lane frame's shift applied (not at
+   * the nodes where it starts), and a ramp's path along the extra lane into / out of the main road (R.tail / R.head,
+   * ending / starting on a main road vertex, where that road's own traffic line is: shifted as it is there, so that
+   * TrafficSim joins them; an added lane's frame is still drifting back there). -> { tpts, ths } (ths: heights for
+   * TrafficSim, decks only).
+   */
+  trafficPath(R, pts, pp, hs) {
+    const shift = (Q, p, s, m) => { const f = Q.prof && !this.tnodes.has(key(p)) ? profileAt(Q, s)[0] : 0; return f && m ? [p[0] + m[0] * f, p[1] + m[1] * f] : p; };
+    const tp = pts.map((p, i) => shift(R, p, pp.s[i], pp.m[i]));
+    const th = R.bridge ? hs.slice() : null;
+    const joint = (q) => shift(q.R, q.p, q.s, q.R.pp0.m[q.R.pts.findIndex((p) => key(p) === key(q.p))]);
+    const ext = (list, node) => list.map((q) => ({ p: q === node ? joint(q) : q.p, h: q === node && !q.R.bridge ? 0 : this.surfaceAt(q.R, q.s, q.p[0], q.p[1]) }));
+    const head = R.head ? ext(R.head, R.head[0]) : [], tail = R.tail ? ext(R.tail, R.tail[R.tail.length - 1]) : [];
+    return {
+      tpts: head.map((q) => q.p).concat(tp, tail.map((q) => q.p)),
+      ths: th && head.map((q) => q.h).concat(th, tail.map((q) => q.h)),
+    };
+  }
+
+  /**
+   * Gores (RoadMerges.js): the paved, chevron-painted strip between a ramp and the main road from the nose to where
+   * they are GORE_W apart (road material, mode 3: ac across the strip, s from the nose, signed so the chevrons
+   * point at oncoming traffic), a part of the road surface each (paving: one piece, tier 1.5). On a deck: a slab
+   * under it and a barrier across its wide end.
+   */
+  gores() {
+    const S = this.solid, V = this.paving, pc = V.piece(1.5);
+    this.goreCount = 0;
+    for (const R of this.roads) for (const G of R.gores || []) {
+      const M = G.pts.map((g) => g.main), deck = M.some((m) => m && m.R.bridge && this.deckClearance(m.R, m.s) > 0.25); // (a deck's foot zone is ground)
+      // the ramp side follows the ramp ribbon's own edge (its miter at the bent vertex)
+      const rp = R.bridge ? R.dpts : (R.gpts || R.pts), rpp = R.bridge ? R.dpp : prep(rp), at = new Map(rp.map((p, i) => [key(p), i]));
+      const row = G.pts.map((g, k) => {
+        const c = G.chain.off(g.c, G.side * g.L), i = at.get(key(c)), m = M[k] || M[k - 1];
+        const a = G.chain.off(g.c, G.side * G.hw), b = i === undefined ? G.chain.off(g.c, G.side * (g.L - G.hwR)) : [rp[i][0] - rpp.m[i][0] * G.side * G.hwR, rp[i][1] - rpp.m[i][1] * G.side * G.hwR];
+        const y = (p) => (deck && m ? this.surfaceAt(m.R, m.s, p[0], p[1]) : this.gh(p[0], p[1])) + 0.05;
+        return { a, b, ya: y(a), yb: y(b), w: Math.hypot(b[0] - a[0], b[1] - a[1]), s: G.merge ? g.x : -g.x };
+      });
+      const g = V.part(pc, this.goreEmit(row, deck));
+      for (let k = 0; k + 1 < row.length; k++) { const Q = [row[k].a, row[k].b, row[k + 1].a, row[k + 1].b]; V.cover(g, ...boxOf(Q)); }
+      for (let k = 0; k + 1 < row.length; k++) {
+        const q = row[k], r = row[k + 1];
+        const mid = (o) => [(o.a[0] + o.b[0]) / 2, (o.a[1] + o.b[1]) / 2];
+        const seg = { ax: mid(q)[0], az: mid(q)[1], bx: mid(r)[0], bz: mid(r)[1], ha: (q.ya + q.yb) / 2, hb: (r.ya + r.yb) / 2, hw: Math.max(q.w, r.w) / 2, ext: 0.3, road: R };
+        if (deck) {
+          this.deckHash.add({ ...seg, hw: seg.hw + 0.1 });
+          S.quadP([q.a[0], q.ya - 1.65, q.a[1]], [r.a[0], r.ya - 1.65, r.a[1]], [r.b[0], r.yb - 1.65, r.b[1]], [q.b[0], q.yb - 1.65, q.b[1]], [0, -1, 0], [0.42, 0.41, 0.4]);
+        } else {
+          this.segHash.add(seg);
+          if (this.raster) this.raster.fillPolygon([[q.a, r.a, r.b, q.b]], RBIT.ROAD);
+        }
+      }
+      const o = row[row.length - 1];
+      if (deck && o.w > 0.5 && row.length > 1) { // barrier across the gore's wide end (where both decks' own barriers start), with its collider
+        const ang = Math.atan2(o.b[1] - o.a[1], o.b[0] - o.a[0]), y0 = Math.min(o.ya, o.yb) - 1.65, [, bh, top] = BRIDGE.barrier;
+        S.box((o.a[0] + o.b[0]) / 2, y0, (o.a[1] + o.b[1]) / 2, o.w, Math.max(o.ya, o.yb) + bh - y0, 0.35, ang, [0.75, 0.74, 0.7]);
+        const nx = -Math.sin(ang), nz = Math.cos(ang), f = Math.sign((row[row.length - 2].a[0] - o.a[0]) * nx + (row[row.length - 2].a[1] - o.a[1]) * nz) || 1; // toward the gore
+        const fore = (p) => [p[0] + nx * f * 0.3, p[1] + nz * f * 0.3]; // (lineBoxes stands its boxes 0.3 m behind the line: on the box's middle)
+        lineBoxes(fore(o.a), fore(o.b), [nx * f, nz * f], (x, z, u) => [y0, o.ya + (o.yb - o.ya) * u + top], this.barriers);
+      }
+      this.goreCount++;
+    }
+  }
+
+  /**
+   * A gore's paving part: its rows ({ a, b, ya, yb, w, s }) as quads. The part keeps them packed, 8 numbers a row
+   * (Atlanta's 18 gores held 1.5 MB of heap as row objects and the plan's scratch around them).
+   */
+  goreEmit(row, deck) {
+    const F = new Float64Array(8 * row.length);
+    row.forEach((o, k) => F.set([o.a[0], o.a[1], o.b[0], o.b[1], o.ya, o.yb, o.w, o.s], 8 * k));
+    return (B) => {
+      const v = (k, e) => { // row k's left (e 0) or right (e 1) corner
+        const o = 8 * k, x = F[o + 2 * e], z = F[o + 2 * e + 1], w = F[o + 6];
+        return B.v(x, F[o + 4 + e], z, e ? w / 2 : -w / 2, F[o + 7], w / 2, 0, 0, 0, 3, 0, 0, 0, 0, deck ? null : this.gn(x, z));
+      };
+      for (let k = 0; k + 1 < F.length / 8; k++) { const a0 = v(k, 0), b0 = v(k, 1), a1 = v(k + 1, 0), b1 = v(k + 1, 1); upTri(B, a0, a1, b0); upTri(B, b0, a1, b1); }
+    };
+  }
+
   // ---------------------------------------------------------------- carriageway ribbon
-  ribbon(pts, pp, hs, st, ints, zone = null) {
-    const B = this.roadBuf, n = pts.length;
-    const lanes = st.lanes, ow = st.oneway ? 1 : 0, mode = st.markings, hw = st.hw, pw = st.parkW;
+  /**
+   * A carriageway's ribbon from its packed numbers F (packRibbon of ribbonPart's arguments): E: segEdges (none: +-hw);
+   * white: [[s0, s1]] where the left edge line is white (a gore beside it); kerb: a kerbed street (its gutter pan);
+   * apron: a driveway's concrete apron this deep past each junction's edge (m, its sidewalk); use: the road's own marks
+   * (RoadMarkings.js laneUse).
+   */
+  ribbon(B, F) {
+    const n = F[0], nI = F[1], f = F[2], nW = F[3], hw = F[4], lanes = F[5], ow = F[6], mode = F[7], pw = F[8], sh = [F[9], F[10]];
+    const hs = f & 1, zone = f & 2, kerb = f & 8, apron = F[11], use = F[12];
+    // offsets: the heights, the foot zone, the edges (6 a segment), the junctions (s, r, a, b), the white edge (s0, s1)
+    const H = RB_HEAD + 5 * n, Z = H + (hs ? n : 0), E = Z + (zone ? n : 0), I = E + (f & 4 ? 6 * (n - 1) : 0), W = I + 4 * nI;
     const yBase = 0.05;
-    let ip = 0;
     for (let i = 0; i < n - 1; i++) {
-      const s0 = pp.s[i], s1 = pp.s[i + 1];
-      while (ip < ints.length && ints[ip].s < s0 - 1e-6) ip++;
-      // previous intersection: last with s <= s0; next: first with s >= s1
-      let prev = null, next = null;
-      for (let q = ints.length - 1; q >= 0; q--) if (ints[q].s <= s0 + 1e-6) { prev = ints[q]; break; }
-      for (let q = 0; q < ints.length; q++) if (ints[q].s >= s1 - 1e-6) { next = ints[q]; break; }
-      const sp = prev ? prev.s : -1e5, rp = prev ? prev.r : 0, sn = next ? next.s : 1e5, rn = next ? next.r : 0;
-      const a = pts[i], b = pts[i + 1], ma = pp.m[i], mb = pp.m[i + 1];
-      const P0 = [a[0] - ma[0] * hw, a[1] - ma[1] * hw], P1 = [a[0] + ma[0] * hw, a[1] + ma[1] * hw];
-      const P2 = [b[0] - mb[0] * hw, b[1] - mb[1] * hw], P3 = [b[0] + mb[0] * hw, b[1] + mb[1] * hw];
+      const o = RB_HEAD + 5 * i, s0 = F[o + 2], s1 = F[o + 7]; // a point: x, z, s, mitre x, mitre z
+      // previous intersection: last with s <= s0; next: first with s >= s1 (their offsets)
+      let prev = -1, next = -1;
+      for (let q = nI - 1; q >= 0; q--) if (F[I + 4 * q] <= s0 + 1e-6) { prev = I + 4 * q; break; }
+      for (let q = 0; q < nI; q++) if (F[I + 4 * q] >= s1 - 1e-6) { next = I + 4 * q; break; }
+      const sp = prev >= 0 ? F[prev] : -1e5, rp = prev >= 0 ? F[prev + 1] : 0, sn = next >= 0 ? F[next] : 1e5, rn = next >= 0 ? F[next + 1] : 0;
+      const e = f & 4 ? E + 6 * i : -1;
+      const lA = e >= 0 ? F[e] : -hw, rA = e >= 0 ? F[e + 1] : hw, lB = e >= 0 ? F[e + 3] : -hw, rB = e >= 0 ? F[e + 4] : hw;
+      const P0 = [F[o] + F[o + 3] * lA, F[o + 1] + F[o + 4] * lA], P1 = [F[o] + F[o + 3] * rA, F[o + 1] + F[o + 4] * rA];
+      const P2 = [F[o + 5] + F[o + 8] * lB, F[o + 6] + F[o + 9] * lB], P3 = [F[o + 5] + F[o + 8] * rB, F[o + 6] + F[o + 9] * rB];
+      // profile: ac runs over the lane frame (its shift removed); [eR, eL, white]: the carriageway beyond the frame
+      // flags (RoadMaterial.js): 1 white left edge, 2 kerbed street (gutter pan, drains), 4 bridge deck (joints), 8 x a
+      // driveway's apron depth in decimetres
+      let wh = 0;
+      for (let k = 0; k < nW; k++) if ((s0 + s1) / 2 > F[W + 2 * k] && (s0 + s1) / 2 < F[W + 2 * k + 1]) { wh = 1; break; }
+      const flags = wh + (kerb ? 2 : 0) + (hs && !(zone && (F[Z + i] || F[Z + i + 1])) ? 4 : 0) + 8 * Math.round(apron * 10);
+      const fA = e >= 0 ? F[e + 2] : 0, fB = e >= 0 ? F[e + 5] : 0;
+      const xA = [e >= 0 ? rA - fA - hw : 0, e >= 0 ? fA - lA - hw : 0, flags], xB = [e >= 0 ? rB - fB - hw : 0, e >= 0 ? fB - lB - hw : 0, flags];
+      const x4 = [next >= 0 ? F[next + 2] : 0, prev >= 0 ? F[prev + 3] : 0, use]; // the marks (RoadMarkings.js)
       // decks: flat cross-section at the solved deck height; ground roads: sampled from the ground
       // surface (whose road corridors are flattened to the centre-line profile) so it never pokes through;
       // a deck's ramp-foot zone (zone[k]) is ground too, ZONE_LIFT above the street it runs over
-      const flat = (k) => hs && !(zone && zone[k]);
-      const yv = (P, k) => (flat(k) ? hs[k] : this.gh(P[0], P[1]) + (hs ? ZONE_LIFT : 0)) + yBase;
+      const flat = (k) => hs && !(zone && F[Z + k]);
+      const yv = (P, k) => (flat(k) ? F[H + k] : hs ? this.top(P[0], P[1]) + ZONE_LIFT : this.gh(P[0], P[1])) + yBase;
       const nv = (P, k) => (flat(k) ? null : this.gn(P[0], P[1]));
-      const v0 = B.v(P0[0], yv(P0, i), P0[1], -hw, s0, hw, pw, lanes, ow, mode, sp, rp, sn, rn, nv(P0, i));
-      const v1 = B.v(P1[0], yv(P1, i), P1[1], hw, s0, hw, pw, lanes, ow, mode, sp, rp, sn, rn, nv(P1, i));
-      const v2 = B.v(P2[0], yv(P2, i + 1), P2[1], -hw, s1, hw, pw, lanes, ow, mode, sp, rp, sn, rn, nv(P2, i + 1));
-      const v3 = B.v(P3[0], yv(P3, i + 1), P3[1], hw, s1, hw, pw, lanes, ow, mode, sp, rp, sn, rn, nv(P3, i + 1));
+      const v0 = B.v(P0[0], yv(P0, i), P0[1], lA - fA, s0, hw, pw, lanes, ow, mode, sp, rp, sn, rn, nv(P0, i), xA, sh, x4);
+      const v1 = B.v(P1[0], yv(P1, i), P1[1], rA - fA, s0, hw, pw, lanes, ow, mode, sp, rp, sn, rn, nv(P1, i), xA, sh, x4);
+      const v2 = B.v(P2[0], yv(P2, i + 1), P2[1], lB - fB, s1, hw, pw, lanes, ow, mode, sp, rp, sn, rn, nv(P2, i + 1), xB, sh, x4);
+      const v3 = B.v(P3[0], yv(P3, i + 1), P3[1], rB - fB, s1, hw, pw, lanes, ow, mode, sp, rp, sn, rn, nv(P3, i + 1), xB, sh, x4);
       upTri(B, v0, v2, v1); upTri(B, v1, v2, v3);
     }
   }
@@ -700,37 +1044,61 @@ export class RoadNetwork {
   sidewalks(R, pts, pp) {
     const st = R.st, sw = st.sidewalk;
     if (!sw) return;
-    const hw = st.hw, L = pp.L, step = 1;
+    const hw = st.hw, L = pp.L, step = 1, main = sw >= ROAD.secondary.walk;
     for (const side of [-1, 1]) {
       const cuts = this.sidewalkCuts(R, side);
-      const ok = [];
+      // per metre: 1 sidewalk, 2 a driveway or alley crossing it, 0 neither (a junction's cut, a road, water)
+      const at = [];
       for (let s = 0; s <= L + 1e-6; s += step) {
-        const [x, z, dx, dz] = samplePolyline(pts, pp, Math.min(s, L));
+        const sq = Math.min(s, L), [x, z, dx, dz] = samplePolyline(pts, pp, sq);
         const nx = -dz * side, nz = dx * side;
-        let good = !cuts.some(([a, b]) => s > a && s < b);
-        if (good && this.raster) {
+        let k = cuts.some(([a, b]) => s > a && s < b) ? 0 : 1;
+        if (k && this.raster) {
           for (const off of [hw + 0.9, hw + sw - 0.3]) {
             const v = this.raster.get(x + nx * off, z + nz * off);
-            if (v & (RBIT.ROAD | RBIT.WATER)) { good = false; break; }
+            if (v & (RBIT.ROAD | RBIT.WATER)) { k = 0; break; }
           }
         }
-        ok.push(good);
+        if (k && this.driveAt(pts, pp, sq, side, hw, sw)) k = 2;
+        at.push(k);
       }
       // intervals
       let start = -1;
-      for (let k = 0; k <= ok.length; k++) {
-        if (k < ok.length && ok[k]) { if (start < 0) start = k; continue; }
+      for (let k = 0; k <= at.length; k++) {
+        if (k < at.length && at[k] === 1) { if (start < 0) start = k; continue; }
         if (start >= 0) {
-          let a = start === 0 ? 0 : start * step - step * 0.5, b = k === ok.length ? L : Math.min(L, (k - 1) * step + step * 0.5);
+          let a = start === 0 ? 0 : start * step - step * 0.5, b = k === at.length ? L : Math.min(L, (k - 1) * step + step * 0.5);
+          // a driveway at an end: the strip ends square on its ribbon's edge (the drop kerb: the ribbon's apron)
+          if (start > 0 && at[start - 1] === 2) a = this.driveEdge(pts, pp, side, hw, sw, (start - 1) * step, start * step);
+          if (k < at.length && at[k] === 2) b = this.driveEdge(pts, pp, side, hw, sw, k * step, (k - 1) * step);
           // snap the ends exactly onto the junction cuts so kerbs and corner patches meet without a gap
           let capA = true, capB = true;
           for (const [c0, c1, , pf] of cuts) if (a > c0 && a < c1 + step * 1.01) { a = c1; if (pf) capA = false; }
           for (const [c0, c1, pb] of cuts) if (b < c1 && b > c0 - step * 1.01) { b = c0; if (pb) capB = false; }
-          if (b - a > 1.0) this.sidewalkStrip(pts, pp, a, b, side, hw, sw, capA, capB);
+          if (b - a > 1.0) this.sidewalkStrip(pts, pp, a, b, side, hw, sw, capA, capB, main);
           start = -1;
         }
       }
     }
+  }
+  /**
+   * Whether a driveway or an alley crosses R's sidewalk on `side` at arc s: a service road's ribbon covers both the
+   * kerb and the middle of the walk there (one running along the sidewalk does not cut it).
+   */
+  driveAt(pts, pp, s, side, hw, sw) {
+    const [x, z, dx, dz] = samplePolyline(pts, pp, s), nx = -dz * side, nz = dx * side;
+    let n = 0;
+    for (const off of [hw + 0.15, hw + 0.3 + (sw - 0.3) / 2]) {
+      let hit = false;
+      this.svcHash.forEachNear(x + nx * off, z + nz * off, 0, (sg) => { const ex = sg.bx - sg.ax, ez = sg.bz - sg.az; if (Math.abs(ex * dx + ez * dz) < 0.87 * Math.hypot(ex, ez)) hit = true; });
+      if (hit) n++;
+    }
+    return n === 2;
+  }
+  /** Where between arc s0 (a driveway crosses) and s1 (it does not) the driveway's ribbon ends, to 2 cm. */
+  driveEdge(pts, pp, side, hw, sw, s0, s1) {
+    for (let k = 0; k < 6; k++) { const m = (s0 + s1) / 2; if (this.driveAt(pts, pp, m, side, hw, sw)) s0 = m; else s1 = m; }
+    return s1;
   }
   /**
    * Outer edge of the paving at a sidewalk point: downtown sidewalks run to the building line, so the paving
@@ -747,7 +1115,11 @@ export class RoadNetwork {
     }
     return d0;
   }
-  sidewalkStrip(pts, pp, a, b, side, hw, sw, capA = true, capB = true) {
+  /**
+   * One run of sidewalk from arc a to b on `side`: kerb face with a rounded arris, kerb top, walk to the frontage, the
+   * back face, and end caps where no corner patch continues it (capA / capB). main: a main street's (its brick band).
+   */
+  sidewalkStrip(pts, pp, a, b, side, hw, sw, capA = true, capB = true, main = false) {
     // sub-polyline between s=a and s=b (<= 2.5 m steps so the frontage edge follows the buildings)
     let sub = [];
     const pa = samplePolyline(pts, pp, a), pb = samplePolyline(pts, pp, b);
@@ -770,37 +1142,43 @@ export class RoadNetwork {
       }
       if (s2.length > sub.length) { sub = s2; q = prep(sub); ext = extOf(sub, q); }
     }
-    const S = this.solid;
-    const yTop = 0.17, yRoad = 0.04;
+    const S = this.walk, K = GROUND.kerb;
+    const yTop = K.h, yRoad = 0.04, ar = K.arris, kerbW = K.w;
     const kerbC = [0.82, 0.81, 0.78], walkC = [0.72, 0.71, 0.68], faceC = [0.75, 0.74, 0.71];
-    const kerbW = 0.3;
     const n = sub.length;
     const off = (i, d) => [sub[i][0] + q.m[i][0] * d * side, sub[i][1] + q.m[i][1] * d * side];
     const G = (p) => this.gh(p[0], p[1]);
+    // a vertex y over the ground at p; uv in metres (/ 6 as SolidBuf(6)); [to the kerb line, to the frontage]
+    const V = (p, y, nr, c, u, w, kd = 0, fd = 0) => { const N = nr || this.gn(p[0], p[1]); return S.v(p[0], G(p) + y, p[1], N[0], N[1], N[2], c, u / 6, w / 6, [kd, fd]); };
+    const kind = main ? WALK.main : 0;
     for (let i = 0; i < n - 1; i++) {
-      const i0 = off(i, hw), i1 = off(i + 1, hw);
-      const k0 = off(i, hw + kerbW), k1 = off(i + 1, hw + kerbW);
-      const o0 = off(i, ext[i]), o1 = off(i + 1, ext[i + 1]);
-      // kerb top
-      this.quadG(S, i0, i1, k1, k0, yTop, kerbC);
-      // walk
-      this.quadG(S, k0, k1, o1, o0, yTop, walkC);
-      // kerb face (faces toward the road: -side * right normal)
+      const sA = a + q.s[i], sB = a + q.s[i + 1], wA = ext[i] - hw, wB = ext[i + 1] - hw;
+      const i0 = off(i, hw), i1 = off(i + 1, hw), r0 = off(i, hw + ar), r1 = off(i + 1, hw + ar);
+      const k0 = off(i, hw + kerbW), k1 = off(i + 1, hw + kerbW), o0 = off(i, ext[i]), o1 = off(i + 1, ext[i + 1]);
+      // faces toward the road (fn) and the frontage; the arris rolls from the face's normal to the top's
       const dx = sub[i + 1][0] - sub[i][0], dz = sub[i + 1][1] - sub[i][1], l = Math.hypot(dx, dz) || 1;
-      const fn = [dz / l * side, 0, -dx / l * side];
-      const gi0 = G(i0), gi1 = G(i1), go0 = G(o0), go1 = G(o1);
-      S.quadP([i0[0], gi0 + yRoad, i0[1]], [i1[0], gi1 + yRoad, i1[1]], [i1[0], gi1 + yTop, i1[1]], [i0[0], gi0 + yTop, i0[1]], fn, faceC);
-      S.quadP([o0[0], go0 - 0.4, o0[1]], [o1[0], go1 - 0.4, o1[1]], [o1[0], go1 + yTop, o1[1]], [o0[0], go0 + yTop, o0[1]], [-fn[0], 0, -fn[2]], faceC);
+      const fn = [dz / l * side, 0, -dx / l * side], bn = [-fn[0], 0, -fn[2]], up = null; // tops: the ground's normal
+      const r1n = [fn[0] * 0.92, 0.38, fn[2] * 0.92], r2n = [fn[0] * 0.38, 0.92, fn[2] * 0.38];
+      // kerb top (a tone per stone) and walk
+      const kt = 0.97 + 0.06 * hash01(i0[0], i0[1]), kc = kerbC.map((v) => v * kt);
+      S.tag(kind);
+      S.quad(V(r0, yTop, up, kc, sA, ar, ar, wA - ar), V(r1, yTop, up, kc, sB, ar, ar, wB - ar), V(k1, yTop, up, kc, sB, kerbW, kerbW, wB - kerbW), V(k0, yTop, up, kc, sA, kerbW, kerbW, wA - kerbW));
+      S.quad(V(k0, yTop, up, walkC, sA, kerbW, kerbW, wA - kerbW), V(k1, yTop, up, walkC, sB, kerbW, kerbW, wB - kerbW), V(o1, yTop, up, walkC, sB, wB, wB, 0), V(o0, yTop, up, walkC, sA, wA, wA, 0));
+      // kerb face, arris, back face
+      S.tag(WALK.face + kind);
+      S.quad(V(i0, yRoad, fn, KERB_FOOT, sA, yRoad), V(i1, yRoad, fn, KERB_FOOT, sB, yRoad), V(i1, yTop - ar, fn, faceC, sB, yTop - ar), V(i0, yTop - ar, fn, faceC, sA, yTop - ar));
+      S.quad(V(i0, yTop - ar, r1n, faceC, sA, yTop - ar), V(i1, yTop - ar, r1n, faceC, sB, yTop - ar), V(r1, yTop, r2n, kc, sB, yTop), V(r0, yTop, r2n, kc, sA, yTop));
+      S.quad(V(o0, -0.4, bn, faceC, sA, -0.4, wA, 0), V(o1, -0.4, bn, faceC, sB, -0.4, wB, 0), V(o1, yTop, bn, faceC, sB, yTop, wB, 0), V(o0, yTop, bn, faceC, sA, yTop, wA, 0));
     }
     // end caps (not where a corner patch continues the paving)
+    S.tag(WALK.face + kind);
     for (const i of [0, n - 1]) {
       if (i === 0 ? !capA : !capB) continue;
-      const i0 = off(i, hw), o0 = off(i, ext[i]);
-      const d = i === 0 ? q.d[0] : q.d[q.d.length - 1];
-      const sg = i === 0 ? -1 : 1;
-      const gi = G(i0), go = G(o0);
-      S.quadP([i0[0], gi + yRoad, i0[1]], [o0[0], go + yRoad, o0[1]], [o0[0], go + yTop, o0[1]], [i0[0], gi + yTop, i0[1]], [d[0] * sg, 0, d[1] * sg], faceC);
+      const i0 = off(i, hw), o0 = off(i, ext[i]), w = ext[i] - hw;
+      const d = i === 0 ? q.d[0] : q.d[q.d.length - 1], sg = i === 0 ? -1 : 1, nr = [d[0] * sg, 0, d[1] * sg];
+      S.quad(V(i0, yRoad, nr, faceC, 0, yRoad), V(o0, yRoad, nr, faceC, w, yRoad), V(o0, yTop, nr, faceC, w, yTop), V(i0, yTop, nr, faceC, 0, yTop));
     }
+    S.tag(); // no longer the faces (the detail) on the shared buffer
     if (this.raster) {
       for (let i = 0; i < n - 1; i++) {
         const i0 = off(i, hw), i1 = off(i + 1, hw), o0 = off(i, ext[i]), o1 = off(i + 1, ext[i + 1]);
@@ -972,10 +1350,25 @@ export class RoadNetwork {
     if (!faces || faces.length < P2.length - 2) return;
     // ---- commit: cut overrides for the strips, geometry, raster
     setCut(A.R, A.s, sideA, A.dir, tSA); setCut(B.R, B.s, sideB, B.dir, tSB);
-    const S = this.solid;
+    const S = this.walk, main = Math.max(A.sw, B.sw) >= ROAD.secondary.walk ? WALK.main : 0;
     const kerbC = [0.82, 0.81, 0.78], walkC = [0.72, 0.71, 0.68], faceC = [0.75, 0.74, 0.71];
-    const base = contour.map((c) => this.vg(S, c.p[0], c.p[1], yTop, c.k ? kerbC : walkC));
+    // the top in arm A's frame (its strip's along / across), with each corner's distance to the kerb and the frontage
+    const kerbLine = kerb.map((k) => k.p);
+    S.tag(WALK.corner + main);
+    const base = contour.map((c) => {
+      const ex = c.p[0] - N[0], ez = c.p[1] - N[1];
+      const kd = c.k ? 0 : distToLine(c.p, kerbLine), fd = outerPts.includes(c.p) ? 0 : distToLine(c.p, outerPts);
+      return this.vg(S, c.p[0], c.p[1], yTop, c.k ? kerbC : walkC, (A.s + A.dir * (ex * dA[0] + ez * dA[1])) / 6, (ex * mA[0] + ez * mA[1] - hA) / 6, [kd, fd]);
+    });
     for (const f of faces) S.tri(base[f[0]], base[f[1]], base[f[2]]);
+    // a vertical face from p (height y0 to y1 over the ground), uv (metres along the face, height) / 6
+    S.tag(WALK.face + main);
+    const face = (pa, pb, ya0, ya1, yb0, yb1, nr, c, cLow, u0, u1) => {
+      const ga = this.gh(pa[0], pa[1]), gb = this.gh(pb[0], pb[1]);
+      S.quad(S.v(pa[0], ga + ya0, pa[1], nr[0], 0, nr[2], cLow, u0 / 6, ya0 / 6), S.v(pb[0], gb + yb0, pb[1], nr[0], 0, nr[2], cLow, u1 / 6, yb0 / 6),
+        S.v(pb[0], gb + yb1, pb[1], nr[0], 0, nr[2], c, u1 / 6, yb1 / 6), S.v(pa[0], ga + ya1, pa[1], nr[0], 0, nr[2], c, u0 / 6, ya1 / 6));
+    };
+    let along = 0;
     // kerb faces (toward the junction centre), tapering down into the ramps
     for (let i = 0; i + 1 < kerb.length; i++) {
       const a = kerb[i], b = kerb[i + 1];
@@ -984,8 +1377,8 @@ export class RoadNetwork {
       if (el < 0.02) continue;
       let nx = ez / el, nz = -ex / el;
       if (nx * (N[0] - (a.p[0] + b.p[0]) / 2) + nz * (N[1] - (a.p[1] + b.p[1]) / 2) < 0) { nx = -nx; nz = -nz; }
-      const ga = this.gh(a.p[0], a.p[1]), gb = this.gh(b.p[0], b.p[1]);
-      S.quadP([a.p[0], ga + 0.04, a.p[1]], [b.p[0], gb + 0.04, b.p[1]], [b.p[0], gb + b.h, b.p[1]], [a.p[0], ga + a.h, a.p[1]], [nx, 0, nz], faceC);
+      face(a.p, b.p, 0.04, a.h, 0.04, b.h, [nx, 0, nz], faceC, KERB_FOOT, along, along + el);
+      along += el;
     }
     // outer (building side) face
     for (let i = 0; i + 1 < outerPts.length; i++) {
@@ -993,10 +1386,11 @@ export class RoadNetwork {
       if (el < 0.02) continue;
       let nx = ez / el, nz = -ex / el;
       if (nx * (N[0] - (a[0] + b[0]) / 2) + nz * (N[1] - (a[1] + b[1]) / 2) > 0) { nx = -nx; nz = -nz; }
-      const ga = this.gh(a[0], a[1]), gb = this.gh(b[0], b[1]);
-      S.quadP([a[0], ga - 0.4, a[1]], [b[0], gb - 0.4, b[1]], [b[0], gb + yTop, b[1]], [a[0], ga + yTop, a[1]], [nx, 0, nz], faceC);
+      face(a, b, -0.4, yTop, -0.4, yTop, [nx, 0, nz], faceC, faceC, along, along + el);
+      along += el;
     }
     // ramps (sloped quad + flared sides) and tactile pads
+    S.tag(WALK.ramp + main);
     for (const [ramp, P, h] of [[rampA, pA, hA], [rampB, pB, hB]]) {
       if (!ramp) continue;
       const g = (p) => this.gh(p[0], p[1]);
@@ -1020,74 +1414,172 @@ export class RoadNetwork {
     this.cornerCount++;
   }
   minorPath(R) {
-    const st = R.st, pts = this.surface ? subdivide(R.pts, 5).pts : R.pts, pp = prep(pts), hw = st.hw;
-    const S = this.solid;
-    const c = st.cls === 'pedestrian' ? [0.78, 0.75, 0.70] : st.cls === 'cycleway' ? [0.55, 0.42, 0.38] : st.cls === 'steps' ? [0.7, 0.7, 0.68] : [0.66, 0.64, 0.6];
-    const y = st.cls === 'pedestrian' ? 0.075 : 0.065;
-    for (let i = 0; i < pts.length - 1; i++) {
-      const a = pts[i], b = pts[i + 1], ma = pp.m[i], mb = pp.m[i + 1];
-      this.quadG(S, [a[0] - ma[0] * hw, a[1] - ma[1] * hw], [b[0] - mb[0] * hw, b[1] - mb[1] * hw], [b[0] + mb[0] * hw, b[1] + mb[1] * hw], [a[0] + ma[0] * hw, a[1] + ma[1] * hw], y, c);
-    }
+    const st = R.st, pts = this.surface ? subdivide(R.pts, 5).pts : R.pts, pp = prep(pts);
+    this.minors.push([st, pts, pp]);
     if (st.cls === 'pedestrian') this.list.push({ pts, pp, st, ints: [], bridge: false, hs: pts.map((p) => this.gh(p[0], p[1])), hg: null, filler: false, name: R.r.n });
+  }
+  /**
+   * The minor paths' ribbons (concrete a hair over the ground), cut where they would lie on a ground carriageway, which
+   * keeps the ground there (docs/WORLD_STANDARD.md 1.7): a footpath across a street, a cycleway mapped over a street's
+   * bike lane, Broadway's plaza across a cross street. Tested every 0.5 m at the centre and both edges.
+   */
+  minorRibbons() {
+    const S = this.solid, H = this.segHash;
+    const onRoad = (x, z) => { let on = false; H.forEachNear(x, z, 0, (sg) => { if (!sg.zone) on = true; }); return on; };
+    for (const [st, pts, pp] of this.minors) {
+      const hw = st.hw, c = st.cls === 'pedestrian' ? [0.78, 0.75, 0.70] : st.cls === 'cycleway' ? [0.55, 0.42, 0.38] : st.cls === 'steps' ? [0.7, 0.7, 0.68] : [0.66, 0.64, 0.6];
+      const y = st.cls === 'pedestrian' ? 0.075 : 0.065;
+      for (let i = 0; i < pts.length - 1; i++) {
+        const a = pts[i], [ux, uz, L] = pp.d[i], n = [-uz, ux], k = Math.max(1, Math.ceil(L / 0.5));
+        const at = (j) => [a[0] + ux * L * j / k, a[1] + uz * L * j / k];
+        const off = (j) => { const [x, z] = at(j); return !onRoad(x, z) && !onRoad(x + n[0] * hw, z + n[1] * hw) && !onRoad(x - n[0] * hw, z - n[1] * hw); };
+        // each run of samples off the carriageways; a run's ends at the path's own vertices keep their mitres
+        let j0 = -1;
+        for (let j = 0; j <= k; j++) {
+          const ok = off(j);
+          if (ok && j0 < 0) j0 = j;
+          if (j0 < 0 || (ok && j < k)) continue;
+          const j1 = ok ? j : j - 1;
+          if (j1 > j0) {
+            const p = at(j0), q = at(j1), mp = j0 === 0 ? pp.m[i] : n, mq = j1 === k ? pp.m[i + 1] : n;
+            this.quadG(S, [p[0] - mp[0] * hw, p[1] - mp[1] * hw], [q[0] - mq[0] * hw, q[1] - mq[1] * hw], [q[0] + mq[0] * hw, q[1] + mq[1] * hw], [p[0] + mp[0] * hw, p[1] + mp[1] * hw], y, c);
+          }
+          j0 = -1;
+        }
+      }
+    }
+    this.minors.length = 0;
   }
 
   // ---------------------------------------------------------------- bridges
-  solveBridges(roads) {
+  /** Height of the building under (x, z) (0: none; the raster's building bit first, then the footprints near it). */
+  roofAt(x, z) {
+    if (this.raster && !(this.raster.get(x, z) & RBIT.BUILDING)) return 0;
+    if (!this.roofGrid) {
+      this.roofGrid = new Map();
+      for (const b of this.buildingsIn) {
+        if (!b || !Array.isArray(b.p) || b.p.length < 3) continue;
+        let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+        for (const q of b.p) { x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); z0 = Math.min(z0, q[1]); z1 = Math.max(z1, q[1]); }
+        for (let i = Math.floor(x0 / 64); i <= Math.floor(x1 / 64); i++) for (let k = Math.floor(z0 / 64); k <= Math.floor(z1 / 64); k++) {
+          const c = `${i},${k}`, l = this.roofGrid.get(c); if (l) l.push(b); else this.roofGrid.set(c, [b]);
+        }
+      }
+    }
+    let h = 0;
+    for (const b of this.roofGrid.get(`${Math.floor(x / 64)},${Math.floor(z / 64)}`) || []) if ((b.h || 0) > h && pointInPoly(x, z, b.p, b.hl)) h = b.h;
+    return h;
+  }
+
+  /**
+   * Arc lengths along a bridge piece where a street, track or low roof under it begins and ends (0.5 to 1.5 m
+   * outside), so the deck has a vertex there: it is level over what it crosses and climbs from the edge, not from the
+   * vertex before (which could be 18 m back, a climb several times the grade near a ramp foot).
+   */
+  crossingCuts(R, rails) { // not on ramps (R.st.link): a vertex there broke the merge lanes (test/road-merges.mjs)
+    const nm = R.r.n || '', L = R.pp0.L, cuts = [];
+    for (let s = 0, was = false; s <= L; s += 1) {
+      const [x, z] = samplePolyline(R.pts, R.pp0, s);
+      let hit = false;
+      this.footStreets.forEachNear(x, z, 0, (sg, t, lat) => { if (Math.abs(lat) <= sg.hw && !(nm && sg.road.r.n === nm)) hit = true; });
+      if (!hit) rails.forEachNear(x, z, 0, (sg, t, lat) => { if (Math.abs(lat) <= sg.hw) hit = true; });
+      if (!hit) { const roof = this.roofAt(x, z); hit = roof > 0 && roof <= BRIDGE.lowRoof; }
+      if (s > 0 && hit !== was) cuts.push(hit ? s - 1.5 : s + 0.5);
+      was = hit;
+    }
+    return cuts.filter((c) => c > 0.5 && c < L - 0.5);
+  }
+
+  /** Rail tracks a deck must clear (not street-running, not on a bridge themselves): SegmentHash, hw 2.5 m. */
+  railHash() {
+    const H = new SegmentHash(32);
+    for (const r of this.railIn) {
+      if (!r || r.e || r.b || r.ly > 0 || !Array.isArray(r.p)) continue; // (not a track the map puts over the ground)
+      for (let i = 0; i + 1 < r.p.length; i++) H.add({ ax: r.p[i][0], az: r.p[i][1], bx: r.p[i + 1][0], bz: r.p[i + 1][1], hw: 2.5, r });
+    }
+    return H;
+  }
+
+  /**
+   * Deck heights over the bridge graph. dry: return the set of input ways whose deck lies on the ground; decide: also
+   * set this.swap (standard 2.1b): { flat: bridge ways built on the ground, raise: freeway ways built as decks, kept:
+   * street bridges left steep over a street }.
+   */
+  solveBridges(roads, dry = false, decide = false) {
+    this.heldDecks = [];
     const streets = this.footStreets; // ground carriageways (segHash is filled later, in the ribbon pass)
     const nodeIdx = new Map(), nodes = [];
+    const rails = this.railHash();
     const nodeOf = (p) => {
-      const k = key(p);
+      const k = this.alias.get(key(p)) || key(p); // a ramp's gore vertices share the main road's deck height
       let i = nodeIdx.get(k);
       if (i === undefined) { i = nodes.length; nodeIdx.set(k, i); nodes.push({ p, adj: [], target: -Infinity, grounded: false, g: 0 }); }
       return i;
     };
     const B = roads.filter((R) => R.bridge);
+    // a deck vertex a street shares (a ramp meeting a street at grade, as a raised freeway's ramp may) is on the ground
+    const atGrade = new Set(roads.filter((Q) => !Q.bridge && !Q.st.minor && !Q.st.link && !/^(motorway|trunk)/.test(Q.st.cls)).flatMap((Q) => Q.pts.map(key)));
+    const onGround = new Set(roads.filter((Q) => !Q.bridge).flatMap((Q) => Q.pts.map(key)));
     for (const R of B) {
       // the deck is subdivided finely inside a ramp-foot zone (footZones), with a vertex exactly where the zone
       // ends, so the climb starts at the carriageway edge
-      const sd = subdivideDeck(R.pts, R.flags, R.pp0, R.zone);
+      const sd = subdivideDeck(R.pts, R.flags, R.pp0, R.zone, R.st.link ? [] : this.crossingCuts(R, rails));
       R.dpts = sd.pts; R.dflags = sd.flags; R.ds = sd.s;
       const L = R.pp0.L;
       R.dzone = R.ds.map((s) => (R.zone[0] > 0 && s <= R.zone[0] + 1e-6) || (R.zone[1] > 0 && s >= L - R.zone[1] - 1e-6));
-      const motor = /^(motorway|trunk)/.test(R.st.cls);
-      const ly = Math.max(1, R.r.ly || 1);
-      const base = motor ? Math.max(8, 6.5 * ly) : 6 * ly;
-      R.dn = R.dpts.map((p) => nodeOf(p));
+      R.wet = R.dpts.some((p) => this.isWater(p[0], p[1]));
+      R.dn = R.dpts.map((p) => nodeOf(p)); R.dnSet = new Set(R.dn);
       R.dpts.forEach((p, i) => {
-        const nd = nodes[R.dn[i]];
-        const water = this.isWater(p[0], p[1]);
-        // absolute heights: ground under the node (0 over the bay, as before) + the layer clearance. build() runs
-        // after the corridors flattened the surface, so this is the ground the mesh ends up at.
-        nd.g = water ? 0 : this.gh(p[0], p[1]);
-        nd.target = Math.max(nd.target, nd.g + (water ? (motor ? 44 + 8 * ly : 14) : base));
+        // absolute heights: ground under the node (0 over the bay, as before). build() runs after the corridors
+        // flattened the surface, so this is the ground the mesh ends up at.
+        // over a cutting a deck stands at street level, unless it lands on the lowered freeway (a ramp's bridge)
+        nodes[R.dn[i]].g = this.isWater(p[0], p[1]) ? 0 : this.lowKeys && !this.lowKeys.has(this.nodeKey(p)) ? this.top(p[0], p[1]) : this.gh(p[0], p[1]);
         if (i > 0) {
           const L = Math.hypot(p[0] - R.dpts[i - 1][0], p[1] - R.dpts[i - 1][1]);
-          nd.adj.push([R.dn[i - 1], L, 1]); nodes[R.dn[i - 1]].adj.push([R.dn[i], L, 1]); // [node, length, grade multiplier]
+          nodes[R.dn[i]].adj.push([R.dn[i - 1], L, 1]); nodes[R.dn[i - 1]].adj.push([R.dn[i], L, 1]); // [node, length, grade multiplier]
         }
       });
       if (R.gend[0]) nodes[R.dn[0]].grounded = true;
       if (R.gend[1]) nodes[R.dn[R.dn.length - 1]].grounded = true;
+      R.dpts.forEach((p, i) => { if (i && i < R.dn.length - 1 && atGrade.has(key(p))) nodes[R.dn[i]].grounded = true; });
+      R.dpts.forEach((p, i) => { if (onGround.has(key(p))) nodes[R.dn[i]].street = true; }); // (a ground road meets it: easeChains)
     }
-    // ramp-foot zones: the deck is part of the street it runs over (grounded; ZONE_LIFT above the ground so the
-    // two ribbons do not z-fight). The feet themselves stay exactly on the ground, where the ground road continues.
+    // targets: a deck lies on the ground unless something passes under it (the clearance bounds below lift it).
+    // A deck that crosses water, and every deck joined to it without touching the ground, keeps today's water
+    // rule: its height over the water, the layer clearance (6 m a layer, 8 m for a freeway) over land
+    const at = new Map();
+    for (const R of B) for (const i of R.dn) if (!nodes[i].grounded) { const l = at.get(i); if (l) l.push(R); else at.set(i, [R]); }
+    const wet = B.filter((R) => R.wet);
+    for (const R of wet) for (const i of R.dn) for (const Q of at.get(i) || []) if (!Q.wet) { Q.wet = true; wet.push(Q); }
+    for (const R of B) {
+      const motor = /^(motorway|trunk)/.test(R.st.cls), ly = Math.max(1, R.r.ly || 1);
+      const base = R.wet || !this.rules ? (motor ? Math.max(8, 6.5 * ly) : 6 * ly) : 0; // (not opted in: every deck at its layer over land)
+      R.dpts.forEach((p, i) => {
+        const nd = nodes[R.dn[i]];
+        nd.target = Math.max(nd.target, nd.g + (this.isWater(p[0], p[1]) && !this.bascule ? (motor ? 44 + 8 * ly : 14) : base));
+        if (R.wet) nd.land = Math.max(nd.land ?? -Infinity, nd.g + base);
+      });
+    }
+    // ramp-foot zones: the deck is part of the street it runs over (grounded at the street's height, as a wheel reads
+    // it; only its ribbon is drawn ZONE_LIFT above, so the two do not z-fight: lifted here, a zone spanning Atlanta's
+    // cutting read 2 cm above the same zone off it)
     for (const R of B) {
       const n = R.dn.length;
       for (let i = 0; i < n; i++) {
         if (!R.dzone[i] || (i === 0 && R.gend[0]) || (i === n - 1 && R.gend[1])) continue;
-        const nd = nodes[R.dn[i]];
-        if (!nd.zone) { nd.zone = true; nd.grounded = true; nd.g += ZONE_LIFT; }
+        nodes[R.dn[i]].zone = nodes[R.dn[i]].grounded = true;
       }
     }
-    const grade = 0.06, MIN_CLEAR = 4.6, MIN_CLEAR_SERVICE = 3.6; // m: minimum deck clearance over a crossed street / service road
+    const { grade, maxGrade, clear: CL, depth: DEPTH } = BRIDGE;
     const N = nodes.length;
-    const relaxDown = (h, fixed) => { // min-plus: h[j] <= h[i] + grade * L
+    const relaxDown = (h, fixed, gr = grade) => { // min-plus: h[j] <= h[i] + gr * L
       const heap = new MinHeap();
       for (let i = 0; i < N; i++) if (Number.isFinite(h[i])) heap.push(h[i], i);
       while (heap.size) {
         const i = heap.pop(); const ki = heap.lastKey;
         if (ki > h[i] + 1e-9) continue;
         for (const [j, L, gm] of nodes[i].adj) {
-          const cand = h[i] + grade * (gm || 1) * L;
+          const cand = h[i] + gr * (gm || 1) * L;
           if (cand < h[j] - 1e-6 && !(fixed && fixed[j])) { h[j] = cand; heap.push(cand, j); }
         }
       }
@@ -1104,6 +1596,11 @@ export class RoadNetwork {
         }
       }
     };
+    // a deck over the water joined to a higher layer's comes down from its height over land at the grade (no cliff
+    // where the two layers' targets meet)
+    const tg = Float64Array.from(nodes, (n) => n.land ?? -Infinity);
+    relaxUp(tg);
+    nodes.forEach((n, i) => { if (n.land !== undefined && !n.grounded && tg[i] > n.target) n.target = tg[i]; });
     // suspended bridges (deckHolds): hold the decks level between the anchorage and the far shore
     const hold = new Map();
     for (const rule of this.deckHolds) for (const [i, v] of this.holdDecks(B, nodes, rule)) hold.set(i, v);
@@ -1123,48 +1620,221 @@ export class RoadNetwork {
     nodes.forEach((n, i) => { if (n.grounded) lo[i] = n.g; else if (fixed[i]) lo[i] = pin[i]; });
     relaxUp(lo);
     for (let i = 0; i < N; i++) { if (lo[i] > h[i]) h[i] = lo[i]; if (fixed[i]) h[i] = pin[i]; }
-    // ---- clearance over the streets a deck crosses: a deck hanging 0.5-3 m over a carriageway is neither a
-    // bridge nor a ramp foot (cars clipped through freeway ramps over 1st / 2nd / Harrison Street). Deck nodes get
-    // a lower bound of street + MIN_CLEAR, propagated at the grade; samples within 30 m of the piece's own
+    // ---- what passes under a deck lifts it (standard section 2): a deck's surface clears a street or ramp
+    // (BRIDGE.clear.road), a service road (.service) or a railway track (.rail) by that clear height plus its own
+    // depth. Deck nodes get that lower bound, propagated at the grade; samples within 30 m of the piece's own
     // grounded end (the ramp merging into that street; measured from the end of its ramp-foot zone, which is part
-    // of the street) and over the deck's own ground continuation are exempt. A service road (parking aisle,
-    // driveway) only asks for MIN_CLEAR_SERVICE (a car passes under the slab).
+    // of the street; on flat ground a track there cannot be cleared either) and over the deck's own ground
+    // continuation are exempt. A low building the map puts under a deck is cleared by BRIDGE.clear.roof. Footpaths do not lift a deck. A deck
+    // on a lower layer is passed over like a street, at its solved height (a second pass, below).
     const clear = new Float64Array(N).fill(-Infinity);
-    for (const R of B) {
-      const nm = R.r.n || '', Lp = R.pp0.L;
-      const exA = R.gend[0] ? R.zone[0] + 30 : -1, exB = R.gend[1] ? Lp - R.zone[1] - 30 : Lp + 1;
-      for (let i = 0; i + 1 < R.dpts.length; i++) {
-        const a = R.dpts[i], b = R.dpts[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
-        if (L < 1e-6) continue;
-        let gm = 1;
-        for (const e of nodes[R.dn[i]].adj) if (e[0] === R.dn[i + 1]) gm = e[2] || 1;
-        const n = Math.max(1, Math.ceil(L / 3));
-        for (let k = 0; k <= n; k++) {
-          const t = k / n, x = a[0] + (b[0] - a[0]) * t, z = a[1] + (b[1] - a[1]) * t, s = R.ds[i] + L * t;
-          if (s < exA || s > exB) continue;
-          let over = 0;
-          streets.forEachNear(x, z, 0, (sg, tt, lat) => { if (Math.abs(lat) <= sg.hw && (sg.road.r.n || '') !== nm) over = Math.max(over, sg.road.st.base === 'service' ? MIN_CLEAR_SERVICE : MIN_CLEAR); });
-          if (!over) continue;
-          const need = this.gh(x, z) + 0.05 + over, da = L * t, db = L - da;
-          if (need - grade * gm * da > clear[R.dn[i]]) clear[R.dn[i]] = need - grade * gm * da;
-          if (need - grade * gm * db > clear[R.dn[i + 1]]) clear[R.dn[i + 1]] = need - grade * gm * db;
+    const decks = new SegmentHash(32);
+    // what a street, service road or track under (x, z) needs: [[way, need]] in `on` (a bridge can swap with these);
+    // returns the need of what it cannot swap with (a lower deck, a roof: R.hard)
+    const under = (R, x, z, s, exA, exB, on) => {
+      const nm = R.r.n || '', ly = R.r.ly || 1, d = deckDepth(R);
+      const ex = s < exA || s > exB, street = !/^(motorway|trunk)/.test(R.st.cls) && !R.st.link;
+      let need = -Infinity;
+      // (a street's deck over a cutting is a street deck's depth, a trunk's too: the cutting is cut for it, CUT.depth)
+      // near a grounded end only a freeway under a street's deck counts (a street never lands on a freeway; with
+      // cuttings, any freeway or ramp passing under a street's deck, not ending there: it is lowered); a freeway's paving
+      // stops at its way's end (the way going on from it is a segment of its own)
+      streets.forEachNear(x, z, 0, (sg, tt, lat) => { if ((!ex || (((street && sg.road.st.cls === 'motorway') || (this.cut && !isFreeway(R.src) && isFreeway(sg.road.src) && !sg.road.pts.some((p, i, P) => (i === 0 || i === P.length - 1) && Math.hypot(p[0] - x, p[1] - z) < 15))) && pastEnd(sg, x, z) <= 0.5)) && Math.abs(lat) <= sg.hw && !(nm && sg.road.r.n === nm)) on.push([sg.road.src, this.gh(x, z) + (sg.road.st.base === 'service' ? CL.service : CL.road) + (this.cut && !isFreeway(R.src) && isFreeway(sg.road.src) ? DEPTH.other : d)]); });
+      if (ex) return -Infinity;
+      decks.forEachNear(x, z, 0, (sg, t, lat) => { if (Math.abs(lat) <= sg.hw && sg.ly < ly && !sg.road.dn.some((d) => R.dnSet.has(d))) need = Math.max(need, sg.ha + (sg.hb - sg.ha) * t + CL.road); });
+      rails.forEachNear(x, z, 0, (sg, t, lat) => { if (Math.abs(lat) <= sg.hw) on.push([sg.r, this.gh(x, z) + CL.rail + d]); });
+      const roof = this.roofAt(x, z);
+      if (roof > 0 && roof <= BRIDGE.lowRoof) need = Math.max(need, this.gh(x, z) + roof + CL.roof);
+      if (need > -Infinity) R.hard = true;
+      return need + d;
+    };
+    // decide (standard 2.1b): a structure (pieces joined in the air) that cannot climb over a crossing within maxGrade
+    // of its grounded ends anywhere: comp maps each piece to its structure's set of such ways (probe pass)
+    const comp = new Map(), seen = new Set();
+    for (const R0 of B) {
+      if (seen.has(R0)) continue;
+      const ways = { cant: new Set(), all: new Set() }, st = [R0];
+      seen.add(R0);
+      while (st.length) { const R = st.pop(); comp.set(R, ways); for (const i of R.dn) for (const Q of at.get(i) || []) if (!seen.has(Q)) { seen.add(Q); st.push(Q); } }
+    }
+    let reach = null;
+    if (decide) {
+      reach = new Float64Array(N).fill(Infinity);
+      nodes.forEach((n, i) => { if (n.grounded) reach[i] = n.g; });
+      relaxDown(reach, null, maxGrade);
+    }
+    const lift = (probe) => {
+      if (!this.rules) return; // not opted in: what passes under does not lift a deck over its mapped layer
+      for (const R of B) {
+        const Lp = R.pp0.L;
+        const exA = R.gend[0] ? R.zone[0] + 30 : -1, exB = R.gend[1] ? Lp - R.zone[1] - 30 : Lp + 1;
+        for (let i = 0; i + 1 < R.dpts.length; i++) {
+          const a = R.dpts[i], b = R.dpts[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+          if (L < 1e-6) continue;
+          let gm = 1;
+          for (const e of nodes[R.dn[i]].adj) if (e[0] === R.dn[i + 1]) gm = e[2] || 1;
+          const n = Math.max(1, Math.ceil(L / 3 - 1e-6)); // (a whole 6 m between two crossing cuts is 2 at any origin)
+          for (let k = 0; k <= n; k++) {
+            const t = k / n, x = a[0] + (b[0] - a[0]) * t, z = a[1] + (b[1] - a[1]) * t;
+            // both ends of the segment over the crossing get the full bound: the deck is level over what it crosses
+            const on = [];
+            let need = under(R, x, z, R.ds[i] + L * t, exA, exB, on);
+            if (probe) {
+              const c = comp.get(R), street = !isFreeway(R.src);
+              for (const [w, v] of on) {
+                // a city with cuttings lowers the freeway under a street's deck instead (standard 2.1c)
+                if (this.cut && street && isFreeway(w)) { this.cutReq.push({ w, x, z, ext: R.st.hw + 3 }); continue; }
+                c.all.add(w); if (v > need && v > Math.max(reach[R.dn[i]], reach[R.dn[i + 1]]) + 0.05) c.cant.add(w);
+              }
+              continue;
+            }
+            for (const [, v] of on) need = Math.max(need, v);
+            if (need > clear[R.dn[i]]) clear[R.dn[i]] = need;
+            if (need > clear[R.dn[i + 1]]) clear[R.dn[i + 1]] = need;
+          }
         }
       }
-    }
-    {
       let any = false;
       for (let i = 0; i < N; i++) if (clear[i] > h[i] + 0.05 && !fixed[i] && !nodes[i].grounded) { lo[i] = Math.max(lo[i], clear[i]); any = true; }
       if (any) {
         relaxUp(lo);
         for (let i = 0; i < N; i++) if (lo[i] > h[i] && !fixed[i]) h[i] = lo[i];
       }
+      return any;
+    };
+    if (decide) {
+      lift(true);
+      // a street's structure that cannot climb over a freeway, a track or a service road goes on the ground, and the
+      // freeways it crossed are raised (with their freeway ways up to BRIDGE.raiseReach beyond, so the climb starts out
+      // there); then so does every street structure crossing a raised way. Over water, a lower deck or a low roof,
+      // with a freeway in it, or over a street it cannot climb over (two streets: listed), a structure keeps its deck
+      const wet = (r) => r.p.some((p) => this.isWater(p[0], p[1]));
+      const tracks = new Set(this.railIn), street = (w) => !tracks.has(w) && !isFreeway(w) && w.c !== 'service';
+      const flat = new Set(), raise = new Set(), S = [...new Set(comp.values())].map((c) => ({ ...c, P: B.filter((R) => comp.get(R) === c) }));
+      const ok = (c) => !c.P.some((R) => R.wet || R.hard || isFreeway(R.src)) && ![...c.cant].some(street);
+      // freeway ways that touch: a shared point (a gore aliases a ramp to its road), or a ramp's end beside another's
+      // carriageway (a merge the map left unjoined)
+      const adj = new Map(), link = (a, b) => { if (a === b) return; for (const [x, y] of [[a, b], [b, a]]) (adj.get(x) || adj.set(x, new Set()).get(x)).add(y); };
+      const pt = new Map(), H = new SegmentHash(32), k = (p) => this.alias.get(key(p)) || key(p);
+      const F = roads.filter((R) => isFreeway(R.src) && !wet(R.src));
+      for (const R of F) {
+        for (const p of R.pts) { const l = pt.get(k(p)); if (l) { for (const q of l) link(q, R.src); l.push(R.src); } else pt.set(k(p), [R.src]); }
+        for (let i = 0; i + 1 < R.pts.length; i++) H.add({ ax: R.pts[i][0], az: R.pts[i][1], bx: R.pts[i + 1][0], bz: R.pts[i + 1][1], hw: R.st.hw + 2, r: R.src });
+      }
+      for (const R of F) if (R.st.link) for (const p of [R.pts[0], R.pts[R.pts.length - 1]]) H.forEachNear(p[0], p[1], 0, (sg, t, lat) => { if (Math.abs(lat) <= sg.hw) link(R.src, sg.r); });
+      const grow = (seeds, keep = new Set()) => { // the raised network: freeway ways within BRIDGE.raiseReach along it of a seed, and their ramps (not those in keep)
+        const d = new Map(), heap = [...seeds].filter((r) => !wet(r) && !keep.has(r)).map((r) => [0, r]);
+        while (heap.length) {
+          heap.sort((a, b) => b[0] - a[0]);
+          const [dr, r] = heap.pop();
+          if (d.has(r)) continue;
+          d.set(r, dr); raise.add(r);
+          const len = r.p.reduce((L, p, i) => L + (i ? Math.hypot(p[0] - r.p[i - 1][0], p[1] - r.p[i - 1][1]) : 0), 0);
+          // a ramp of a raised way is raised with it (a ramp on the ground would pin the deck at its gore)
+          for (const q of adj.get(r) || []) if (!d.has(q) && !keep.has(q) && (dr + len <= BRIDGE.raiseReach || /_link$/.test(q.c))) heap.push([dr + len, q]);
+        }
+      };
+      // a city with cuttings: the main line's own bridges ride their viaduct, raised with the freeway around them so
+      // they come down at the grade, short of every way a street's deck crosses (that one goes down into the cutting)
+      if (this.cut) grow(F.filter((R) => R.src.b && !R.st.link).map((R) => R.src), new Set(this.cutReq.map((q) => q.w)));
+      for (let round = 0; round < 3; round++) {
+        const seeds = [];
+        for (const c of S) {
+          if (c.flat || !ok(c) || !(round ? [...c.all].some((w) => raise.has(w)) : c.cant.size)) continue;
+          c.flat = true;
+          for (const R of c.P) flat.add(R.src);
+          for (const w of c.all) if (isFreeway(w) && !raise.has(w)) seeds.push(w);
+        }
+        if (!seeds.length) break;
+        grow(seeds);
+      }
+      // kept: street structures that cannot climb over a street (standard 2.1b lists them)
+      const kept = new Set(S.filter((c) => !c.flat && [...c.cant].some(street)).flatMap((c) => c.P.map((R) => R.src)));
+      this.swap = { flat, raise, kept };
     }
+    lift();
+    // why a structure may climb steeper than BRIDGE.maxGrade (standard 2.1b): R.why on each of its pieces
+    for (const c of new Set(comp.values())) {
+      const P = B.filter((R) => comp.get(R) === c), kept = this.swap && this.swap.kept;
+      const why = P.some((R) => R.wet) ? 'water' : P.some((R) => R.hard) ? 'a lower deck or roof'
+        : P.some((R) => /^(motorway|trunk)/.test(R.st.cls) || R.st.link) ? 'a freeway that cannot climb' : kept && P.some((R) => kept.has(R.src)) ? 'a street it cannot climb over' : '';
+      for (const R of P) R.why = why;
+    }
+    // decks over decks: the lower deck's solved height, one pass per layer above the first (a raised freeway is 0.5)
+    const stack = () => { // false when no deck had to rise
+      if (!B.some((R) => (R.r.ly || 1) !== 1)) return false;
+      decks.segs.length = 0; decks.cells.clear();
+      for (const R of B) for (let i = 0; i + 1 < R.dpts.length; i++) decks.add({ ax: R.dpts[i][0], az: R.dpts[i][1], bx: R.dpts[i + 1][0], bz: R.dpts[i + 1][1], ha: h[R.dn[i]], hb: h[R.dn[i + 1]], hw: R.st.hw, ly: R.r.ly || 1, road: R });
+      return lift();
+    };
+    for (let pass = 0; pass < 3 && stack(); pass++);
+    // a deck between two things it passes over does not sag between them (standard 2.4): along each chain of pieces
+    // joined end to end (at a node no third piece touches) it comes down from each high point at no more than the
+    // grade, so it touches down between them only where the gap is long enough, and stays level where it cannot;
+    // grounded and held nodes break a chain
+    const touch = new Map();
+    for (const R of B) for (const i of R.dnSet) touch.set(i, (touch.get(i) || 0) + 1);
+    const endAt = new Map();
+    for (const R of B) for (const i of [R.dn[0], R.dn[R.dn.length - 1]]) { const l = endAt.get(i); if (l) l.push(R); else endAt.set(i, [R]); }
+    const next = (R, i) => { const l = endAt.get(i); return touch.get(i) === 2 && l && l.length === 2 && l[0] !== l[1] ? (l[0] === R ? l[1] : l[0]) : null; };
+    const done = new Set(), chains = [];
+    for (const R0 of B) {
+      if (done.has(R0)) continue;
+      // walk back to the chain's first piece, then forward collecting its nodes in order
+      let R = R0, i = R.dn[0];
+      for (let Q; (Q = next(R, i)) && Q !== R0;) { i = Q.dn[0] === i ? Q.dn[Q.dn.length - 1] : Q.dn[0]; R = Q; }
+      const d = [];
+      for (let at = i; R && !done.has(R);) {
+        done.add(R);
+        const ns = R.dn[0] === at ? R.dn : [...R.dn].reverse();
+        d.push(...(d.length ? ns.slice(1) : ns));
+        at = ns[ns.length - 1]; R = next(R, at);
+      }
+      chains.push(d);
+    }
+    // a chain end that touches nothing else and is not on the ground (where the map's box cuts the way) keeps the
+    // chain's height to the edge instead of diving to the ground
+    const bx = this.bounds, cut = (p) => bx && Math.min(p[0] - bx.minX, bx.maxX - p[0], p[1] - bx.minZ, bx.maxZ - p[1]) < 3;
+    const free = chains.map((d) => [d[0], d[d.length - 1]].filter((i) => touch.get(i) === 1 && !nodes[i].grounded && !fixed[i] && cut(nodes[i].p)));
+    const fill = () => { // a chain raised where it shares nodes with another (a ramp's gore on the main road) moves the other: again
+      if (!this.rules) return false; // not opted in: no sag rule, a deck keeps its own heights
+      chains.forEach((d, c) => { if (free[c].length) { const top = Math.max(...d.map((i) => h[i])); for (const i of free[c]) h[i] = top; } });
+      for (let pass = 0, moved = true; pass < 4 && moved; pass++) {
+        moved = false;
+        for (const d of chains) {
+          const n = d.length, hard = (k) => nodes[d[k]].grounded || fixed[d[k]];
+          const len = (k) => { const a = nodes[d[k]].p, b = nodes[d[k + 1]].p; return Math.hypot(b[0] - a[0], b[1] - a[1]); };
+          const L = new Float64Array(n), Rr = new Float64Array(n);
+          for (let k = 0; k < n; k++) L[k] = k && !hard(k) ? Math.max(h[d[k]], L[k - 1] - grade * len(k - 1)) : h[d[k]];
+          for (let k = n - 1; k >= 0; k--) Rr[k] = k < n - 1 && !hard(k) ? Math.max(h[d[k]], Rr[k + 1] - grade * len(k)) : h[d[k]];
+          for (let k = 0; k < n; k++) if (!hard(k) && Math.min(L[k], Rr[k]) > h[d[k]] + 1e-6) { h[d[k]] = Math.min(L[k], Rr[k]); moved = true; }
+          // where it cannot touch down it stays level: each run in the air rises to the lower of its highest points
+          const up = (k) => !hard(k) && h[d[k]] - nodes[d[k]].g > 0.25;
+          for (let a = 0; a < n; a++) {
+            if (!up(a)) continue;
+            let b = a; while (b + 1 < n && up(b + 1)) b++;
+            for (let k = a, m = -Infinity; k <= b; k++) L[k] = m = Math.max(m, h[d[k]]);
+            for (let k = b, m = -Infinity; k >= a; k--) Rr[k] = m = Math.max(m, h[d[k]]);
+            for (let k = a; k <= b; k++) { const v = Math.min(L[k], Rr[k]); if (Math.abs(v - h[d[k]]) > 1e-6) { h[d[k]] = v; moved = true; } }
+            a = b;
+          }
+        }
+      }
+    };
+    // filled before the grounded ends are pinned, what the fill raised is a clearance bound: a ramp leaving a deck held level climbs to it
+    // (not up to its old height and then a cliff), and the climb's grade (below) counts it
+    const h0 = h.slice();
+    fill();
+    for (let pass = 0; pass < 3 && stack(); pass++) fill(); // a lower deck the fill held up lifts the deck over it
+    const need = clear.slice(); // (what passes under; the fill's holds below are not: a vertical curve may round them)
+    for (let i = 0; i < N; i++) if (h[i] > h0[i] + 0.05 && h[i] > clear[i]) clear[i] = h[i];
     // ---- grounded ends must meet the ground. The grade limit alone leaves a ramp foot in the air (or buried)
     // when a piece's other end is too far up / down for 6 % over its length (Harrison Street over the freeway cut
     // climbs 10 %: the deck started 2 m above the street, a cliff cars fell off). Such a piece gets the grade it
     // needs over its climb (the part between its grounded runs: foot + ramp-foot zone), its grounded runs are
     // pinned to the ground, and the envelopes are solved again.
     let repin = false;
+    const climbs = []; // [piece, shoulder, first, last node of the climb]
     const setMul = (a, b, mul) => {
       for (const e of nodes[a].adj) if (e[0] === b) e[2] = Math.max(e[2] || 1, mul);
       for (const e of nodes[b].adj) if (e[0] === a) e[2] = Math.max(e[2] || 1, mul);
@@ -1175,49 +1845,255 @@ export class RoadNetwork {
       let b = n - 1; while (b >= 0 && nodes[R.dn[b]].grounded) b--;     // nodes b+1 .. n-1: grounded run at the end
       const whole = a > b;                                               // no climb: the piece lies on the ground
       const sa = Math.max(0, a - 1), sb = Math.min(n - 1, b + 1);       // shoulders: the climb runs between them
-      const Lc = whole ? 0 : Math.max(1, s[sb] - s[sa]);
       for (let e = 0; e < 2; e++) {
         const run = e === 0 ? [0, a - 1] : [b + 1, n - 1];
         if (run[0] > run[1]) continue;
-        let off = 0;
+        let off = 0, need = 0, sh = 0, top = 0;
         for (let i = run[0]; i <= run[1]; i++) if (!fixed[R.dn[i]]) off = Math.max(off, Math.abs(h[R.dn[i]] - nodes[R.dn[i]].g));
-        if (off < 0.25) continue;
         if (!whole) {
           // the grade the climb needs from this shoulder: to the far shoulder's height, and to every clearance
-          // bound along the climb (a bound the grade cannot reach from the pinned shoulder would be a cliff)
-          const sh = e === 0 ? sa : sb, ni = R.dn[sh], far = R.dn[e === 0 ? sb : sa], gsh = nodes[ni].g;
-          let need = Math.abs(h[far] - gsh) / Lc;
+          // bound along the climb (a bound the grade cannot reach from the pinned shoulder would be a cliff, also
+          // where the end itself sits on the ground: a ramp leaving a deck held up by what passes under it). Only
+          // the climb up to the bound that needs it gets that grade (not the deck another piece shares beyond it)
+          sh = e === 0 ? sa : sb; top = e === 0 ? sb : sa;
+          const gsh = nodes[R.dn[sh]].g;
+          need = Math.abs(h[R.dn[top]] - gsh) / Math.max(1, s[sb] - s[sa]);
           for (let j = sa + 1; j < sb; j++) {
-            const c = clear[R.dn[j]];
-            if (c > gsh) need = Math.max(need, (c - gsh) / Math.max(1, Math.abs(s[j] - s[sh])));
+            const c = clear[R.dn[j]], v = (c - gsh) / Math.max(1, Math.abs(s[j] - s[sh]));
+            if (v > need) { need = v; top = j; }
           }
-          const mul = Math.max(1, (need / grade) * 1.02);
-          for (let i = sa + 1; i <= sb; i++) setMul(R.dn[i - 1], R.dn[i], mul);
         }
+        if (off < 0.25 && need <= grade * 1.01) continue;
+        if (need > grade) for (let i = Math.min(sh, top) + 1; i <= Math.max(sh, top); i++) setMul(R.dn[i - 1], R.dn[i], (need / grade) * 1.02);
+        if (!whole) climbs.push([R, sh, sa, sb]);
         for (let i = run[0]; i <= run[1]; i++) { const ni = R.dn[i]; if (!fixed[ni]) { fixed[ni] = 1; pin[ni] = nodes[ni].g; } }
         repin = true;
       }
     }
-    if (repin) {
+    // a climb that meets a deck another piece holds higher than its grade reaches gets the grade that deck needs: again
+    for (let pass = 0, more = repin; pass < 3 && more; pass++) {
       nodes.forEach((n, i) => { h[i] = fixed[i] ? pin[i] : n.grounded ? n.g : n.target; });
       relaxDown(h, fixed);
       lo.fill(-Infinity);
       nodes.forEach((n, i) => { if (n.grounded) lo[i] = n.g; else if (fixed[i]) lo[i] = pin[i]; if (clear[i] > lo[i] && !fixed[i] && !n.grounded) lo[i] = clear[i]; });
       relaxUp(lo);
       for (let i = 0; i < N; i++) { if (lo[i] > h[i]) h[i] = lo[i]; if (fixed[i]) h[i] = pin[i]; }
+      fill();
+      more = false;
+      for (const [R, sh, a, b] of climbs) {
+        const s = R.ds, gsh = h[R.dn[sh]];
+        let need = 0, top = sh;
+        for (let j = a; j <= b; j++) { const v = (h[R.dn[j]] - gsh) / Math.max(1, Math.abs(s[j] - s[sh])); if (v > need) { need = v; top = j; } }
+        let mul = Infinity;
+        for (let i = Math.min(sh, top) + 1; i <= Math.max(sh, top); i++) for (const e of nodes[R.dn[i]].adj) if (e[0] === R.dn[i - 1]) mul = Math.min(mul, e[2] || 1);
+        if (need > grade * mul * 1.01) { for (let i = Math.min(sh, top) + 1; i <= Math.max(sh, top); i++) setMul(R.dn[i - 1], R.dn[i], (need / grade) * 1.02); more = true; }
+      }
     }
+    if (!repin) fill();
+    // dry run (prepare): the pieces that lie on the ground along their whole length, built as ordinary roads
+    if (dry) return new Set(B.filter((R) => !R.wet && R.dn.every((i) => h[i] - nodes[i].g < 0.25)).map((R) => R.src));
+    // the pieces that go on from each other at a node (R.join[end]: the other's end there): the two ends at a joint that
+    // turns under 45 degrees, or at a fork the two that run on most nearly straight, its trunk. Their ends are mitred to
+    // each other (R.dpp), not square to their own pieces (a bend's wedge was drawn twice inside, a step, and not at all
+    // outside), and the trunk is rounded as one (easeChains). A sharper turn keeps square ends: a mitre there twisted
+    // the outer wedge on a grade and left the wider piece's end beside the narrower one open (Chicago's Taylor Street)
+    const ends = new Map();
+    for (const R of B) {
+      R.join = [null, null]; R.lean = [null, null]; R.fmit = [];
+      R.end = [0, 1].map((e) => {
+        const k = e ? R.dn.length - 1 : 0, p = R.dpts[k], q = R.dpts[e ? k - 1 : 1], l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1;
+        const E = { R, e, p, dx: (q[0] - p[0]) / l, dz: (q[1] - p[1]) / l }; // (dx, dz: from the node into the piece)
+        const L = ends.get(R.dn[k]); if (L) L.push(E); else ends.set(R.dn[k], [E]);
+        return E;
+      });
+    }
+    for (const [i, L] of ends) {
+      let best = null;
+      for (const a of L) for (const b of L) {
+        const v = a.dx * b.dx + a.dz * b.dz + (a.R.st.link ? 1 : 0) + (b.R.st.link ? 1 : 0); // (a ramp is the branch where the road goes on)
+        if (a.R !== b.R && Math.hypot(a.p[0] - b.p[0], a.p[1] - b.p[1]) < 0.05 && a.dx * b.dx + a.dz * b.dz < (touch.get(i) === 2 ? -0.7 : -0.8) && !(best && best.v <= v)) best = { a, b, v };
+      }
+      if (!best) continue;
+      best.a.R.join[best.a.e] = best.b; best.b.R.join[best.b.e] = best.a;
+      // a branch leaving along the trunk starts on the trunk's mitre: the direction it would come from were the trunk
+      // its mirror (prep's a0 / a1), so the three ends share one edge line at their one height
+      let ux = best.a.dx - best.b.dx, uz = best.a.dz - best.b.dz;
+      const ul = Math.hypot(ux, uz); ux /= ul; uz /= ul;
+      for (const E of L) {
+        if (E === best.a || E === best.b || Math.hypot(E.p[0] - best.a.p[0], E.p[1] - best.a.p[1]) >= 0.05) continue;
+        const tx = E.e ? -E.dx : E.dx, tz = E.e ? -E.dz : E.dz, c = ux * tx + uz * tz; // (t: the branch's way at the node)
+        if (Math.abs(c) > 0.7) E.R.lean[E.e] = [2 * c * ux - tx, 2 * c * uz - tz];
+      }
+    }
+    const ease =this.rules ? this.easeChains(chains, nodes, h, fixed, need.map((v, i) => (v > -Infinity ? v : clear[i] - 0.2)), B) : new Map();
     for (const R of B) {
       R.hs = R.dn.map((i) => h[i]);
       R.hg = R.dn.map((i) => nodes[i].g);
-      const pp = prep(R.dpts);
+      if (ease.size) { // the eased curves' vertices between the nodes
+        const P = [R.dpts[0]], F = [R.dflags[0]], S = [R.ds[0]], Z = [R.dzone[0]], H = [R.hs[0]], G = [R.hg[0]];
+        for (let k = 0; k + 1 < R.dn.length; k++) {
+          const a = R.dpts[k], b = R.dpts[k + 1];
+          for (const [t, y] of ease.get(`${R.dn[k]},${R.dn[k + 1]}`) || []) {
+            P.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]); F.push(0); S.push(R.ds[k] + (R.ds[k + 1] - R.ds[k]) * t);
+            Z.push(R.dzone[k] && R.dzone[k + 1]); H.push(y); G.push(R.hg[k] + (R.hg[k + 1] - R.hg[k]) * t);
+          }
+          P.push(b); F.push(R.dflags[k + 1]); S.push(R.ds[k + 1]); Z.push(R.dzone[k + 1]); H.push(R.hs[k + 1]); G.push(R.hg[k + 1]);
+        }
+        Object.assign(R, { dpts: P, dflags: F, ds: S, dzone: Z, hs: H, hg: G });
+      }
+      const [J0, J1] = R.join, w = R.st.hw + (R.prof ? Math.max(...[profileAt(R, 0, 1), profileAt(R, R.ds[R.ds.length - 1], -1)].map(([f, eL, eR]) => Math.max(0, eL, eR) + Math.abs(f))) : 0);
+      const M = R.fmit.length ? R.ds.map((v) => { const f = R.fmit.find(([fs]) => Math.abs(fs - v) < 1e-3); return f ? f[1] : null; }) : null;
+      const pp = R.dpp = prep(R.dpts, J0 ? [-J0.dx, -J0.dz] : R.lean[0], J1 ? [J1.dx, J1.dz] : R.lean[1], w, M);
       R.dints = [];
       R.dflags.forEach((f, i) => { if (f) { const it = R.ints.find((q) => q.i !== undefined && R.pts[q.i] === R.dpts[i]); if (it) R.dints.push({ s: pp.s[i], r: it.r }); } });
+      const E = segEdges(R, pp);
       for (let i = 0; i < R.dpts.length - 1; i++) {
-        if (R.dzone[i] && R.dzone[i + 1]) continue; // a ramp-foot zone is street, not deck (segHash, in build())
-        this.deckHash.add({ ax: R.dpts[i][0], az: R.dpts[i][1], bx: R.dpts[i + 1][0], bz: R.dpts[i + 1][1], ha: R.hs[i] + 0.05, hb: R.hs[i + 1] + 0.05, hw: R.st.hw - 0.1, ext: 0.6, road: R });
+        // a ramp-foot zone is street, not deck (segHash, in build()), unless it spans a cutting (anywhere across it: one
+        // side over the cutting's edge is a hole in a street)
+        const g = carriageway(R.dpts, pp, E, i, R.st.hw), gx = g.bx - g.ax, gz = g.bz - g.az, gl = Math.hypot(gx, gz) || 1;
+        if (R.dzone[i] && R.dzone[i + 1] && !(this.cut && [0, 0.5, 1].some((f) => [-1, 0, 1].some((k) => R.hs[i] - this.gh(g.ax + gx * f - (gz / gl) * k * g.hw, g.az + gz * f + (gx / gl) * k * g.hw) > 1)))) continue;
+        // q: the drawn quad, read by deckTop; ext reaches its corners past the ends (a bend's outer wedge)
+        const q = segQuad(R.dpts, pp, E, i, R.st.hw), past = (p, o, k) => (k * ((p[0] - o[0]) * gx + (p[1] - o[1]) * gz)) / gl;
+        const ext = Math.max(0.6, past(q[0], [g.ax, g.az], -1), past(q[1], [g.ax, g.az], -1), past(q[2], [g.bx, g.bz], 1), past(q[3], [g.bx, g.bz], 1));
+        this.deckHash.add({ ...g, ha: R.hs[i] + 0.05, hb: R.hs[i + 1] + 0.05, hw: g.hw - 0.1, ext, road: R, q });
       }
     }
     this.bridgeCount = B.length;
+  }
+
+  /**
+   * Vertical curves (standard 2.4) along each chain of deck pieces (solveBridges; a fork's trunk, R.join, is one chain),
+   * the longest first (a single piece only for its foot); a branch from a deck already rounded takes that deck's height
+   * and cross-sections (R.fmit) as far as their pavings overlap. The solved heights (a grounded node on its street)
+   * sampled every BRIDGE.ease.step m along the deck drawn and eased (DeckProfile.js) with the chain's ends, its held
+   * nodes, a node on the ground where a street
+   * meets it and a node an earlier chain has eased pinned (level ground goes on past an end on the ground; a node on the
+   * ground where no street meets it, a deck landing between two bridges, is rounded over), never lower than `low`
+   * (what passes under it; a hold that keeps a deck from sagging between two crossings 0.2 m below it, inside the sag
+   * rule) or the ground there; over 5 m no steeper than the solve's steepest grade allows (BRIDGE.maxGrade,
+   * BRIDGE.hardGrade where the solve already climbs past that, a ramp's CUT.rampGrade) and nowhere more than 0.3 m
+   * higher, else only part of the way (the solved and the eased heights blended, along the whole chain or only where it
+   * is too steep or high: whichever leaves the smaller change of grade over a car length). The free nodes get their
+   * eased height in h; returns Map(`${i},${j}` -> [[t, height]]): the vertices to add between consecutive nodes i and j
+   * (the curve to within 3 mm).
+   */
+  easeChains(chains, nodes, h, fixed, low, B) {
+    const { step, len } = BRIDGE.ease, out = new Map(), done = new Map(), links = new Set(), seg = new Map(), laid = new SegmentHash(16); // done: node -> the chain that rounded it
+    // seg: the piece between two nodes and their places in it (the length between them along the deck drawn: a merge's
+    // lane frame puts a node's own point metres off it)
+    for (const R of B) R.dn.forEach((i, k) => { if (R.st.link) links.add(i); if (k) seg.set(`${R.dn[k - 1]},${i}`, [R, k - 1, k]).set(`${i},${R.dn[k - 1]}`, [R, k, k - 1]); });
+    const along = (j, i, t) => { // the deck drawn a share t of the way from node j to node i: [x, z, its paved half width, the length from j to i, the piece, the place on it]
+      const [R, a, b] = seg.get(`${j},${i}`), p = R.dpts[a], q = R.dpts[b], [f, eL, eR] = R.prof ? profileAt(R, R.ds[a] + (R.ds[b] - R.ds[a]) * t) : [0, 0, 0];
+      const dx = q[0] - p[0], dz = q[1] - p[1], l = Math.hypot(dx, dz) || 1;
+      return [p[0] + dx * t, p[1] + dz * t, R.st.hw + Math.max(0, eL, eR) + Math.abs(f), Math.abs(R.ds[b] - R.ds[a]), R, R.ds[a] + (R.ds[b] - R.ds[a]) * t];
+    };
+    // a fork's trunk (solveBridges, R.join) is one chain
+    const D = chains.map((d) => d.slice()), endOf = (d, e) => {
+      const g = seg.get(e ? `${d[d.length - 1]},${d[d.length - 2]}` : `${d[0]},${d[1]}`);
+      return g && (g[1] === 0 ? g[0].end[0] : g[1] === g[0].dn.length - 1 ? g[0].end[1] : null);
+    };
+    for (let more = true; more;) {
+      more = false;
+      const at = new Map(); // a piece's end -> [its chain, the chain's end]
+      D.forEach((d, c) => { if (d.length > 1) for (const e of [0, 1]) { const E = endOf(d, e); if (E) at.set(E, [c, e]); } });
+      for (const [E, [c, e]] of at) {
+        const o = E.R.join[E.e] && at.get(E.R.join[E.e]);
+        if (!o || o[0] === c) continue;
+        D[c] = (e ? D[c] : D[c].reverse()).concat((o[1] ? D[o[0]].reverse() : D[o[0]]).slice(1)); D[o[0]] = [];
+        more = true; break;
+      }
+    }
+    nodes.forEach((nd, i) => { if (nd.grounded) h[i] = nd.g; }); // a grounded node (a foot, a ramp-foot zone) lies on its street (the solve leaves it up to 0.25 m off)
+    const steep = (s, H) => { // the steepest grade over 5 m
+      let w = 0;
+      for (let i = 0, j = 0; i < s.length; i++) { while (j < s.length - 1 && s[j] - s[i] < 5) j++; if (s[j] - s[i] >= 4) w = Math.max(w, Math.abs(H[j] - H[i]) / (s[j] - s[i])); }
+      return w;
+    };
+    const low0 = (i) => nodes[i].grounded || h[i] < nodes[i].g + 0.01; // on the ground
+    for (const d of D.filter((d) => d.length).sort((a, b) => b.length - a.length)) { // longest first: a main line before what joins or runs beside it
+      const n = d.length;
+      if (n < 3 && !(n === 2 && (low0(d[0]) || low0(d[1])))) continue; // (one piece: only its foot to round)
+      const s = [], P = [], pin = [], lb = [], node = [], O = [];
+      const put = (x, v, p, b, o = null) => { s.push(x); P.push(v); pin.push(p); lb.push(Math.min(b, v)); O.push(o); };
+      if (low0(d[0])) for (let e = 2; e >= 1; e--) put(-e * step, h[d[0]], 1, -Infinity);
+      let at = 0;
+      for (let k = 0; k < n; k++) {
+        // (on the ground inside a chain where no street meets it, a deck that lands between two bridges: rounded over)
+        const i = d[k], nd = nodes[i], hard = k === 0 || k === n - 1 || (low0(i) && (nd.zone || nd.street)) || (fixed[i] && !nd.grounded) || done.has(i) ? 1 : 0;
+        if (k) {
+          const j = d[k - 1], L = along(j, i, 0)[3], m = Math.max(1, Math.round(L / step));
+          if (L < 0.05) { node.push(s.length - 1); pin[s.length - 1] |= hard; continue; } // (a node on the last one: one sample)
+          const both = low[j] > -Infinity && low[i] > -Infinity;
+          for (let q = 1; q < m; q++) { const t = q / m; put(at + L * t, h[j] + (h[i] - h[j]) * t, 0, Math.max(nodes[j].g + (nd.g - nodes[j].g) * t, both ? low[j] + (low[i] - low[j]) * t : -Infinity), along(j, i, t)); }
+          at += L;
+        }
+        node.push(s.length);
+        put(at, h[i], hard, Math.max(nd.g, low[i]), k ? along(d[k - 1], i, 1) : along(i, d[1], 0));
+      }
+      if (low0(d[n - 1])) for (let e = 1; e <= 2; e++) put(at + e * step, h[d[n - 1]], 1, -Infinity);
+      const g0 = steep(s, P), cap = Math.max(g0, Math.min(g0 > BRIDGE.maxGrade + 0.002 ? BRIDGE.hardGrade : BRIDGE.maxGrade, d.some((i) => links.has(i)) ? CUT.rampGrade : 1));
+      // a branch from a deck already rounded (an end on it) follows that deck's surface as far as their pavings overlap,
+      // up to a held node: one surface where they share the road, the branch's own grade from where they part (pin 2: a
+      // node there moves). There its cross-sections are the deck's (R.fmit: prep draws them square to the deck), each at
+      // the deck's height at its station: one height across both pavings
+      for (const e of [0, 1]) {
+        const by = done.get(e ? d[n - 1] : d[0]), feet = node.filter((q, k) => nodes[d[k]].grounded).map((q) => s[q]);
+        if (!by) continue;
+        for (let q = node[e ? n - 1 : 0] + (e ? -1 : 1); O[q] && pin[q] !== 1 && feet.every((f) => Math.abs(f - s[q]) > 2 * len); q += e ? -1 : 1) {
+          const [x, z, w, , R, at] = O[q];
+          let y = NaN, N = null;
+          laid.forEachNear(x, z, w, (g, t) => { // (its paving within w of the deck's, t: the station square to it)
+            const v = g.ha + (g.hb - g.ha) * t;
+            if (g.c === by && Math.abs(v - P[q]) < 2 && !(Math.abs(y - P[q]) <= Math.abs(v - P[q]))) { y = v; N = [g.az - g.bz, g.bx - g.ax].map((c) => c / Math.hypot(g.bx - g.ax, g.bz - g.az)); }
+          });
+          if (y !== y) break;
+          P[q] = y; pin[q] = 2; lb[q] = Math.min(lb[q], y); R.fmit.push([at, N]);
+        }
+      }
+      // too steep (over 5 m) or more than 0.3 m higher: part of the way, the whole chain's curve blended with its solved
+      // heights to within both; or that only where it is, the rest eased in full again: whichever leaves the smaller
+      // change of grade over a car length
+      const E = easeProfile(s, P, pin, lb, len), g1 = steep(s, E), up = Math.max(...E.map((v, q) => v - P[q]));
+      const f = Math.min(1, g1 > cap ? (cap - g0) / (g1 - g0) : 1, up > 0.3 ? 0.3 / up : 1), part = E.map((v, q) => P[q] + Math.max(0, f) * (v - P[q]));
+      const fix = Uint8Array.from(pin), Pf = Float64Array.from(P);
+      let S = E;
+      for (let r = 0; r < 50 && f < 1; r++) {
+        let more = false;
+        const hold = (q) => { if (!fix[q]) { fix[q] = 1; Pf[q] = part[q]; more = true; } };
+        for (let a = 0, b = 0; a < s.length; a++) {
+          while (b < s.length - 1 && s[b] - s[a] < 5) b++;
+          if (s[b] - s[a] >= 4 && Math.abs(S[b] - S[a]) / (s[b] - s[a]) > cap + 1e-4) for (let q = a; q <= b; q++) hold(q);
+        }
+        S.forEach((v, q) => { if (v - P[q] > 0.3) hold(q); });
+        if (!more) break;
+        S = easeProfile(s, Pf, fix, lb, len);
+      }
+      const kink = (H) => { // the largest change of grade over 4.5 m
+        let w = 0;
+        for (let i = 0, a = 0, b = 0; i < s.length; i++) {
+          while (s[i] - s[a] > 4.5) a++;
+          while (b < s.length - 1 && s[b] - s[i] < 4.5) b++;
+          if (a < i && i < b) w = Math.max(w, Math.abs((H[b] - H[i]) / (s[b] - s[i]) - (H[i] - H[a]) / (s[i] - s[a])));
+        }
+        return w;
+      };
+      if (f < 1 && kink(part) <= kink(S)) S = part;
+      for (const i of d) if (!done.has(i)) done.set(i, d);
+      for (let k = 0; k < n; k++) if (pin[node[k]] !== 1) h[d[k]] = S[node[k]];
+      for (let q = 0; q + 1 < s.length; q++) { const a = O[q], b = O[q + 1]; if (a && b) laid.add({ ax: a[0], az: a[1], bx: b[0], bz: b[1], ha: S[q], hb: S[q + 1], hw: Math.max(a[2], b[2]), c: d }); }
+      for (let k = 0; k + 1 < n; k++) { // the vertices between nodes k and k + 1: the curve to within 3 mm
+        const a = node[k], b = node[k + 1], v = [];
+        if (b <= a || out.has(`${d[k]},${d[k + 1]}`)) continue;
+        for (let p = a; p < b;) {
+          let q = p + 1;
+          while (q < b && [...Array(q - p)].every((_, r) => Math.abs(S[p + r + 1] - S[p] - ((S[q + 1] - S[p]) * (s[p + r + 1] - s[p])) / (s[q + 1] - s[p])) < 0.003)) q++;
+          if (q < b) v.push([(s[q] - s[a]) / (s[b] - s[a]), S[q]]);
+          p = q;
+        }
+        if (v.length) { out.set(`${d[k]},${d[k + 1]}`, v); out.set(`${d[k + 1]},${d[k]}`, v.map(([t, y]) => [1 - t, y]).reverse()); }
+      }
+    }
+    return out;
   }
 
   /**
@@ -1229,12 +2105,14 @@ export class RoadNetwork {
    * runs to the last sample whose centre line lies inside another road's ground carriageway (not a same-name road,
    * not the deck's own continuation: a segment at the foot node leaving along the deck's direction): a street
    * within FOOT_GAP m of the foot / the previous hit, a service road (driveway, parking aisle: crossed at grade
-   * like a ramp's own foot) within FOOT_GAP_SERVICE m. The deck is pinned to the ground inside the zone and starts
-   * its climb at the carriageway edge. Returns 0 when the foot is clear of every other carriageway.
+   * like a ramp's own foot) within FOOT_GAP_SERVICE m; and on to the nose of a ramp's gore on the deck near its foot
+   * (an exit's diverge, an entrance's merge: on the ground with the ramp). The deck is pinned to the ground inside the
+   * zone and starts its climb at the carriageway edge. Returns 0 when the foot is clear of every other carriageway.
    */
   footZones(roads) {
     const groundKeys = new Set();
     for (const R of roads) if (!R.bridge && !R.st.minor) for (const p of R.pts) groundKeys.add(key(p));
+    for (const [k, m] of this.alias) if (groundKeys.has(m)) groundKeys.add(k); // a ramp landing beside a ground road
     const streets = new SegmentHash(32);
     for (const G of roads) {
       if (G.bridge || G.st.minor) continue;
@@ -1264,7 +2142,7 @@ export class RoadNetwork {
   }
 
   footZone(R, streets, end) {
-    const pts = R.pts, pp = R.pp0, L = pp.L, nm = R.r.n || '';
+    const pts = R.pts, pp = R.pp0, L = pp.L, nm = R.r.n || '', street = !/^(motorway|trunk)/.test(R.st.cls) && !R.st.link;
     const fp = end ? pts[pts.length - 1] : pts[0], fk = key(fp);
     const d = end ? pp.d[pp.d.length - 1] : pp.d[0];
     let last = -1;
@@ -1276,7 +2154,7 @@ export class RoadNetwork {
       streets.forEachNear(x, z, 0, (sg, t, lat) => {
         if (over || Math.abs(lat) > sg.hw) return;
         const G = sg.road;
-        if (nm && (G.r.n || '') === nm) return;
+        if ((nm && (G.r.n || '') === nm) || (G.st.cls === 'motorway' && street)) return; // a street never lands on a freeway
         if (gap > FOOT_GAP && G.st.base !== 'service') return;
         if (key([sg.ax, sg.az]) === fk || key([sg.bx, sg.bz]) === fk) {
           const l = Math.hypot(sg.bx - sg.ax, sg.bz - sg.az) || 1;
@@ -1285,6 +2163,21 @@ export class RoadNetwork {
         over = true;
       });
       if (over) last = u;
+    }
+    // a ground ramp's exit or entrance whose gore lies on this deck near its foot (a main road climbing from the node a ramp leaves):
+    // the deck stays on the ground to the gore's nose, so the exit lane and the gore are on the ground with the ramp
+    // (it climbed from the node with them on it and hung over the ramp's lane)
+    if (!R.st.link) for (const G of this.roads) for (const g of (!G.bridge && G.gores) || []) {
+      if (!g.chain.segs.some((q) => q.R === R)) continue;
+      const [x, z] = g.chain.at(g.pts[g.pts.length - 1].c); // the nose's point on the main road's line
+      let best = Infinity, sn = 0;
+      for (let i = 0; i + 1 < pts.length; i++) {
+        const a = pts[i], l = pp.s[i + 1] - pp.s[i] || 1, t = clamp(((x - a[0]) * pp.d[i][0] + (z - a[1]) * pp.d[i][1]) / l, 0, 1);
+        const dd = Math.hypot(a[0] + pp.d[i][0] * l * t - x, a[1] + pp.d[i][1] * l * t - z);
+        if (dd < best) { best = dd; sn = pp.s[i] + l * t; }
+      }
+      const u = end ? L - sn : sn;
+      if (best < 1 && u < FOOT_MAX * 3) last = Math.max(last, u + 2);
     }
     return last < 0 ? 0 : Math.min(L, last + FOOT_STEP * 0.5);
   }
@@ -1343,42 +2236,103 @@ export class RoadNetwork {
     return hold;
   }
 
-  deckStructure(R, pts, pp) {
+  /**
+   * Where a deck's edge carries a barrier (docs/WORLD_STANDARD.md 2.5): along its paved edge a -> b (surface heights ya,
+   * yb; n the outward normal) the stretches [t0, t1] with a drop of more than BRIDGE.drop just past the barrier. None
+   * where another road's paving lies there at the deck's height or less than the drop below it (a junction, a fork, a
+   * ramp's mouth: the opening is that road's paved width), where open(t) and the ramp beside is at the deck's height
+   * (a gore, whose slab is built later), or beside a higher deck that reaches down past a car on this one (its own edge
+   * carries the barrier), or where the barrier itself would stand on another road's paving at the deck's height (a
+   * fork's inner edge, which runs into the other branch from the point their edges share). Every 0.5 m.
+   */
+  barrierRuns(R, a, b, ya, yb, [nx, nz], open = null) {
+    const n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.5)), o = BRIDGE.barrier[0] + 0.3, runs = [];
+    let from = -1;
+    for (let k = 0; k <= n; k++) {
+      let need = false;
+      if (k < n) {
+        const t = (k + 0.5) / n, x = a[0] + (b[0] - a[0]) * t + nx * o, z = a[1] + (b[1] - a[1]) * t + nz * o, y = ya + (yb - ya) * t;
+        const xi = x - nx * (o - 0.05), zi = z - nz * (o - 0.05);
+        let land = this.isWater(x, z) ? -Infinity : this.gh(x, z), held = false;
+        const paved = (sg, u) => { if (sg.road !== R && pastEnd(sg, xi, zi) === 0 && Math.abs(sg.ha + (sg.hb - sg.ha) * u - y) <= BRIDGE.drop) held = true; };
+        this.deckHash.forEachNear(xi, zi, 0, paved); this.segHash.forEachNear(xi, zi, 0, paved);
+        const f = (sg, u) => {
+          if (pastEnd(sg, x, z) > 0.5) return; // (a road's paving stops at its end)
+          const h = sg.ha + (sg.hb - sg.ha) * u;
+          if (h <= y + BRIDGE.drop) land = Math.max(land, h);
+          else if (!sg.road.bridge || h - deckDepth(sg.road) < y + 1) held = true;
+        };
+        this.deckHash.forEachNear(x, z, 0, f); this.segHash.forEachNear(x, z, 0, f);
+        if (open && open(t)) { // beside a gore: open where the ramp across it is at the deck's height
+          const g = (sg, u) => { if (sg.road !== R && Math.abs(sg.ha + (sg.hb - sg.ha) * u - y) <= BRIDGE.drop) held = true; };
+          this.deckHash.forEachNear(x, z, GORE_W, g); this.segHash.forEachNear(x, z, GORE_W, g);
+        }
+        need = !held && y - land > BRIDGE.drop;
+      }
+      if (need && from < 0) from = k / n; else if (!need && from >= 0) { runs.push([from, k / n]); from = -1; }
+    }
+    return runs;
+  }
+
+  /** E: segEdges (profile) or null. R.open: barrier gaps beside a gore; R.joined: ends that meet a main road. */
+  deckStructure(R, pts, pp, E = null) {
     const S = this.solid, hs = R.hs, hw = R.st.hw, hg = R.hg || hs.map(() => 0);
     const concrete = [0.62, 0.61, 0.58], under = [0.42, 0.41, 0.4], barrier = [0.75, 0.74, 0.7];
-    const depth = /^(motorway|trunk)/.test(R.st.cls) ? 1.6 : 1.2, bh = 0.95, bw = 0.35;
+    const depth = deckDepth(R), [bw, bh, top] = BRIDGE.barrier;
     const n = pts.length;
     const edge = (i, d) => [pts[i][0] + pp.m[i][0] * d, pts[i][1] + pp.m[i][1] * d];
+    const mix = (p, q, t) => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t];
+    // an edge of the deck: its barrier (inner face on the line in0 -> in1, the paved edge; outer face on o0 -> o1) and
+    // the barrier's collider over each run [t0, t1] (barrierRuns), the slab's bare edge between them
+    const side = (in0, in1, o0, o1, h0, h1, nIn, nOut, runs, flat = false) => {
+      let t = 0;
+      for (const [t0, t1] of [...runs, [1, 1]]) {
+        const a = mix(in0, in1, t0), b = mix(in0, in1, t1), oa = mix(o0, o1, t0), ob = mix(o0, o1, t1), ya = h0 + (h1 - h0) * t0, yb = h0 + (h1 - h0) * t1;
+        if (t0 > t && !flat) { const p = mix(in0, in1, t), y = h0 + (h1 - h0) * t; S.quadP([p[0], y - depth, p[1]], [a[0], ya - depth, a[1]], [a[0], ya + 0.05, a[1]], [p[0], y + 0.05, p[1]], nOut, concrete); }
+        if (t1 <= t0) break;
+        S.quadP([oa[0], ya - depth, oa[1]], [ob[0], yb - depth, ob[1]], [ob[0], yb + bh, ob[1]], [oa[0], ya + bh, oa[1]], nOut, concrete);
+        S.quadP([a[0], ya + 0.04, a[1]], [b[0], yb + 0.04, b[1]], [b[0], yb + bh, b[1]], [a[0], ya + bh, a[1]], nIn, barrier);
+        S.quadP([a[0], ya + bh, a[1]], [b[0], yb + bh, b[1]], [ob[0], yb + bh, ob[1]], [oa[0], ya + bh, oa[1]], [0, 1, 0], barrier);
+        const L = Math.hypot(in1[0] - in0[0], in1[1] - in0[1]) || 1;
+        for (const [p, q, y, s] of [[a, oa, ya, t0 > 0 ? -1 : 0], [b, ob, yb, t1 < 1 ? 1 : 0]]) { // where it stops at an opening, its end
+          if (s) S.quadP([p[0], y + 0.04, p[1]], [q[0], y + 0.04, q[1]], [q[0], y + bh, q[1]], [p[0], y + bh, p[1]], [(in1[0] - in0[0]) * s / L, 0, (in1[1] - in0[1]) * s / L], barrier);
+        }
+        const g = Math.abs(yb - ya) / (Math.hypot(b[0] - a[0], b[1] - a[1]) || 1); // the grade: a box (up to 2 m long) reaches its height at both its ends
+        lineBoxes(a, b, [nIn[0], nIn[2]], (x, z, u) => { const y = ya + (yb - ya) * u; return [y - depth - g, y + 0.05 + top + g]; }, this.barriers); // (top: over the surface)
+        t = t1;
+      }
+    };
     for (let i = 0; i < n - 1; i++) {
-      const h0 = hs[i], h1 = hs[i + 1];
-      if (h0 - hg[i] < 0.25 && h1 - hg[i + 1] < 0.25) continue;
+      // a piece on the ground (over the water's edge, beside a lower deck) has only its barriers; over a cutting none of it (Cutting.js)
+      const h0 = hs[i], h1 = hs[i + 1], flat = h0 - hg[i] < 0.25 && h1 - hg[i + 1] < 0.25;
+      if (flat && this.cut) continue;
       const dx = pp.d[i][0], dz = pp.d[i][1];
       const right = [-dz, 0, dx], left = [dz, 0, -dx];
+      const e = E ? E[i] : plainEdges(hw), s0 = pp.s[i], s1 = pp.s[i + 1];
       for (const sg of [-1, 1]) {
-        const o0 = edge(i, hw * sg), o1 = edge(i + 1, hw * sg);
-        const in0 = edge(i, (hw - bw) * sg), in1 = edge(i + 1, (hw - bw) * sg);
-        const nOut = sg > 0 ? right : left, nIn = sg > 0 ? left : right;
-        // outer face (deck edge + barrier)
-        S.quadP([o0[0], h0 - depth, o0[1]], [o1[0], h1 - depth, o1[1]], [o1[0], h1 + bh, o1[1]], [o0[0], h0 + bh, o0[1]], nOut, concrete);
-        // barrier inner face
-        S.quadP([in0[0], h0 + 0.04, in0[1]], [in1[0], h1 + 0.04, in1[1]], [in1[0], h1 + bh, in1[1]], [in0[0], h0 + bh, in0[1]], nIn, barrier);
-        // barrier top
-        S.quadP([in0[0], h0 + bh, in0[1]], [in1[0], h1 + bh, in1[1]], [o1[0], h1 + bh, o1[1]], [o0[0], h0 + bh, o0[1]], [0, 1, 0], barrier);
+        // the barrier stands outside the paved width: its inner face on the carriageway's edge
+        const d0 = e[sg > 0 ? 1 : 0], d1 = e[sg > 0 ? 4 : 3], nOut = sg > 0 ? right : left, nIn = sg > 0 ? left : right;
+        const in0 = edge(i, d0), in1 = edge(i + 1, d1), gore = R.open && ((t) => R.open.some((g) => g.side === sg && s0 + (s1 - s0) * t > g.s0 && s0 + (s1 - s0) * t < g.s1));
+        side(in0, in1, edge(i, d0 + bw * sg), edge(i + 1, d1 + bw * sg), h0, h1, nIn, nOut, this.barrierRuns(R, in0, in1, h0 + 0.05, h1 + 0.05, [nOut[0], nOut[2]], gore), flat);
       }
+      if (flat) continue;
       // underside
-      const l0 = edge(i, -hw), l1 = edge(i + 1, -hw), r0 = edge(i, hw), r1 = edge(i + 1, hw);
+      const l0 = edge(i, e[0] - bw), l1 = edge(i + 1, e[3] - bw), r0 = edge(i, e[1] + bw), r1 = edge(i + 1, e[4] + bw);
       S.quadP([l0[0], h0 - depth, l0[1]], [l1[0], h1 - depth, l1[1]], [r1[0], h1 - depth, r1[1]], [r0[0], h0 - depth, r0[1]], [0, -1, 0], under);
     }
-    // end caps where the deck stops in the air (clipped at the map edge or unconnected)
+    // the ends (not where it joins a main road): closed by a barrier where nothing goes on from them at their height
+    // (one in the air: clipped at the map edge or unconnected; one on the ground: where the road it meets is narrower
+    // and a drop is beside it), a bare end face elsewhere in the air
     for (const i of [0, n - 1]) {
-      if (hs[i] - hg[i] < 1) continue;
-      const l = edge(i, -hw), r = edge(i, hw), d = i === 0 ? pp.d[0] : pp.d[n - 2], sg = i === 0 ? -1 : 1;
-      S.quadP([l[0], hs[i] - depth, l[1]], [r[0], hs[i] - depth, r[1]], [r[0], hs[i] + 0.05, r[1]], [l[0], hs[i] + 0.05, l[1]], [d[0] * sg, 0, d[1] * sg], concrete);
+      if (R.joined && R.joined[i ? 1 : 0]) continue;
+      const e = E ? (i ? E[n - 2].slice(3) : E[0]) : plainEdges(hw), d = i === 0 ? pp.d[0] : pp.d[n - 2], sg = i === 0 ? -1 : 1, u = [d[0] * sg, d[1] * sg];
+      const l = edge(i, e[0] - bw), r = edge(i, e[1] + bw), ol = [l[0] + u[0] * bw, l[1] + u[1] * bw], or = [r[0] + u[0] * bw, r[1] + u[1] * bw];
+      side(l, r, ol, or, hs[i], hs[i], [-u[0], 0, -u[1]], [u[0], 0, u[1]], this.barrierRuns(R, l, r, hs[i] + 0.05, hs[i] + 0.05, u), hs[i] - hg[i] < 0.25);
     }
     // piers + slab colliders
     const L = pp.L;
     const over = (s) => this.isWater(...samplePolyline(pts, pp, s).slice(0, 2));
-    const spacing = (s) => (over(s) ? 70 : 32);
+    const spacing = (s) => (over(s) ? 70 : 32), rails = this._railHash || (this._railHash = this.railHash());
     for (let s = 14; s < L - 4; ) {
       const [x, z, dx, dz, si, t] = samplePolyline(pts, pp, s);
       const hh = hs[si] + (hs[si + 1] - hs[si]) * t;
@@ -1393,7 +2347,12 @@ export class RoadNetwork {
           let cx = x - dz * off, cz = z + dx * off, okp = false;
           for (const sh of [0, 4, -4, 8, -8]) {
             const px = cx + dx * sh, pz = cz + dz * sh;
-            if (!this.raster || !this.raster.any(px, pz, cs * 0.7 + 0.3, RBIT.ROAD)) { cx = px; cz = pz; okp = true; break; }
+            // never on a paved width, a sidewalk, a track, another deck below this one or in a building
+            let track = false;
+            rails.forEachNear(px, pz, cs, () => { track = true; });
+            this.deckHash.forEachNear(px, pz, cs, (sg, t) => { if (sg.road !== R && sg.ha + (sg.hb - sg.ha) * t < hh - 0.5) track = true; });
+            this.segHash.forEachNear(px, pz, cs, (sg, t, lat) => { if (!sg.zone && Math.abs(lat) < sg.hw + cs * 0.75) track = true; }); // a carriageway the raster missed
+            if (!track && (!this.raster || !this.raster.any(px, pz, cs * 0.7 + 0.3, PIER_BLOCK))) { cx = px; cz = pz; okp = true; break; }
           }
           if (!okp) continue;
           const yb = water ? -3 : this.gh(cx, cz) - 0.5;
@@ -1409,48 +2368,68 @@ export class RoadNetwork {
       }
       s += spacing(s);
     }
+    const hAt = (s) => { const P = samplePolyline(pts, pp, Math.max(0, Math.min(L, s))); return hs[P[4]] + (hs[P[4] + 1] - hs[P[4]]) * P[5]; };
     for (let s = 0; s < L; s += 6) {
       const s1 = Math.min(L, s + 6);
       const A = samplePolyline(pts, pp, s), Bp = samplePolyline(pts, pp, s1);
-      const ha = hs[A[4]] + (hs[A[4] + 1] - hs[A[4]]) * A[5], hb = hs[Bp[4]] + (hs[Bp[4] + 1] - hs[Bp[4]]) * Bp[5];
+      const ha = hAt(s), hb = hAt(s1);
       const ga = hg[A[4]] + (hg[A[4] + 1] - hg[A[4]]) * A[5], gb = hg[Bp[4]] + (hg[Bp[4] + 1] - hg[Bp[4]]) * Bp[5];
       const hmin = Math.min(ha, hb);
       if (Math.min(ha - ga, hb - gb) < 4.5) continue;
       const xs = [], zs = [];
       for (const P of [A, Bp]) for (const sg of [-1, 1]) { xs.push(P[0] - P[3] * hw * sg); zs.push(P[1] + P[2] * hw * sg); }
-      this.piers.push([Math.min(...xs), hmin - depth, Math.max(...xs), hmin - 0.35, Math.min(...zs), Math.max(...zs)]);
+      // its top under the deck everywhere the box reaches (a piece on the slant reaches 2 hw |dx dz| past its ends: on a
+      // grade the deck there is lower)
+      const e = 2 * hw * Math.abs(A[2] * A[3]), top = Math.min(hmin, hAt(s - e), hAt(s1 + e)) - 0.35;
+      this.piers.push([Math.min(...xs), hmin - depth, Math.max(...xs), top, Math.min(...zs), Math.max(...zs)]);
     }
   }
 
   // ---------------------------------------------------------------- rails
+  /**
+   * The tracks' ballast and rails. With railDecks the tracks' plan (RailDecks.js) gives each track's height (its bed's
+   * top, T) and builds its decks: a segment on a deck has its ballast and rails on it; else a track's bridge piece is
+   * left out. On the ground: street-running rails, and a level crossing, sit flush in the asphalt (worn steel heads);
+   * ballasted track stands proud. this.railDrawn: the tracks as drawn ({ r, pts, T }, T null: on the ground).
+   */
   rails() {
-    const S = this.railBuf;
-    const ballast = [0.45, 0.42, 0.38];
+    const S = this.railBuf, ballast = [0.45, 0.42, 0.38];
+    const plan = this.railDecks ? (this.railPlan = railDecks(this)) : null;
+    const list = this.railDrawn = plan ? [...plan.draw] : [];
     for (const r of this.railIn) {
-      if (!r || !Array.isArray(r.p) || r.p.length < 2 || r.b) continue;
+      if (!r || !Array.isArray(r.p) || r.p.length < 2 || (plan ? !r.e : r.b)) continue;
       let pts = r.p.filter((p) => p && isFinite(p[0]) && isFinite(p[1]));
       if (pts.length < 2) continue;
       if (this.surface) pts = subdivide(pts, 5).pts;
-      const pp = prep(pts);
-      const embedded = !!r.e;
-      const G = (p) => this.gh(p[0], p[1]);
-      // street-running rails sit flush in the asphalt (worn steel heads), ballasted track stands proud
-      const y0 = embedded ? 0.045 : 0.2, y1 = embedded ? 0.066 : y0 + 0.07;
-      const steel = embedded ? [0.36, 0.36, 0.37] : [0.55, 0.55, 0.56];
-      if (!embedded) {
-        for (let i = 0; i < pts.length - 1; i++) {
-          const a = pts[i], b = pts[i + 1], ma = pp.m[i], mb = pp.m[i + 1], w = 1.7;
-          this.quadG(this.solid, [a[0] - ma[0] * w, a[1] - ma[1] * w], [b[0] - mb[0] * w, b[1] - mb[1] * w], [b[0] + mb[0] * w, b[1] + mb[1] * w], [a[0] + ma[0] * w, a[1] + ma[1] * w], 0.12, ballast);
-        }
+      list.push({ r, pts, T: null, deck: null });
+    }
+    for (const { r, pts, T, deck } of list) {
+      const pp = prep(pts), G = (p) => this.gh(p[0], p[1]);
+      const flush = pts.slice(1).map((b, i) => {
+        if (r.e) return true;
+        if (deck && deck[i]) return false;
+        const x = (pts[i][0] + b[0]) / 2, z = (pts[i][1] + b[1]) / 2;
+        let on = false;
+        if (this.footStreets) this.footStreets.forEachNear(x, z, 0, (sg, t, lat) => { if (Math.abs(lat) <= sg.hw + 1.7) on = true; });
+        return on;
+      });
+      for (let i = 0; i < pts.length - 1; i++) {
+        if (flush[i]) continue;
+        const a = pts[i], b = pts[i + 1], ma = pp.m[i], mb = pp.m[i + 1], w = 1.7;
+        const q = [[a[0] - ma[0] * w, a[1] - ma[1] * w], [b[0] - mb[0] * w, b[1] - mb[1] * w], [b[0] + mb[0] * w, b[1] + mb[1] * w], [a[0] + ma[0] * w, a[1] + ma[1] * w]];
+        if (deck && deck[i]) this.solid.quadP([q[0][0], T[i] + 0.12, q[0][1]], [q[1][0], T[i + 1] + 0.12, q[1][1]], [q[2][0], T[i + 1] + 0.12, q[2][1]], [q[3][0], T[i] + 0.12, q[3][1]], [0, 1, 0], ballast);
+        else this.quadG(this.solid, q[0], q[1], q[2], q[3], 0.12, ballast);
       }
       for (const g of [-0.7175, 0.7175]) {
         for (let i = 0; i < pts.length - 1; i++) {
-          const a = pts[i], b = pts[i + 1], ma = pp.m[i], mb = pp.m[i + 1];
+          const a = pts[i], b = pts[i + 1], ma = pp.m[i], mb = pp.m[i + 1], embedded = flush[i], on = deck && deck[i];
+          const y0 = embedded ? 0.045 : 0.2, y1 = embedded ? 0.066 : y0 + 0.07, steel = embedded ? [0.36, 0.36, 0.37] : [0.55, 0.55, 0.56];
           const p0 = [a[0] + ma[0] * (g - 0.035), a[1] + ma[1] * (g - 0.035)], p1 = [b[0] + mb[0] * (g - 0.035), b[1] + mb[1] * (g - 0.035)];
           const q0 = [a[0] + ma[0] * (g + 0.035), a[1] + ma[1] * (g + 0.035)], q1 = [b[0] + mb[0] * (g + 0.035), b[1] + mb[1] * (g + 0.035)];
-          this.quadG(S, p0, p1, q1, q0, y1, steel);
           const dx = pp.d[i][0], dz = pp.d[i][1];
-          const gp0 = G(p0), gp1 = G(p1), gq0 = G(q0), gq1 = G(q1);
+          const gp0 = on ? T[i] : G(p0), gp1 = on ? T[i + 1] : G(p1), gq0 = on ? T[i] : G(q0), gq1 = on ? T[i + 1] : G(q1);
+          if (on) S.quadP([p0[0], gp0 + y1, p0[1]], [p1[0], gp1 + y1, p1[1]], [q1[0], gq1 + y1, q1[1]], [q0[0], gq0 + y1, q0[1]], [0, 1, 0], steel);
+          else this.quadG(S, p0, p1, q1, q0, y1, steel);
           S.quadP([p0[0], gp0 + y0, p0[1]], [p1[0], gp1 + y0, p1[1]], [p1[0], gp1 + y1, p1[1]], [p0[0], gp0 + y1, p0[1]], [dz, 0, -dx], steel);
           S.quadP([q0[0], gq0 + y0, q0[1]], [q1[0], gq1 + y0, q1[1]], [q1[0], gq1 + y1, q1[1]], [q0[0], gq0 + y1, q0[1]], [-dz, 0, dx], steel);
         }
@@ -1458,16 +2437,42 @@ export class RoadNetwork {
     }
   }
 
-  meshes(roadMat, concreteMat, railMat) {
+  /**
+   * After the load (MapWorld's first update): the plan let go of but what a game reads while it is played. Kept: the
+   * road surface's parts (`paving`: each draws from its own packed numbers, a tile at a time), the ground roads and
+   * the decks under the wheels (`segHash` packed for reading, PackedSegments; `deckHash`'s segments the fields a
+   * wheel reads), the corner map's lines (`minimap`) and the ground (`surface`, `raster`). Every other object
+   * (the roads, their junctions, the hashes and plans the load placed things by) goes.
+   */
+  dropPlan() {
+    if (this.segHash && !(this.segHash instanceof PackedSegments)) this.segHash = this.segHash.pack();
+    for (const s of this.deckHash.segs) s.road = null;
+    for (const k of Object.keys(this)) if (!PLAN_KEPT.has(k) && this[k] && typeof this[k] === 'object') this[k] = null;
+  }
+
+  /**
+   * The network's meshes but the road surface (built per tile: paving.build, MapWorld); walkMat: the sidewalks'
+   * material when they have their own buffer (`walk`).
+   */
+  meshes(roadMat, concreteMat, railMat, walkMat = concreteMat) {
     const out = [];
-    const a = this.roadBuf.build(roadMat); if (a) { a.name = 'roads'; out.push(a); }
+    if (roadMat.userData.markBoxes) roadMat.userData.markBoxes(this.markBoxes); // the hatched boxes (RoadMarkings.js)
     const b = this.solid.build(concreteMat, { cast: true, receive: true }); if (b) { b.name = 'sidewalks+structures'; out.push(b); }
+    const w = this.walk !== this.solid && this.walk.build(walkMat, { cast: true, receive: true }); if (w) { w.name = 'sidewalks'; out.push(w); }
     const c = this.railBuf.build(railMat); if (c) { c.name = 'rails'; out.push(c); }
     if (this.tactile && this.tactile.n) {
       const t = this.tactile.build(createTactileMaterial(), { cast: false, receive: true });
       if (t) { t.name = 'tactile-pads'; out.push(t); }
     }
     return out;
+  }
+
+  /** Read only: how far road R's deck stands above the ground under it at arc s (0 on the ground; Roadside.js). */
+  deckClearance(R, s) {
+    if (!R.bridge || !R.hs || !R.hg) return 0;
+    const S = R.ds; let i = 0; while (i < S.length - 2 && S[i + 1] < s) i++;
+    const t = clamp((s - S[i]) / (S[i + 1] - S[i] || 1), 0, 1);
+    return (R.hs[i] - R.hg[i]) * (1 - t) + (R.hs[i + 1] - R.hg[i + 1]) * t;
   }
 }
 
@@ -1494,6 +2499,16 @@ function selfIntersects(P) {
     if (segX(P[i], P[(i + 1) % n], P[j], P[(j + 1) % n])) return true;
   }
   return false;
+}
+/** Distance from point p to the polyline P (x, z). */
+function distToLine(p, P) {
+  let best = Infinity;
+  for (let i = 0; i + 1 < P.length; i++) {
+    const [ax, az] = P[i], ex = P[i + 1][0] - ax, ez = P[i + 1][1] - az, L2 = ex * ex + ez * ez;
+    const t = L2 > 1e-9 ? clamp(((p[0] - ax) * ex + (p[1] - az) * ez) / L2, 0, 1) : 0;
+    best = Math.min(best, Math.hypot(ax + ex * t - p[0], az + ez * t - p[1]));
+  }
+  return P.length === 1 ? Math.hypot(P[0][0] - p[0], P[0][1] - p[1]) : best;
 }
 function triNormal(a, b, c) {
   const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];

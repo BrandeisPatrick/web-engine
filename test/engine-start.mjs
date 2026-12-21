@@ -1,6 +1,10 @@
 // Headless checks for the Engine's start-up and failure paths (src/core/Engine.js, header "Start-up" and "Lost WebGL
 // context"), run on stand-in engines through Engine.prototype (Node has no WebGL): warmUp() draws its frames at dt 0
-// with the systems' per-frame phases and no fixed step (systems: false = renderFn only), calls compileAsync once,
+// with the systems' per-frame phases and no fixed step (systems: false = renderFn only), precompiles first (12 dry
+// frames whose draws are recorded, not issued, then compileAsync of the drawn pairs and of the scene; `states` cycled
+// through the dry frames and undone; then every object of the scene, hidden ones too, drawn once as a stand-in into a
+// 1x1 viewport of the pass's target with the shadow pass on: the uploads, pipelines and shadow programs under the
+// loading screen),
 // waits on a GPU fence by polling clientWaitSync(sync, 0, 0) between tasks (never a blocking wait) with a timeout and a
 // fallback without fences, and resolves (lost: true) instead of rejecting when the context is lost; a lost context
 // stops the loop once, records the loss for the session and calls onContextLost; a frame that throws is logged with
@@ -38,16 +42,20 @@ function fakeGL({ signalAfter = 2, fences = true } = {}) {
 }
 /** A stand-in engine: Engine's methods on a plain object with a fake renderer, systems that log their calls. */
 function fakeEngine(gl, { compileAsync = true } = {}) {
-  const log = [];
+  const log = [], mesh = { id: 3, isMesh: true, geometry: { morphAttributes: {} }, material: { id: 4, name: 'base' } };
   const e = Object.create(Engine.prototype);
   Object.assign(e, {
-    scene: { isScene: true }, camera: { isCamera: true }, alpha: 0, time: 0, frameCount: 0, systems: [], contextLost: false,
-    _running: false, _raf: 0, _notices: new Map(), _errorShown: false, log,
-    renderer: {
-      getContext: () => gl, info: { reset() {} },
-      ...(compileAsync ? { compileAsync: (s, c) => { log.push(['compile', s === e.scene && c === e.camera]); return Promise.resolve(s); } } : {}),
+    scene: { isScene: true, id: 1, children: [mesh], traverse(f) { f(mesh); }, traverseVisible(f) { f(mesh); } }, camera: { isCamera: true, id: 2, layers: {} }, alpha: 0, time: 0, frameCount: 0, systems: [],
+    contextLost: false, _running: false, _raf: 0, _notices: new Map(), _errorShown: false, log,
+    renderer: { // render() issues one draw of the mesh
+      getContext: () => gl, info: { reset() {} }, rt: null, getRenderTarget() { return this.rt; }, setRenderTarget(t) { this.rt = t; },
+      autoClear: true, shadowMap: { needsUpdate: false }, vp: [0, 0, 4, 4],
+      getViewport(v) { return v.set(...this.vp); }, setViewport(x, y, w, h) { this.vp = x.isVector4 ? x.toArray() : [x, y, w, h]; },
+      render(s, c) { for (const o of s.children) if (o.visible !== false) this.renderBufferDirect(c, s, null, o.material, o, null); },
+      renderBufferDirect: (c, s, g, m) => log.push(['draw', m.name]),
+      ...(compileAsync ? { compileAsync: (s, c) => { log.push(['compile', s === e.scene ? 'scene' : [], c === e.camera]); s.traverse((o) => log.at(-1)[1].push?.(o.material.name)); return Promise.resolve(s); } } : {}),
     },
-    renderFn: (s, c, dt) => log.push(['render', dt]),
+    renderFn: (s, c, dt) => { log.push(['render', dt]); e.renderer.render(s, c); },
     onContextLost: (ev) => log.push(['lost', ev]),
     onFrameError: (err) => log.push(['error', err.message]),
   });
@@ -70,18 +78,49 @@ globalThis.cancelAnimationFrame = globalThis.cancelAnimationFrame || (() => {});
 {
   const gl = fakeGL({ signalAfter: 2 }), e = fakeEngine(gl);
   const r = await e.warmUp();
-  check('warmUp: 4 frames by default', r.frames === 4 && count(e.log, 'render') === 4, JSON.stringify(r));
+  const c0 = e.log.findIndex((x) => x[0] === 'compile'), d0 = e.log.findIndex((x) => x[0] === 'draw');
+  check('warmUp: 4 frames by default, after 12 dry frames and the upload draw', r.frames === 4 && count(e.log, 'render') === 16 && count(e.log, 'draw') === 5, JSON.stringify(r));
   check('warmUp: every render at dt 0', e.log.filter((x) => x[0] === 'render').every((x) => x[1] === 0));
-  check('warmUp: early / update / late once per frame, at dt 0', count(e.log, 'early') === 4 && count(e.log, 'update') === 4 && count(e.log, 'late') === 4
+  check('warmUp: early / update / late once per frame, at dt 0', count(e.log, 'early') === 16 && count(e.log, 'update') === 16 && count(e.log, 'late') === 16
     && e.log.filter((x) => x[0] === 'early' || x[0] === 'update' || x[0] === 'late').every((x) => x[1] === 0));
   check('warmUp: no fixed step (the simulation does not move)', count(e.log, 'fixed') === 0);
   check('warmUp: a disabled system does not run', count(e.log, 'disabled') === 0);
-  check('warmUp: phase order early -> update -> late -> render', e.log.slice(1, 5).map((x) => x[0]).join() === 'early,update,late,render', e.log.slice(1, 5).map((x) => x[0]).join());
-  check('warmUp: compileAsync(scene, camera) once, first', count(e.log, 'compile') === 1 && e.log[0][0] === 'compile' && e.log[0][1] === true);
+  check('warmUp: phase order early -> update -> late -> render', e.log.slice(0, 4).map((x) => x[0]).join() === 'early,update,late,render', e.log.slice(0, 4).map((x) => x[0]).join());
+  check('warmUp: the dry frames draw nothing; then compileAsync of the drawn pair and of the scene, before the first draw',
+    c0 === 12 * 4 && d0 > c0 && JSON.stringify(e.log.slice(c0, c0 + 2)) === '[["compile",["base"],true],["compile","scene",true]]', JSON.stringify(e.log.slice(c0, c0 + 2)));
+  check('warmUp: the renderer is restored after the dry frames', e.renderer.render.toString().includes('o.visible'));
   check('warmUp: time and frameCount unchanged', e.time === 0 && e.frameCount === 0);
   check('warmUp: fence signaled after polling', r.fence === 'signaled' && gl.polls === 3 && gl.deleted === 1 && gl.flushed === 1, `${r.fence}, ${gl.polls} polls`);
   check('warmUp: every poll is non-blocking (clientWaitSync(sync, 0, 0))', gl.waits.length > 0 && gl.waits.every(([f, t]) => f === 0 && t === 0));
   check('warmUp: not lost', r.lost === false && e.contextLost === false && count(e.log, 'lost') === 0);
+}
+{
+  // the upload: every object, a hidden one too, drawn once after the compile as a stand-in of its class (shown, not
+  // culled, its instance buffer, no instances), into a 1x1 viewport of the pass's target (here the canvas) with the
+  // shadow pass on; the scene, the renderer and the object as they were after it
+  const e = fakeEngine(fakeGL()), R = e.renderer, im = { id: 8 };
+  const hidden = { id: 6, isMesh: true, isInstancedMesh: true, visible: false, frustumCulled: true, count: 9, instanceMatrix: im, geometry: { morphAttributes: {} }, material: { id: 7, name: 'hidden' } };
+  const kids = [...e.scene.children, hidden], sc = Object.assign(e.scene, { children: kids, traverse(f) { kids.forEach(f); } });
+  const seen = [];
+  R.renderBufferDirect = (c, s, g, m, o) => { e.log.push(['draw', m.name]); if (m === hidden.material) seen.push({ vp: R.vp.join(), shadows: R.shadowMap.needsUpdate, clear: R.autoClear, culled: o.frustumCulled, count: o.count, instanced: o.isInstancedMesh && o !== hidden && o.instanceMatrix === im }); };
+  await e.warmUp({ frames: 1 });
+  const c = e.log.findLastIndex((x) => x[0] === 'compile'), draws = e.log.slice(c).filter((x) => x[0] === 'draw').map((x) => x[1]);
+  check('warmUp: after the compile, one upload draw of every object (hidden too), then the warm frame',
+    draws.join() === 'base,hidden,base' && JSON.stringify(seen) === '[{"vp":"0,0,1,1","shadows":true,"clear":false,"culled":false,"count":0,"instanced":true}]', `${draws.join()} ${JSON.stringify(seen)}`);
+  check('warmUp: the upload leaves the scene, the renderer and the hidden object as they were',
+    sc.children === kids && R.rt === null && R.vp.join() === '0,0,4,4' && R.autoClear === true && R.shadowMap.needsUpdate === false && hidden.visible === false && hidden.frustumCulled === true && hidden.count === 9);
+}
+{
+  // a state: its program compiles in the dry frames, and it is off again for the warm frames
+  const e = fakeEngine(fakeGL()), mesh = { material: null };
+  e.scene.traverse((o) => { mesh.material = o.material; mesh.o = o; });
+  const fast = { id: 5, name: 'fast' };
+  let undone = 0;
+  e.systems = [{ __on: true, lateUpdate: () => { mesh.o.material = mesh.material; } }]; // a system that switches it off: the state goes on after the phases
+  const r = await e.warmUp({ states: [() => { mesh.o.material = fast; return () => { mesh.o.material = mesh.material; undone++; }; }] });
+  const c = e.log.find((x) => x[0] === 'compile');
+  check('warmUp({ states }): the state is drawn in the dry frames and compiled; undone each time; the warm frames draw the base',
+    r.frames === 4 && JSON.stringify(c[1]) === '["base","fast"]' && undone === 6 && e.log.filter((x) => x[0] === 'draw').every((x) => x[1] === 'base'), JSON.stringify(c));
 }
 {
   const e = fakeEngine(fakeGL());
@@ -120,7 +159,7 @@ globalThis.cancelAnimationFrame = globalThis.cancelAnimationFrame || (() => {});
   const gl = fakeGL(), e = fakeEngine(gl);
   let n = 0;
   e.renderFn = () => { e.log.push(['render', 0]); if (++n === 2) gl.lost = true; };
-  const r = await e.warmUp();
+  const r = await e.warmUp({ compile: false });
   check('warmUp: lost context -> resolves { lost: true, fence: "lost" }', r.lost === true && r.fence === 'lost' && r.frames === 2, JSON.stringify(r));
   check('warmUp: lost -> engine.contextLost, onContextLost once', e.contextLost === true && count(e.log, 'lost') === 1);
   check('warmUp: lost -> the loss is recorded for the session', contextLosses() === 1 && store.get(CONTEXT_LOSS_KEY) === '1');

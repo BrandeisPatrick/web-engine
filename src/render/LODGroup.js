@@ -11,6 +11,9 @@
 //
 //   const lod = new LODGroup({ positions, nearRadius: 220, moveThreshold: 20 });
 //   per frame: if (lod.update(camera.position, dt)) lod.copyNear(matrices, nearPool);
+//
+// LevelClock: when a kit placed by distance picks its pieces' levels again (world BuildingKit, WallKit, Roadside):
+//   const clock = new LevelClock(every = 0.25, move = 4);  per frame: if (!clock.due(dt, cam)) return;  then pick
 import * as THREE from 'three';
 import { touchRange, newRange } from './bufferRanges.js';
 
@@ -107,5 +110,17 @@ export class LODGroup {
       for (let e = 0; e < itemSize; e++) dst[t + e] = src[s + e];
     }
     return n;
+  }
+}
+
+/** due() is true every `every` s or `move` m of camera travel (or forced), then restarts at `cam`; `t`: seconds left (a caller
+ *  that may skip due() counts it down itself), `moved`: the squared travel since the last pick, as due() last measured it. */
+export class LevelClock {
+  constructor(every = 0.25, move = 4) { this.every = every; this.move2 = move * move; this.t = 0; this.cam = new THREE.Vector3(1e9, 0, 0); this.moved = 0; }
+  due(dt, cam, force = false) {
+    this.t -= dt; this.moved = this.cam.distanceToSquared(cam);
+    if (!force && this.t > 0 && this.moved < this.move2) return false;
+    this.t = this.every; this.cam.copy(cam);
+    return true;
   }
 }

@@ -1,0 +1,23 @@
+{
+  "v": 1, "id": "chicago", "page": "chicago-drive", "name": "Chicago",
+  "frame": { "lat": 41.8825, "lon": -87.6297 },
+  "map": "samples/public/chicago/map",
+  "stages": {
+    "bake": { "box": [-800, -1100, 1500, 1750], "outer": 5000, "then": "samples/chicago-drive/tools/bake-lake-el.mjs" },
+    "edits": { "file": "map-edits.json" },
+    "fit": {},
+    "align": {},
+    "split": {}
+  },
+  "world": {
+    "roads": { "bridgeRules": true, "bascule": true, "rail": "steel", "wear": true },
+    "verge": true,
+    "streetKit": "chicago"
+  },
+  "check": {
+    "routes": "tools/checks/data/chicago-routes.json",
+    "shots": "tools/checks/data/chicago-shots.json",
+    "gates": { "bridges": "judged", "rail": "judged", "roadside": "judged", "real-map": "counted" }
+  },
+  "budget": { "views": ["chicago-drive", "chicago-drive-mobile"], "poses": ["el", "bridge", "lake"] }
+}
