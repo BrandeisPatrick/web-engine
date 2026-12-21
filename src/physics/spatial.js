@@ -125,6 +125,16 @@ export class ColliderGrid {
     if (!loading) this._trim();
     return this;
   }
+  /** Defer large static features until the camera first reaches their bounds.
+   * The normal sector store then owns their boxes, including later visits.
+   * @param {{minX:number, maxX:number, minZ:number, maxZ:number}} bounds
+   * @param {() => void} build
+   */
+  defer(bounds, build) {
+    if (!this.paged) return build();
+    (this._deferred ||= []).push({ bounds, build });
+    this.paged.fx = NaN;
+  }
   /** No room left over in the sectors' arrays. */
   _trim() {
     for (const s of this.paged.sectors.values()) {
@@ -198,6 +208,15 @@ export class ColliderGrid {
     P.fx = x; P.fz = z;
     if (P.loading) { P.loading = false; this._trim(); }
     const dist = (s) => Math.hypot(Math.max(s.minX - x, 0, x - s.maxX), Math.max(s.minZ - z, 0, z - s.maxZ));
+    if (this._deferred?.length) {
+      const jobs = this._deferred;
+      let n = 0;
+      for (const job of jobs) {
+        if (dist(job.bounds) <= radius) job.build();
+        else jobs[n++] = job;
+      }
+      jobs.length = n;
+    }
     let stale = 0, held = 0, changed = false;
     for (const s of P.sectors.values()) {
       const d = dist(s);

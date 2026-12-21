@@ -2,7 +2,7 @@
 
 Open `/atlanta-drive/`. Peachtree Street is the default. Press **M** or tap **Map** to
 choose one of 28 destinations. **Route** draws directions from the car. **Start here**
-warms the destination tiles and moves the car there. **City streets** avoids freeways,
+loads the destination and moves the car there. **City streets** avoids freeways,
 including on the trip to Stone Mountain. If you switch modes while driving, use
 **Update** to replace your route. **R** recovers the car.
 
@@ -16,8 +16,8 @@ and Enter confirms the choice. Focus **Play** and press Enter to begin. When
 reduced motion is enabled, the preview stays still and Play cuts to the chase
 camera. An explicit time in a launch link overrides the saved choice for that visit.
 
-The original downtown, the neighborhood streets and the outer drives share the same world.
-There is no region switch. Use `?start=downtown&to=stone` to follow the fastest
+Downtown, the neighborhoods and the outer drives share one street network.
+Use `?start=downtown&to=stone` to follow the fastest
 route from Downtown to Stone Mountain. Add `&route=city` to stay on city streets.
 Both ends accept any of the 28 map stops. Leave out `to` for free driving.
 The two freeway links start on a through lane, outside the destination list.
@@ -39,6 +39,19 @@ The two freeway links start on a through lane, outside the destination list.
 | Virginia-Highland and Piedmont Park | `?start=highland` or `?start=piedmont` |
 | Summerhill and Grant Park | `?start=summerhill` or `?start=grant` |
 | Atlanta University Center and West End | `?start=auc` or `?start=west-end` |
+
+## Driving on a phone or tablet
+
+On iPhone and iPad the game keeps the entire street network for directions and
+loads the 3D scenery around the car. Long drives and distant **Start here** jumps
+can bring up a loading screen. Tap **Continue** to set off again. A long drive
+keeps its location, heading, time, road surface and selected route. The car
+starts at rest. The shared link stays unchanged.
+
+This also serves as recovery after an interrupted mobile launch. The retry
+loads a smaller area, reduces shadow resolution and omits detailed traffic
+models. A saved high graphics setting stays in storage. Normal desktop play
+keeps the continuous world and its original graphics settings.
 
 ## Map and scale
 
@@ -383,6 +396,14 @@ roadside objects on the combined map. This command builds a temporary copy of th
 city with the extension and runs all seven map suites against it. The road test also
 compares wheel heights to the visible mesh so a missing bridge surface cannot pass
 just because the tire height stayed level.
+
+Run `node test/browser/atlanta-mobile.mjs` with Playwright WebKit installed to check
+the shared wet I-85 drive. It exercises an iPad using a Mac user agent and an
+iPhone with a simulated failed launch and a saved desktop setting. It checks the
+touch controls, remote navigation, a transfer to Emory and the route after
+continuing. Pass `--url=https://brandeispatrick.github.io/web-engine/atlanta-full/`
+to test the published files. These browser profiles do not enforce a physical
+phone's memory limits.
 
 The full browser check includes `node test/browser/atlanta-city.mjs --all`. It changes
 and cancels a route, starts at all 28 destinations from the touch map, then revisits

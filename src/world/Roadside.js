@@ -758,7 +758,7 @@ function drawFace(ctx, k, w, h) {
 }
 
 /** One canvas for every face: shelves of cells sized to each face's aspect. -> { texture, uv: Map(key -> [u0, v0, u1, v1]) } */
-function buildAtlas(faces, pieces) {
+function buildAtlas(faces, pieces, maxSize) {
   const W = 1024, cells = [];
   let x = 0, y = 0, row = 0;
   for (const [k, p] of faces) {
@@ -768,8 +768,11 @@ function buildAtlas(faces, pieces) {
     cells.push([k, x, y, w, h]); x += w + 4; row = Math.max(row, h);
   }
   const H = THREE.MathUtils.ceilPowerOfTwo(Math.max(64, y + row));
-  const canvas = newCanvas(W, H);
+  // Keep the shelf layout and normalized UVs at every resolution.
+  const scale = Math.min(1, maxSize / Math.max(W, H));
+  const canvas = newCanvas(W * scale, H * scale);
   const ctx = canvas.getContext('2d'), uv = new Map();
+  ctx.scale(scale, scale);
   for (const [k, cx, cy, w, h] of cells) { ctx.save(); ctx.translate(cx, cy); drawFace(ctx, k, w, h); ctx.restore(); uv.set(k, [cx / W, cy / H, (cx + w) / W, (cy + h) / H]); }
   const texture = new THREE.CanvasTexture(canvas);
   texture.flipY = false; texture.colorSpace = THREE.SRGBColorSpace; texture.anisotropy = 4;
@@ -794,10 +797,11 @@ const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Eule
 
 export class Roadside {
   /**
-   * @param {{ kit: any, net: import('./RoadNetwork.js').RoadNetwork, raster?: any, raised?: any[] | null, near?: boolean, thin?: boolean, walls?: any, exits?: boolean, reach?: number, dressed?: boolean }} o
+   * @param {{ kit: any, net: import('./RoadNetwork.js').RoadNetwork, raster?: any, raised?: any[] | null, near?: boolean, thin?: boolean, walls?: any, exits?: boolean, reach?: number, dressed?: boolean, maxSignSize?: number }} o
    *   kit: loadRoadsideKit's; raised: MapWorld's raised building parts (no gantry under one); near: false never draws the near level (phones); thin: no delineators, 70 % distances; walls: WallKit.js Walls (no rail at their barriers); exits: false leaves out Exits.js (island rails, curve rails, chevrons, edge delineators); reach: level and draw distances x this (the exits' pieces too); dressed: the dressed signs (planRoadside dressSigns: exit direction signs at the gores, panels on the street bridges, street names on the decks)
    */
-  constructor({ kit, net, raster = null, raised = null, near = true, thin = false, walls = null, exits = true, reach = 1, dressed = false }) {
+  constructor({ kit, net, raster = null, raised = null, near = true, thin = false, walls = null, exits = true, reach = 1, dressed = false, maxSignSize = Infinity }) {
+    this.maxSignSize = maxSignSize;
     this.kit = kit; this.net = net; this.raster = raster; this.raised = raised; this.near = near; this.thin = thin; this.walls = walls; this.exits = exits; this.reach = reach; this.dressed = dressed;
     /** The freeway roads (MapWorld gives Props `skipLamps` from it: the kit lights them; let go of at its first update). */
     this.freeway = freewayRoads(net);
@@ -859,7 +863,7 @@ export class Roadside {
     const signed = [], signOf = [];
     items.forEach((it, i) => { if (it.face) { signed.push(it); signOf.push(i); } });
     if (signed.length) {
-      const atlas = buildAtlas(plan.faces, K), geo = new Map();
+      const atlas = buildAtlas(plan.faces, K, this.maxSignSize), geo = new Map();
       let V2 = 0, I2 = 0;
       for (const [k, p] of plan.faces) { const g = faceGeometry(K[p].face, atlas.uv.get(k)); geo.set(k, g); V2 += g.attributes.position.count; I2 += g.index.count; }
       const smat = new THREE.MeshStandardMaterial({ name: 'roadside-signs', map: atlas.texture, emissiveMap: atlas.texture, emissive: 0xffffff, emissiveIntensity: 0, roughness: 0.45, metalness: 0 });

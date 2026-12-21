@@ -45,7 +45,7 @@ export function cityMinimap({ layer, world, data = world.getMinimapData && world
   classStrokes.rail = [[7, P.casing], [3.5, P.rail], [3.5, P.casing, [5, 5]]];
   const panel = new Panel({ parent: layer, corner, className: 'cm-wrap', glass: false });
   const map = new Minimap({
-    parent: panel, size, foot: false, frame: 'rounded', frameColor: P.frame, background: P.water, routeColor: P.route,
+    parent: panel, size, maxDim: data?.maxDim, foot: false, frame: 'rounded', frameColor: P.frame, background: P.water, routeColor: P.route,
     fills: { water: P.water, land: P.land, parks: P.parks, buildings: P.buildings, paper: P.paper, outline: P.outline }, classStrokes,
   });
   layer.onScale((s) => map.setScale(s));

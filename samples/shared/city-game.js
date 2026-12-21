@@ -16,7 +16,7 @@
 //   name*            page name: bench name, saved settings key, log tag (`tag`, default name)
 //   shell*           { title, subtitle, controls, touchHelp, loading }: the GameShell's cards and the first loading label
 //   theme()          the HUD palette as the engine theme (before the shell, so its cards use it)
-//   quality          { storageKey, overrides: { desktop, mobile } }: resolveQuality's; `world.streamSpawn` is the
+//   quality          { storageKey, overrides: { desktop, mobile }, adjust?(choice) }: resolveQuality's; `world.streamSpawn` is the
 //                    streaming spawn radius, `world.heightReach` its height reach, `world.buildingTile` / `buildingCell`
 //                    the building tiles' / detail cells' size (m, MapWorld buildings.tileSize / cellSize),
 //                    `world.windowShadows` / `world.looseShadows` false: no shadow from the window units / the loose
@@ -194,7 +194,8 @@ export function startCity(city) {
   // ?map=<url> (the dev server only): the city on another baked map, a trial bake (its settings and look as they are)
   if (import.meta.env.DEV && params.get('map')) city.map = { ...city.map, url: params.get('map') };
   defineTier('desktop', CITY_DESKTOP);
-  const Q = resolveQuality({ storageKey: city.quality && city.quality.storageKey, overrides: city.quality && city.quality.overrides });
+  const Q = resolveQuality({ storageKey: city.quality?.storageKey, overrides: city.quality?.overrides });
+  city.quality?.adjust?.(Q);
   const S = Q.settings, desk = Q.tier === 'desktop';
   // the city's traffic on this tier (fleet.js): cars per lane-km of freeway and street, the area, the far cars
   const CT = (CITY_TRAFFIC[city.name] || {})[Q.tier];
@@ -535,7 +536,8 @@ async function boot(game, tag) {
   const spots = [...(city.props ? city.props(game) : []), ...(city.roadWorks ? roadWorksAhead(game, city.roadWorks) : []), ...(RS ? RS.spots : []), ...(world.edges ? world.edges.spots : [])];
   const loose = game.loose = spots.length ? new LooseProps({ scene, physics, spots, types: { ...(city.propTypes || LOOSE_TYPES), ...(RS && RS.looseTypes) }, castShadow: S.world.looseShadows !== false, cell: look.props?.looseCell }) : null;
   const msg = { reset: 'BACK ON THE STREET', ...city.messages };
-  if (msg.edge) for (const b of world.charted.walls(EDGE)) physics.grid.add(b[0], b[1], b[2], b[3], b[4], b[5], 'edge', b[6], b[7]);
+  if (msg.edge && world.streamOpts?.streamColliders) world.charted.streamWalls(physics.grid, EDGE);
+  else if (msg.edge) for (const b of world.charted.walls(EDGE)) physics.grid.add(b[0], b[1], b[2], b[3], b[4], b[5], 'edge', b[6], b[7]);
   const sc = city.streets || {}, cut = sc.decks && world.surface?.cut;
   const streets = streetIndex(world.data.roads, sc.keep || ((r, st) => !r.b && !st.minor), cut);
   const resetCar = game.resetCar = () => {

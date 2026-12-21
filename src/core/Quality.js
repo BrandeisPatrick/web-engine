@@ -123,7 +123,7 @@ export function recommendTier(env) {
   const renderer = e.renderer ?? '';
   if (/Android|iPhone|iPod|Mobile/i.test(ua)) return { tier: 'mobile', reason: 'phone' };
   // iPadOS reports a Mac user agent: a "Mac" with a multi-touch screen is a tablet
-  if (/iPad/i.test(ua) || (/Macintosh/i.test(ua) && touch > 1)) return { tier: 'mobile', reason: 'tablet' };
+  if (/iPad/i.test(ua) || (/Macintosh/i.test(ua) && (touch > 1 || coarse))) return { tier: 'mobile', reason: 'tablet' };
   if (coarse && touch > 1) return { tier: 'mobile', reason: 'touch screen' };
   if (/SwiftShader|llvmpipe|Software/i.test(renderer)) return { tier: 'mobile', reason: 'software renderer' };
   if (/Mali|Adreno|PowerVR|Intel\(R\) (HD|UHD) Graphics [2-6]\d\d\b/i.test(renderer)) return { tier: 'mobile', reason: 'integrated GPU' };

@@ -140,7 +140,7 @@ export class HUD {
     const palette = metro ? { paper: '#0c1b22', water: '#0c1b22', land: '#17313b', buildings: '#304852',
       outline: '#2b4a50', route: '#5ce0cc', parks: '#1f493c', roads: { motorway: '#ebb268', primary: '#c4d5d6' } } : undefined;
     const data = metro ? world.getMinimapData({ buildingRecords: true }) : undefined;
-    this.minimap = cityMinimap({ layer: L, world, data, palette, corner: touch ? 'tl' : 'bl', size });
+    this.minimap = cityMinimap({ layer: L, world, data: metro?.recovery ? metro.recovery.minimap(data) : data, palette, corner: touch ? 'tl' : 'bl', size });
     if (metro) this.travel = metro.travelControls(game, this.minimap);
     // The touch map button belongs to the document, outside the scaled HUD layer.
     if (touch) {

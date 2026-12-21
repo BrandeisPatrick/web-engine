@@ -122,6 +122,7 @@ export const DEFAULT_STREAMING = {
   pin: null,            // (building, data) => true: its tile is built at load and never freed (plugin-edited geometry)
   far: false,           // true or { cell }: every district building is also a box (FarBuildings.js) shown while its tile is not built
   sector: 256,          // m: the sector grid. The static colliders are kept per sector, packed, as they are added, and
+  streamColliders: false, // add building boxes to the paged grid when a tile first becomes resident
   colliderRadius: 320,  // from the first update on live only where their sector's boxes come within this of the camera
   colliderKeep: 160,    // (ColliderGrid.page, focus), let go of past this much more. 0: every collider stays live
   rasterRadius: 1500,   // m: the ground raster's 512 m pages farther than this from the camera kept packed (PagedRaster.pack,
@@ -130,6 +131,8 @@ export const DEFAULT_STREAMING = {
   roadRadius: 0,        // within this of the camera (0: roadReach(camera), every road that can be seen),
   roadKeep: 256,        // freed past this much more
   roadCell: 0,          // m: cull smaller sections within each road tile in one multi-draw (0: draw whole tiles)
+  walkCell: 0,          // m: stream detailed sidewalks in cells instead of building the entire city's mesh
+  walkRadius: 480,      // m from the camera to keep sidewalk cells loaded
   shellCell: 0,         // m: cull building shells inside a streamed district in the view and shadow passes
 };
 /** m: how far a tile's road surface reaches out of its square (a triangle belongs to the tile its centre is in). */
@@ -373,7 +376,7 @@ export class MapWorld {
     P(0.24, 'Terrain surface');
     this._buildSurface();
     const ca = (o.roads && o.roads.cut && o.roads.cut.at) || [0, 0]; // (the bake point a cutting's cells are laid from)
-    this.net = new RoadNetwork({ sector: (this.streamOpts && this.streamOpts.sector) || DEFAULT_STREAMING.sector, roads: data.roads, rail: data.rail, buildings: data.buildings, raster: this.raster, isWater: (x, z) => !this.isLand(x, z), surface: this.surface, bounds: this.bounds, deckHolds: (o.roads && o.roads.deckHolds) || [], cut: !!(o.roads && o.roads.cut) && (o.walls && o.walls.kit ? 'kit' : true), cutAt: [ca[0] - this.offset.x, ca[1] - this.offset.z], bridgeRules: !!(o.roads && o.roads.bridgeRules), bascule: !!(o.roads && o.roads.bascule), railDecks: (o.roads && o.roads.rail) || false, viaduct: !!(o.roads && o.roads.viaduct), walk: !!this.mat.walk, signals: data.signals, markings: o.roads && o.roads.markings });
+    this.net = new RoadNetwork({ sector: (this.streamOpts && this.streamOpts.sector) || DEFAULT_STREAMING.sector, roads: data.roads, rail: data.rail, buildings: data.buildings, raster: this.raster, isWater: (x, z) => !this.isLand(x, z), surface: this.surface, bounds: this.bounds, deckHolds: (o.roads && o.roads.deckHolds) || [], cut: !!(o.roads && o.roads.cut) && (o.walls && o.walls.kit ? 'kit' : true), cutAt: [ca[0] - this.offset.x, ca[1] - this.offset.z], bridgeRules: !!(o.roads && o.roads.bridgeRules), bascule: !!(o.roads && o.roads.bascule), railDecks: (o.roads && o.roads.rail) || false, viaduct: !!(o.roads && o.roads.viaduct), walk: !!this.mat.walk, walkCell: this.streamOpts?.walkCell, signals: data.signals, markings: o.roads && o.roads.markings });
     this.net.prepare();                              // road profiles from the terrain
     this.surface.applyCorridors(this.net.corridors); // flatten ground under ground-level roads
     this.surface.finalize();
@@ -393,6 +396,7 @@ export class MapWorld {
     this._buildFlatAreas();
     // the map's edge (Edges.js, a map with an outline): closures, the roads drawn on past them, traffic cut at them
     if (o.edges && data.charted) this.edges = new Edges(this, o.edges === true ? {} : o.edges).plan();
+    if (this.net.walkTiles) this._streamWalks();
     await this._buildRoads(); // the road surface, per tile (RoadPaving.js: one surface on each spot of road)
     if (o.verge) this.verge = buildVerge(this); // the ground beside the roads, the exits' islands (Verge.js)
     for (const m of this.net.meshes(this.mat.road, this.mat.concrete, this.mat.rail, this.mat.walk || this.mat.concrete)) this.group.add(m);
@@ -1125,6 +1129,7 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
     console.info('[MapWorld] buildings streamed:', this.streamLoad, `(${n} buildings, ${S.tiles.filter((t) => t.pinned).length} pinned tiles)`);
     // plugins that build on the merged buildings (their colliders are registered before the buildings')
     for (const pl of this.plugins) if (typeof pl.afterBuildings === 'function') this._runHook(pl, 'afterBuildings');
+    if (SO.streamColliders) return;
     P(0.82, 'Colliders');
     for (let i = 0; i < fps.length; i++) {
       const fp = fps[i]; if (!fp) continue;
@@ -1140,6 +1145,38 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
       budgetMs: SO.budgetMs, maxConcurrent: SO.maxConcurrent, uploadBytesPerFrame: SO.uploadBytesPerFrame,
       lookAhead: SO.lookAhead, urgentRadius: SO.urgentRadius, altitudeScale: SO.altitudeScale,
     }));
+  }
+
+  // Register before the road prewarm so jumps and the first frame include both layers.
+  _streamWalks() {
+    const opts = this.streamOpts, streamer = this._streamerOf(opts);
+    const layer = streamer.addLayer({ name: 'walks', radius: opts.walkRadius, keep: opts.roadKeep });
+    for (const tile of this.net.walkTiles.values()) {
+      tile.build = () => this._walkBuild(tile);
+      tile.dispose = () => {
+        for (const m of tile.objs || []) { this.group.remove(m); m.geometry.dispose(); }
+        tile.objs = null;
+      };
+      streamer.addTile(layer, tile.i, tile.j, tile);
+    }
+  }
+
+  * _walkBuild(tile) {
+    const meshes = yield* this.net.walkMeshes(tile, this.mat.walk || this.mat.concrete, !!this.mat.walk);
+    let bytes = 0;
+    for (const m of meshes) {
+      m.geometry.userData.ownArrays = true;
+      m.userData.streamed = true;
+      bytes += geoBytes(m.geometry);
+    }
+    return {
+      bytes,
+      attach: () => {
+        tile.objs = meshes;
+        for (const m of meshes) { this.group.add(m); this._trimTile?.(m); }
+      },
+      discard: () => { for (const m of meshes) m.geometry.dispose(); },
+    };
   }
 
   // ================================================================== the road surface
@@ -1210,11 +1247,17 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
   * _tileBuild(t) {
     const bld = new TileBuildingBuilder(this.bounds, this._bopts, 'low');
     const list = this.data.buildings, fps = this._footprints, byCell = new Map();
+    // Until commit these belong to the job. Cancelled tiles leave no invisible walls.
+    const boxes = this.streamOpts?.streamColliders && !t.collidersAdded ? [] : null;
     for (const i of t.ids) {
       const bd = list[i];
       const seedR = buildingRnd(bd, i); // as the full build
       try {
         const fp = fps ? fps[i] : bld.footprint(bd);
+        if (boxes && fp) {
+          const y0 = fp.base + (fp.mh > 0 ? fp.mh : -1);
+          for (const b of polygonToBoxes(fp.outer, fp.holes)) boxes.push(b[0], y0, b[2], fp.base + fp.h, b[1], b[3]);
+        }
         if (fp && bld.add(bd, seedR, fp) && bld.lastDetailed) {
           const k = bld.cellIndex(fp.c[0], fp.c[1]);
           let a = byCell.get(k); if (!a) byCell.set(k, (a = [])); a.push(i);
@@ -1228,7 +1271,14 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
     // one draw per district can skip whole blocks in each shadow pass.
     if (cell > 0 && out.base && !t.pinned) shellRanges(localizeMeshOrigin(out.base), cell);
     t.stats = { detailed: bld.detailed, tris: out.tris };
-    return { bytes: out.bytes, attach: () => this._tileAttach(t, out, byCell), discard: () => this._discardOut(out) };
+    const attach = () => {
+      if (boxes) {
+        for (let i = 0; i < boxes.length; i += 6) this.colliders.add(boxes[i], boxes[i+1], boxes[i+2], boxes[i+3], boxes[i+4], boxes[i+5], 1);
+        t.collidersAdded = true;
+      }
+      return this._tileAttach(t, out, byCell);
+    };
+    return { bytes: out.bytes, attach, discard: () => this._discardOut(out) };
   }
 
   _discardOut(out) {

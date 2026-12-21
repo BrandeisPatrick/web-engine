@@ -203,13 +203,13 @@ function localCapacity(r, totals, visit) {
 /**
  * Plant procedural trees (see the header for the placement fields, rules and mix).
  * @param {Array<{ x: number, z: number, s?: number, hue?: number, kind?: string, ctx?: object }>} placements
- * @param {{ groundAt?: (x: number, z: number) => number, colliders?: any, seed?: number, rules?: any[], mix?: object, foliageLight?: boolean|object, species?: 'default'|'southeast', leaves?: CanvasImageSource|null, hero?: boolean, leafTint?: Object<string, number[]>, reach?: number, max?: number, micro?: { uniforms: object } | null, undergrowth?: boolean, keep?: (x: number, z: number) => boolean, view?: THREE.PerspectiveCamera, impostorCell?: number, shrubs?: Array<[number, number, 'shrub', number?, number?]> }} [opts]
+ * @param {{ groundAt?: (x: number, z: number) => number, colliders?: any, seed?: number, rules?: any[], mix?: object, foliageLight?: boolean|object, species?: 'default'|'southeast', leaves?: CanvasImageSource|null, hero?: boolean, leafTint?: Object<string, number[]>, reach?: number, max?: number, micro?: { uniforms: object } | null, undergrowth?: boolean, keep?: (x: number, z: number) => boolean, view?: THREE.PerspectiveCamera, impostorCell?: number, smallAtlas?: boolean, shrubs?: Array<[number, number, 'shrub', number?, number?]> }} [opts]
  *   shrubs: authored beds in world coordinates [x, z, 'shrub', scale, yaw] (yaw in radians).
  *   groundAt(x, z): the ground height under a tree (default 0). foliageLight (default false): applyFoliageLighting
  *   (VegMaterials.js) on the leaves and impostors: true or its options
  * @returns {TreeMeshes}
  */
-export function buildTreeMeshes(placements, { groundAt = () => 0, colliders = null, seed = 1, rules = [], mix = null, foliageLight = false, species = 'default', leaves = null, hero = false, leafTint = {}, reach = 1, max = MAX_TREES, micro = null, undergrowth = false, keep = null, view = null, impostorCell = 0, shrubs = [] } = {}) {
+export function buildTreeMeshes(placements, { groundAt = () => 0, colliders = null, seed = 1, rules = [], mix = null, foliageLight = false, species = 'default', leaves = null, hero = false, leafTint = {}, reach = 1, max = MAX_TREES, micro = null, undergrowth = false, keep = null, view = null, impostorCell = 0, smallAtlas = false, shrubs = [] } = {}) {
   let input = placements;
   const limit = Math.min(input.length, max);
   if (keep) placements = input.filter((p, i) => i < limit && keep(p.x, p.z));
@@ -414,7 +414,7 @@ export function buildTreeMeshes(placements, { groundAt = () => 0, colliders = nu
   };
   // If the impostor bake fails the near geometry has to cover 420 m.
   const bakeModels = SPECIES.map((name) => { const g = models[name].geo; return { geo: g, center: g.boundingSphere.center.clone(), radius: g.boundingSphere.radius }; });
-  const baked = bakeVegImpostors(bakeModels, atlas.levels);
+  const baked = bakeVegImpostors(bakeModels, atlas.levels, smallAtlas ? { texSize: 1024, cellPx: 85, ss: 1 } : undefined);
   const treeFadeEnd = baked ? TREE_FADE.end : 420;
   // The bake was the last CPU reader. All materials share these same
   // texture objects, so an opt-in memory trim can return their pixel buffers.

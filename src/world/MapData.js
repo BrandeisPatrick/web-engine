@@ -180,13 +180,31 @@ export class Charted {
   }
   walls(inset, y0 = -20, y1 = 40) {
     const out = [], y = () => [y0, y1];
+    this._wallSegments(inset, (a, b, normal) => lineBoxes(a, b, normal, y, out));
+    return out;
+  }
+
+  /** Same walls as walls(), generated per segment on the grid's first visit. */
+  streamWalls(grid, inset, y0 = -20, y1 = 40) {
+    const y = () => [y0, y1];
+    this._wallSegments(inset, (a, b, normal) => {
+      const bounds = { minX: Math.min(a[0], b[0]) - 1, maxX: Math.max(a[0], b[0]) + 1,
+        minZ: Math.min(a[1], b[1]) - 1, maxZ: Math.max(a[1], b[1]) + 1 };
+      grid.defer(bounds, () => {
+        const boxes = [];
+        lineBoxes(a, b, normal, y, boxes);
+        for (const v of boxes) grid.add(v[0], v[1], v[2], v[3], v[4], v[5], 'edge', v[6], v[7]);
+      });
+    });
+  }
+
+  _wallSegments(inset, emit) {
     for (const { pts, s } of this.inset(inset)) {
       for (let i = 0; i < pts.length; i++) {
         const a = pts[i], b = pts[(i + 1) % pts.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
-        if (L > 1e-6) lineBoxes(a, b, [(-s * (b[1] - a[1])) / L, (s * (b[0] - a[0])) / L], y, out);
+        if (L > 1e-6) emit(a, b, [(-s * (b[1] - a[1])) / L, (s * (b[0] - a[0])) / L]);
       }
     }
-    return out;
   }
 }
 

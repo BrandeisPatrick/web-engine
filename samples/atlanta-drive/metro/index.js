@@ -23,7 +23,7 @@ function block(row, types) {
   return { p: outline(x,z,w,d,angle), h, t: types[kind], metroPlot: row };
 }
 
-export function addCorridors(map, delta, places = null) {
+export function addCorridors(map, delta, places = null, select = null) {
   if (delta.v !== 1 || !delta.joins.every(([x, z]) => map.ends.some(e => e.p[0] === x && e.p[1] === z))) {
     throw new Error('The Atlanta corridors need the matching downtown map.');
   }
@@ -36,6 +36,13 @@ export function addCorridors(map, delta, places = null) {
     if (delta[key]) map[key] = (map[key] || []).concat(delta[key]);
   }
   map.ends = map.ends.filter(({ p }) => !delta.joins.some(([x, z]) => p[0] === x && p[1] === z));
+  const near = select?.(map);
+  if (near) {
+    delta.roads = delta.roads.filter(r => r.p.some(near));
+    for (const key of ['plots', 'infill', 'edgeLots', 'shopfronts', 'vergeBeds']) {
+      if (delta[key]) delta[key] = delta[key].filter(near);
+    }
+  }
   for (const plot of delta.plots) {
     const [x, z, w, d] = plot, r = Math.hypot(w, d) * 0.5;
     if (places?.occupies(x, z, r) || onBlock(x, z, r) || insidePark(x, z)) continue;
@@ -60,7 +67,7 @@ export function addCorridors(map, delta, places = null) {
   for (const lot of delta.infill || []) addPlot(lot, false);
   for (const lot of delta.edgeLots || []) addPlot(lot, true);
   paveShops(map, delta.shopfronts || []);
-  parkTrees(map);
+  if (!near || near([11391, -2622])) parkTrees(map);
   plantStreets(map, delta);
   if (places) {
     const { ledges, beds } = parkRoad(delta.roads, places);
@@ -68,19 +75,22 @@ export function addCorridors(map, delta, places = null) {
     // Authored beds reuse the existing shrub models and distance fades.
     for (const bed of beds) map.trees.push(bed);
   }
+  if (near) map.buildings = map.buildings.filter(b => b.p.some(near));
   const sites=prepareArchitecture(map);
   if(places)places.paved=pathMask(sites);
   plantGardens(map,sites);
+  if (near) map.trees = map.trees.filter(near);
   return map;
 }
 
 export async function metroWorld(game) {
+  const compact = game.S.atl.compact;
   const delta = await fetchCityData(ATL + 'map/metro.json.gz');
+  const recovery = game.S.atl.regional ? (await import('./recovery.js')).recoveryDrive(game) : null;
   const id = game.params.get('start') || game.params.get('metro');
   const places = wayfinding(delta, game.desk);
-  const shops = commercialFronts(delta.shopfronts || []);
-  places.shopApron=shops.covers;
-  game.metro = { travelControls, residenceFinishes, compactPlots };
+  let shops;
+  game.metro = { recovery, travelControls, residenceFinishes, compactPlots };
   const home = out => residence(out, !game.desk);
   const campus = out => college(out, !game.desk);
   return look => {
@@ -91,20 +101,29 @@ export async function metroWorld(game) {
     };
     const oldStyle = look.buildings.style;
     const spawn = { ...look.spawn };
+    function chooseSpawn(map) {
+      const start = findPlace(map.starts, id);
+      if (start) spawn.at = { x: start.p[0], z: start.p[1], heading: start.h, name: start.name };
+      // A southbound freeway entry by the Buford Highway shops.
+      else if (id === 'northeast') spawn.at = { x: 2946.38, z: -5341.98, heading: 1.8884 };
+    }
     return {
       ...look, spawn,
       extendMap(map) {
-        addCorridors(map, delta, places);
-        const start = findPlace(map.starts, id);
-        if (start) spawn.at = { x: start.p[0], z: start.p[1], heading: start.h, name: start.name };
-        // A southbound freeway entry by the Buford Highway shops, like
-        // the Connector link. Keep the list of surface destinations intact.
-        else if (id === 'northeast') spawn.at = { x: 2946.38, z: -5341.98, heading: 1.8884 };
+        addCorridors(map, delta, places, combined => {
+          chooseSpawn(combined);
+          const near = recovery?.configure(combined, spawn.at);
+          const fronts = delta.shopfronts || [];
+          shops = commercialFronts(near ? fronts.filter(near) : fronts);
+          places.shopApron = shops.covers;
+          return near;
+        });
       },
       plugins: [...(look.plugins || []), places, meadow(game.desk, places)],
       props: { ...look.props,
         streets: { ...look.props?.streets,
           startClearance: 12,
+          ...(compact && { utilityPoles: () => false }),
           parkingMeters: name => !/^(North Gate Road|Robert E Lee Boulevard|Dowman Drive|Eagle Row|Fishburne Drive|North Decatur Road|Oxford Road|Oakdale Road|Fairview Road|Clifton Road|Emory Drive|Lullwater Road)/.test(name) },
         reserve: (x, z, r) => look.props?.reserve?.(x, z, r) ||
           places.occupies(x, z, r) || places.inSightline(x, z) || onBlock(x, z, r) || shops.covers(x, z, r) },
@@ -120,13 +139,20 @@ export async function metroWorld(game) {
       // Keep a whole road tile within the streamer's upload budget on the Connector.
       chunk: game.desk ? look.chunk : { ...look.chunk, structures: 128, structureRest: 512 },
       streaming: { ...look.streaming, rasterRadius: game.desk ? 1100 : 820, roadTile: 1024, roadCell: 256,
+        ...(compact && { roadRadius: 820, roadKeep: 160, roadTile: 512, walkCell: 160, walkRadius: 380, streamColliders: true,
+          maxReach: 360, heightReach: 1.2, detailKeep: 70, detailMargin: 85, keep: 140 }),
         shellCell: 40, far: { cell: 900, trim: !game.desk } },
-      vegetation: { ...look.vegetation, impostorCell: 1400, max: 48000, keep: (x, z) =>
+      vegetation: { ...look.vegetation, impostorCell: 1400, smallAtlas: compact, max: 48000, keep: (x, z) =>
         (!look.vegetation.keep || look.vegetation.keep(x, z)) && !places.occupies(x, z, 2) &&
           !places.inSightline(x, z) && !onBlock(x, z, 0.5, true) && !shops.covers(x, z, 1) },
       // Only close roads on the new outline. The downtown map's old northern
       // barriers would snap to the through lanes of I-85 and truncate traffic.
-      edges: { thin: true },
+      edges: { thin: true, backdrop: !compact },
+      ...(compact && {
+        ...(recovery && { verge: false, roads: { ...look.roads, relief: false } }),
+        roadside: { ...look.roadside, maxSignSize: 4096 },
+        ground: { ...look.ground, vergeCell: 8, ...(recovery && { litter: false }) },
+      }),
     };
   };
 }

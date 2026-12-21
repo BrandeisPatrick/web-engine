@@ -77,6 +77,7 @@ export function loadingView({ shell }, base) {
   screen.el.style.setProperty('--sky',`url("${base}jackson.webp")`);
   screen.el.classList.add('at-loading');
   brand(screen.titleEl);
+  if (history.state?.atlantaDrive) screen.titleEl.setAttribute('aria-label', 'Atlanta Drive · Loading the next area');
   screen.el.insertAdjacentHTML('beforeend','<footer>Jackson Street Bridge <span>© OpenStreetMap contributors</span></footer>');
 }
 

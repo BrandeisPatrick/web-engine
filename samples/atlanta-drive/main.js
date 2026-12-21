@@ -1,9 +1,10 @@
-// Atlanta Drive. Downtown and the outlying street network are one continuous
-// world. Peachtree is the starting point. M opens the map and full location list.
-// ?start=emory (or another place id) moves the start, never the map boundary.
+// Atlanta Drive. Downtown and the outlying streets share one route graph.
+// Peachtree is the default. ?start=emory or another place id moves the start.
+// On iOS the 3D scene covers one area at a time. M opens the whole map.
 // Map data and the projection are described in samples/public/atlanta/CREDITS.md.
 import { startCity, driveSound } from '../shared/city-game.js';
 import { atlantaEngine } from './engines.js';
+import { atlantaQuality } from './mobile.js';
 import { metroMix, registerMetroFleet } from './traffic-fleet.js';
 import { cityFleet, drivable } from '../shared/fleet.js';
 import { ATL, ATL_TIME, atlantaClock, atlantaWorld, prepareAtlanta, atlantaPostFX, dressAtlanta } from './dress.js';
@@ -37,7 +38,7 @@ startCity({
     rear: { slope: .93, inner: .52, outer: 1.31, running: .12, braking: .68, reach: 3.9, setback: .055 },
   },
   shell: {
-    title: 'Atlanta', subtitle: 'From Peachtree Street to Stone Mountain.', loading: 'Planting the city in a forest…',
+    title: 'Atlanta', subtitle: 'From Peachtree Street to Stone Mountain.', loading: history.state?.atlantaDrive ? 'Loading the next area…' : 'Planting the city in a forest…',
     controls: [['W S', 'Drive, brake'], ['A D', 'Steer'], ['Space', 'Handbrake'], ['R', 'Back on the street']],
     touchHelp: 'Steer on the left. Use GAS, BRK and HB on the right.',
   },
@@ -45,6 +46,10 @@ startCity({
   // ---------------------------------------------------------------- quality tiers (this demo's budgets as overrides)
   quality: {
     storageKey: 'vibe.quality.atlanta',
+    adjust(q) {
+      atlantaQuality(q, this.overrides, { userAgent: navigator.userAgent, maxTouchPoints: navigator.maxTouchPoints,
+        coarse: matchMedia('(pointer: coarse)').matches, continuing: !!history.state?.atlantaDrive });
+    },
     overrides: {
       desktop: {
         engine: { maxPixelRatio: 1.5, adaptiveResolution: true }, // 2268x1473 on a 14" Retina, as the other cities
@@ -141,6 +146,7 @@ startCity({
   messages: { edge: 'ROAD ENDS · R TO TURN BACK' },
   bench: atlantaBench,
   ready: (game) => {
+    game.metro?.recovery?.ready();
     arrival(game,reduceMotion);
     window.__atlanta = { ...game, ...game.dress, atmo: game.world.atmo, quality: game.Q };
   },

@@ -48,6 +48,7 @@ const SUITES = [
   { file: 'roadside.mjs', shim: true },
   { file: 'atlanta-details.mjs', shim: true },
   { file: 'atlanta-metro.mjs' },
+  { file: 'atlanta-mobile.mjs' },
   { file: 'atlanta-frontages.mjs' },
   { file: 'atlanta-graphics.mjs' },
   { file: 'atlanta-architecture.mjs' },

@@ -77,7 +77,7 @@ export function travelControls(game, mini) {
   const vehicle = () => game.player.vc;
   const pos = () => vehicle().position;
   const prepareRoute = (target, surface) => {
-    if (!nav) nav = new RouteGuide(world.data.roads);
+    if (!nav) nav = new RouteGuide(game.metro?.recovery?.roads || world.data.roads);
     nav.select(target, surface);
   };
   // Build a linked drive's graph during loading, outside the first moving frame.
@@ -127,6 +127,7 @@ export function travelControls(game, mini) {
     jumpButton.textContent = 'Loading…';
     routeButton.disabled = jumpButton.disabled = true;
     try {
+      if (game.metro?.recovery?.jump(dest)) return;
       // The large map is continuous. Warm the new neighbourhood before moving
       // the car so a jump never starts on missing pavement.
       await world.streamer?.prewarm({ x, z, y: world.getGroundHeight(x, z) + 3, h: 3 }, { radius: 350 });
@@ -223,6 +224,7 @@ export function travelControls(game, mini) {
       }
     },
     update() {
+      if (game.metro?.recovery) game.metro.recovery.update(pos(), vehicle().heading, active, activeStreets);
       if (!active) return '';
       const now = game.engine.time;
       if (now >= redrawAt) {
