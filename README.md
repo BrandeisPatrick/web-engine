@@ -1,59 +1,66 @@
-# web-engine
+# Atlanta Drive
 
 [![CI](https://github.com/BrandeisPatrick/web-engine/actions/workflows/ci.yml/badge.svg)](https://github.com/BrandeisPatrick/web-engine/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/BrandeisPatrick/web-engine?include_prereleases&label=release)](https://github.com/BrandeisPatrick/web-engine/releases)
 [![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue.svg)](LICENSE)
 [![three.js 0.170+](https://img.shields.io/badge/three.js-0.170%2B-black.svg)](https://threejs.org)
 
-A game engine for the web browser, built on Three.js and WebGL2. Physics, rendering, animation, input, audio and
-city-scale worlds come as plain JavaScript modules in one package, `@vibe/engine`. Its only dependency is `three`.
+**[Play Atlanta Drive](https://brandeispatrick.github.io/web-engine/atlanta-full/)** ·
+[Metro map](#metro-atlanta) ·
+[Run locally](#run-atlanta-locally) ·
+[Engine reference](ENGINE.md)
 
-**[Live demos](https://brandeispatrick.github.io/web-engine/)** ·
-**[Build a game (AGENTS.md)](AGENTS.md)** ·
-**[Documentation](ENGINE.md)** ·
-**[Changelog](CHANGELOG.md)** ·
-**[Releases](https://github.com/BrandeisPatrick/web-engine/releases)**
+Start on Peachtree Street, take the Downtown Connector or head east to Stone Mountain.
+Drive in your browser with **WASD** or the on-screen controls.
 
-<a href="https://brandeispatrick.github.io/web-engine/nyc-night/"><img src="docs/before-after/nyc-avenue-after.jpg" alt="Night NYC: a Midtown cross street at dusk, with lit windows, a taxi at the kerb and the afterglow at the end of the street"></a>
+[![A V8 coupe and pickup on wet I-85 at sunset near Buford Highway. Open this drive.](docs/atlanta/northeast-expressway.jpg)](https://brandeispatrick.github.io/web-engine/atlanta-full/?start=northeast&time=17.99&car=v8-coupe&surface=wet)
 
-## Demos
+[Drive I-85 at sunset](https://brandeispatrick.github.io/web-engine/atlanta-full/?start=northeast&time=17.99&car=v8-coupe&surface=wet) ·
+[Explore the neighborhoods around Emory](https://brandeispatrick.github.io/web-engine/atlanta-full/?start=emory-drive&to=emory&route=city)
 
-Four cities to drive in, each in the browser on a computer or a phone, with nothing to install. For now the
-landing page opens Atlanta, the one city being worked on; the other three are paused and open from their links below.
+## Metro Atlanta
 
-<table>
-  <tr>
-    <td width="50%"><a href="https://brandeispatrick.github.io/web-engine/nyc-night/"><img src="docs/before-after/nyc-square-after.jpg" alt="Night NYC: lit billboards over a Times Square crossing, with taxis and pedestrians"></a></td>
-    <td width="50%"><a href="https://brandeispatrick.github.io/web-engine/miami-drive/"><img src="docs/before-after/miami-chase-after.jpg" alt="Miami drive: a sports car on a dune road at dusk, with palms and hotels ahead"></a></td>
-  </tr>
-  <tr>
-    <td valign="top"><b><a href="https://brandeispatrick.github.io/web-engine/nyc-night/">Night NYC</a></b><br>Midtown Manhattan at dusk, behind the wheel: a yellow cab, a sedan or an interceptor, slow to fast. Buildings baked from OpenStreetMap, street lamps, signs and headlights as clustered lights, wet-street reflections, traffic and pedestrians.</td>
-    <td valign="top"><b><a href="https://brandeispatrick.github.io/web-engine/miami-drive/">Miami drive</a></b><br>South Beach at dusk, behind the wheel. Vehicle physics and driving feel, a detailed hero car, palms, hotels and a dune road.</td>
-  </tr>
-  <tr>
-    <td width="50%"><a href="https://brandeispatrick.github.io/web-engine/atlanta-drive/"><img src="docs/before-after/atlanta-merge.jpg" alt="Atlanta: an on-ramp joining the Downtown Connector at golden hour, with the corner map bottom left"></a></td>
-    <td width="50%"><a href="https://brandeispatrick.github.io/web-engine/chicago-drive/"><img src="docs/before-after/chicago-river.jpg" alt="Chicago: the river from a bridge in the Loop on a clear day, with towers on both banks"></a></td>
-  </tr>
-  <tr>
-    <td valign="top"><b><a href="https://brandeispatrick.github.io/web-engine/atlanta-drive/">Atlanta</a></b><br>Downtown at golden hour. The Downtown Connector, an on-ramp that merges into traffic and an exit that leaves it, pickups and SUVs, cones and barriers the car knocks over.</td>
-    <td valign="top"><b><a href="https://brandeispatrick.github.io/web-engine/chicago-drive/">Chicago</a></b><br>The Loop on a clear cold day. The river and its bridges, the elevated tracks over the street, delivery vans in made-up company liveries.</td>
-  </tr>
-</table>
+Choose from **28 destinations** across **83.1 km²**. The highlighted route follows **14.4 km** of city streets
+from Downtown through Druid Hills to Stone Mountain. Select the map to drive it.
 
-Traffic is eight cars and vans modelled in Blender (a saloon, a coupe, an SUV, a pickup, three vans and a step van),
-each at three levels of detail, with a different mix in each city. A corner map shows the streets around the car.
+[![Atlanta Drive map showing the route to Stone Mountain in teal, with Emory University, Buford Highway and Sandy Springs along the northern roads.](docs/atlanta/metro-map.jpg)](https://brandeispatrick.github.io/web-engine/atlanta-full/?start=downtown&to=stone&route=city)
 
-Every city has a graphics setting on its pause card: **Mac / desktop** (full lighting) or **Phone / tablet**
-(lighter, saves battery). The demo recommends one for the device and remembers the choice; `?quality=desktop|mobile`
-in the URL forces one.
+| Drive | In-game distance | Route |
+| --- | ---: | --- |
+| [Emory Drive to Emory University](https://brandeispatrick.github.io/web-engine/atlanta-full/?start=emory-drive&to=emory&route=city) | 0.5 km | City streets |
+| [Buford Highway to Doraville](https://brandeispatrick.github.io/web-engine/atlanta-full/?start=buford&to=doraville) | 1.8 km | Fastest |
+| [Sandy Springs to Buckhead](https://brandeispatrick.github.io/web-engine/atlanta-full/?start=sandy&to=buckhead) | 4.4 km | Fastest |
+| [Downtown to Stone Mountain](https://brandeispatrick.github.io/web-engine/atlanta-full/?start=downtown&to=stone&route=city) | 14.4 km | City streets |
 
-[Before and after](docs/BEFORE-AFTER.md) shows what changed on screen in the latest release.
+Press **M** or tap **Map** to choose a destination. **Route** gives directions from your car.
+**Start here** moves you there. On iPhone and iPad, long drives can pause to load
+the next area. Tap **Continue** to resume from rest with your route intact.
 
-The **[asset library](docs/ASSETS.md)** lists every asset the repository has, downloaded or made in code, with its
-credit, where it lives and the code that loads or creates it. On the samples site it is a browsable page with 3D
-previews (`samples/assets/`); the same data is in `samples/public/catalog/catalog.json` for tools and agents.
+The [map guide](docs/ATLANTA_METRO.md) lists every starting point. Roads outside the centre are shortened
+for play. Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright).
 
-## Features
+## Run Atlanta locally
+
+With Node.js 20.19 or newer, run
+
+```sh
+git clone https://github.com/BrandeisPatrick/web-engine.git
+cd web-engine
+npm ci
+npm run dev
+```
+
+Open [Peachtree Street](http://localhost:5190/atlanta-drive/) or
+[the Stone Mountain route](http://localhost:5190/atlanta-drive/?start=downtown&to=stone&route=city).
+The local game lives at `/atlanta-drive/`. Its public GitHub Pages address uses `/web-engine/atlanta-full/`.
+
+## Inside web-engine
+
+Atlanta Drive is built with **web-engine**, a Three.js and WebGL2 engine for the browser.
+[The game source](samples/atlanta-drive/) uses the engine's vehicle physics, street network,
+traffic, lighting and audio. The engine ships as `@vibe/engine` with `three` as its only dependency.
+
+[Engine reference](ENGINE.md) · [Build a game](AGENTS.md) · [Asset library](docs/ASSETS.md) · [Changelog](CHANGELOG.md)
 
 | Area | What it provides |
 |---|---|
@@ -76,18 +83,6 @@ or `samples/starter-drive/` (a car on a road). Each is one `main.js` of under 20
 imports. Copy the folder to `samples/<name>/`, run `npm run dev` and open `http://localhost:5190/<name>/`.
 [AGENTS.md](AGENTS.md) is the short guide (commands, conventions, the API by task, known traps) and
 [docs/HOWTO.md](docs/HOWTO.md) has one tested recipe per task.
-
-### Run the demos locally
-
-Requires Node 20.19 or newer.
-
-```sh
-git clone https://github.com/BrandeisPatrick/web-engine.git
-cd web-engine
-npm install
-npm run dev     # the demos and starters at http://localhost:5190
-npm test        # the headless test suites (Node, no browser)
-```
 
 ### Use the engine in a project
 
@@ -144,12 +139,19 @@ Import everything from `@vibe/engine`, or one layer at a time:
 
 ## Performance
 
-Graphics performance is measured, not estimated. `npm run perf` renders fixed camera poses of every demo on both
+`npm run perf -- atlanta-drive atlanta-drive-mobile` measures Atlanta on both graphics tiers.
+The full `npm run perf` command renders fixed camera poses on both
 quality tiers and reduces the result to one score (100 means every pose meets its frame budget). A change counts as
 an improvement only if the score rises and the picture, the draw counters and the memory use stay inside their
 guards. [bench/README.md](bench/README.md) describes the score, the guards and the baseline.
 
 ## How this was built
+
+[The Atlanta development notes](docs/ATLANTA_METRO.md) cover the map expansion, local architecture,
+traffic, wet roads, lighting, car sounds and mobile rendering.
+
+<details>
+<summary>Earlier engine development and team credits</summary>
 
 The four-cities round (Atlanta and Chicago, the Blender cars, the corner map, freeway merges, the city picker, the
 speed work, and a second day of fixes after the owner drove it) was built in a night and a day by one person
@@ -173,6 +175,8 @@ pipeline, what the metric taught, and what went wrong. **[metric/README.md](metr
 **[docs/stories](docs/stories/README.md)** tells ten single episodes on their own, each from the owner's own words:
 how the flashing road was found, how the real map was used, how the subagents were run, and more.
 
+</details>
+
 ## Requirements
 
 | Needs | Version |
@@ -189,6 +193,7 @@ changed in each.
 
 ## Documentation
 
+- [Atlanta Drive](docs/ATLANTA_METRO.md) covers the 28 destinations, route links, map sources and mobile graphics.
 - [AGENTS.md](AGENTS.md): the short guide for building a game, for people and coding agents.
 - [docs/HOWTO.md](docs/HOWTO.md): one recipe per task, each a checked copy of code that runs.
 - [ENGINE.md](ENGINE.md): the reference: what the engine provides today, layer by layer.
@@ -226,7 +231,7 @@ changed in each.
 | `npm run bench` | Measures frame times per pose ([design notes, "Measurement protocol"](docs/DESIGN-NOTES.md#measurement-protocol)) |
 | `npm run map:check -- <city>` | Every map gate that needs no browser, for one city or any `city.json` ([docs/MAP_GUIDE.md](docs/MAP_GUIDE.md)) |
 | `npm run perf` | Computes the performance score and compares it with the committed baseline; `bench/LOOP.md` is the runbook for an unattended optimisation loop |
-| `npm run deploy` | Builds and publishes the live site. It is deployed separately and may trail `main` |
+| `npm run deploy` | Replaces the Pages site with the demo build. The separate `atlanta-full/` directory must be preserved for the public Atlanta links to work. |
 | `npm run pack:check` | Lists the package tarball |
 
 Installed as a git submodule listed in a game's `workspaces`, the engine resolves as `@vibe/engine`
@@ -234,9 +239,9 @@ Installed as a git submodule listed in a game's `workspaces`, the engine resolve
 
 ### Demo flags
 
-- `?quality=desktop|mobile` overrides the stored tier and the device's recommendation for that page load
-  (`resolveQuality` in `src/core/Quality.js`; the menu is `QualityMenu` in `src/ui/`); the old `low|high` still map
-  to them.
+- Atlanta accepts `?start=downtown&to=stone` for the fastest route. Add `&route=city` to avoid freeways.
+- `?quality=desktop|mobile` requests a graphics tier for one visit. Atlanta can still lower it during mobile
+  recovery. The old `low|high` options also work. See `resolveQuality` in `src/core/Quality.js`.
 - `window.__sample` is the bench harness (poses, settings, `run(plan)`; `createBenchHarness` in `src/core/Bench.js`):
   always on in the demos and the starters. `?bench=1&size=WxH` freezes the loop at load and pins the drawing buffer
   size.
@@ -320,14 +325,22 @@ are not pages. Add a link in `samples/index.html`.
 
 ## Credits
 
-- **Map data** in the city demos is © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors (ODbL).
+- [Atlanta map and asset credits](samples/public/atlanta/CREDITS.md) include the OpenStreetMap sources and the changes made for driving.
+- **Map data** © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) (ODbL).
+
+<details>
+<summary>Shared assets and original engine credits</summary>
+
 - **Textures and models** are from [Poly Haven](https://polyhaven.com) and [Quaternius](https://quaternius.com)
   (CC0), and the Miami hero car is the Khronos glTF sample "Car Concept" (CC-BY 4.0, logos removed).
 - Each demo lists every file, author and licence in its own credits:
+  [Atlanta](samples/public/atlanta/CREDITS.md), [Chicago](samples/public/chicago/CREDITS.md),
   [NYC](samples/public/nyc/CREDITS.md), [Miami](samples/public/miami/CREDITS.md). [docs/ASSETS.md](docs/ASSETS.md)
   has them all in one list.
 
-The engine and its demos were built with Claude (AI agents).
+The original engine and demos were built with Claude (AI agents).
+
+</details>
 
 ## Licence
 

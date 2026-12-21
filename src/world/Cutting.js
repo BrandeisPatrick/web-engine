@@ -72,6 +72,7 @@ export function planCut(net) {
       const [f, la, ra] = R.prof ? profileAt(R, s[j]) : [0, 0, 0]; // the paved half-width with a merge's lane and taper
       N[i].hw = Math.max(N[i].hw || 0, R.st.hw + Math.max(la, ra, 0) + Math.abs(f));
       if (!R.st.link) N[i].main = true;
+      if (R.src.sharedRamp) N[i].sharedRamp = true;
       if (j) { const L = s[j] - s[j - 1]; N[i].adj.push([R.cn[j - 1], L]); N[R.cn[j - 1]].adj.push([i, L]); }
     });
   }
@@ -139,7 +140,17 @@ export function planCut(net) {
     }
   });
   // edges at their way's grade: the main line BRIDGE.grade, a ramp CUT.rampGrade
-  const gr = (i, j) => (N[i].main && N[j].main ? g : CUT.rampGrade);
+  // Near a forced viaduct the distance between a crossing and the next bridge can be
+  // too short for the normal grade. Reserve the steeper approach for the main line there.
+  const spansUp = net.roads.filter((r) => r.src.keepDeck).map((r) => r.pts[0]);
+  if (spansUp.length) for (const q of N) if (q.main && spansUp.some(([x, z]) => Math.hypot(q.x - x, q.z - z) < 2 * D / g)) q.approach = true;
+  // A ramp and the main line share pavement through the gore. Hold the
+  // approach to the ramp grade there too. The crossing can rise for clearance.
+  const gr = (i, j) => {
+    if (!N[i].main || !N[j].main) return CUT.rampGrade;
+    if (!N[i].approach || !N[j].approach) return g;
+    return N[i].sharedRamp && N[j].sharedRamp ? CUT.rampGrade : 0.088;
+  };
   const relax = (h, fixed, sign = 1) => { // sign 1, min-plus: h[j] <= h[i] + gr L; sign -1: h[j] >= h[i] - gr L
     const heap = new MinHeap();
     for (let i = 0; i < n; i++) if (Number.isFinite(h[i])) heap.push(sign * h[i], i);
@@ -175,7 +186,14 @@ export function planCut(net) {
   relax(H, (j) => N[j].pin || N[j].main);
   // the envelope from the pins wins; a crossing it leaves short of its depth lifts the street's deck over it by the rest (the deck solve)
   const short = [];
-  N.forEach((q, i) => { if (lo[i] > H[i]) { H[i] = lo[i]; if (q.floor < Infinity && H[i] > q.floor + 0.05) short.push([q.x, q.z, H[i] - q.floor]); } });
+  N.forEach((q, i) => {
+    if (lo[i] <= H[i]) return;
+    H[i] = lo[i];
+    if (H[i] > q.floor + 0.05) short.push([q.x, q.z, H[i] - q.floor]);
+    // A short climb to a viaduct leaves some clearance to the street above. Rounding
+    // must not pull the pavement back down to an unreachable floor at a single sample.
+    if (net.viaduct || spansUp.length) q.floor = Math.max(q.floor, H[i]);
+  });
   // vertical curves (standard 2.4): along each chain of samples (a main line through the splits where its ramps
   // leave, a ramp from the main line to its street) a parabola CUT.curve m long where two grades meet, never steeper
   // than either (vertical), then moved back onto its held samples (what a chain before it set: the main line before
@@ -226,6 +244,29 @@ export function planCut(net) {
       if (N[i].pin || done[i] || tie[k]) continue;
       const g = Math.max(gr(i, j), Math.abs(P[k] - P[k - dir]) / ds);
       H[i] = Math.min(N[i].top, N[i].floor, Math.max(H[i], H[j] - g * ds), link ? Math.max(P[k], H[j] + g * ds) : Infinity);
+    }
+    // A short climb to a forced viaduct can clip the vertical curve at the last
+    // sample held down by the street overhead. The Dobbs approach went from 1%
+    // to 11% in one joint and bottomed the pickup. Round that joint, carrying
+    // the curve down far enough to keep the deck clearance, then blend back
+    // over two curve lengths on each side. Leave pins and shared heights alone.
+    if (!link && spansUp.length) {
+      let eased;
+      for (let k = 1; k + 1 < m; k++) {
+        const i = idx[k], q = N[i];
+        if (!q.approach || q.pin || done[i] || !Number.isFinite(q.floor)) continue;
+        const grade = (j) => Math.abs((H[idx[j]] - H[i]) / (s[j] - s[k]));
+        if (Math.max(grade(k - 1), grade(k + 1)) <= BRIDGE.maxGrade) continue;
+        eased ||= vertical(s, idx.map((j) => H[j]), T);
+        const drop = eased[k] - q.floor;
+        if (drop <= 0) continue;
+        for (let j = 0; j < m; j++) {
+          const p = idx[j], t = Math.abs(s[j] - s[k]) / (2 * T);
+          if (t >= 1 || done[p] || N[p].pin) continue;
+          const weight = 1 - t * t * (3 - 2 * t);
+          H[p] = Math.min(N[p].top, N[p].floor, H[p] + weight * (eased[j] - drop - H[p]));
+        }
+      }
     }
     for (const i of idx) done[i] = 1;
   }
@@ -702,7 +743,7 @@ export function cutMeshes(net, cut, top) {
         for (const [t0, t1] of clear(R, m0, m1, y0, y1).map(([a, b]) => [Math.max(a, u0), Math.min(b, u1)]).filter(([a, b]) => b > a)) {
           const o0 = mix(e0, e1, t0), o1 = mix(e0, e1, t1), n0 = mix(m0, m1, t0), n1 = mix(m0, m1, t1), ya = y0 + (y1 - y0) * t0, yb = y0 + (y1 - y0) * t1;
           const g = Math.abs(yb - ya) / (Math.hypot(n1[0] - n0[0], n1[1] - n0[1]) || 1); // the grade: a box (up to 2 m long) reaches its height at both its ends
-          lineBoxes(n0, n1, [-nx, -nz], (x, z, t) => [ya + (yb - ya) * t - 0.3 - g, ya + (yb - ya) * t + 0.05 + BRIDGE.barrier[2] + g], boxes); // from just under the deck's surface (a ramp may pass close under it) to the barrier collider's top
+          deckBoxes(n0, n1, [-nx, -nz], (x, z, t) => [ya + (yb - ya) * t - 0.3 - g, ya + (yb - ya) * t + 0.05 + BRIDGE.barrier[2] + g], boxes); // from just under the deck's surface (a ramp may pass close under it) to the barrier collider's top
           if (!flat) continue;
           if (kit) { dk[dk.length - 1][7].push([n0, n1, ya, yb, [nx, nz]]); continue; }
           S.quadP([o0[0], ya - d, o0[1]], [o1[0], yb - d, o1[1]], [o1[0], yb + bh, o1[1]], [o0[0], ya + bh, o0[1]], [nx, 0, nz], deckC);
@@ -717,15 +758,9 @@ export function cutMeshes(net, cut, top) {
   // street, with no parapet across the street. A wall kit (net.cut 'kit', WallKit.js) draws them instead, and the other
   // concrete over the cutting (decks' faces and undersides, piers) moves to net.cutConcrete for it to draw in its own
   if (net.cut === 'kit') {
-    const P = S.pos, N = S.nor, tri = [];
-    for (const k of ['idx', 'idxD']) { // the buffer's detail too (SolidBuf)
-      const I = S[k], keep = [];
-      for (let i = 0; i < I.length; i += 3) {
-        const v = I.slice(i, i + 3), over = N[v[0] * 3 + 1] < 0.5 && v.some((j) => cut.inside(P[j * 3], P[j * 3 + 2]));
-        (over ? tri : keep).push(...v);
-      }
-      S[k] = keep;
-    }
+    const P = S.pos, N = S.nor;
+    const inside = (j) => cut.inside(P[j * 3], P[j * 3 + 2]);
+    const tri = S.extractTriangles((a, b, c) => N[a * 3 + 1] < 0.5 && (inside(a) || inside(b) || inside(c)));
     const C = net.cutConcrete = { pos: [], nor: [], col: [], idx: [] }, at = new Map(); // its own copy: the solid buffer is freed after load
     for (const j of tri) {
       if (!at.has(j)) { at.set(j, at.size); for (const [k, A] of [['pos', P], ['nor', N], ['col', S.col]]) C[k].push(A[j * 3], A[j * 3 + 1], A[j * 3 + 2]); }
@@ -751,6 +786,32 @@ export function cutMeshes(net, cut, top) {
     }, boxes);
   }
   return boxes;
+}
+
+/**
+ * Same box format as lineBoxes. A bridge rail has a known thickness and
+ * the painted shoulder can be very narrow. Keep every box's projection
+ * onto the face normal within the concrete. Use the actual edge direction
+ * on tapers, where the road normal only determines the sign.
+ */
+export function deckBoxes(a, b, inward, y, out) {
+  const x = b[0] - a[0], z = b[1] - a[1], L = Math.hypot(x, z);
+  if (L < 1e-6) return;
+  const sign = x * inward[1] - z * inward[0] < 0 ? -1 : 1;
+  const nx = -sign * z / L, nz = sign * x / L, w = BRIDGE.barrier[0];
+  // In the dominant travel axis the box length is u, across it v.
+  // Projected thickness = minor * u + major * v. Leave at least
+  // 30 cm on each axis and overlap consecutive boxes by 4 cm.
+  const ax = Math.abs(nx), az = Math.abs(nz), major = Math.max(ax, az), minor = Math.min(ax, az);
+  const min = 0.301, overlap = 0.04;
+  const step = minor > 0 ? Math.min(2, (min - overlap) / minor, ((w - min * major) / minor - overlap) / major) : 2;
+  const count = Math.ceil(L / step), u = Math.max(min, L / count * major + overlap), v = (w - minor * u) / major;
+  const hx = (ax < az ? u : v) / 2, hz = (ax < az ? v : u) / 2;
+  for (let k = 0; k < count; k++) {
+    const t = (k + 0.5) / count, px = a[0] + x * t, pz = a[1] + z * t;
+    const cx = px - nx * w / 2, cz = pz - nz * w / 2, h = y(px, pz, t);
+    out.push([cx - hx, h[0], cx + hx, h[1], cz - hz, cz + hz, nx, nz]);
+  }
 }
 
 /**

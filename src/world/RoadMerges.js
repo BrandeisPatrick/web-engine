@@ -44,6 +44,27 @@ export function profileAt(R, s, bias = 1) {
   return [fR - fL, eL, eR];
 }
 
+/** Contiguous runs of usable through lanes on a one-way motorway. The
+ * frame keeps its full width through a taper, even where some of its
+ * lane centres would be on the shoulder. Exclude those lanes until a
+ * vehicle fits between the edge lines at both ends of the segment.
+ * Positive extra width belongs to the ramp, never the through traffic. */
+export function throughLanes(R, s) {
+  const { lanes, laneW, base, oneway, link } = R.st;
+  if (base !== 'motorway' || !oneway || link || lanes < 2 || !R.prof?.some(c => !c.f && (c.v0 < 0 || c.v1 < 0))) return null;
+  const runs = [], margin = Math.max(0, laneW / 2 - 1.2);
+  const closed = (a, b) => Math.max(0, Math.ceil((-Math.min(a, b) - margin) / laneW));
+  for (let i = 0; i + 1 < s.length; i++) {
+    const a = profileAt(R, s[i], 1), b = profileAt(R, s[i + 1], -1);
+    const left = Math.min(lanes - 1, closed(a[1], b[1]));
+    const right = Math.min(lanes - left - 1, closed(a[2], b[2]));
+    const last = runs.at(-1);
+    if (last && left === last.left && right === last.right) last.end = i + 1;
+    else runs.push({ start: i, end: i + 1, left, right });
+  }
+  return runs.some(r => r.left || r.right) ? runs : null;
+}
+
 function arc(P) { const s = [0]; for (let i = 1; i < P.length; i++) s.push(s[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1])); return s; }
 function at(P, S, s) {
   let i = 0; while (i < P.length - 2 && S[i + 1] < s) i++;

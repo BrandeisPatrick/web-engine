@@ -48,13 +48,15 @@
 // its lowest detailFloors floors (measured in Atlanta: 60-100 % of the buildings within 150 m, the rest glass towers,
 // pitched roofs or walls off the street).
 // Terrain: every footprint stands at the ground height of its LOWEST outline point; walls continue 1 m below.
-// style.storeDressing: false (opt-in) leaves the shop-front signs / awnings to the game.
+// style.storeDressing: false (opt-in) leaves shop signs / awnings to the game. A wall predicate can
+// reserve specific fronts, including the freestanding entrance canopy on a non-retail building.
 // buildingStyle(b, h, area, rnd, ctx, style) (additive, read-only): the style add() picks for a building with the same
 // seeded rnd (game code that dresses the facades, e.g. samples/nyc-night, reproduces the window layout from it).
 import * as THREE from 'three';
+import { releaseArray } from '../core/arrays.js';
 import { FACADE, WIN_RECTS, PBR, PBR_SETS } from './FacadeTextures.js';
 import { signedArea, sanitizeRing, pointInPoly, ringBounds, centroid, clamp, hashStr, mulberry32 } from './geom.js';
-import { Raster } from '../physics/spatial.js';
+import { PagedRaster } from '../physics/spatial.js';
 import { GBUFFER_CHUNK_TAILS } from '../render/GBuffer.js'; // G-buffer captures for the chunks this material replaces
 import { GLSL_MICRO } from '../render/MicroDetail.js';
 import { lineBoxes } from './Cutting.js';
@@ -83,7 +85,7 @@ uniform vec4 uFd2; // x spandrel / mullion weathering, y wall grime, z per-build
 #endif
 varying vec2 vFuv;
 varying vec2 vWuv;
-varying vec4 vInfo;
+flat varying vec4 vInfo;
 varying vec3 vTint;
 varying vec3 vWPos;
 varying vec3 vWall; // street height, overhang (AO) height, 1 = wall vertex
@@ -103,6 +105,17 @@ float fAbove(float c, float a) {
   float b = 1.0 - a; c = clamp(c, 0.0, 1.0);
   return 1.0 - (c < a ? c * c / (2.0 * a * b) : c < b ? (c - 0.5 * a) / b : 1.0 - (1.0 - c) * (1.0 - c) / (2.0 * a * b));
 }
+// A city with a different occupancy pattern supplies these two functions together.
+// The near room, its neighbour at a glass edge and the distant mean must agree.
+#ifndef FACADE_CUSTOM_OCCUPANCY
+float fOccupancy(vec2 uv, vec2 id, float store, float score, float threshold) {
+  // Fade through the threshold as the clock advances. A whole floor mustn't switch in one frame.
+  return smoothstep(-0.009, 0.009, score - threshold);
+}
+float fMeanOccupancy(float store, float threshold, float spread) {
+  return fAbove(threshold, spread);
+}
+#endif
 // interior mapping: room box behind the glass. id = room cell, f = entry point (0..1), rt = tangent-space ray
 // (x along the wall, y up, z out of the wall; rt.z < 0 looking in). Returns lit colour (pre-exposure).
 #ifdef FACADE_DETAIL
@@ -220,20 +233,21 @@ if (fMode == 0 || fMode == 2) {
     // the room behind the window of this cell: lit or not, its light, its average as seen from afar
     vec2 id = floor(uv) + vec2(vInfo.z * 113.0, vInfo.z * 71.0);
     vec2 f = fract(uv);
-    float px = max(fwidth(uv.x), fwidth(uv.y)); // cells (bays x floors) per pixel
+    vec2 fDx = dFdx(uv), fDy = dFdy(uv), fpix = abs(fDx) + abs(fDy);
+    float px = max(fpix.x, fpix.y); // cells (bays x floors) per pixel
     float litP = store > 0.5 ? 0.92 : uLitFrac * (0.5 + 1.0 * fract(vInfo.z * 7.13));
     float lit = 0.0; vec3 lc = vec3(0.0);
     vec4 d0 = texture(uDat, vec3(uv * 0.25, layer));
     if (d0.a > 0.0 || px > 0.1) { // glass in this pixel, or the band-limited glow below: the room counts
       float fl = fHash(vec2(vInfo.z * 17.0, floor(uv.y)));
       float hp = mix(fHash(id + 3.7), fl, 0.55);
-      lit = step(1.0 - litP, hp);
+      lit = fOccupancy(uv, id, store, hp, 1.0 - litP);
       lc = mix(vec3(1.0, 0.66, 0.36), vec3(0.78, 0.87, 1.0), step(0.72, fHash(id + 9.1)));
       if (store > 0.5) lc = vec3(1.0, 0.84, 0.64);
       lc *= uWinGain * (0.55 + 0.8 * fHash(id + 5.3)) * (1.0 + 0.6 * store) * uNight;
 #ifdef FACADE_DETAIL
       // rooms between dark and lit: a lamp deep in the flat, a hall light through a door, a television (cool, dim)
-      float fdD = step(fHash(id + 17.3), uFd.x) * (1.0 - step(0.5, lit)) * (1.0 - store);
+      float fdD = step(fHash(id + 17.3), uFd.x) * (1.0 - lit) * (1.0 - store);
       vec3 fdC = mix(vec3(1.0, 0.68, 0.4), vec3(0.55, 0.7, 1.0), step(0.6, fHash(id + 18.9)));
       lit = mix(lit, 0.08 + 0.22 * fHash(id + 18.1), fdD);
       lc = mix(lc, fdC * uWinGain * uNight, fdD);
@@ -249,7 +263,8 @@ if (fMode == 0 || fMode == 2) {
     float a0 = d0.a, a1 = 1.0; // a0 is also the glass's share of the cell's footprint, for the band limit below
     if (fMode == 0 && a0 > 0.0) {
       vec2 sh = fRt.xy / max(0.25, -fRt.z) * vec2(0.06, 0.05) * (1.0 + store);
-      vec4 d1 = texture(uDat, vec3((uv + sh) * 0.25, layer));
+      // Computing implicit gradients inside the reveal test makes the mip jump across the glass edge.
+      vec4 d1 = textureGrad(uDat, vec3((uv + sh) * 0.25, layer), fDx * 0.25, fDy * 0.25);
       a1 = d1.a;
       if (d0.r > 0.75) { if (d1.r < 0.75) reveal = true; else { uv += sh; d0 = d1; } }
     }
@@ -267,9 +282,9 @@ if (fMode == 0 || fMode == 2) {
       float hb = fHash(id + 21.7);
       float blind = hb < 0.42 && store < 0.5 ? (0.25 + 0.6 * fHash(id + 2.2)) : 0.0;
       // its lower edge ramps over the pixel: a lit blind's hem against the room flashed as a bright line
-      float bw = clamp((f.y - 1.0 + blind) / (fwidth(f.y) + 1e-4) + 0.5, 0.0, 1.0) * step(0.001, blind);
+      float bw = clamp((f.y - 1.0 + blind) / (fpix.y + 1e-4) + 0.5, 0.0, 1.0) * step(0.001, blind);
       if (bw > 0.0) {
-        float slat = 0.8 + 0.2 * fPulse(f.y * 26.0 - 0.75, 0.25, fwidth(f.y * 26.0) + 1e-4);
+        float slat = 0.8 + 0.2 * fPulse(f.y * 26.0 - 0.75, 0.25, fpix.y * 26.0 + 1e-4);
         vec3 bc = mix(vec3(0.85, 0.82, 0.74), vec3(0.6, 0.62, 0.62), step(0.5, fHash(id + 4.4))) * slat;
         room = mix(room, bc * (0.11 * fDay) + bc * lc * lit * 0.65, bw);
       }
@@ -304,7 +319,7 @@ if (fMode == 0 || fMode == 2) {
     float farW = smoothstep(0.1, 0.3, px);
     if (farW > 0.0) {
       float cov = a0;
-      float litM = fAbove(1.0 - litP, 0.45);
+      float litM = fMeanOccupancy(store, 1.0 - litP, 0.45);
       float coolM = 0.28;
       vec3 glowM = (store > 0.5 ? vec3(1.0, 0.84, 0.64) * 1.6 : mix(vec3(1.0, 0.66, 0.36), vec3(0.78, 0.87, 1.0), coolM)) * litM * 0.95;
 #ifdef FACADE_DETAIL
@@ -338,13 +353,15 @@ if (fMode == 0 || fMode == 2) {
   float frame = max(mull, tr);
   // rooms (2 panels x 1 floor) per pixel: from 3 px a room down to 1, every per-room or per-panel value (lit, pane
   // normal, reflection strength, the slab shadow) goes to its mean over the wall
-  float farM = smoothstep(0.35, 1.0, max(fw.x * 0.5, fw.y));
+  vec2 roomPixel = fw * vec2(0.5, 1.0);
+  float farM = smoothstep(0.23, 0.85, max(roomPixel.x, roomPixel.y));
   vec2 cell = vec2(floor(g.x * 0.5), floor(g.y));
   vec2 id = cell + vec2(vInfo.z * 113.0, vInfo.z * 71.0);
   float fl = fHash(vec2(vInfo.z * 17.0, cell.y));
   float hp = mix(fHash(id + 3.7), fl, 0.75);
-  float lit = step(1.0 - uLitFrac * (0.6 + 0.9 * fract(vInfo.z * 5.7)), hp);
-  float litM = fAbove(1.0 - uLitFrac * (0.6 + 0.9 * fract(vInfo.z * 5.7)), 0.25);
+  float threshold = 1.0 - uLitFrac * (0.6 + 0.9 * fract(vInfo.z * 5.7));
+  float lit = fOccupancy(cell, id, 0.0, hp, threshold);
+  float litM = fMeanOccupancy(0.0, threshold, 0.25);
   vec3 lc = mix(vec3(1.0, 0.86, 0.66), vec3(0.85, 0.92, 1.0), step(0.5, fHash(vec2(vInfo.z, cell.y)))) * uWinGain * (0.6 + 0.6 * fHash(id + 5.3)) * uNight;
   vec3 lcM = vec3(0.925, 0.89, 0.83) * uWinGain * 0.9 * uNight;
   float glow = 0.0;
@@ -354,14 +371,26 @@ if (fMode == 0 || fMode == 2) {
   { // roller shades drawn to different heights, panel by panel (the lit floors are not one bright band)
     float pn = floor(g.x);
     float sh = fHash(id + 21.7 + pn) < uFd.w ? 0.12 + 0.8 * fHash(id + 2.2 + pn) : 0.0;
-    if (fv > 1.0 - sh) {
+    if (sh > 0.0) {
       vec3 bc = mix(vec3(0.8, 0.78, 0.72), vec3(0.4, 0.42, 0.44), step(0.55, fHash(id + 4.4 + pn)));
-      room = bc * (0.1 * fDayR) + bc * lc * lit * 0.6;
+      room = mix(room, bc * (0.1 * fDayR) + bc * lc * lit * 0.6, clamp((fv + sh - 1.0) / fw.y + 0.5, 0.0, 1.0));
     }
   }
 #endif
-  float far = smoothstep(0.12, 0.45, max(fwidth(g.x * 0.5), fw.y));
+  float far = smoothstep(0.075, 0.34, max(roomPixel.x, roomPixel.y));
   room = mix(room, vec3(0.55) * (0.04 * fDayR + lc * lit * 0.55), far);
+  // A pixel can straddle a light and a dark office. Integrate the dominant boundary using the
+  // adjacent room's mean instead of picking a different bright floor at each jitter position.
+  vec2 edge = min(f, 1.0 - f) / roomPixel;
+  if (min(edge.x, edge.y) < 0.86 && farM < 1.0) {
+    vec2 stepCell = (edge.x < edge.y ? vec2(1.0, 0.0) : vec2(0.0, 1.0)) * sign(f - 0.5);
+    vec2 nearId = id + stepCell;
+    float floorId = cell.y + stepCell.y;
+    float hpNext = mix(fHash(nearId + 3.7), fHash(vec2(vInfo.z * 17.0, floorId)), 0.75);
+    vec3 adjacent = mix(vec3(1.0, 0.86, 0.66), vec3(0.85, 0.92, 1.0), step(0.5, fHash(vec2(vInfo.z, floorId))));
+    adjacent *= uWinGain * (0.6 + 0.6 * fHash(nearId + 5.3)) * uNight * fOccupancy(cell + stepCell, nearId, 0.0, hpNext, threshold);
+    room = mix(room, vec3(0.55) * (0.04 * fDayR + adjacent * 0.55), 0.5 * (1.0 - min(edge.x, edge.y) / 0.86));
+  }
   room = mix(room, vec3(0.55) * (0.04 * fDayR + lcM * litM * 0.55), farM);
   vec3 tint = vTint;
   fGlass = 1.0;
@@ -606,7 +635,7 @@ attribute vec2 aSk;
 ${RELIEF_HEAD}`;
   return src
     .replace('#include <common>', `#include <common>${head}
-varying vec2 vFuv; varying vec2 vWuv; varying vec4 vInfo; varying vec3 vTint; varying vec3 vWPos; varying vec3 vWall;
+varying vec2 vFuv; varying vec2 vWuv; flat varying vec4 vInfo; varying vec3 vTint; varying vec3 vWPos; varying vec3 vWall;
 #ifdef FACADE_MASSING
 varying vec2 vSk;
 #endif`)
@@ -646,7 +675,7 @@ attribute vec2 aOff; attribute float aPart; uniform vec3 uKitEye; uniform float 
 attribute vec2 aFuv; attribute vec4 aInfo;${RELIEF_HEAD}`;
   return src
     .replace('#include <common>', `#include <common>${head}
-varying vec2 vFuv; varying vec4 vInfo;`)
+varying vec2 vFuv; flat varying vec4 vInfo;`)
     .replace('#include <begin_vertex>', inst ? `
 vec3 wD = vec3(iD.x, 0.0, iD.y); vec3 wO = vec3(iD.y, 0.0, -iD.x);
 int wFl = int(iInfo.y + 0.5);
@@ -698,7 +727,13 @@ export function createFacadeMaterials(tex, pbr, o = {}) {
     const m = new THREE.MeshPhysicalMaterial({ roughness: 1, metalness: 0, ior: 1.5, specularIntensity: 1, envMapIntensity: 1 });
     if (o.massing || rel || o.micro) m.defines = { ...(o.massing ? { FACADE_MASSING: '' } : {}), ...(rel ? { FACADE_RELIEF: '' } : {}), ...(o.micro ? { FACADE_MICRO: '' } : {}) };
     // the relief folds by the distance to the view camera (the shadow passes keep it: the eye of the last view)
-    if (rel) m.onBeforeRender = (r, sc, cam) => { if (cam.isPerspectiveCamera) uniforms.uEye.value.setFromMatrixPosition(cam.matrixWorld); };
+    if (rel) m.onBeforeRender = function (renderer, scene, cam, geometry, object, group) {
+      // Relief can first appear after a tile stream or a district jump. Call
+      // the live material hook so GBuffer can register this draw before Three
+      // selects the program, including when post effects started after load.
+      THREE.Material.prototype.onBeforeRender.call(this, renderer, scene, cam, geometry, object, group);
+      if (cam.isPerspectiveCamera) uniforms.uEye.value.setFromMatrixPosition(cam.matrixWorld);
+    };
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, uniforms);
       sh.vertexShader = patchVertex(sh.vertexShader, inst);
@@ -726,6 +761,9 @@ if (fGlass > 0.5) { material.specularColor = fSpec; material.specularF90 = 1.0; 
   reflectedLight.indirectDiffuse *= aoI;
   reflectedLight.indirectSpecular *= aoI * fEnv;
 #ifdef FACADE_MASSING
+#ifdef ENGINE_LIGHT_VOLUME
+  fSky = mix(fSky, 1.0, engineLvK); fBounce *= 1.0 - engineLvK; // in a baked box the stored light holds the canyon's share (render/LightVolume.js)
+#endif
   reflectedLight.indirectDiffuse *= fSky * mix(vec3(1.0), vec3(1.12, 1.0, 0.84), fBounce);
   reflectedLight.indirectSpecular *= mix(1.0, fSky, 0.5 - 0.5 * fGlass); // glass mirrors the sky it sees, however little
 #endif
@@ -746,7 +784,7 @@ if (fGlass > 0.5) { material.specularColor = fSpec; material.specularF90 = 1.0; 
       for (const k of ['uEye', 'uKitEye', 'uKitMid', 'uKitUnit']) sh.uniforms[k] = uniforms[k];
       sh.vertexShader = patchDepthVertex(sh.vertexShader, inst);
       sh.fragmentShader = sh.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying vec2 vFuv; varying vec4 vInfo;')
+        .replace('#include <common>', '#include <common>\nvarying vec2 vFuv; flat varying vec4 vInfo;')
         .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>\n${inst ? '' : DEPTH_DISCARD}`);
     };
     d.customProgramCacheKey = () => (inst ? 'roadster-facade-depth-win-3' : rel ? 'roadster-facade-depth-rel-3' : 'roadster-facade-depth-3');
@@ -788,6 +826,10 @@ export function enableFacadeDetail(mats, o = {}) {
 }
 
 // ================================================================== geometry buffers
+// Only a tile writer's reusable scratch is owned here. A plain GeoBuf may
+// still have external readers, including arrays transferred from a worker.
+const tileScratch = new WeakSet();
+
 /**
  * Growable merged-geometry buffer with the facade vertex layout (pos f32, normal i8, aFuv f32x2, aInfo i16x4,
  * aTint u8x3, aWu f32, aGy i16x2). While `wall` is set ({u0, sg, k, ax, az, dx, dz, gy(x,z), ao}) every vertex
@@ -795,13 +837,22 @@ export function enableFacadeDetail(mats, o = {}) {
  * 0.05 m units + 16384; 0 = not a wall vertex).
  */
 export class GeoBuf {
-  constructor(cap = 1024) {
+  constructor(cap = 1024, indexCap = cap * 2) {
     this.n = 0; this.ni = 0; this.wall = null;
     this.occ = null; // occluder walls (x0, z0, x1, z1, y0, y1) when a builder collects them (OcclusionCuller)
-    this._alloc(cap, cap * 2);
+    this._alloc(cap, indexCap);
   }
   _alloc(vc, ic) {
-    const grow = (Old, T, size) => { const a = new T(size); if (Old) a.set(Old.subarray(0, Math.min(Old.length, size))); return a; };
+    const scratch = tileScratch.has(this);
+    const grow = (old, T, size) => {
+      if (scratch && old?.length === size) return old; // growing indices leaves the vertices alone
+      const a = new T(size);
+      if (old) {
+        a.set(old.subarray(0, Math.min(old.length, size)));
+        if (scratch) releaseArray(old);
+      }
+      return a;
+    };
     this.pos = grow(this.pos, Float32Array, vc * 3); this.nor = grow(this.nor, Int8Array, vc * 3);
     this.fuv = grow(this.fuv, Float32Array, vc * 2); this.info = grow(this.info, Int16Array, vc * 4);
     this.tint = grow(this.tint, Uint8Array, vc * 3);
@@ -810,7 +861,7 @@ export class GeoBuf {
     this.vcap = vc; this.icap = ic;
   }
   v(x, y, z, nx, ny, nz, fu, fv, info, tint) {
-    if (this.n >= this.vcap) this._alloc(this.vcap * 2, this.icap);
+    if (this.n >= this.vcap) this._alloc(Math.max(this.n + 1, this.vcap * 2), this.icap);
     const i = this.n, p = this.pos, N = this.nor, F = this.fuv, I = this.info, T = this.tint;
     p[i * 3] = x; p[i * 3 + 1] = y; p[i * 3 + 2] = z;
     N[i * 3] = Math.round(nx * 127); N[i * 3 + 1] = Math.round(ny * 127); N[i * 3 + 2] = Math.round(nz * 127);
@@ -833,7 +884,7 @@ export class GeoBuf {
   }
   /** Triangle, wound so that its face normal agrees with vertex a's normal. */
   tri(a, b, c) {
-    if (this.ni + 3 > this.icap) this._alloc(this.vcap, this.icap * 2);
+    if (this.ni + 3 > this.icap) this._alloc(this.vcap, Math.max(this.ni + 3, this.icap * 2));
     const P = this.pos, N = this.nor;
     const ax = P[a * 3], ay = P[a * 3 + 1], az = P[a * 3 + 2];
     const ux = P[b * 3] - ax, uy = P[b * 3 + 1] - ay, uz = P[b * 3 + 2] - az;
@@ -866,7 +917,10 @@ export class GeoBuf {
   geometry() {
     if (!this.n) return null;
     const g = new THREE.BufferGeometry(), n = this.n;
-    const cut = (a, k) => (a.length === k ? a : a.slice(0, k)); // trimmed arrays (pack()ed in a worker) are taken as they are
+    // An exactly full scratch buffer will be refilled by another tile,
+    // sometimes before this mesh's first draw. It must never back a mesh.
+    const scratch = tileScratch.has(this);
+    const cut = (a, k) => (!scratch && a.length === k ? a : a.slice(0, k));
     g.setAttribute('position', new THREE.BufferAttribute(cut(this.pos, n * 3), 3));
     g.setAttribute('normal', new THREE.BufferAttribute(cut(this.nor, n * 3), 3, true));
     g.setAttribute('aFuv', new THREE.BufferAttribute(cut(this.fuv, n * 2), 2));
@@ -923,8 +977,10 @@ export class RelBuf extends GeoBuf {
    * only the walls' (drawRange), so the relief costs no draw call and no shadow triangles.
    */
   static merge(W, R) {
-    const o = new RelBuf(W.n + R.n), n = W.n;
-    o.ni = W.ni + R.ni; o._alloc(Math.max(W.n + R.n, 1), Math.max(o.ni, 1));
+    // Allocate the merged attributes once, with the exact index count.
+    const n = W.n, ni = W.ni + R.ni;
+    const o = new RelBuf(Math.max(n + R.n, 1), Math.max(ni, 1));
+    o.ni = ni;
     for (const k of ['pos', 'nor', 'fuv', 'info', 'tint', 'wu', 'gy', 'sk']) { const per = W[k].length / W.vcap; o[k].set(W[k].subarray(0, n * per)); o[k].set(R[k].subarray(0, R.n * per), n * per); }
     o.rl.set(R.rl.subarray(0, R.n * 4), n * 4);
     o.idx.set(W.idx.subarray(0, W.ni));
@@ -956,19 +1012,27 @@ export class BuildingHeights {
     const list = fps.filter((f) => f && f.mh < 0.5);
     for (const f of list) for (const p of f.outer) { minX = Math.min(minX, p[0]); maxX = Math.max(maxX, p[0]); minZ = Math.min(minZ, p[1]); maxZ = Math.max(maxZ, p[1]); }
     if (!list.length) { minX = minZ = 0; maxX = maxZ = 1; }
-    const R = this.R = new Raster(minX - 2, minZ - 2, maxX + 2, maxZ + 2, res);
-    R.data = new Int16Array(R.w * R.h).fill(-32768); // decimetres
+    // Keep exactly the same two-metre cells and decimetre heights, allocating
+    // only where a footprint covers a cell. A long drive can leave most of
+    // the rectangular bounds empty between the outlying districts.
+    const R = this.R = new PagedRaster(minX - 2, minZ - 2, maxX + 2, maxZ + 2, res,
+      { page: 32, type: Int16Array, init: -32768, keep: () => false });
     this.B = 24; this.cells = new Map(); this.list = list;
     list.forEach((f, k) => {
       f.top = f.base + f.h;
-      R.fillPolygon([f.outer, ...f.holes], Math.round(f.top * 10), 'max');
+      R.fillPolygon([f.outer, ...f.holes], Math.round(f.top * 10), 'max', true);
       const b = ringBounds(f.outer); f.bb = b;
       for (let j = Math.floor(b.minZ / this.B); j <= Math.floor(b.maxZ / this.B); j++) for (let i = Math.floor(b.minX / this.B); i <= Math.floor(b.maxX / this.B); i++) {
         const key = i * 65536 + j; let a = this.cells.get(key); if (!a) this.cells.set(key, (a = [])); a.push(k);
       }
     });
   }
-  top(x, z) { const i = this.R.idx(x, z); const v = i < 0 ? -32768 : this.R.data[i]; return v === -32768 ? -Infinity : v / 10; }
+  top(x, z) {
+    const R = this.R, i = Math.floor((x - R.minX) / R.res), k = Math.floor((z - R.minZ) / R.res);
+    if (i < 0 || k < 0 || i >= R.w || k >= R.h) return -Infinity;
+    const v = R.cell(i, k, -32768);
+    return v === -32768 ? -Infinity : v / 10;
+  }
   exactTop(x, z) {
     const a = this.cells.get(Math.floor(x / this.B) * 65536 + Math.floor(z / this.B));
     let t = -Infinity;
@@ -1145,7 +1209,10 @@ function facadeType(st, h, r) {
  *                         also gives other OSM building types (residential, theatre, civic, ...) one (not garages,
  *                         sheds, parking, industrial)
  *   storeDressing         (opt-in, absent = true) false: no shop-front sign boards / awnings / blade signs (the random
- *                         draws stay, so everything else is built exactly as before); for games that dress them
+ *                         draws stay, so everything else is built exactly as before); a function (xb, zb, length) gets
+ *                         each street wall's bake-frame midpoint and length, returning false to dress that wall by hand
+ *   dressedDeck           (opt-in) (xb, zb, length) => true on selected parking walls: open the floors near the
+ *                         camera even without massing and leave the parked vehicles to the game
  *   massing               (opt-in, absent = false) true: crowns, lobbies, corner piers, attic parapets, base courses and
  *                         entrances (see the header; BuildingBuilder.massing); pass createFacadeMaterials massing too
  *   walkupEscapes         (opt-in, absent = 0) share of the pre-war stone and stucco walk-ups (11-30 m) that get a fire
@@ -1254,9 +1321,13 @@ function pickStyle(b, h, area, rnd, ctx, S = DEFAULT_BUILDING_STYLE) {
 export class BuildingBuilder {
   /**
    * @param {object} region {minX,maxX,minZ,maxZ} of the detailed city
-   * @param {object} opts groundAt(x,z), streetAt(x,z) -> bool, offset {x,z} (world -> bake frame),
+   * @param {object} opts groundAt(x,z), streetAt(x,z) -> bool, roofBlocked(x,z,y,radius) -> bool,
+   *   offset {x,z} (world -> bake frame),
    *   baseGrid [nx,nz]=[2,2], detailGrid [nx,nz]=[4,4], lodDist=700, maxWindows (instances) = 70000,
    *   style: overrides of DEFAULT_BUILDING_STYLE (era / Victorian district rules, historic-name hints),
+   *   style.modelFor(b): optionally return a district model to write into the normal building batches.
+   *   Its argument is { building, footprint, offset, base, near }. Either GeoBuf can be null while streaming.
+   *   The base is always visible in a loaded tile. The near level adds detail. Emit heights above grade.
    *   nearDetail (true): false = skip the near-LOD outputs (real openings, window units, fire escapes, balconies) - the
    *   base and far-LOD geometry is identical either way; grid: false = no global base / detail buffers (tile builders);
    *   windowShadows (true): false = the window units cast no shadow (the shell's covers theirs at a phone's shadow size)
@@ -1268,6 +1339,7 @@ export class BuildingBuilder {
     this.lowered = opts.lowered || null;
     this.streetAt = opts.streetAt || null;
     this.roadAt = opts.roadAt || null; // (x, z) -> bool: the carriageway (the kit keeps stoops off it)
+    this.roofBlocked = opts.roofBlocked || null;
     this.offset = opts.offset || { x: 0, z: 0 };
     this.foundation = this.groundAt ? 1 : 0;
     [this.bnx, this.bnz] = opts.baseGrid || [2, 2];
@@ -1398,6 +1470,21 @@ export class BuildingBuilder {
     const F = fp || this.footprint(b);
     if (!F) { this.skipped++; return false; }
     const { outer, holes, h, mh, area, c, base } = F;
+    const model = !b.lod && this.style.modelFor?.(b);
+    if (model) {
+      const shell = this.baseFor(c[0], c[1]);
+      const cell = this.inRegion(c[0], c[1]) ? this.cellFor(c[0], c[1]) : null;
+      const near = this.nearDetail ? cell?.near : null;
+      const start = shell.n, detail = near?.n;
+      model({ building: b, footprint: F, offset: this.offset, base: shell instanceof NullBuf ? null : shell, near });
+      shell.lift(start, base);
+      if (near) near.lift(detail, base);
+      if (cell) cell.keep = true; // the low tile must register its additive detail cell
+      this.lastDetailed = !!cell;
+      this.colliders.push([outer, holes, mh, h, base]);
+      this.count++;
+      return true;
+    }
     const st = pickStyle(b, h, area, rnd, { xb: c[0] + this.offset.x, zb: c[1] + this.offset.z }, this.style);
     const seed = rnd();
     const B = this.baseFor(c[0], c[1]);
@@ -1463,7 +1550,13 @@ export class BuildingBuilder {
     let detailed = false;
     const ctx0 = { est: 0 };
     // style.massing's near level (relief, open parking decks, porches; streamed with the near detail of the cell)
-    const nearM = mass && cell && mh < 0.5, deck = nearM && st.cat === 'garage' && !rs && floors >= 2;
+    const nearM = mass && cell && mh < 0.5;
+    const garage = cell && mh < 0.5 && st.cat === 'garage' && !rs && floors >= 2;
+    const dressed = garage && this.style.dressedDeck ? outer.map(([x, z], i) => {
+      const [u, v] = outer[(i + 1) % outer.length];
+      return this.style.dressedDeck((x + u) * 0.5 + this.offset.x, (z + v) * 0.5 + this.offset.z, Math.hypot(u - x, v - z));
+    }) : null;
+    const deck = garage && (nearM || dressed?.some(Boolean));
     const ft = nearM && !rs ? facadeType(st, h, rm) : null;
     if (cell && !st.curtain && st.win >= 0 && !rs && !deck) {
       let est = 0;
@@ -1538,9 +1631,9 @@ export class BuildingBuilder {
           continue;
         }
         const info = [st.win, storeLayer, seed, enc(st.pbr, st.win >= 0 ? MODE.WALL : MODE.PLAIN)];
-        if (deck && isOuter && f.L >= 4) { // an open parking deck near the car (BuildingBuilder.deck), the shell far
+        if (deck && isOuter && f.L >= 4 && (nearM || dressed[i])) { // an open parking deck near the car, the shell far
           this.shellWall(cell.far, f, y0, ya, yb, u0, bw, fh, info, st.tint);
-          if (this.nearDetail) this.deck(ctx, f, y0, i);
+          if (this.nearDetail) this.deck(ctx, f, y0, i, !!dressed?.[i]);
           if (parapet > 0) this.shellWall(B, f, flatTop, flatTop + parapet, flatTop + parapet, u0, bw, fh, [-1, -1, seed, enc(st.pbr, MODE.WALLONLY)], st.tint);
         } else if (detailed && f.L >= 2.5 && street) {
           this.shellWall(cell.far, f, yBot, ya, yb, u0, bw, fh, info, st.tint); // far LOD (> lodDist): one quad
@@ -1584,7 +1677,7 @@ export class BuildingBuilder {
     if (M) this.massing(ctx, B, segInfo, yBot, lobby, lobbyRing, trimInfo);
     if (ft && this.nearDetail) this.relief(ctx, cell.rel, segInfo, ft, lobby);
     if (house) this.house(ctx, B, nearM && this.nearDetail ? cell.rel : null, segInfo, rs, wallTop, roofH, topH);
-    const nearOut = nearM && !!(ft || deck || house || M); // what this building puts in its cell's near level
+    const nearOut = deck || (nearM && !!(ft || house || M)); // what this building puts in its cell's near level
     if (nearOut) cell.keep = true;
 
     // ---- roof
@@ -1614,7 +1707,11 @@ export class BuildingBuilder {
         // style.storeDressing === false (opt-in): same random draws, nothing emitted (a game dresses its own shop fronts)
         // style.massing: the shop fronts' signs and awnings are near-level detail (they do not read from afar)
         // (with the building kit, the sign, awning and blade sign are its pieces near the car, these quads beyond: KitPlan)
-        if (sg.street && st.store && !lobby && mh < 0.5 && floors >= 1 && sg.f.L >= 4) this.storefront(this.style.storeDressing === false ? (this._nullSink || (this._nullSink = new NullBuf())) : ctx.kit ? cell : B, sg.f, st, fh, rnd, seed, u0, gl, this.style.storeDressing === false ? null : ctx.kit);
+        if (sg.street && st.store && !lobby && mh < 0.5 && floors >= 1 && sg.f.L >= 4) {
+          const f = sg.f, keep = this.style.storeDressing !== false && !this.reservedFront(f);
+          const out = keep ? (ctx.kit ? cell : B) : (this._nullSink || (this._nullSink = new NullBuf()));
+          this.storefront(out, f, st, fh, rnd, seed, u0, gl, keep ? ctx.kit : null);
+        }
         if (st.bays && sg.street && sg.f.L >= 4.5 && sg.f.L <= 16 && floors >= 2 && rnd() < 0.85) this.bayWindow(B, sg.f, st, fh, floors, flatTop, seed, gl, ctx.kit);
       }
       if (this.nearDetail && detailed && st.fireEscape && floors >= 3) {
@@ -1730,7 +1827,7 @@ export class BuildingBuilder {
     for (let row = minRow; row <= maxRow; row++) {
       const fy = row * fh;
       const store = row === 0 && storeLayer >= 0;
-      if (row === 0 && K && (K.bays || (K.doors && !store)) && (store || (!slot && !ribbon))) { // the kit's ground floor: a frontage piece per bay where one fits (style.entrances: the entrance's only)
+      if (row === 0 && K && (K.bays || (K.doors && !store)) && (store || (!slot && !ribbon)) && !this.reservedFront(f)) { // the kit's ground floor: a frontage piece per bay where one fits (style.entrances: the entrance's only)
         const R = WIN_RECTS[FACADE.STOREFRONT][0];
         for (let i = 0; i < nbI; i++) {
           if (this.kitBay(ctx, f, i, bw, nbI, add, gl)) continue;
@@ -2001,7 +2098,7 @@ export class BuildingBuilder {
     if (!R || floors < 2 || !/^(office|masonry|res|modern)$/.test(st.cat) || (st.store && floors < 3)) return;
     let best = null;
     for (const sg of segs) if (sg.street && !sg.hidden && sg.f.L >= 7 && (!best || sg.f.L > best.f.L)) best = sg;
-    if (!best || (st.store && ctx.kit)) return; // with the kit, its shop fronts
+    if (!best || (st.store && ctx.kit) || this.reservedFront(best.f)) return; // the kit or the game owns this entrance
     const D = ctx.kit && ctx.kit.door && ctx.kit.door.anchor && best.f.ax === ctx.kit.door.ax && best.f.az === ctx.kit.door.az ? ctx.kit.door : null; // the kit's entrance bay
     const f = best.f, w = st.cat === 'res' || st.store ? 1.8 : 2.6, dh = Math.min(fh * 0.8, 3), s = D ? D.s : st.store ? (r() < 0.5 ? 1.5 : f.L - 1.5) : w / 2 + 0.6 + (f.L - w - 1.2) * r();
     const gl = (q) => (this.groundAt ? this.groundAt(f.ax + f.dx * q, f.az + f.dz * q) - base : 0);
@@ -2020,6 +2117,11 @@ export class BuildingBuilder {
     const c = P(s, 0, 0.75);
     this.box(R, c[0], c[2], g + dh + 0.12, w + 1.2, 1.5, 0.28, Math.atan2(f.dz, f.dx), plain, tb([0.2, 0.2, 0.21]));
     R.kh = null;
+  }
+
+  reservedFront(f) {
+    const dress = this.style.storeDressing;
+    return typeof dress === 'function' && dress(f.mx + this.offset.x, f.mz + this.offset.z, f.L) === false;
   }
 
   // ---------------------------------------------------------------- relief (style.massing, the near level)
@@ -2116,7 +2218,7 @@ export class BuildingBuilder {
    * footprint inset by ctx.deckD) and the cars parked nose to the wall. In the relief buffer, with no fold: no shadow
    * draw for a cell whose near level is only decks (the roof in the base still casts the deck's shadow).
    */
-  deck(ctx, f, y0, i) {
+  deck(ctx, f, y0, i, dressed = false) {
     const { st, fh, floors, seed, flatTop, rm, cell, outer } = ctx;
     const N = cell.rel; cell.deck = true;
     const L = f.L, n = outer.length, DR = ctx.deckRing, D = DR ? ctx.deckD : 1.2;
@@ -2136,11 +2238,12 @@ export class BuildingBuilder {
       N.q([A(ia, y + 0.02), A(ie, y + 0.02), P(L, -0.25, y + 0.02), P(0, -0.25, y + 0.02)], up, con, tb([0.48, 0.48, 0.46]));
       N.q([A(ia, y), A(ie, y), A(ie, yc), A(ia, yc)], o, dark, tb([0.07, 0.07, 0.075]));
       N.wall = null;
-      if (D < 5.6 || y < y0 || y > 7) continue; // cars on the floors seen from the street
+      if (!rm || D < 5.6 || y < y0 || y > 7) continue; // cars on the floors seen from the street
       for (let q = 1.6; q + 1.2 < L; q += 2.6) {
         if (rm() > 0.62) continue;
         const c = P(q, -2.6, 0);
-        this.box(N, c[0], c[2], y + 0.02, 1.8, 4.3, 1.35, ang + Math.PI / 2, car, tb(pick(CAR_PAINT, rm())));
+        const colour = pick(CAR_PAINT, rm()); // preserve the generator sequence for adjoining walls
+        if (!dressed) this.box(N, c[0], c[2], y + 0.02, 1.8, 4.3, 1.35, ang + Math.PI / 2, car, tb(colour));
       }
     }
   }
@@ -2578,7 +2681,7 @@ export class BuildingBuilder {
     const ca = Math.cos(ang), sa = Math.sin(ang);
     const fits = (cx, cz, hx, hz) => {
       for (const [x, z] of [[-hx, -hz], [hx, -hz], [hx, hz], [-hx, hz], [0, 0]]) if (!pointInPoly(cx + x * ca - z * sa, cz + x * sa + z * ca, outer, holes)) return false;
-      return true;
+      return !this.roofBlocked?.(cx, cz, ctx.base + y, Math.hypot(hx, hz));
     };
     const place = (hx, hz, tries = 10) => {
       for (let t = 0; t < tries; t++) {
@@ -2831,13 +2934,30 @@ const _bufPool = [];
 const POOL_MAX = 4, POOL_MAX_VERTS = 1 << 17;
 function takeGeoBuf(cap) {
   const b = _bufPool.pop();
-  if (!b) return new GeoBuf(cap);
+  if (!b) {
+    const scratch = new GeoBuf(cap);
+    tileScratch.add(scratch);
+    return scratch;
+  }
   b.n = 0; b.ni = 0; b.wall = null; b.occ = null; b.hasSk = false;
   return b;
 }
-function releaseGeoBuf(b) { if (b instanceof GeoBuf && !(b instanceof RelBuf) && _bufPool.length < POOL_MAX && b.vcap <= POOL_MAX_VERTS) _bufPool.push(b); }
+function freeScratch(b) {
+  for (const k of ['pos', 'nor', 'fuv', 'info', 'tint', 'wu', 'gy', 'sk', 'idx']) releaseArray(b[k]);
+}
+function releaseGeoBuf(b) {
+  if (!tileScratch.has(b)) return;
+  b.occ = null;
+  if (_bufPool.length < POOL_MAX && b.vcap <= POOL_MAX_VERTS) _bufPool.push(b);
+  else freeScratch(b);
+}
 /** Drop the pooled tile-build scratch buffers (MapWorld calls this once streaming has been idle for a while). */
-export function releaseTileBuffers() { const n = _bufPool.length; _bufPool.length = 0; return n; }
+export function releaseTileBuffers() {
+  const n = _bufPool.length;
+  for (const b of _bufPool) freeScratch(b);
+  _bufPool.length = 0;
+  return n;
+}
 
 /** Geometry sink with the GeoBuf interface that stores nothing (tile builds that need only some of the outputs). */
 export class NullBuf {

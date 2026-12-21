@@ -65,7 +65,7 @@ export class PhysicsWorld {
    * @param {object|Function} [o.heightfield]  { heightAt(x, z, y) } or (x, z, y) => height
    * @param {number} [o.groundLevel=0] ground height when there is no heightfield
    * @param {number} [o.stepHeight=0.35] box tops up to this far above refY count as support (kerbs, decks)
-   * @param {Function} [o.surface]     surface provider fn(x, z, out) (see setSurfaceProvider)
+   * @param {Function} [o.surface]     surface provider fn(x, z, out, y?) (see setSurfaceProvider)
    */
   constructor(o = {}) {
     this.grid = o.grid || new ColliderGrid(o.cellSize || 32);
@@ -167,16 +167,17 @@ export class PhysicsWorld {
 
   // ---- surfaces --------------------------------------------------------------------------------------
   /**
-   * fn(x, z, out) describes the ground material at (x,z): either write out.mu / out.crr (grip and rolling-
+   * fn(x, z, out, y?) describes the material at (x,z) and optional wheel contact height y in metres.
+   * Either write out.mu / out.crr (grip and rolling-
    * resistance MULTIPLIERS, default 1) and optionally out.tag, or return an object { mu?, crr?, tag? } (e.g. a
    * shared constant). null removes it. VehicleController asks once per wheel per step.
    */
   setSurfaceProvider(fn) { this._surface = typeof fn === 'function' ? fn : null; return this; }
   /** Surface multipliers at (x,z): fills and returns `out` ({ mu, crr, tag }; 1, 1, null without a provider). */
-  surfaceAt(x, z, out = { mu: 1, crr: 1, tag: null }) {
+  surfaceAt(x, z, out = { mu: 1, crr: 1, tag: null }, y = undefined) {
     out.mu = 1; out.crr = 1; out.tag = null;
     if (!this._surface) return out;
-    const r = this._surface(x, z, out);
+    const r = this._surface(x, z, out, y);
     if (r && r !== out) { out.mu = r.mu ?? 1; out.crr = r.crr ?? 1; out.tag = r.tag ?? null; }
     return out;
   }
@@ -347,7 +348,7 @@ export class PhysicsWorld {
       if (Number.isFinite(deckStep)) pw.setHeightfield((x, z, y) => world.getGroundHeight(x, z, y, deckStep));
       else pw.setHeightfield((x, z, y) => world.getGroundHeight(x, z, y));
     }
-    if (world && typeof world.surfaceAt === 'function') pw.setSurfaceProvider((x, z, out) => world.surfaceAt(x, z, out));
+    if (world && typeof world.surfaceAt === 'function') pw.setSurfaceProvider((x, z, out, y) => world.surfaceAt(x, z, out, y));
     if (grid) for (const fn of dynamic) pw.addDynamicProvider(fn);
     else if (world && typeof world.queryColliders === 'function') pw.addDynamicProvider((x, z, r, out) => { const a = world.queryColliders(x, z, r); if (a) for (let i = 0; i < a.length; i++) out.push(a[i]); });
     return pw;

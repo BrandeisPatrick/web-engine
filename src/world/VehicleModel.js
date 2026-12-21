@@ -5,10 +5,13 @@
 //   await loadVehicleModel('saloon', { base: import.meta.env.BASE_URL + 'vehicles/' });   // three files, once
 //   await loadVehicleModel('saloon', { base, hero: false });   // mid and far only (a phone's traffic): 'hd' builds from mid
 //                                                              // until a later full load registers the hero level
+//   await loadVehicleModel('pickup-crew', { base, player: true }); // also player.glb: the car the player drives
 //   const visual = createCarVisual('saloon', { color: 0x1f3f7c });                      // as any HD type
 //   new MapWorld({ ..., traffic: { count, mix: { saloon: 0.2 } } });                      // in the traffic mix
 //
-// Files: <base><type>/hero.glb (as modelled), mid.glb (seats as boxes, <= 16k triangles), far.glb (one mesh, <= 1.5k), each
+// Files: <base><type>/hero.glb (as modelled), mid.glb (seats as boxes, <= 16k triangles), far.glb (one mesh, <= 1.5k), and
+// for a car that has one player.glb (the car with its fine parts, for the one the player drives: createCarVisual draws
+// it once loaded, the traffic never; a phone does not download it), each
 // with the root extras L, W, H, WB, track, wheelR, ohF and an optional trackRear (the car contract: tools/blender/README.md; metres, +Y up, facing
 // -Z, tyres on y = 0, origin mid-wheelbase, wheel nodes Wheel{Front,Rear}{L,R} at the wheel centres).
 // Origin: the engine's, the middle of the body's length (as every code-built type and carSpecFor): the file's
@@ -17,7 +20,9 @@
 // Each glTF material becomes vertex data of the vehicle material (createVehicleMaterial; no textures): its colour,
 // roughness, metalness and clear coat; `Paint 1` is the paint (instance colour, the atlas flake); `Headlight*` lamp 1,
 // `Brakelight*` lamp 2 (tail + brake), `Signallight*` lamp 3; `License` gets the atlas plate on its UVs, `Tyre Tread`,
-// `Tyre Wall` and `Brake Disc` the atlas tread, sidewall and disc on theirs (TILE below); `Livery` (the
+// `Tyre Wall` and `Brake Disc` the atlas tread, sidewall and disc on theirs (TILE below); any other material whose
+// extras name a tile (`tile`: the atlas tile, `per`: tiles per metre; Vehicles.js getVehicleAtlas) gets that surface
+// box-mapped: grain on plastic, the bed's liner, flutes and prisms on a lamp cover; `Livery` (the
 // side panels and rear doors of a van: own UVs) keeps its UVs and a mark of its own at every level (LIVERY below): with
 // the root extras `livery: { left: [w, h], right, rear }` the body registers its cells in the livery atlas
 // (Liveries.js; the strips its Livery faces cover too) and a van's instance colour picks one; without a livery it is
@@ -34,7 +39,7 @@ import { TexBuilder, registerVehicleType } from './Vehicles.js';
 import { addTrafficType } from './TrafficSim.js';
 import { registerLiveryBody } from './Liveries.js';
 
-const LEVELS = ['hero', 'mid', 'far'];
+const LEVELS = ['hero', 'mid', 'far', 'player'];
 const WHEEL = /^Wheel(Front|Rear)(L|R)$/;
 const KEY = { FrontL: 'FL', FrontR: 'FR', RearL: 'RL', RearR: 'RR' };
 // a livery keeps its UVs and its own mark through every level: no atlas tile (-1) with the otherwise unused 31 tiles per
@@ -50,28 +55,30 @@ let registered = Promise.resolve(); // registrations in call order: the traffic 
  * registered in the order of the calls, not of the downloads (the traffic's type order and with it which car each
  * vehicle is would otherwise change from load to load).
  * @param {string} type  the car's folder name (e.g. 'saloon')
- * @param {{ base: string, traffic?: { amax?: number, pal?: string }, hero?: boolean }} o  base: the folder of the car
- *   folders, with a trailing slash; traffic: its record in TRAFFIC_TYPES (share 0; a fleet `mix` brings it in); hero:
- *   false leaves hero.glb out (the mid level stands in for 'hd')
+ * @param {{ base: string, traffic?: { amax?: number, pal?: string }, hero?: boolean, player?: boolean }} o  base: the
+ *   folder of the car folders, with a trailing slash; traffic: its record in TRAFFIC_TYPES (share 0; a fleet `mix`
+ *   brings it in); hero: false leaves hero.glb out (the mid level stands in for 'hd'); player: true also loads
+ *   player.glb (a car that has one: the level createCarVisual draws)
  */
-export function loadVehicleModel(type, { base, traffic, hero = true } = { base: '' }) {
+export function loadVehicleModel(type, { base, traffic, hero = true, player = false } = { base: '' }) {
   const files = Promise.all(LEVELS.map(async (l) => {
-    if (l === 'hero' && !hero) return null;
+    if (l === 'hero' ? !hero : l === 'player' && !player) return null;
     const r = await fetch(`${base}${type}/${l}.glb`);
     if (!r.ok) throw new Error(`loadVehicleModel: ${base}${type}/${l}.glb: ${r.status}`);
     return r.arrayBuffer();
   }));
-  const done = registered.then(() => files).then((f) => registerVehicleModel(type, { hero: f[0], mid: f[1], far: f[2] }, { traffic }));
+  const done = registered.then(() => files).then((f) => registerVehicleModel(type, { hero: f[0], mid: f[1], far: f[2], player: f[3] }, { traffic }));
   registered = done.catch(() => {});
   return done;
 }
 
 /**
- * Parse a model car's files (ArrayBuffers of hero.glb, mid.glb, far.glb) and register it as vehicle type `type`; without
- * hero the mid level is the 'hd' one too.
- * @param {string} type @param {{ hero: ArrayBuffer | null, mid: ArrayBuffer, far: ArrayBuffer }} files
+ * Parse a model car's files (ArrayBuffers of hero.glb, mid.glb, far.glb and, for the driven car, player.glb) and
+ * register it as vehicle type `type`; without hero the mid level is the 'hd' one too, without player the 'hd' level
+ * is the 'player' one.
+ * @param {string} type @param {{ hero: ArrayBuffer | null, mid: ArrayBuffer, far: ArrayBuffer, player?: ArrayBuffer | null }} files
  * @param {{ traffic?: { amax?: number, pal?: string } }} [o]
- * @returns {Promise<{ type: string, spec: object, tris: { hero: number, mid: number, far: number } }>}
+ * @returns {Promise<{ type: string, spec: object, tris: { hero: number, mid: number, far: number, player: number } }>}
  */
 export async function registerVehicleModel(type, files, { traffic } = {}) {
   const { MeshoptDecoder } = await import('three/addons/libs/meshopt_decoder.module.js');
@@ -88,21 +95,22 @@ export async function registerVehicleModel(type, files, { traffic } = {}) {
   for (const s of Object.values(scenes)) s.updateMatrixWorld(true);
   const tris = {};
   for (const l of LEVELS) { let t = 0; if (scenes[l]) scenes[l].traverse((n) => { if (n.isMesh) t += (n.geometry.index ? n.geometry.index.count : n.geometry.attributes.position.count) / 3; }); tris[l] = t; }
-  registerVehicleType(type, spec, (level) => build(level === 'hd' ? hero : scenes[level], M, level));
+  registerVehicleType(type, spec, (level) => (level === 'hd' || level === 'player' ? build((level === 'player' && scenes.player) || hero, M, 'hd') : build(scenes[level], M, level)));
   if (X.livery) registerLiveryBody(type, X.livery, liveryStrips(hero));
   addTrafficType(type, traffic);
   return { type, spec, tris };
 }
 
-/** A glTF material as a vertex material (Vehicles.js PartBuilder), or null to leave the part out. */
+/** A glTF material as a vertex material (Vehicles.js PartBuilder; uv: its part keeps the file's UVs), or null to leave the part out. */
 function vertexMaterial(m, level) {
   const name = m.name || '', c = m.color ? [m.color.r, m.color.g, m.color.b] : [0.5, 0.5, 0.5];
   const s = { c, rough: m.roughness ?? 0.5, metal: m.metalness ?? 0, cc: m.clearcoat || 0 };
+  if (Number.isFinite(m.userData.tile)) { s.tex = m.userData.tile; s.ts = m.userData.per || 1; } // its surface from the atlas
   if (/^Paint 1/.test(name)) return { ...s, c: [1, 1, 1], paint: 1, cc: 1, tex: 0, ts: 14 };
-  if (/^Livery/.test(name)) return { ...s, c: [1, 1, 1], paint: 1, cc: 1, tex: -1, ts: LIVERY };
-  if (/^License/.test(name)) return { ...s, tex: 8, ts: 1 };
+  if (/^Livery/.test(name)) return { ...s, c: [1, 1, 1], paint: 1, cc: 1, tex: -1, ts: LIVERY, uv: true };
+  if (/^License/.test(name)) return { ...s, tex: 8, ts: 1, uv: true };
   const lamp = /^Headlight/.test(name) ? 1 : /^Brakelight/.test(name) ? 2 : /^Signallight/.test(name) ? 3 : 0;
-  if (!(m.transparent || /Glass/.test(name))) return TILE[name] ? { ...s, tex: TILE[name], ts: 1 } : { ...s, lamp };
+  if (!(m.transparent || /Glass/.test(name))) return TILE[name] ? { ...s, tex: TILE[name], ts: 1, uv: true } : { ...s, lamp };
   const red = c[0] > 4 * c[1] && c[0] > 0.05;
   if (level === 'hd') return { ...s, metal: m.opacity, cc: 1, lamp: lamp || (red ? 2.4 : 0), glassy: true };
   if (/Glass/.test(name)) return GLASS_MID;
@@ -197,7 +205,7 @@ function build(scene, M, level) {
       B = /BrakePad/.test(n.name) ? out.calipers[k] : out.wheels[k];
       _m.multiplyMatrices(_w.copy(wheel.matrixWorld).invert(), n.matrixWorld);
     }
-    if (vm.tex != null && vm.tex !== 0 && n.geometry.attributes.uv) withUv(B, n.geometry, vm, _m); else B.geo(n.geometry, vm, _m);
+    if (vm.uv && n.geometry.attributes.uv) withUv(B, n.geometry, vm, _m); else B.geo(n.geometry, vm, _m);
     const side = hd && /^(Brakelight(?! High)|Reverselight)/.exec(n.material.name || '');
     if (side) { // per side, vertex by vertex (one part may hold both lamps)
       const P = n.geometry.attributes.position, box = side[1] === 'Reverselight' ? rev : tail;

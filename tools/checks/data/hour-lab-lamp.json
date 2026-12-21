@@ -1,0 +1,30 @@
+[
+ {
+  "name": "night",
+  "time": "night"
+ },
+ {
+  "name": "nolamps",
+  "js": "LP.color.setScalar(0); LP._fresh = true;",
+  "undo": "LP.color.setHex(0xffc98a); LP._fresh = true;"
+ },
+ {
+  "name": "hemi0",
+  "js": "a.hemi.intensity = 0;",
+  "undo": "a.setTime(a.hours);"
+ },
+ {
+  "name": "spot",
+  "js": "LP.spot = { cosInner: 0.82, cosOuter: 0.12, near: 5 }; LP._fresh = true;",
+  "undo": "LP.spot = null; LP._fresh = true;"
+ },
+ {
+  "name": "spot-r24",
+  "js": "LP.spot = { cosInner: 0.82, cosOuter: 0.12, near: 5 }; LP.reach = 24; LP._fresh = true;",
+  "undo": "LP.spot = null; LP.reach = 48; LP._fresh = true;"
+ },
+ {
+  "name": "noon",
+  "time": "noon"
+ }
+]

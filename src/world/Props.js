@@ -19,6 +19,7 @@
 //   streets.lampStyle(name, road)   -> furniture lamp type for a (non-bridge) road, or null for the generic cobra rule
 //   streets.featureLamps            [{ road, style, step = 28 }] extra lamp standards along those roads (split carriageways)
 //   streets.boulevard(name, road)   car-free kerbs (no parked cars / meters / cleaning signs), dense furniture + cafés
+//   streets.startClearance          optional kerb parking setback around the named start points (metres)
 //   streets.promenade(name, road)   dense bins / bollards / benches
 //   streets.utilityPoles(name, road) false = wiring underground on that residential street (default true)
 //   signStyle                       Furniture.js buildSignAtlas style (posters, manhole text, blade colours)
@@ -37,12 +38,14 @@
 //   lots                            car parks laid out in bays (MapWorld world.lots): the kit's lot lights stand on their
 //                                   head lines, its dumpsters and bins off their bays and aisles
 //   plant                           [[x, z, park kind]]: trees for the bare ground (Verge.js, standard section 8)
+//   covers                          false: no manhole or storm-drain decals (RoadPieces.js places covers and inlets)
 import * as THREE from 'three';
 import { RBIT, samplePolyline } from './RoadNetwork.js';
 import { pointInPoly, ringBounds, signedArea, mulberry32, hashStr, clamp } from './geom.js';
 import { buildTreeMeshes } from './Vegetation.js';
 import { BRIDGE, PARK_CLEAR } from './standard.js';
 import { SegmentHash } from '../physics/spatial.js';
+import { releaseArray } from '../core/arrays.js';
 import { NearestLights } from '../render/NearestLights.js';
 import { makeVehicleGeometry, VEHICLE_SPECS, pickVehicleColor, createVehicleMaterial, PartBuilder } from './Vehicles.js';
 import {
@@ -95,13 +98,45 @@ function distToInt(ints, s) {
 function lineDist(P, x, z) {
   let best = Infinity;
   for (let i = 0; i + 1 < P.length; i++) {
-    const [ax, az] = P[i], dx = P[i + 1][0] - ax, dz = P[i + 1][1] - az, t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1), 0, 1);
-    best = Math.min(best, Math.hypot(ax + dx * t - x, az + dz * t - z));
+    const A = P[i], B = P[i + 1], ax = A[0], az = A[1], dx = B[0] - ax, dz = B[1] - az;
+    const t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1), 0, 1);
+    const rx = ax + dx * t - x, rz = az + dz * t - z;
+    if (Math.abs(rx) >= best || Math.abs(rz) >= best) continue;
+    best = Math.min(best, Math.hypot(rx, rz));
   }
   return best;
 }
 
 const POINT_LIGHTS = 8; // real lamp PointLights (see header)
+
+// The panel shader clips individual signs exactly at uCull. On large maps avoid submitting the
+// whole city's vertices first. Keep nearby panels together in the existing buffers and only
+// upload the drawn prefix. The guard band covers the camera travel between culling updates.
+function nearbyPanels(mesh, cam) {
+  const m = mesh.instanceMatrix, a = m.array, u = mesh.geometry.attributes;
+  const limit = (mesh.material.userData.u.uCull.value + 24) ** 2;
+  const attrs = [m, u.aUvA, u.aUvB, u.aGlow];
+  let count = 0, changed = false;
+  for (let i = 0; i < m.count; i++) {
+    if ((a[16 * i + 12] - cam.x) ** 2 + (a[16 * i + 14] - cam.z) ** 2 > limit) continue;
+    if (i !== count) {
+      for (const { array, itemSize: n } of attrs) {
+        for (let j = 0; j < n; j++) {
+          const src = i * n + j, dst = count * n + j;
+          const v = array[dst]; array[dst] = array[src]; array[src] = v;
+        }
+      }
+      changed = true;
+    }
+    count++;
+  }
+  if (count && (changed || count > mesh.count)) for (const attr of attrs) {
+    attr.clearUpdateRanges();
+    attr.addUpdateRange(0, count * attr.itemSize);
+    attr.needsUpdate = true;
+  }
+  mesh.count = count;
+}
 const SHELTER_BOX = { min: [-2.1, 0, -0.78], max: [2.1, 2.7, 0.78] }; // the plain bus shelter's collider (pieceColliders)
 const PLANTER_BOX = { min: [-0.7, 0, -0.3], max: [0.7, 0.62, 0.3] }; // a sidewalk planter's, along the street (one box round it turned reached 0.27 m into Park Avenue's tunnel road)
 const KERB_REACH = 0.2; // m a furniture collider may reach over the kerb: what a box round a turned piece bulges (standard 1.11)
@@ -176,7 +211,9 @@ class FurnitureSet {
 const roadRule = (v, dflt) => (typeof v === 'function' ? v : v instanceof RegExp ? (name) => v.test(name) : () => dflt);
 
 export class Props {
-  constructor({ net, raster, colliders, data, isLand, groundAt, seed = 7, streets = null, signStyle = null, trees = null, lights = null, skipLamps = null, reach = 1, lensReach = 0, kit = null, city = null, lots = null, plant = null }) {
+  constructor({ net, raster, colliders, data, isLand, groundAt, seed = 7, streets = null, signStyle = null, trees = null, lights = null, skipLamps = null, reach = 1, lensReach = 0, kit = null, city = null, lots = null, plant = null, covers = true, reserve = null }) {
+    this.reserve = reserve;
+    this.covers = covers; // false: no manhole or storm-drain decals (MapWorld: RoadPieces.js places covers and inlets)
     this.kit = kit; this.city = city; this.look = kit ? streetLook(city) : {}; // the city's look with the kit (StreetKit.js LOOKS)
     this.lots = lots || []; // car parks laid out in bays (MapWorld world.lots, Ground.js layoutLot): the kit's lot pieces keep off them
     this.net = net; this.raster = raster; this.colliders = colliders; this.data = data; this.isLand = isLand;
@@ -187,16 +224,18 @@ export class Props {
       lampStyle: typeof S.lampStyle === 'function' ? S.lampStyle : () => null,
       featureLamps: (S.featureLamps || []).filter((f) => f && f.road && f.style),
       boulevard: roadRule(S.boulevard, false), promenade: roadRule(S.promenade, false), utilityPoles: roadRule(S.utilityPoles, true),
+      parkingMeters: roadRule(S.parkingMeters, true),
+      startClearance: Math.max(0, S.startClearance || 0),
     };
     this.signStyle = signStyle; this.treeOpts = { ...trees, reach }; this.plant = plant || [];
     this.reach = reach; // furniture, sign, decal and parked-car near distances times this (MapWorld `reach`)
     this.lensReach = lensReach;
-    this.lightOpts = lights && lights.clustered ? lights : null;
+    this.lightOpts = lights;
     this.skipLamps = skipLamps || (() => false);
     this.rnd = mulberry32(seed);
     this.group = new THREE.Group();
     this.group.name = 'props';
-    this.lampHeads = [];      // [x,y,z]
+    this.lampHeads = [];      // [x,y,z,gain?], relative to a 260 cd street lamp
     this.signals = [];        // {heads:[{idx:[r,y,g], group}], peds:[{idx, group}], offset, state}
     this.pointLights = [];
     this._cull = new LevelClock(kit ? 0.25 : 0.5, kit ? 4 : 6); // throttles updateCulling to camera movement
@@ -572,8 +611,14 @@ export class Props {
       T.push([x, z, s, rnd(), kind, ctx]);
       return true;
     };
-    // a tree point is [x, z] or [x, z, park kind] (e.g. 'wood': it takes that park's species mix)
-    for (const p of this.data.trees || []) if (p) tryAdd(p[0], p[1], 0.8 + rnd() * 0.5, 2.5, 'osm', { road: null, park: p[2] });
+    // Authored beds use the same map coordinates as trees. Leave them
+    // out of the tree spacing and species draws so nearby trees keep their identity.
+    const shrubs = [];
+    for (const p of this.data.trees || []) if (p) {
+      if (p[2] === 'shrub') {
+        if (this.rasterFree(p[0], p[1], .7, blocked | RBIT.SIDEWALK)) shrubs.push(p);
+      } else tryAdd(p[0], p[1], 0.8 + rnd() * 0.5, 2.5, 'osm', { road: null, park: p[2] });
+    }
     // street trees
     for (const R of this.net.list) {
       const st = R.st;
@@ -612,7 +657,7 @@ export class Props {
     for (const [x, z, k] of this.plant) tryAdd(x, z, 0.75 + rnd() * 0.6, k === 'wood' ? 3 : 5, 'park', { park: k });
     // ---- rendering is delegated to trees.js (species, LOD, wind); placement stays here
     const placements = T.map(([x, z, s, hue, kind, ctx]) => ({ x, z, s, hue, kind, ctx }));
-    this.trees = buildTreeMeshes(placements, { ...this.treeOpts, groundAt: this.gy, colliders: this.colliders, seed: 1234 });
+    this.trees = buildTreeMeshes(placements, { ...this.treeOpts, shrubs, groundAt: this.gy, colliders: this.colliders, seed: 1234 });
     this.counts.trees = this.trees.count;
     if (this.trees.group) this.group.add(this.trees.group);
   }
@@ -648,10 +693,25 @@ export class Props {
           if (this.grid.near(px, pz, 2.5)) continue;
           const sq = Math.floor(px / 256) * 65536 + Math.floor(pz / 256), m = per.get(sq) || 0;
           if (m >= PARK_CAP) continue;
+          // Keep room for the opening camera on either flank of the car.
+          // Apply the rule at every start, independent of which one was used.
+          const clear = this.streets.startClearance;
+          if (clear && this.data.starts?.some(({p}) => p && (px-p[0])**2 + (pz-p[1])**2 < clear*clear)) continue;
           per.set(sq, m + 1);
           const fwd = st.oneway || side > 0 ? 1 : -1;
           C.push([px, pz, dx * fwd, dz * fwd]);
         }
+      }
+    }
+    // Occupied stalls share the kerbside fleet, grades, LODs and collision
+    // shapes. Keep their random choices independent of the street furniture.
+    const curb = C.length, lotRandom = mulberry32(this.seed ^ 0x74ab);
+    for (const lot of this.data.parking || []) {
+      if (!Array.isArray(lot?.cars)) continue;
+      for (const car of lot.cars) {
+        if (!Array.isArray(car) || car.length !== 4 || !car.every(Number.isFinite)) continue;
+        const [x, z, fx, fz] = car, length = Math.hypot(fx, fz);
+        if (length > 1e-6 && Number.isFinite(length)) C.push([x, z, fx / length, fz / length]);
       }
     }
     const n = C.length;
@@ -672,7 +732,8 @@ export class Props {
     // typeNames: type index -> vehicle type (read by Traffic's opt-in HD swap of the nearest parked cars)
     const P = this.parked = { mesh: cars, ids: new Int32Array(n), type: new Uint8Array(n), x: new Float32Array(n), y: new Float32Array(n), z: new Float32Array(n), st: new Int8Array(n).fill(-2), gids, typeNames: types };
     C.forEach(([x, z, fx, fz], i) => {
-      let r = rnd() * wsum, ti = 0; while (ti < PARKED.length - 1 && r > PARKED[ti][1]) { r -= PARKED[ti][1]; ti++; }
+      const random = i < curb ? rnd : lotRandom;
+      let r = random() * wsum, ti = 0; while (ti < PARKED.length - 1 && r > PARKED[ti][1]) { r -= PARKED[ti][1]; ti++; }
       const spec = VEHICLE_SPECS[types[ti]];
       const yaw = yawNegZ(fx, fz);
       // sit on the street, pitched to its grade (nose up when the street climbs ahead)
@@ -683,7 +744,7 @@ export class Props {
       const id = cars.addInstance(gids[ti][1]);
       cars.setMatrixAt(id, _m);
       const kind = types[ti] === 'taxi' ? 'taxi' : types[ti].startsWith('police') ? 'police' : 'car';
-      cars.setColorAt(id, pickVehicleColor(rnd, kind, col));
+      cars.setColorAt(id, pickVehicleColor(random, kind, col));
       P.ids[i] = id; P.type[i] = ti; P.x[i] = x; P.y[i] = y; P.z[i] = z;
       // colliders: a car parked at an angle to the axes is reported as thin AABB slices along its length, each short
       // enough to bulge no more than 0.2 m past the car's side (a slice of length sl bulges afx * afz * sl: three
@@ -707,6 +768,7 @@ export class Props {
   /** Free sidewalk spot: not on a road / driveway / water, rb m square off the carriageway, clear of buildings and other props. */
   spot(x, z, rb = 0.4, gap = 0.8, walk = true) {
     if (!Number.isFinite(x) || !Number.isFinite(z)) return false;
+    if (this.reserve && this.reserve(x, z, rb)) return false;
     const r = this.raster;
     if (r) {
       if (r.get(x, z) & (RBIT.ROAD | RBIT.SERVICE | RBIT.WATER)) return false;
@@ -739,6 +801,7 @@ export class Props {
   }
   collide(x, y, z, hx, hz, h, kind = 3) { this.colliders.add(x - hx, y - 0.2, x + hx, y + h, z - hz, z + hz, kind); }
   decal(x, z, yaw, w, h, key) {
+    if (!this.covers && (key === 'manhole' || key === 'drain')) return;
     const e = 0.6, gx = (this.gy(x + e, z) - this.gy(x - e, z)) / (2 * e), gz = (this.gy(x, z + e) - this.gy(x, z - e)) / (2 * e);
     this.decals.push({ x, y: this.gy(x, z) + 0.05 + 0.012, z, yaw, w, h, a: key, nrm: [-gx, 1, -gz] });
   }
@@ -832,7 +895,10 @@ export class Props {
         if (drivable && commercial && sw > 0) {
           for (const dir of st.oneway ? [1] : [1, -1]) {
             const s = it.s + dir * (it.r + 16); if (s < 2 || s > L - 2) continue;
-            const p = at(R, s, dir * (hw + 0.55));
+            let p = at(R, s, dir * (hw + 0.55));
+            // If a reserved entrance occupies the usual position, keep the speed sign on this
+            // approach, a few metres earlier. It still has to pass the same spot test.
+            if (this.reserve?.(p.x, p.z, 0.3)) p = at(R, s - 3.6 * dir, dir * (hw + 0.55));
             if (speeds.some((q) => q.name === name && (q.x - p.x) ** 2 + (q.z - p.z) ** 2 < 380 * 380 && q.dx * p.dx * dir + q.dz * p.dz * dir > 0.5)) continue;
             if (!this.spot(p.x, p.z, 0.3, 0.6)) continue;
             this.sign(p.x, this.baseY(p.x, p.z), p.z, rk >= 3 ? 'speed30' : 'speed25', yawFace(-p.dx * dir, -p.dz * dir), 0.6, 0.75, 2.2);
@@ -916,7 +982,7 @@ export class Props {
       }
       for (const side of [-1, 1]) {
         // parking meters, one per stall on commercial parking lanes
-        if (/^(secondary|tertiary)$/.test(st.base) && st.parkW > 0 && !blvd) {
+        if (/^(secondary|tertiary)$/.test(st.base) && st.parkW > 0 && !blvd && this.streets.parkingMeters(name, R)) {
           for (let s = 11.15; s < L - 5; s += 6.3) {
             const [di, ri] = distToInt(R.ints, s);
             if (di < ri + 7.5 || rnd() > 0.6) continue;
@@ -1067,6 +1133,9 @@ export class Props {
     const [di, ri] = distToInt(R.ints, s);
     if (di < ri + hl + 1) return;
     const ends = [at(R, s - hl, dir * lat), at(R, s + hl, dir * lat)];
+    // A six-metre roof can obstruct a reserved entrance or a sign even
+    // when the stop's centre is clear of the approach.
+    if (this.reserve && [p, ...ends].some(q => this.reserve(q.x, q.z, 1.4))) return;
     const y = Math.min(this.baseY(p.x, p.z), ...ends.map((q) => this.baseY(q.x, q.z))); // legs reach the low end
     const yaw = yawNegZ(dir * p.dz, -dir * p.dx); // open side (local -Z) toward the kerb
     const box = big ? this.kit.pieces.transitShelter.meta : SHELTER_BOX;
@@ -1176,20 +1245,42 @@ export class Props {
       const P = K && K[type];
       entries.push({ type, geo: P ? P.geo : [makeFurnitureGeometry(type)], clear: P ? P.clear : [], paint: P ? P.paint : null, list, cull: P ? kitCull(type, P.meta, this.reach) : (CULL[type] || 300) * this.reach });
     }
+    // Each wire geometry belongs to this batch alone. Its Float32
+    // attributes no longer need the builder's double-precision arrays.
+    const wires = new Set();
     for (const [key, B] of this.wireChunks) {
       const geo = B.build('furniture');
+      B.release();
+      wires.add(geo);
       const c = geo.boundingSphere.center;
       entries.push({ type: 'wire:' + key, geo: [geo], clear: [], list: [{ x: c.x, y: c.y, z: c.z, yaw: 0, o: { identity: true } }], cull: 700 + geo.boundingSphere.radius });
     }
-    this.wireChunks.clear(); // their growable Float64 buffers (28 MB on Atlanta): the batch below copies the wires
+    this.wireChunks.clear();
     // the kit's geometries are indexed: the procedural ones beside them get an index too (BatchedMesh: all or none)
-    const indexed = (g) => { if (!K || !g || g.index) return g; const h = g.clone(); h.setIndex([...Array(g.attributes.position.count).keys()]); h.userData = g.userData; return h; };
+    const indexed = (g) => {
+      if (!K || !g || g.index) return g;
+      const h = wires.has(g) ? g : g.clone();
+      const count = g.attributes.position.count;
+      const seq = count > 65535 ? new Uint32Array(count) : new Uint16Array(count);
+      for (let i = 0; i < count; i++) seq[i] = i;
+      h.setIndex(new THREE.BufferAttribute(seq, 1));
+      h.userData = g.userData;
+      return h;
+    };
     for (const e of entries) e.geo = e.geo.map(indexed);
     const make = (geos, n, mat, name) => {
       const ids = new Map(); let V = 0, I = 0;
       for (const g of geos) if (g && !ids.has(g)) { ids.set(g, -1); V += g.attributes.position.count; I += g.index ? g.index.count : 0; }
       const bm = new CulledBatchedMesh(n, V, I || V, mat);
       for (const g of ids.keys()) ids.set(g, bm.addGeometry(g));
+      // Resolve even the far-off pieces' bounds before trimMemory drops
+      // the batch's private arrays. LOD changes swap ids, never geometry.
+      const box = new THREE.Box3(), sphere = new THREE.Sphere();
+      for (const id of ids.values()) {
+        bm.getBoundingBoxAt(id, box);
+        bm.getBoundingSphereAt(id, sphere);
+      }
+      bm.geometry.userData.ownArrays = true;
       bm.name = name; bm.frustumCulled = false;
       this.group.add(bm);
       return { bm, gid: (g) => (g ? ids.get(g) : -1) };
@@ -1231,6 +1322,12 @@ export class Props {
       // vis: the level drawn (0 near, 1 mid, 2 far; -1 hidden; -2 not yet set)
       this.furniture = { mesh: bm, ids, cx, cy, cz, r2, vis: new Int8Array(maxI).fill(-2), n: maxI, ty, lv, glass: see && see.bm, cid };
       this.counts.furnitureInstances = maxI; this.counts.furnitureTris = tris;
+    }
+    // addGeometry copied the spans. Keep the shared kit and furniture
+    // geometries intact for other maps and the next detail level.
+    for (const g of wires) {
+      for (const a of Object.values(g.attributes)) releaseArray(a.array);
+      if (g.index) releaseArray(g.index.array);
     }
     this.counts.furniture = counts;
 
@@ -1285,7 +1382,8 @@ export class Props {
     const L = this.lightOpts; // clustered: no PointLights, lamps within clusteredRange go to the cluster list
     this.lightPool = new NearestLights({
       count: POINT_LIGHTS, color: 0xffc98a, distance: 48, decay: 2, parent: this.group, yOffset: -0.35, name: 'lamp-light',
-      ...(L ? { mode: 'clustered', clustered: L.clustered, clusteredRange: L.clusteredRange, clusteredFade: L.clusteredFade } : null),
+      poolSpot: L?.poolSpot,
+      ...(L?.clustered ? { mode: 'clustered', clustered: L.clustered, clusteredRange: L.clusteredRange, clusteredFade: L.clusteredFade } : null),
     });
     this.pointLights = this.lightPool.lights;
     this._lampN = -1;
@@ -1294,6 +1392,7 @@ export class Props {
   /** Distance culling and the kit's levels of the furniture instances + parked-car LOD (throttled to camera movement). */
   updateCulling(dt, cam) {
     if (!this._cull.due(dt, cam)) return;
+    if (this.panelMesh && this.panelMesh.instanceMatrix.count > 1024) nearbyPanels(this.panelMesh, cam);
     const F = this.furniture;
     if (F) {
       const { mesh, ids, cx, cy, cz, r2, vis, n, ty, lv, glass, cid } = F, n1 = LOD.near ** 2, n2 = LOD.mid ** 2;

@@ -25,6 +25,21 @@ const missing = [...named].filter((n) => !kit.pieces[n] || !kit.pieces[n].mid);
 check(`every piece the rules name has a mid level (${named.size})`, !missing.length, missing.join(' '));
 check('every ground-floor use is one the rules know', ['retail', 'office', 'apartments', 'industrial'].every((t) => kitUse({ cat: 'office' }, t)));
 
+{
+  // Clearance over a low building under a viaduct belongs to the road deck.
+  const facility = { p: [[0, 0], [35, 0], [35, 31], [0, 31]], h: 9.7, t: 'industrial' };
+  const countUnits = blocked => {
+    let units = 0;
+    const B = new BuildingBuilder({ minX: -5, maxX: 40, minZ: -5, maxZ: 40 }, {
+      groundAt: () => 3, roofKit: { hvac: () => { units++; } },
+      roofBlocked: (x, z, y, r) => blocked && Math.abs(y - 12.7) < 0.001 && r > 0,
+    });
+    B.add({ ...facility }, mulberry32(851));
+    return units;
+  };
+  check('air handlers fit an open roof but stay clear of the viaduct', countUnits(false) > 0 && countUnits(true) === 0);
+}
+
 // ---- a street of buildings: 40 blocks of ten kinds along z = 0, the street at z < 0
 const TYPES = [['retail', 8, ''], ['commercial', 14, 'brick'], ['office', 42, ''], ['apartments', 16, ''], ['industrial', 9, ''], ['parking', 12, ''], ['yes', 20, 'brick'], ['office', 24, ''], ['hotel', 30, 'stone'], ['house', 9, '']];
 const blocks = Array.from({ length: 40 }, (_, i) => { const [t, h, m] = TYPES[i % TYPES.length], x0 = i * 26, w = 14 + (i % 3) * 4; return { p: [[x0, 0], [x0 + w, 0], [x0 + w, 18], [x0, 18]], h: h + (i % 4), t, m, n: `b${i}`, x0, w }; });
@@ -139,6 +154,19 @@ check('kit on: every relief vertex the kit hides has a piece at its anchor', hid
     bounds: region, _bopts: bopts, data: { buildings: list }, _footprints: fps, mat: { facadeSet: createFacadeMaterials({}, {}, { relief: true }) }, _localizeBuildings() {},
     buildingKit: { plans: new Map(), add(k, plan) { this.plans.set(k, plan); }, remove(k) { this.plans.delete(k); } }, colliders: { add: (...b) => added.push(b) }, _kitPlan: MapWorld.prototype._kitPlan,
   };
+  // The large map drops the derived footprints once its colliders and skyline are built.
+  // The next streamed tile must still assign its detailed buildings to the same cells.
+  const visit = (cached) => {
+    const world = { ...W, _footprints: cached, _tileAttach(t, out, cells) {
+      return { ...t.stats, cells: [...cells], bytes: out.bytes };
+    } };
+    const build = MapWorld.prototype._tileBuild.call(world, { ids: list.map((_, i) => i) });
+    let part; do part = build.next(); while (!part.done);
+    return part.value.attach();
+  };
+  const warm = visit(fps), fresh = visit(null);
+  check('streamed buildings: identical geometry counts and cell membership without cached footprints',
+    warm.tris > 0 && warm.detailed > 0 && JSON.stringify(warm) === JSON.stringify(fresh));
   const tiles = [ids, [si]].map((part) => {
     const parent = { detailedByCell: new Map([[key, part]]), lods: new Map([[key, { lod: new THREE.LOD(), far: new THREE.Object3D() }]]) };
     const c = { parent, cellKey: key }, g = MapWorld.prototype._detailBuild.call(W, c);

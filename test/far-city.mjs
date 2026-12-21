@@ -10,6 +10,7 @@ import { RoadNetwork } from '../src/world/RoadNetwork.js';
 import { TrafficSim } from '../src/world/TrafficSim.js';
 import { FarBuildings, enclosingRect } from '../src/world/FarBuildings.js';
 import { FarTraffic } from '../src/world/FarTraffic.js';
+import { Traffic } from '../src/world/Traffic.js';
 
 let failures = 0;
 const check = (name, ok, detail = '') => { if (!ok) failures++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`); };
@@ -56,6 +57,30 @@ const near = (a, b, t) => Math.abs(a - b) <= t;
   check('far boxes: a freed tile shows them again as they were', M.elements[13] === 1 && FB.counts.hidden === 0);
   FB.show([0], true);
   check('far boxes: showing a shown box changes nothing', FB.counts.hidden === 0);
+
+  const cut = new FarBuildings({ cell: 1000, trim: true });
+  for (let j = 0; j < 4; j++) cut.add(j, fp(50 + j * 200, 30, 40), [.6, .4, .3], 'block');
+  const row = cut.build().children[0], cam = new THREE.PerspectiveCamera(45, 1, 1, 250);
+  row.position.set(-3200, 0, -5300);
+  row.updateMatrixWorld();
+  const draw = x => {
+    cam.position.set(x - 3200, 8, -5150); cam.updateMatrixWorld();
+    row.onBeforeRender(null, null, cam);
+    const n = row.count;
+    row.onAfterRender();
+    return n;
+  };
+  const matrices = row.instanceMatrix.array.slice(), colors = row.instanceColor.array.slice();
+  check('far boxes: keep original instance IDs when the visible building is in the middle',
+    draw(250) === 2 && draw(450) === 3 && draw(650) === 4 && draw(900) === 0 && row.count === 4);
+  cut.show([1, 2], false);
+  check('far boxes: skip an entire hidden row and retain the other slots', draw(250) === 0 && draw(650) === 4);
+  cut.show([2], true);
+  check('far boxes: reopening part of a row preserves its remaining restore copy', draw(450) === 3 && draw(250) === 0);
+  cut.show([1], true);
+  check('far boxes: daytime and nighttime use unchanged positions, order and tints after streaming',
+    !row.userData.full && draw(250) === 2 && matrices.every((v, i) => row.instanceMatrix.array[i] === v) &&
+    colors.every((v, i) => row.instanceColor.array[i] === v));
 }
 
 // ---- the far cars
@@ -93,6 +118,18 @@ function drive(sim, opts, label, steps = 600, cam = new THREE.Vector3(0, 2, 0)) 
   let behind = 0; for (let k = 0; k < F.drawn; k++) if (F.pos[k * 3 + 2] > 3) behind++;
   check('fixture freeway: the frustum culls', behind === 0 && F.drawn > 0, `${F.drawn} drawn, ${behind} outside`);
   const seen = F.inView(() => true, 0, 0);
+  const ref = new FarTraffic({ sim, spacing: 60 }), second = new FarTraffic({ sim, spacing: 60 });
+  const host = new Traffic();
+  host._sim = sim; host.mode = 'worker'; host.far = second;
+  host.snap = sim.writePoses(new Float32Array(sim.vehicles.length * 9));
+  host.trimWorkerGraph();
+  check('worker: compact host keeps vehicle slots and releases the lane graph', host.vehicles === sim.vehicles && !host._sim.lanes.length);
+  const origin = new THREE.Vector3(0, 2, 0);
+  for (let i = 0; i < 600; i++) { ref.update(0.1, origin, null); second.update(0.1, origin, null); }
+  check('worker: detached freeway paths draw exactly the same cars', second.drawn === ref.drawn && second.pos.every((v,i) => v === ref.pos[i]));
+  const rebuilt = host.sim.writePoses(new Float32Array(host.snap.length));
+  check('worker: an inspector can recover all lanes and original poses', host.lanes.length === sim.lanes.length &&
+    rebuilt.every((v,i) => v === host.snap[i]));
   check('fixture freeway: inView counts the drawn cars by distance', seen.bands.reduce((a, b) => a + b, 0) === F.drawn && seen.farthest <= 900);
 }
 {

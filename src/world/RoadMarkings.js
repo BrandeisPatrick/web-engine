@@ -16,7 +16,7 @@
 //   junction = turns (1 left, 2 straight, 4 right) + 8 x control (1 stop bar, 2 yield line) + 32 x (box index + 1)
 //   street   = bus lane (1) + 2 x crosswalk (0 continental, 1 ladder, 2 lines)
 import * as THREE from 'three';
-import { RANK, MARKING } from './standard.js';
+import { RANK, MARKING, SURFACE } from './standard.js';
 
 /** Marking styles by city: crosswalk on main streets (trunk, primary, secondary) and on the rest; bus lanes; box hatching. */
 export const MARKING_STYLES = {
@@ -242,7 +242,8 @@ export const MARK_SURFACE = /* glsl */`
     if (conc < 0.5 && box > 0.0) {
       vec2 cc = vec2(floor(s / 13.0), lane);
       float hc = rHash(cc + vec2(hw * 0.31, 17.0)), aaC = max(fw, fwx) * 0.7 + 0.003;
-      if (hc < 0.2 && inLanes > 0.5) {
+#ifndef ROAD_RELIEF
+      if (hc < 0.2 && inLanes > 0.5) { // (with the relief the covers are placed pieces: RoadPieces.js)
         float man = step(hc, 0.07), rr = man > 0.5 ? 0.38 : 0.16;
         vec2 cp = vec2((cc.x + 0.2 + 0.6 * rHash(cc + 3.7)) * 13.0, (floor(lx / lw) + 0.5 + (rHash(cc + 9.1) - 0.5) * 0.6) * lw);
         vec2 dc = vec2(s - cp.x, lx - cp.y);
@@ -255,6 +256,7 @@ export const MARK_SURFACE = /* glsl */`
         rMetal = max(rMetal, 0.35 * lid); rRough *= 1.0 - 0.35 * lid - 0.2 * rim;
         rH += lid * (1.2 * grid - 1.0 * (1.0 - smoothstep(rr - 0.03, rr, d))) - 0.8 * sq;
       }
+#endif
       float tcI = floor(s / 50.0), ht = rHash(vec2(tcI, hw * 0.53 + 29.0));
       if (ht < 0.2) {
         float t0 = (tcI + 0.15 + 0.7 * rHash(vec2(tcI, 31.0))) * 50.0, tw = 0.8 + 0.6 * rHash(vec2(tcI, 37.0)), hs2 = rHash(vec2(tcI, 41.0));
@@ -264,6 +266,9 @@ export const MARK_SURFACE = /* glsl */`
         diffuseColor.rgb *= 1.0 - inT * (0.18 + 0.12 * rHash(vec2(tcI, 47.0)));
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.015), 0.6 * seam);
         rRough *= 1.0 - 0.15 * inT - 0.3 * seam;
+#ifdef ROAD_RELIEF
+        rH += ${SURFACE.lip.cut.toFixed(1)} * inT * rBand(u, 0.0, tw, max(aaS, 0.02)); // the cut has sunk (RoadRelief.js)
+#endif
       }
       vec2 sc = vec2(floor(s / 25.0), lane);
       if (inLanes > 0.5 && rHash(sc + vec2(hw * 0.7, 53.0)) < 0.3) {

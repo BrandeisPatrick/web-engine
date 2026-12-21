@@ -6,9 +6,10 @@
 // difference of e and its one-frame flashes are the flashing a player sees that a well-filtered frame does not have.
 //   node test/browser/flicker-move.mjs [--page=nyc-night] [--t=noon] [--quality=desktop] [--paths=drive,turn]
 //     [--frames=48] [--k=32] [--scale=1] [--step=0.87] [--raw] [--win=0] [--holdgrade] [--set=postfx.bloom:false,...]
-//     [--query=nobuildingkit&...] [--out=dir]
+//     [--query=nobuildingkit&...] [--pose=name] [--out=dir]
 // --raw: no reference (mobile tier, no TAA): the second difference of the live frames themselves (motion included).
 // --step=s: renderScale steps from --scale to s halfway along the path (adaptive resolution).
+// --pose: start every path from this bench pose instead of its own (Atlanta's `skyline`: the drive on the freeway).
 import fs from 'node:fs';
 import path from 'node:path';
 import { startVite, resolvePage, launchChrome, watchErrors, loadSample, parseArgs, formatTable } from './playwright.config.mjs';
@@ -157,7 +158,7 @@ try {
       P.set('renderScale', 1);
       const s = cnt * n;
       return { path: name, pose, d2e: sumE / s, d2x: sumX / s, flE: 1e4 * flE / s, d2live: sumL / s, flLive: 1e4 * flL / s, d2ref: sumR / s, d2xw: sumXw / Math.max(1, cntW), flEw: 1e4 * flEw / Math.max(1, cntW), winShare: cntW / s, url, strip };
-    }, { name, pose: POSE[name], o: opt });
+    }, { name, pose: args.pose || POSE[name], o: opt });
     if (out && r.url) fs.writeFileSync(path.join(out, `move-${PAGE}${args.t ? `-${args.t}` : ''}-${name}${opt.step ? `-step${opt.step}` : ''}${opt.raw ? '-raw' : ''}${args.tag ? `-${args.tag}` : ''}.png`), Buffer.from(r.url.slice(r.url.indexOf(',') + 1), 'base64'));
     if (out && r.strip) fs.writeFileSync(path.join(out, `strip-${PAGE}-${name}${args.tag ? `-${args.tag}` : ''}.png`), Buffer.from(r.strip.slice(r.strip.indexOf(',') + 1), 'base64'));
     rows.push({ page: PAGE + (args.t ? `/${args.t}` : ''), path: r.path, pose: r.pose, 'd2 excess': r.d2x.toFixed(3), 'windows: d2 excess': r.d2xw.toFixed(3), 'windows: flashes': r.flEw.toFixed(1), 'windows: % px': (100 * r.winShare).toFixed(1), 'flashes not in ref': r.flE.toFixed(1), 'd2 err': r.d2e.toFixed(3), 'd2 live': r.d2live.toFixed(3), 'flashes live': r.flLive.toFixed(1), 'd2 ref': r.d2ref.toFixed(3) });

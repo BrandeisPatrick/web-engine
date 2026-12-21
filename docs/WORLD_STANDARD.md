@@ -314,7 +314,12 @@ A bridge is a road that passes over something. That is the whole definition, and
    The reason: on flat ground rule 1b puts a city's sunken freeway on a viaduct, the opposite of the real city.
    - The freeway's surface is the street's clear height plus the street deck's depth below the ground (6.2 m).
      It stays level between crossings and climbs out at no more than 6 % only where the map says it returns to
-     the ground: where it meets a street at grade, or its own bridge. Where its lowered way ends with nothing
+     the ground: where it meets a street at grade, or its own bridge. Its own bridge is a deck over every street it
+     crosses, even where the map's bridge tag starts a few metres short of the street: the tag's end is no ramp's
+     foot on that street, and no freeway bridge lies on the ground with a street through it (the southbound
+     Connector over Auburn and Edgewood avenues did; test/world-bridges.mjs fails on it, and lists the two at-grade
+     crossings the cutting cannot climb to in time: John Wesley Dobbs Avenue and Leonard Tate Street). A deck's own
+     paving past its mitred end is no ground for its barriers' end. Where its lowered way ends with nothing
      going on from it (the map's edge), the cutting runs open through the end. A roof over it never makes a step.
    - A cutting is a hole with a footprint. Every drivable road crossing it that is not itself lowered is carried
      across on a flat deck at its own ground height, whether the map tags it bridge or not; the deck reaches 3 m
@@ -471,6 +476,15 @@ A bridge is a road that passes over something. That is the whole definition, and
    tall (on the median barrier's line, or within 3 m of a paved edge), else on a low plinth; columns and crash wall
    have colliders. Where no such ground lies under a span, the span stays as it is and is listed
    (test/world-bridges.mjs prints them).
+
+   **6c. A freeway's viaduct reads as a bridge from the street under it** (`roads.viaduct`, `VIADUCT` in
+   `standard.js`; Atlanta's `?pilot` turns it on for every Atlanta freeway, docs/PILOT.md). Under a freeway's deck
+   (1.6 m deep): a 0.45 m slab on girders 2.7 m apart, 0.5 m wide, down to the deck's depth; the piers are bents, a
+   cap beam 1.8 m wide and 1.2 m deep across the deck's whole width under the girders, on one 1.2 m column, or three
+   on a deck over 20 m wide; where the deck's underside stands less than 4.5 m over the ground at both ends of a
+   stretch (the approach), its sides are walls from the ground up (an abutment fill between retaining walls), and a
+   face closes each end where the walls start. Without the switch the underside stays one flat quad on rule 6's
+   piers.
 7. **Nothing stands in a deck.** No tree, lamp, sign or building rises through a deck or stands on the
    carriageway under it. A tree under a deck is removed; a lamp moves to the deck's edge; a traffic signal whose
    7 m mast or arm a road deck passes low over stands on a 4.7 m pedestal pole instead (`Props.buildSignals`).
@@ -578,9 +592,21 @@ What stands on and beside a freeway, placed by `src/world/Roadside.js` from the 
    than 300 m radius, on the outside where no rail stands (desktop tier only).
 9. **Not placed:** noise walls (no rule found that the map supports), manhole covers and drain grates (the road
    shader's job).
-10. **Collision.** Barrier and guardrail runs are long thin static boxes along the run (axis-aligned, so a diagonal
-    run is a staircase within 0.5 m of the line; a guardrail's steps stand back from the road by what their corners stick
-    out, so its road side is the rail's); gantry towers and light poles are a box each.
+10. **Dressed signs and light** (`roadside: { dressed: true }`; Atlanta's `?pilot`, every Atlanta freeway):
+    - an exit direction sign over the exit lane 10 m before each gore's start, from the same kit as rule 5's gantry
+      (tried 15 and 30 m earlier, else none); its panel names the street the ramp leads to, "EXIT" and an arrow;
+    - on the fascia of every street bridge over a main carriageway, facing the oncoming traffic: the next exit within
+      1,200 m on its side of the road, the freeway's name and compass direction over the through lanes, and the
+      bridge's street on a smaller panel at the left, as far as the carriageway is wide enough for each;
+    - the name of each named street a carriageway's deck passes over, on a plain panel standing on the deck's right
+      barrier 40 m before it;
+    - a light pole that cannot stand at its 60 m place is tried 10 and 20 m along each way, so no stretch goes dark for
+      twice the spacing (rule 7).
+    Text only, white on green: no route shields, no logos.
+11. **Collision.** Barrier and guardrail runs use long, thin, axis-aligned boxes. Their steps follow the line
+    within 0.5 m. A guardrail's boxes sit back from the road to keep their corners behind the face of the rail.
+    A median has traffic on both sides. Its boxes stay centered on the barrier and carry the face normal so
+    a sliding car follows the rail. Each light pole and each of the two feet of a gantry tower has its own box.
 
 ## 6. Exits, entrances and the verge
 
@@ -623,14 +649,16 @@ marked, protected and fenced where a car could leave the road.
    - chevron boards every 20 m outside curves sharper than 120 m: the kit's 0.76 x 0.91 m sign, black chevron on
      yellow pointing the way the road turns, no lettering (MUTCD W1-8), 1.6 m beyond the edge or behind the rail;
    - delineator posts every 24 m along both edges wherever no rail, wall, kerb or other paving guides it (MUTCD 3F:
-     delineators along every ramp), desktop tier only, like 5.8's;
+     delineators along every ramp), desktop tier only, like 5.8's; no delineator stands within 1.6 m of a guardrail's
+     line (a rail guides that edge; one stood in front of the island rail's terminal at John Wesley Dobbs Avenue);
    - nothing of it on a deck, in a carriageway, in a junction or across a gore.
 6. **The check** (`test/verge.mjs`, `vergeCheck(path)` in `tools/verge-check.mjs` for any `city.json`): every freeway
    and ramp walked every 4 m, a probe every metre out to 25 m beyond each paved edge (stopped by a building or a
    cutting's wall). It fails when more than 2 m of a step's probes are bare base ground over more than 0.5 % of the
    line, when a street (looking 15 m) has bare ground beside it over more than 0.5 % of its length, when more than 5 %
    of the ramp edges (outside their junctions with streets) have nothing guiding a car within 3 m of the paving and no
-   post within 14 m, or a stretch of that is over 30 m, or an exit's nose has no barrels. New York's guidance is printed, not judged (no kit).
+   post within 14 m, or a stretch of that is over 30 m, or an exit's nose has no barrels, or a delineator stands within
+   1.6 m of a guardrail. New York's guidance is printed, not judged (no kit).
 
 ## 7. The ground where the driver looks
 
@@ -797,3 +825,108 @@ to choose, real-looking but invented), and none copies or parodies a real one.
 
 Built for the four cities (Atlanta 78 places and 67 brands of its own; New York, Chicago and Miami their own names
 and logos beside the shared chains); placed on the shop fronts of the facade kit, the towers and the LED screens.
+
+## 10. The street surface as a shape
+
+The road was a flat plane with a good painted surface. This section gives it depth where a driver's eye rests: the
+metres in front of the car and the gutter beside it. Built by `src/world/RoadRelief.js` (what the road material adds),
+`src/world/RoadPieces.js` (what stands in and lies on the surface) and the walk material's kerb (`Ground.js`),
+figures in `SURFACE` and `PIECES` in `standard.js`. A city turns it on with `roads: { relief: true }` and
+`ground: { worn: true, litter: true }`; Atlanta does for the pilot region (`?pilot`, docs/PILOT.md). Nothing is
+downloaded for it: the relief is one layer drawn on the player's GPU at load, the pieces are made in code, the leaves
+and the grit are one canvas atlas painted at load. The physics keeps its flat road.
+
+The first lesson, from the pictures: at the city's hour the streets lie in the buildings' shade, and under that even
+light a bump in the normal alone does not read. Depth has to be in the colour too (a crack is dark, a pit has a dark
+floor, dirt lies in what has sunk) and in things with an outline of their own.
+
+1. **Lips.** A fresh utility patch stands 6 mm proud, an old one has settled 7 mm, a main's trench along a lane stands
+   5 mm proud between sealed edges, a cut across the road has sunk 6 mm, the asphalt stands 12 mm over the concrete
+   gutter pan. These bend the light and fade out with distance as the road's own relief does.
+2. **Shape.** The street falls 3 % from its crown to the gutters and the pan falls 7 % to the kerb (in the normal: it
+   never fades, a wheel does not feel it). At the kerb's foot the pan is damp in stretches (darker, smoother) and
+   holds silt in others.
+3. **Distress.** One relief layer (2 m square, 512 px, a phone 256: a normal, a height over 32 mm and a pothole field;
+   stones of 2 cm, plucked pits, alligator cracks round blocks of about 15 cm that have settled each its own way) is
+   laid along the road. It shows where a street fails: along the gutter seam in stretches (from the pan out 0.3 to
+   1.35 m), in the wheel paths of an old section in runs, round the edge of an old patch; faintly everywhere, more
+   where the surface is darker with age. Where the seam or a patch edge is worst the cracked blocks have gone: a
+   pothole 30 mm deep, its floor dark and rough, no tyre polish in it. On the detail tier a pothole's floor is found
+   along the view ray (three more reads on its pixels only), so its near wall hides part of it.
+4. **No shimmer.** The layer is read once per pixel, at the mip of the pixel's long side, and not at all once that
+   side is over 10 cm (full under 4 cm): from the chase camera that is the first 12 to 19 m of road on a desktop, 9 to
+   14 m on a phone. `test/browser/flicker-move.mjs` with and without `&norelief` is the check.
+5. **Manhole covers.** A cast-iron lid 0.6 m across with a pattern in relief, in a frame, in a collar of patched
+   asphalt with a sealed edge (round, 1.2 m across; one in three a square of 1.32 m), standing 4 to 14 mm proud. One
+   candidate every 36 m of street, half of them taken: in the middle of a lane (never on a line of paint), 22 m clear
+   of a junction's edge (its crossing, stop bar and arrows). Six junctions in ten have one off their middle, where
+   the sewers meet. With the relief on, these replace the flat covers Props and the road shader drew.
+6. **Valves.** A water valve's lid, 17 cm across in a 0.5 m collar: a candidate each side every 28 m, three in ten
+   taken, 1.2 to 1.7 m in from the kerb or the parked cars (in a bike lane: its middle).
+7. **Kerb inlets.** A grate 0.9 x 0.42 m in the gutter on a damp apron, and over the kerb a concrete hood 1.4 m long
+   and 0.55 m back with a dark throat under its lip. 9 m short of a junction's edge on a kerbed approach, half of the
+   places taken, only where 2.4 m of straight kerb has a sidewalk behind it and no driveway, and not within 3 m of a
+   parked car. Half of the places without an inlet hold grit swept against the kerb (2 x 0.5 m).
+8. **Leaves.** Under every second street tree that stands within 5 m of a kerb: loose leaves over 2 x 1 m of gutter,
+   and for seven in ten of those a drift against the kerb (1.4, 2.4 or 3.6 m long; 0.3 to 0.55 m wide; 25 to 45 mm
+   high at the kerb, a wedge with a ragged edge).
+9. **Each piece is decided by a hash of its own position** (to the decimetre), never by a shared random stream or by
+   the order the roads are visited in: a part of the map places the same pieces whatever was placed before it
+   (ENGINE.md "Sectors"; `test/road-pieces.mjs` places a grid's pieces with the roads in both orders). Of two of a
+   kind that would share a cell, the one whose own place hashes lower stays. A piece is drawn within its distance of
+   the camera: an inlet 70 m, a cover 60 m, a drift
+   45 m, a valve 30 m, grit 25 m, loose leaves 20 m (times the tier's `reach`). All are instances of one batch: one
+   draw call.
+10. **Kerbs.** The arris is chipped (`ground: { worn: true }`): bites 6 to 20 cm long and 1 to 5 cm deep out of the
+    edge, in about one 0.3 m of kerb in five and one in two beside a stone's joint. The drop kerbs at the crossings, the
+    joints and the tyre scuffs are section 7's.
+11. **Tiers.** A phone gets the lips, the shape, the layer's normal and colour (256 px) and every placed piece; it has
+    no parallax in the potholes and no chipped kerbs (the walk material is the detail tier's).
+
+### 10.1 The freeway surface
+
+These three rules apply to the concrete freeway with relief enabled (docs/PILOT.md, the freeway part).
+
+1. **A ramp is one road.** Where the freeway is concrete, a ramp (a `*_link` road) is asphalt from edge to edge:
+   lane and shoulders one surface of one tone, bleached as the freeway's shoulders are. Before, its lane was pale concrete between two strips of black asphalt. The
+   ribbon carries the flag (RoadNetwork's `aRoad3.y`, 2048).
+2. **Lane lines a driver can read.** A freeway's lane lines are 15 cm wide (a street's 10), worn a third as much as a
+   street's. On concrete each dash is painted on a black band 4 cm wider on each side that runs on for a dash's
+   length behind it (a contrast marking: 3 m white, 3 m black, 6 m bare), and the right edge line has the band too:
+   white on pale grey alone left six lanes reading as one slab.
+3. **Slabs, not tiles.** A concrete slab's tone stays within 15 % of the mean (it was 25 %; a replaced slab, one in
+   25, is a fifth paler); a transverse joint is overbanded with tar slab by slab, never across every lane at once. A wider
+   spread of tone without joints that read from the driver's seat, and a black line from barrier to barrier, looked
+   like the seams between pieces of road.
+
+With the relief (`roads: { relief: true }`), a concrete freeway's surface is built up as the street's is (`SURFACE.slab`,
+`SURFACE.marker`, `PIECES.joint`, `.drain`, `.sweep`):
+
+4. **Joints with depth.** The sawn joints (every 4.5 m across, along every lane line and at the shoulder) are 24 mm
+   wide and 8 mm deep with their sealant below the surface, chipped wider in places where an edge has spalled, and
+   the concrete is stained 16 cm to each side: the stain carries the rhythm of the slabs further up the road than
+   the cut does. The longitudinal joints, which a pixel holds far longer, are what keeps the lanes apart between
+   two dashes.
+5. **Old slabs.** One slab in nine has cracked across and been sealed (a line of tar wandering from edge to edge),
+   one in twelve has a corner broken off, one in fourteen has a joint's edge in a wheel path cut out square and
+   filled with asphalt, 5 mm proud.
+6. **Wear.** On concrete the tyres keep their paths nearly clean (a shade of rubber, a fifth of an asphalt lane's):
+   what stains a lane is the drip band down its middle, 0.5 to 1.6 m wide and blotchy along the lane.
+7. **The shoulder is its own surface.** An asphalt shoulder lies 10 mm under the slabs' edge and cracks in
+   stretches as old asphalt does (the relief layer); a ramp's lane and a patch are kept better than a street. On a
+   deck the shoulder is the deck.
+8. **Markers.** A raised reflective marker stands in each gap of the lane lines, every 24 m, drawn at every distance
+   a pixel holds one, on both tiers.
+9. **Decks.** A deck is one pour between its expansion joints: no sawn joints across it, no slab's tone of its own,
+   no replaced slab. The expansion joints are
+   placed pieces: two steel plates whose fingers mesh over the gap (0.32 m over both) between concrete headers
+   (0.18 m each), a lane's length each, across the whole carriageway at each end of a deck (where it leaves the
+   ground; not where it goes on into the next road) and every 32 m or so between. They replace the joints the detail
+   tier's shader drew within 20 m.
+10. **Drains.** A grate (0.9 x 0.42 m in a concrete collar) lies at the outer edge of the right shoulder, where the
+    shoulder is 0.45 m wide or more (under 0.63 m: a narrower grate): a candidate every 60 m, six in ten taken, only
+    where the pavement ends at that edge.
+11. **What collects.** Grit, glass and bits of tyre are swept to a freeway's edges (a strip 4 x 0.7 m: a candidate
+    every 9 m of each edge, 45 % taken) and into its gores (along both sides of the chevrons, every 5 m where the
+    gore is 0.9 m wide or more, three in four taken). A strip lies only where the pavement ends at that edge: not
+    along a ramp's edge where it runs into the main road.

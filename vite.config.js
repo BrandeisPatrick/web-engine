@@ -1,6 +1,7 @@
 import { defineConfig } from 'vite';
 import { fileURLToPath } from 'node:url';
 import fs from 'node:fs';
+import { gzipSync } from 'node:zlib';
 
 const here = (p) => fileURLToPath(new URL(p, import.meta.url));
 
@@ -24,11 +25,35 @@ for (const s of SAMPLES) if (!isExtra(s)) input[s] = here(`./samples/${s}/index.
 const extraInput = {};
 for (const s of SAMPLES) if (isExtra(s)) extraInput[s] = here(`./samples/${s}/index.html`);
 
+// Static hosts do not always negotiate HTTP compression. Use the same
+// single source of truth for map tools, the dev server and the game.
+const mapPath = here('./samples/public/atlanta/map/city.json');
+const mapFile = 'atlanta/map/city.json.gz';
+const packMap = () => gzipSync(fs.readFileSync(mapPath), { level: 9 });
+const compressedMap = {
+  name: 'atlanta-map-gzip',
+  configureServer(server) {
+    server.middlewares.use((req, res, next) => {
+      if (!req.url.split('?')[0].endsWith('/' + mapFile)) return next();
+      res.setHeader('Content-Type', 'application/gzip');
+      res.end(packMap());
+    });
+  },
+  generateBundle() {
+    this.addWatchFile(mapPath);
+    this.emitFile({ type: 'asset', fileName: mapFile, source: packMap() });
+  },
+};
+
 // BASE_PATH=/web-engine/ builds for GitHub Pages (a project site under a sub-path): the engine's and the samples'
 // asset URLs go through import.meta.env.BASE_URL, so nothing else changes (`npm run deploy`, tools/deploy-pages.mjs).
 export default defineConfig(({ mode }) => ({
   base: process.env.BASE_PATH || '/',
   root: here('./samples'),
+  plugins: mode === 'extras' ? [] : [compressedMap],
+  // VITE_CACHE_DIR: a dev server's pre-bundled deps of its own (worktrees that share one node_modules otherwise
+  // re-optimise each other's: '504 Outdated Optimize Dep')
+  ...(process.env.VITE_CACHE_DIR ? { cacheDir: process.env.VITE_CACHE_DIR } : {}),
   server: { port: 5190, strictPort: true, fs: { allow: [here('.')] } },
   // the second pass adds to dist/ (and leaves the public files the first one copied)
   ...(mode === 'extras' ? { publicDir: false } : {}),

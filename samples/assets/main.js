@@ -2,12 +2,12 @@
 // tools/catalog-assets.mjs) with category / scope filters and a search; a card opens its details (facts, credit,
 // code with a copy button, the demos that use it) and, for models and code-made assets, an interactive 3D preview that
 // loads the engine only then (preview.js). Up front the page loads the catalogue and the thumbnails, nothing else.
-// URL: #<entry id> opens that entry. window.__sample: the smoke test's hooks (ready, poses, info, selfTest).
+// URL: ?q=<search> filters the library, #<entry id> opens that entry. window.__sample: the smoke test's hooks.
 const BASE = import.meta.env.BASE_URL;
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter((k) => k != null)); return e; };
 
-const state = { q: '', cat: '', scope: '' };
+const state = { q: new URLSearchParams(location.search).get('q')?.trim() || '', cat: '', scope: '' };
 let cat = null, byId = new Map();
 let preview = null, previewToken = 0;
 
@@ -95,7 +95,9 @@ function factRows(e) {
     else add('Source', e.credit.source);
   } else add('Source', 'Made in code in this repository (MIT)');
   const used = e.usedBy.length
-    ? el('span', {}, ...e.usedBy.flatMap((d, i) => [i ? ', ' : null, el('a', { href: `${BASE}${d}/`, textContent: cat.demos[d] || d })]), e.via ? ` (through ${e.via})` : null)
+    ? el('span', {}, ...e.usedBy.flatMap((d, i) => {
+      return [i ? ', ' : null, el('a', { href: `${BASE}${d}/`, textContent: cat.demos[d] || d })];
+    }), e.via ? ` (through ${e.via})` : null)
     : 'No demo uses it today';
   add('Used by', used);
   if (!e.preview3d && e.snippet) add('3D preview', (e.preview && e.preview.mode) === 'card' ? 'none (nothing to show in 3D)' : 'none (a flat image says it all)');
@@ -130,6 +132,27 @@ async function openDetails(id, { wait = false } = {}) {
     const pv = await openPreview(canvas, e);
     if (token !== previewToken) { pv.close(); return; }
     preview = pv; img.hidden = true;
+    if (pv.glb) {
+      const button = $('d-download');
+      button.hidden = button.disabled = false;
+      button.textContent = 'Download GLB';
+      button.onclick = async () => {
+        button.disabled = true; button.textContent = 'Preparing model…';
+        try {
+          const bytes = await pv.glb();
+          if (token !== previewToken) return;
+          const href = URL.createObjectURL(new Blob([bytes], { type: 'model/gltf-binary' }));
+          el('a', { href, download: e.id + '.glb' }).click();
+          setTimeout(() => URL.revokeObjectURL(href), 30000);
+          button.textContent = 'Download GLB';
+        } catch (err) {
+          console.warn('[assets] model export failed', err);
+          if (token === previewToken) button.textContent = 'Retry GLB download';
+        } finally {
+          if (token === previewToken) button.disabled = false;
+        }
+      };
+    }
     $('d-status').textContent = 'Drag to orbit, scroll or pinch to zoom';
   })().catch((err) => {
     console.warn('[assets] preview failed', err);
@@ -141,6 +164,7 @@ async function openDetails(id, { wait = false } = {}) {
 
 function closePreview() {
   previewToken++;
+  $('d-download').hidden = true; $('d-download').onclick = null;
   if (preview) { preview.close(); preview = null; }
   // a fresh canvas: a WebGL context lost on purpose cannot be reused by the next preview
   const old = $('d-canvas'), c = el('canvas', { id: 'd-canvas', hidden: true });
@@ -166,9 +190,17 @@ async function boot() {
   for (const e of cat.entries) { e._words = words(e); byId.set(e.id, e); }
   const c = cat.counts;
   $('intro').textContent = `${c.total} assets in the repository: ${c.byKind.file} downloaded files and ${c.byKind.code} made in code, ${c.byScope.engine} of them part of the engine package. Pick one for its credit, a 3D preview and the code that loads or creates it.`;
+  $('q').value = state.q;
   renderChips(); renderGrid(); renderSources();
   let t = 0;
-  $('q').addEventListener('input', (ev) => { clearTimeout(t); t = setTimeout(() => { state.q = ev.target.value.trim(); renderGrid(); }, 80); });
+  $('q').addEventListener('input', (ev) => {
+    clearTimeout(t); t = setTimeout(() => {
+      state.q = ev.target.value.trim();
+      const url = new URL(location.href);
+      if (state.q) url.searchParams.set('q', state.q); else url.searchParams.delete('q');
+      history.replaceState(null, '', url); renderGrid();
+    }, 80);
+  });
   for (const b of $('scope').querySelectorAll('button')) {
     b.addEventListener('click', () => {
       state.scope = b.dataset.v;

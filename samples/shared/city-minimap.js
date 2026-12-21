@@ -45,11 +45,11 @@ export function cityMinimap({ layer, world, data = world.getMinimapData && world
   classStrokes.rail = [[7, P.casing], [3.5, P.rail], [3.5, P.casing, [5, 5]]];
   const panel = new Panel({ parent: layer, corner, className: 'cm-wrap', glass: false });
   const map = new Minimap({
-    parent: panel, size, foot: false, frame: 'rounded', frameColor: P.frame, background: P.water, routeColor: P.route,
+    parent: panel, size, maxDim: data?.maxDim, foot: false, frame: 'rounded', frameColor: P.frame, background: P.water, routeColor: P.route,
     fills: { water: P.water, land: P.land, parks: P.parks, buildings: P.buildings, paper: P.paper, outline: P.outline }, classStrokes,
   });
   layer.onScale((s) => map.setScale(s));
-  const D = data && { ...data, roadWidths: data.roadLanes && data.roadLanes.map((l, i) => roadWidth(l, data.roadClasses[i])) };
+  const D = data && { ...data, localDetail: true, roadWidths: data.roadLanes && data.roadLanes.map((l, i) => roadWidth(l, data.roadClasses[i])) };
   if (D) map.setData(D);
   // one car blip per traffic slot, moved every frame (hidden while the slot is inactive)
   const T = traffic && world.traffic && world.traffic.pp ? world.traffic : null;

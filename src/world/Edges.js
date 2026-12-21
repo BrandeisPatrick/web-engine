@@ -61,10 +61,10 @@ const CONCRETE = [0.62, 0.61, 0.58], GREY = [0.42, 0.42, 0.42], DARK = [0.12, 0.
 const kindOf = (st) => (st.base === 'service' ? 'fence' : st.base === 'motorway' ? 'jersey' : 'works');
 
 export class Edges {
-  /** @param {any} world MapWorld (net built, before its road surface is built) @param {{ inset?: number, designed?: any[], thin?: boolean }} [o] */
-  constructor(world, { inset = 6, designed = [], thin = false } = {}) {
+  /** @param {any} world MapWorld (net built, before its road surface is built) @param {{ inset?: number, designed?: any[], thin?: boolean, backdrop?: boolean }} [o] */
+  constructor(world, { inset = 6, designed = [], thin = false, backdrop = true } = {}) {
     const off = world.offset || { x: 0, z: 0 };
-    this.world = world; this.inset = inset; this.thin = thin;
+    this.world = world; this.inset = inset; this.thin = thin; this.backdrop = backdrop;
     this.designed = (designed || []).map((d) => ({ ...d, x: d.at[0] - off.x, z: d.at[1] - off.z }));
     /** @type {any[]} */ this.closures = []; /** @type {any[]} */ this.runs = []; /** @type {any[]} */ this.spots = [];
     /** @type {number[][]} */ this.plant = []; this.pieces = []; this.signs = []; this.houses = []; this.shops = []; this.lots = []; this.clumps = [];
@@ -160,6 +160,7 @@ export class Edges {
       const tx = (b[0] - a[0]) / L, tz = (b[1] - a[1]) / L, nx = -sg * tz, nz = sg * tx, m = Math.max(1, Math.round(L / MODULE)), step = L / m;
       for (let k = 0; k < m; k++) {
         const x0 = a[0] + tx * step * k, z0 = a[1] + tz * step * k, x1 = x0 + tx * step, z1 = z0 + tz * step, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+        if (!this.backdrop && (cx < W.bounds.minX || cx > W.bounds.maxX || cz < W.bounds.minZ || cz > W.bounds.maxZ)) continue;
         let ground = null;
         net.segHash.forEachNear(cx, cz, 0.3, (s, t) => { if (!s.road || !s.road.st) return; const k2 = kindAt(s.road.st, cx, cz); if (!ground || RANK[k2] > RANK[ground.k]) ground = { k: k2, h: s.ha + (s.hb - s.ha) * t - 0.05 }; });
         const piece = (k2, y0, y1) => { this.pieces.push({ k: k2, x0, z0, x1, z1, y0, y1, nx, nz }); this.counts[k2 === 'fence' ? 'fenceM' : 'barrierM'] += step; };
@@ -173,7 +174,7 @@ export class Edges {
       }
     }
     this.counts.closures = this.closures.length;
-    this.land();
+    if (this.backdrop) this.land();
     return this;
   }
 
@@ -359,7 +360,7 @@ export class Edges {
     for (const r of this.runs) if (r.hs) B.fill(r, net);
     const mesh = B.mesh(atlas);
     if (mesh) { mesh.castShadow = !this.thin; this.group.add(mesh); }
-    if (atlas) { this.landMeshes(); this.ground(); }
+    if (atlas && this.backdrop) { this.landMeshes(); this.ground(); }
     this.out = null;
     this.counts.tris = 0;
     this.group.traverse((o) => { if (o.isMesh) this.counts.tris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3 * (o.isInstancedMesh ? o.count : 1); });

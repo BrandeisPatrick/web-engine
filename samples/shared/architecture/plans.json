@@ -1,0 +1,123 @@
+{
+  "houses": [
+    {
+      "id": "brick-bungalow",
+      "name": "Brick bungalow",
+      "w": 12.4,
+      "d": 13,
+      "h": 7,
+      "seed": 14050,
+      "description": "Low roof, full porch and square timber columns on brick piers."
+    },
+    {
+      "id": "craftsman",
+      "name": "Craftsman",
+      "w": 11.7,
+      "d": 12,
+      "h": 7,
+      "seed": 30195,
+      "description": "Clapboard cross gable and a deep side porch with a balustrade."
+    },
+    {
+      "id": "english-cottage",
+      "name": "English cottage",
+      "w": 10.7,
+      "d": 11.8,
+      "h": 7,
+      "seed": 21514,
+      "description": "Brick cross wing, steep pitches and a recessed round-headed entrance."
+    },
+    {
+      "id": "colonial",
+      "name": "Colonial Revival",
+      "w": 14,
+      "d": 11,
+      "h": 9,
+      "seed": 72305,
+      "description": "A five-bay front and a pediment over the central stair."
+    },
+    {
+      "id": "georgian",
+      "name": "Georgian",
+      "w": 15.6,
+      "d": 12.4,
+      "h": 9,
+      "seed": 26121,
+      "description": "Hipped roof, paired chimneys and alternating corner stones."
+    },
+    {
+      "id": "foursquare",
+      "name": "American Foursquare",
+      "w": 10.2,
+      "d": 12.6,
+      "h": 9,
+      "seed": 35093,
+      "description": "Square two-story volume, hipped dormer and a wide porch."
+    },
+    {
+      "id": "tudor",
+      "name": "Tudor Revival",
+      "w": 13.2,
+      "d": 11.6,
+      "h": 9,
+      "seed": 41604,
+      "description": "Half-timbered front gable over a projecting brick bay."
+    },
+    {
+      "id": "ranch",
+      "name": "Ranch",
+      "w": 16.4,
+      "d": 11,
+      "h": 5,
+      "seed": 6002,
+      "description": "Single story with pairs of windows beneath a long hipped roof."
+    },
+    {
+      "id": "cape",
+      "name": "Cape cottage",
+      "w": 12.7,
+      "d": 12.4,
+      "h": 7,
+      "seed": 11104,
+      "description": "Two gabled dormers and louvered shutters on a symmetrical cottage."
+    },
+    {
+      "id": "front-gable",
+      "name": "Front-gable cottage",
+      "w": 8.5,
+      "d": 13,
+      "h": 6,
+      "seed": 42690,
+      "description": "Street-facing ridge on a narrow lot with a porch across its width."
+    }
+  ],
+  "halls": [
+    {
+      "id": "arcade",
+      "name": "Arcade hall",
+      "w": 32,
+      "d": 18,
+      "h": 14,
+      "seed": 90001,
+      "description": "Emory-inspired limestone and marble arcade with a shaded loggia."
+    },
+    {
+      "id": "reading-room",
+      "name": "Reading room",
+      "w": 32,
+      "d": 19,
+      "h": 14,
+      "seed": 91002,
+      "description": "Emory-inspired college building with tall piers, paired windows and a roof lantern."
+    },
+    {
+      "id": "quadrangle",
+      "name": "Quadrangle wing",
+      "w": 14,
+      "d": 22.8,
+      "h": 16.6,
+      "seed": 92123,
+      "description": "A taller end pavilion with a terracotta roof and a deep cornice."
+    }
+  ]
+}

@@ -59,6 +59,7 @@ const env = (o) => ({ ...DESK, ...o });
     ['phone: iPhone', { userAgent: UA.iphone, maxTouchPoints: 5, coarse: true }, 'mobile', 'phone'],
     ['phone: Android', { userAgent: UA.android, maxTouchPoints: 5, coarse: true, renderer: 'Adreno (TM) 750' }, 'mobile', 'phone'],
     ['tablet: iPad reporting a Mac (touch points 5)', { userAgent: UA.mac, maxTouchPoints: 5, coarse: true }, 'mobile', 'tablet'],
+    ['tablet: desktop UA and coarse pointer without exposed touch count', { userAgent: UA.mac, maxTouchPoints: 0, coarse: true }, 'mobile', 'tablet'],
     ['tablet: iPad user agent', { userAgent: 'Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X)', maxTouchPoints: 5 }, 'mobile', 'tablet'],
     ['touch screen: coarse pointer + multi-touch', { userAgent: UA.windows, maxTouchPoints: 10, coarse: true }, 'mobile', 'touch screen'],
     ['software renderer: SwiftShader', { renderer: 'ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero)), SwiftShader driver)' }, 'mobile', 'software renderer'],

@@ -101,34 +101,41 @@ const _o = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion() }
 export class LooseProps {
   /**
    * @param {{ scene: THREE.Object3D, physics: import('../physics/PhysicsWorld.js').PhysicsWorld, spots: LooseSpot[],
-   *   types?: Record<string, LooseType>, castShadow?: boolean }} o
+   *   types?: Record<string, LooseType>, castShadow?: boolean, cell?: number }} o
+   *   cell: group the same type by its starting cell (metres) for frustum culling on large maps.
+   *   Groups share geometry and follow their members' actual positions even outside that cell.
    */
-  constructor({ scene, physics, spots, types = LOOSE_TYPES, castShadow = true }) {
+  constructor({ scene, physics, spots, types = LOOSE_TYPES, castShadow = true, cell = 0 }) {
     this.scene = scene;
     this.types = types;
     const maxBodies = Math.max(64, spots.length);
     this.dyn = new DynamicsWorld({ physics, substeps: 2, maxBodies, maxContacts: 8192, sleep: { linear: 0.08, angular: 0.08, time: 0.6 } });
-    /** @type {{ id: number, type: string, slot: number, T: LooseType, pose: { position: THREE.Vector3, quaternion: THREE.Quaternion }, smooth: PoseInterpolator, start: number[], awake: boolean, draw: boolean }[]} */
+    /** @type {{ id: number, type: string, batch: string, slot: number, T: LooseType, pose: { position: THREE.Vector3, quaternion: THREE.Quaternion }, smooth: PoseInterpolator, start: number[], awake: boolean, draw: boolean }[]} */
     this.bodies = [];
     /** @type {Record<string, THREE.InstancedMesh>} */
     this.meshes = {};
+    this.dirtyBounds = [];
     /** Where and what the strongest hit of the last couple() was. */
     this.hitPosition = new THREE.Vector3();
     this.hitType = '';
-    const counts = {};
+    const key = s => cell > 0 ? s.type + '/' + Math.floor(s.x / cell) + '/' + Math.floor(s.z / cell) : s.type;
+    const counts = new Map(), geos = new Map();
     for (const s of spots) {
       if (!types[s.type]) throw new Error(`LooseProps: unknown type '${s.type}' (known: ${Object.keys(types).join(', ')})`);
-      counts[s.type] = (counts[s.type] || 0) + 1;
+      const id = key(s);
+      if (!counts.has(id)) counts.set(id, { type: s.type, n: 0 });
+      counts.get(id).n++;
     }
     this.material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.05, side: THREE.DoubleSide, name: 'loose-props' });
-    for (const t in counts) {
-      const mesh = new THREE.InstancedMesh(types[t].geometry(), this.material, counts[t]);
+    for (const [id, { type: t, n }] of counts) {
+      if (!geos.has(t)) geos.set(t, types[t].geometry());
+      const mesh = new THREE.InstancedMesh(geos.get(t), this.material, n);
       mesh.castShadow = castShadow; mesh.receiveShadow = true; mesh.name = `loose-${t}`; movingCaster(mesh);
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-      mesh.frustumCulled = false;
+      mesh.frustumCulled = cell > 0;
       mesh.count = 0;
       scene.add(mesh);
-      this.meshes[t] = mesh;
+      this.meshes[id] = mesh;
     }
     for (const s of spots) {
       const T = types[s.type], h = T.half;
@@ -136,9 +143,11 @@ export class LooseProps {
       _q.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, s.yaw || 0);
       const id = this.dyn.addBody({ shape: boxShape(h[0], h[1], h[2]), position: [s.x, y, s.z], quaternion: [_q.x, _q.y, _q.z, _q.w], mass: T.mass, friction: 0.6, restitution: 0.15, angularDamping: 1, kind: 'prop' });
       const pose = { position: new THREE.Vector3(s.x, y, s.z), quaternion: _q.clone() };
-      this.bodies.push({ id, type: s.type, slot: this.meshes[s.type].count++, T, pose, smooth: new PoseInterpolator(pose), start: [s.x, y, s.z, _q.x, _q.y, _q.z, _q.w], awake: true, draw: true });
+      const batch = key(s);
+      this.bodies.push({ id, type: s.type, batch, slot: this.meshes[batch].count++, T, pose, smooth: new PoseInterpolator(pose), start: [s.x, y, s.z, _q.x, _q.y, _q.z, _q.w], awake: true, draw: true });
     }
     this.render(1);
+    if (cell > 0) for (const mesh of Object.values(this.meshes)) mesh.computeBoundingSphere();
   }
 
   /** Bodies awake now. */
@@ -204,11 +213,18 @@ export class LooseProps {
       if (b.awake) b.smooth.apply(_o, alpha); else b.smooth.apply(_o, 1); // asleep: its final pose, then nothing until it wakes
       // (an if, not `b.awake ? alpha : 1`: TurboFan boxes that double-or-Smi for the call, 16 B per prop)
       _m.compose(_o.position, _o.quaternion, ONE);
-      const mesh = this.meshes[b.type];
+      const mesh = this.meshes[b.batch];
       mesh.setMatrixAt(b.slot, _m);
       mesh.instanceMatrix.needsUpdate = true;
+      if (mesh.frustumCulled && mesh.boundingSphere && !mesh.boundingSphere.isEmpty()) {
+        mesh.boundingSphere.makeEmpty();
+        this.dirtyBounds.push(mesh);
+      }
       if (!b.awake) b.draw = false;
     }
+    // Reuse the existing spheres. Rebuild each changed group once, even if many members moved.
+    for (let i = 0; i < this.dirtyBounds.length; i++) this.dirtyBounds[i].computeBoundingSphere();
+    this.dirtyBounds.length = 0;
   }
 
   /** Every prop back on its spot, standing still and asleep. */
@@ -226,7 +242,9 @@ export class LooseProps {
 
   /** Remove the meshes and free their geometry and material. */
   dispose() {
-    for (const t in this.meshes) { const m = this.meshes[t]; this.scene.remove(m); m.geometry.dispose(); m.dispose(); }
+    const geos = new Set();
+    for (const t in this.meshes) { const m = this.meshes[t]; this.scene.remove(m); geos.add(m.geometry); m.dispose(); }
+    for (const g of geos) g.dispose();
     this.material.dispose();
   }
 }

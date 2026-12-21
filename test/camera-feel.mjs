@@ -284,6 +284,38 @@ function syntheticBoom(accel, seconds = 5, feel = 'road') {
   check('road feel: 30 vs 120 Hz, max camera distance', cmp(r30, r120), 0, 0.02, 'm');
 }
 
+// A steady highway run at 1080p. A slow render must not pull the aim
+// behind the car or turn the next frame into a corrective kick.
+{
+  const cam = camera(), car = new Object3D();
+  const rig = new ChaseRig(cam, null, { feel: 'road', relativeAim: true, shakeScale: 0 });
+  Object.assign(rig, { distMin: 5.8, distMax: 6.45, heightMin: 1.96, heightMax: 2.29,
+    fovMin: 45.5, fovMax: 51, speedForMax: 70 });
+  const state = { velocity: new Vector3(), accel: new Vector3(), grounded: true };
+  rig.setTarget(car, state);
+  const frames = [2, 1, 1, 1, 1, 1, 3, 1, 1, 1], dir = new Vector3();
+  for (const speed of [30, 55]) {
+    car.position.set(5203, 30, -2306);
+    state.velocity.set(0, 0, -speed);
+    rig.snap();
+    let min = Infinity, max = -Infinity;
+    for (let i = 0; i < 120; i++) {
+      const dt = frames[i % frames.length] / 60;
+      car.position.addScaledVector(state.velocity, dt);
+      rig.update(dt);
+      cam.getWorldDirection(dir);
+      const y = 540 * Math.tan(Math.asin(dir.y)) / Math.tan(cam.fov * Math.PI / 360);
+      min = Math.min(y, min); max = Math.max(y, max);
+    }
+    check(`relative aim: horizon range with uneven frames at ${speed} m/s`, max - min, 0, 0.01, 'px');
+  }
+  // An in-game reset must discard the previous location and heading.
+  car.position.set(-900, 3, 2600); car.rotation.y = Math.PI / 2;
+  state.velocity.set(0, 0, 0); rig.snap(); rig.update(1 / 60);
+  cam.getWorldDirection(dir);
+  check('relative aim: points forward after a reset', -dir.x, 0.95, 1);
+}
+
 // ---------------------------------------------------------------- 3. trauma
 {
   const mk = () => { const cam = camera(), rig = new ThirdPersonRig(cam, null, { distance: 4 }); const t0 = new Object3D(); rig.setTarget(t0); return { cam, rig }; };

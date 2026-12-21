@@ -7,6 +7,8 @@ export { MAP_KEYS, assetBase, validateMapData, loadMapData, prepareMapData, find
 export { MapRegions } from './MapRegions.js';
 export { Terrain, GroundSurface, sampleLevel, drapePolygon, clipConvex, latticeSplit, groundQuery } from './Terrain.js';
 export { RoadNetwork, RBIT, roadStyle, createRoadMaterial, createTactileMaterial, SolidBuf, samplePolyline, quadUp, DEFAULT_DECK_HOLD, WALK } from './RoadNetwork.js';
+export { BRIDGE, VIADUCT } from './standard.js';
+export { isFreeway } from './Cutting.js';
 // the ground where the driver looks: the sidewalks' walk material and its city styles, mown lawns, car parks in bays
 export { createWalkMaterial, walkStyle, WALK_STYLES, LAWN, layoutLot } from './Ground.js';
 export {
@@ -27,7 +29,7 @@ export {
   FM, FURNITURE_META, FURNITURE_TYPES, makeFurnitureGeometry, makeShelterGlassGeometry, makePanelGeometry, makeDecalGeometry,
   createFurnitureMaterial, createPanelMaterial, createShelterGlassMaterial, formatStreetName, buildSignAtlas, DEFAULT_SIGN_STYLE,
 } from './Furniture.js';
-export { PartBuilder, VM, VEHICLE_SPECS, VEHICLE_TYPES, VEHICLE_HD_TYPES, DEFAULT_BUS_LIVERY, makeVehicleGeometry, makeVehicleParts, getVehicleAtlas, geometryBytes, pickVehicleColor, createVehicleMaterial } from './Vehicles.js';
+export { PartBuilder, VM, registerCarVariant, VEHICLE_SPECS, VEHICLE_TYPES, VEHICLE_HD_TYPES, DEFAULT_BUS_LIVERY, makeVehicleGeometry, makeVehicleParts, getVehicleAtlas, geometryBytes, pickVehicleColor, createVehicleMaterial } from './Vehicles.js';
 // a drivable HD car matched to its VehicleController spec (wheels, lamps, contact shadow)
 export { createCarVisual, carSpecFor } from './CarVisual.js';
 export { loadVehicleModel, registerVehicleModel } from './VehicleModel.js';
@@ -48,7 +50,7 @@ export { LooseProps, LOOSE_TYPES, roadworks } from './LooseProps.js';
 /** @typedef {import('./LooseProps.js').LooseType} LooseType */
 /** @typedef {import('./LooseProps.js').LooseSpot} LooseSpot */
 export { Traffic } from './Traffic.js';
-export { TrafficSim, TRAFFIC_TYPES, POSE_STRIDE, buildSignalInfos, playerInfoFrom, typeCounts } from './TrafficSim.js';
+export { TrafficSim, addTrafficType, TRAFFIC_TYPES, POSE_STRIDE, buildSignalInfos, playerInfoFrom, typeCounts } from './TrafficSim.js';
 export { buildTreeMeshes, bakeVegImpostors, IMP_VIEWS, impostorView } from './Vegetation.js';
 export { SPECIES, getVegModels } from './VegModels.js';
 export { makeVegAtlas, vegUV, VEG_ATLAS_SIZE, VEG_REGIONS } from './VegTextures.js';

@@ -2,18 +2,18 @@
 // snippet running in the asset runtime's studio, with orbit controls (mouse or touch). One preview at a time; close()
 // frees its WebGL context.
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { createStage, stageEntry } from './runtime.js';
+import { createStage, sphereDistance, stageEntry } from './runtime.js';
 
 /**
  * @param {HTMLCanvasElement} canvas
  * @param {object} entry  catalogue entry
- * @returns {Promise<{ close(): void, renderer: import('three').WebGLRenderer }>}
+ * @returns {Promise<{ close(): void, renderer: import('three').WebGLRenderer, glb?: () => Promise<ArrayBuffer> }>}
  */
 export async function openPreview(canvas, entry) {
   const host = canvas.parentElement;           // read now: the page may swap the canvas out while this loads
   const box = host.getBoundingClientRect();
   const w = Math.max(1, Math.round(box.width)), h = Math.max(1, Math.round(box.height));
-  const stage = createStage({ canvas, width: w, height: h, pixelRatio: Math.min(2, devicePixelRatio || 1) });
+  const stage = createStage({ canvas, width: w, height: h, pixelRatio: Math.min(2, devicePixelRatio || 1), orbitFit: entry.preview?.orbitFit });
   stage.camera.aspect = w / h;
   const base = import.meta.env.BASE_URL;
   let closed = false, raf = 0;
@@ -40,12 +40,21 @@ export async function openPreview(canvas, entry) {
     const r = host.getBoundingClientRect();
     if (!r.width || !r.height) return;
     stage.renderer.setSize(r.width, r.height, false);
-    stage.camera.aspect = r.width / r.height; stage.camera.updateProjectionMatrix();
+    const cam = stage.camera, old = stage.orbitFit && sphereDistance(cam);
+    cam.aspect = r.width / r.height; cam.updateProjectionMatrix();
+    // Keep the user's orbit, pan and relative zoom across rotations of a phone.
+    if (old) cam.position.sub(controls.target).multiplyScalar(sphereDistance(cam) / old).add(controls.target);
   });
   ro.observe(host);
   loop();
   return {
     renderer: stage.renderer,
+    ...(entry.preview?.export === 'street' && {
+      async glb() {
+        const { streetGLB } = await import('./street-glb.js');
+        return streetGLB(run.result, entry.name);
+      },
+    }),
     close() {
       closed = true; cancelAnimationFrame(raf); ro.disconnect(); controls.dispose();
       stage.renderer.dispose(); stage.renderer.forceContextLoss();

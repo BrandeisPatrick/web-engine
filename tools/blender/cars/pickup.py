@@ -1,11 +1,13 @@
 """pickup: a modern full-size crew-cab pickup (the American half-ton class, no one model), built from code.
 
   blender -b --factory-startup -P tools/blender/cars/pickup.py -- --out tools/blender/out/pickup
-      [--no-render] [--views front34,side,nose,bed] [--no-export] [--beauty | --beauty-draft]
+      [--no-render] [--views front34,side,nose,bed] [--no-export] [--beauty | --beauty-draft] [--player]
 
 Writes pickup.blend, pickup_<view>.png previews (EEVEE), pickup.glb and stats.json, then checks the glb against
 the car contract (tools/blender/README.md). The shape's numbers are in pickup_shape.py (read its header), the
 parts on and in the skins in pickup_detail.py. The close-up views are this truck's own (close_views()).
+--player builds the level for the car the player drives (the same truck with its small parts and finer rounds,
+pickup_detail.FINE; export_game.py --player writes it as player.glb); without it, the hero level.
 
   1. build_cab_shell(): nose, bonnet and cab as one half shell lofted from pickup_shape.section(y), closed by
      nose_ring() and back_ring(), creased, mirrored, subdivided once, applied.
@@ -21,6 +23,7 @@ parts on and in the skins in pickup_detail.py. The close-up views are this truck
 Blender frame: x to the truck's right, y forward, z up; the origin on the ground at mid-wheelbase. The glTF
 export turns this into +Y up with the truck facing -Z.
 """
+import math
 import os
 import sys
 import traceback
@@ -42,32 +45,40 @@ from pickup_shape import *  # noqa: E402,F401,F403
 
 # ---------------------------------------------------------------- materials (glTF-exportable Principled only)
 MAT_SPEC = {
-    'Paint 1': dict(color=(0.17, 0.19, 0.22), metal=0.6, rough=0.28, coat=1.0),
+    'Paint 1': dict(color=(0.17, 0.19, 0.22), metal=0.6, rough=0.22, coat=1.0),
     'Glass': dict(color=(0.02, 0.025, 0.03), rough=0.03, alpha=0.55),
     'Headlight': dict(color=(0.80, 0.83, 0.87), rough=0.08, emit=0.6),
     'Headlight Lens': dict(color=(0.10, 0.13, 0.18), rough=0.03, coat=1.0, emit=0.12, emit_color=(0.8, 0.9, 1.0)),
     'Brakelight': dict(color=(0.60, 0.02, 0.02), rough=0.15, emit=0.5, emit_color=(1.0, 0.04, 0.02)),
     'Brakelight High': dict(color=(0.60, 0.02, 0.02), rough=0.15, emit=0.5, emit_color=(1.0, 0.04, 0.02)),   # the high stop lamp
-    'Reverselight': dict(color=(0.86, 0.87, 0.88), rough=0.10, metal=0.6),     # the reverse lamp's reflector
+    'Reverselight': dict(color=(0.86, 0.87, 0.88), rough=0.10, metal=0.6, tile=(5, 45)),     # the reverse lamp's reflector
     'Signallight': dict(color=(0.90, 0.45, 0.05), rough=0.15),
-    'License': dict(color=(0.85, 0.85, 0.82), rough=0.4),
-    'Trim Black': dict(color=(0.02, 0.02, 0.022), rough=0.5),
+    'License': dict(color=(0.50, 0.52, 0.54), rough=0.45, metal=0.15),
+    'Trim Black': dict(color=(0.02, 0.02, 0.022), rough=0.5, tile=(7, 25)),      # (tile: the engine's surface for it, lib/kit.py)
     'Gloss Black': dict(color=(0.008, 0.008, 0.010), rough=0.06, coat=1.0),
     'Chrome': dict(color=(0.82, 0.83, 0.85), metal=1.0, rough=0.12),
+    'Badge': dict(color=(0.74, 0.75, 0.77), metal=1.0, rough=0.24),           # the maker's letters: satin metal
+    'Alloy': dict(color=(0.32, 0.34, 0.36), metal=0.86, rough=0.34),          # brushed extrusions, cast step surrounds
+    'Graphite': dict(color=(0.083, 0.099, 0.117), metal=0.65, rough=0.33),   # powder-coated hardware
+    'Copper': dict(color=(0.69, 0.216, 0.047), metal=0.65, rough=0.32),       # small anodized accents
+    'Prism': dict(color=(0.48, 0.51, 0.54), metal=0.46, rough=0.18, tile=(5, 40)),
+    'Bore': dict(color=(0.004, 0.004, 0.004), rough=0.96),
     'Lens': dict(color=(0.03, 0.035, 0.04), rough=0.02, alpha=0.12),          # clear cover: no diffuse of its own
-    'Lens Red': dict(color=(0.38, 0.006, 0.006), rough=0.03, alpha=0.62),
-    'Reflector': dict(color=(0.42, 0.02, 0.02), rough=0.10),
-    'Bedliner': dict(color=(0.035, 0.035, 0.038), rough=0.85),
+    'Lens Red': dict(color=(0.38, 0.006, 0.006), rough=0.03, alpha=0.5, tile=(4, 45)),      # fluted
+    'Reflector': dict(color=(0.42, 0.02, 0.02), rough=0.10, tile=(5, 45)),    # prisms
+    'Bedliner': dict(color=(0.035, 0.035, 0.038), rough=0.85, tile=(11, 9)),  # sprayed liner
+    'Rubber': dict(color=(0.022, 0.022, 0.023), rough=0.9, tile=(12, 12)),    # ribbed: step pads, mud flaps
+    'Mesh': dict(color=(0.11, 0.11, 0.115), rough=0.4, metal=0.6, tile=(13, 5)),   # perforated: the grille's back
     'Tyre': dict(color=(0.025, 0.025, 0.025), rough=0.85),
     'Tyre Tread': dict(color=(0.025, 0.025, 0.025), rough=0.85),          # the tread (the engine sipes it)
     'Tyre Wall': dict(color=(0.03, 0.03, 0.03), rough=0.8),               # sidewalls (the engine letters them)
-    'Rim': dict(color=(0.62, 0.63, 0.65), metal=1.0, rough=0.28),
+    'Rim': dict(color=(0.43, 0.45, 0.47), metal=1.0, rough=0.31),
     'Rim Dark': dict(color=(0.07, 0.07, 0.08), metal=0.8, rough=0.4),
     'Brake Disc': dict(color=(0.28, 0.28, 0.29), metal=1.0, rough=0.45),
-    'Caliper': dict(color=(0.20, 0.20, 0.21), rough=0.45),
-    'Interior': dict(color=(0.035, 0.035, 0.04), rough=0.8),
-    'Leather': dict(color=(0.115, 0.105, 0.095), rough=0.6),
-    'Underbody': dict(color=(0.03, 0.03, 0.03), rough=0.9),
+    'Caliper': dict(color=(0.59, 0.136, 0.027), rough=0.4, metal=0.4),
+    'Interior': dict(color=(0.035, 0.035, 0.04), rough=0.8, tile=(7, 25)),
+    'Leather': dict(color=(0.115, 0.105, 0.095), rough=0.6, tile=(14, 14)),
+    'Underbody': dict(color=(0.03, 0.03, 0.03), rough=0.9, tile=(7, 16)),
 }
 BODY_SLOTS = ('Paint 1', 'Trim Black', 'Gloss Black', 'Chrome', 'Glass', 'Lens', 'Lens Red', 'Bedliner')
 SLOT = {n: i for i, n in enumerate(BODY_SLOTS)}
@@ -88,10 +99,33 @@ def _truck_wheel(r, w, k=1.12):
                 grooves_inboard=[(r, -0.012), (r, -0.050), (g, -0.058), (r, -0.066)],
                 lip=grow(a['lip']), barrel=grow(a['barrel']), disc=grow(a['disc']), spoke_r=[x * k for x in a['spoke_r']],
                 caliper=dict(a['caliper'], r0=a['caliper']['r0'] * k, r1=a['caliper']['r1'] * k),
-                segments=44, rim_segments=36, spokes=6, bolts=6, bolt_r=0.056)
+                twin_hub=11.0, twin_rim=9.5, spoke_w=[0.032, 0.034, 0.036, 0.044, 0.049, 0.052],
+                hub=[(0.0005, 0.096), (0.031, 0.094), (0.039, 0.091), (0.041, 0.077), (0.072, 0.071), (0.079, 0.067), (0.076, 0.035)],
+                segments=detail.fine(64, 32), rim_segments=detail.fine(48, 28), spokes=6, bolts=6, bolt_r=0.057, bolt_size=0.011)
 
 
-TRUCK_WHEEL = _truck_wheel(TYRE_R, TYRE_W)
+def shoulder_blocks(root):
+    """The outboard row of rubber lugs wraps over the shoulder onto the sidewall. The tread surface between
+    them and the inboard side of the tyre still use the shared wheel texture. All points inside the rolling radius."""
+    side = 1 if root.location.x > 0 else -1
+    verts, faces = [], []
+    for k in range(48):
+        start = len(verts)
+        for x, r, skew in ((0.097, 0.420, 0), (0.120, 0.416, 0.13), (0.134, 0.396, 0.20), (0.136, 0.374 + 0.009 * (k % 2), 0.17)):
+            for dr, da in ((-0.012, -0.38), (0, -0.31), (0, 0.31), (-0.012, 0.38)):
+                a = (k + skew + da) * math.tau / 48
+                verts.append((side * x, (r + dr) * math.cos(a), (r + dr) * math.sin(a)))
+        for i in range(3):
+            for j in range(3):
+                a = start + 4 * i + j
+                faces.append((a, a + 1, a + 5, a + 4))
+        faces.extend([(start + 3, start + 2, start + 1, start), (start + 12, start + 13, start + 14, start + 15)])
+    blocks = kit.mesh(root.name + '_Blocks', verts, faces, M['Tyre'], smooth=False)
+    # The top of each lug faces radially out. Keep these separate from the textured tyre's UVs.
+    if blocks.data.polygons[1].normal.y < 0:
+        blocks.data.flip_normals()
+    blocks.parent = root
+
 
 
 # ---------------------------------------------------------------- lofting
@@ -596,9 +630,14 @@ def build(keep_going=False):
     add(detail.build_underside)
     add(detail.build_cabin, [(TOP, windscreen_outline(0.03), ()), (SIDE, glass, bands)],
         _rect(*_inset(REAR_WINDOW, 0.025), 0.04))
-    wheels = [wheel.build_wheel(k, c, spec=TRUCK_WHEEL, caliper_at=a) for k, c, a in (
+    parts.append(kit.join(detail.WORDS, NAME + '_word'))
+    truck_wheel = _truck_wheel(TYRE_R, TYRE_W)
+    wheels = [wheel.build_wheel(k, c, spec=truck_wheel, caliper_at=a) for k, c, a in (
         ('WheelFrontL', (-TRACK / 2, Y_FA, TYRE_R), 165), ('WheelFrontR', (TRACK / 2, Y_FA, TYRE_R), 165),
         ('WheelRearL', (-TRACK / 2, Y_RA, TYRE_R), 15), ('WheelRearR', (TRACK / 2, Y_RA, TYRE_R), 15))]
+    if detail.FINE:
+        for w in wheels:
+            shoulder_blocks(w)
     for p in parts + wheels:
         p.parent = root
     bpy.context.view_layer.update()
@@ -658,6 +697,7 @@ def main():
         i += 1
     out = os.path.abspath(out)
     os.makedirs(out, exist_ok=True)
+    detail.FINE = '--player' in argv
     root, dims = build(keep_going='--keep-going' in argv)
     print('dims', {k: round(v, 3) for k, v in dims.items()})
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(out, NAME + '.blend'))
@@ -668,7 +708,7 @@ def main():
         glb = export.export_glb(os.path.join(out, NAME + '.glb'))
         st = export.stats(glb, os.path.join(out, 'stats.json'))
         print('triangles', st['triangles']['total'], 'glb bytes', st['glb_bytes'])
-        export.check_contract(glb)
+        export.check_contract(glb, tri_max=200000 if detail.FINE else export.TRI_MAX)
         print('contract OK')
     if beauty:
         studio.BEAUTY_CAMERA, studio.BEAUTY_LIGHTS = BEAUTY_CAMERA, BEAUTY_LIGHTS

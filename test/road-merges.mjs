@@ -3,9 +3,13 @@
 // RoadNetwork in Node on the ground and on decks: the extra lanes and tapers, the gores, no junction box, continuous
 // edges, deck heights and barriers, and traffic on the new geometry (TrafficSim).
 import fs from 'node:fs';
-import { RoadNetwork } from '../src/world/RoadNetwork.js';
+import { Vector3 } from 'three';
+import { PhysicsWorld, VehicleController } from '@vibe/engine/physics';
+import { MapWorld, SURFACES } from '../src/world/MapWorld.js';
+import { RoadNetwork, RBIT } from '../src/world/RoadNetwork.js';
 import { profileAt, MERGE_AUX, MERGE_TAPER, EXIT_AUX, EXIT_TAPER, LANE_TAPER, GORE_W } from '../src/world/RoadMerges.js';
 import { TrafficSim, POSE_STRIDE } from '../src/world/TrafficSim.js';
+import { highwayPlan } from './browser/freeway.mjs';
 
 let failures = 0;
 const check = (name, ok, detail = '') => { if (!ok) failures++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`); };
@@ -29,6 +33,10 @@ const edges = (R, s, b = 1) => { const [f, eL, eR] = profileAt(R, s, b); return 
 const span = (R, fn, L) => { let n = 0; for (let s = 0.125; s < L; s += 0.25) if (fn(s)) n++; return n * 0.25; };
 
 const G = build(false), { net, M2, M3, M4, on, off } = G;
+const drawnRoads = net.list.filter(r => !r.filler && !r.st.minor);
+check('minimap reuses finished centre lines and exposes only coordinate pairs',
+  drawnRoads.length === net.minimap.length && drawnRoads.length > 0 &&
+  drawnRoads.every((r, i) => r.pts === net.minimap[i] && r.pts.every(p => p.length === 2)));
 const hw = M2.st.hw, W = 2 * on.st.hw, L2 = arcOf(M2.pts).at(-1), L3 = arcOf(M3.pts).at(-1);
 check('events: 1 merge, 1 exit, 1 lane drop, none skipped', net.merges.merges === 1 && net.merges.exits === 1 && net.merges.laneChanges === 1 && net.merges.skipped === 0, JSON.stringify(net.merges));
 
@@ -84,6 +92,130 @@ for (let v = 0; v < S2.n; v++) {
 }
 check('deck: no barrier inside the gore (only across its wide end)', inGore === 0, `${inGore} barrier vertices`);
 check('deck: no end cap where the ramps join', D.on.joined[1] && D.off.joined[0]);
+
+// Same horizontal position, different levels. A grass verge (or water) under an elevated road
+// must not change the engine's rolling resistance or the sound of tyres on the deck.
+{
+  const w = Object.assign(Object.create(MapWorld.prototype), {
+    net: D.net, deckHash: D.net.deckHash, waterLevel: 0, isLand: () => true,
+    raster: { get: () => RBIT.PARK }, queryColliders: () => [],
+  });
+  const physics = PhysicsWorld.fromWorld(w, { deckStep: 0.35 });
+  const top = physics.groundHeight(0, 100);
+  check('deck: the fixture has two drivable levels', top > 3 && physics.groundHeight(0, 100, 0) === 0);
+  const deck = w.deckAt(0, 100, top);
+  check('deck: a street name and direction apply only on the correct level',
+    deck?.name === 'Test Freeway' && deck.oneWay && !w.deckAt(0, 100, 0));
+  for (const [y, expected] of [[top, SURFACES.asphalt], [0, SURFACES.grass]]) {
+    const car = new VehicleController();
+    car.reset(new Vector3(0, y, 100), 0, physics);
+    car.step(1 / 120, {}, physics);
+    check('deck: all four tyres on ' + expected.tag,
+      car.wheels.every(t => t.contact && t.tag === expected.tag && t.mu === expected.mu && t.crr === expected.crr));
+  }
+  w.isLand = () => false;
+  check('deck: water remains below the asphalt', physics.surfaceAt(0, 100, {}, 0).tag === 'water' &&
+    physics.surfaceAt(0, 100, {}, top).tag === 'asphalt' && physics.surfaceAt(0, 100).tag === 'asphalt');
+}
+
+// ---- the Downtown Connector opens out from six lanes to nine
+{
+  const roads = [[6, 750, 400], [9, 400, -400], [6, -400, -750]].map(([l, a, b]) =>
+    ({ c: 'motorway', o: 1, l, p: [[0, a], [0, b]] }));
+  const net = new RoadNetwork({ roads, rail: [], raster: null, isWater: () => false, surface: null });
+  net.prepare(); net.build();
+  const input = TrafficSim.roadsFrom(net), wide = net.roads.find(r => r.st.lanes === 9);
+  const sim = new TrafficSim({ roads: input, count: 1, seed: 6, groundAt: () => 0 });
+  sim.build();
+  const through = sim.lanes.filter(l => !l.conn && l.z[0] > 0 && l.z.at(-1) < 0);
+  check('all nine lanes follow the painted centres across the wide section', through.length === 9 &&
+    through.every(l => near(l.x[Math.floor(l.x.length / 2)], -0.9 + (l.k - 4) * 3.7, 0.01)));
+  check('traffic gets six through lanes at each end of the taper', input[1].st.lanes === 6 && input.at(-2).st.lanes === 6);
+  check('a straight freeway keeps its cruising speed through the change in width',
+    sim.lanes.every(l => !l.conn || (l.turn === 'S' && l.v0 === sim.lanes[l.src].v0)));
+  const inside = (x, z) => {
+    if (Math.abs(z) > 400) return true;
+    const [f, left, right] = profileAt(wide, 400 - z, z > -400 ? 1 : -1);
+    return x - 1.2 >= f - wide.st.hw - left + wide.st.sh[0] && x + 1.2 <= f + wide.st.hw + right - wide.st.sh[1];
+  };
+  check('traffic and its connectors clear both edge lines through the taper',
+    sim.lanes.every(l => l.x.every((x, i) => inside(x, l.z[i]))));
+  const { pieces } = highwayPlan(roads).segments[1];
+  check('the highway test driver follows the same widening in the outside lanes',
+    pieces.every(([, z, , zz, , n, w, x, xx]) => [0, n - 1].every(k => inside(x + k * w, z) && inside(xx + k * w, zz))));
+  const path = net.list.find(r => r.st.lanes === 9);
+  path.tpts = path.tpts.slice(0, 2); // a later map closure replaces the traffic line
+  const cut = TrafficSim.roadsFrom(net).filter(r => r.st.lanes === 9);
+  check('the taper cannot reopen a closed section', cut.length === 1 && cut[0].pts.length === 2);
+}
+
+// On wide carriageways, the diagonal from an auxiliary lane to the
+// shared graph vertex can cross several lanes. Only the nearest lane
+// participates in the merge or exit, on either side of the freeway.
+for (const n of [6, 9]) for (const side of [-1, 1]) {
+  const { roads } = structuredClone(fixture);
+  for (const r of roads) {
+    if (r.c === 'motorway') r.l += n - 3;
+    for (const p of r.p) p[0] *= side;
+  }
+  const net = new RoadNetwork({ roads, rail: [], raster: null, isWater: () => false, surface: null });
+  net.prepare(); net.build();
+  const sim = new TrafficSim({ roads: TrafficSim.roadsFrom(net), count: 2, groundAt: () => 0 });
+  sim.build();
+  const L = sim.lanes, k = side > 0 ? n - 1 : 0;
+  const moves = L.filter(c => c.conn && L[c.src].edge.st.base === 'motorway' &&
+    L[c.dst].edge.st.base === 'motorway' && L[c.src].edge.st.link !== L[c.dst].edge.st.link);
+  const joins = moves.filter(c => L[c.src].edge.st.link);
+  check(`${n} lanes, ${side > 0 ? 'right' : 'left'} ramps keep their direction and yield in the adjacent lane`,
+    moves.length === 2 && joins.length === 1 && joins[0].conf.some(id => L[id].dst === joins[0].dst) &&
+    moves.every(c => {
+      const target = L[c.src].edge.st.link ? L[c.dst] : L[c.src];
+      return target.k === k && c.turn === 'S' && c.v0 === Math.min(L[c.src].v0, L[c.dst].v0) &&
+        c.lz.every(z => z.lane.k === k) &&
+        c.z.every((z,i) => !i || z < c.z[i - 1]);
+    }));
+}
+
+// A short bridge segment of I-20 has an endpoint near either neighbour.
+// Only a second road running alongside a lane should disable that lane.
+{
+  const st = { base: 'motorway', lanes: 3, oneway: true, parkW: 0, hw: 5.55, sh: [0, 0] };
+  const road = (x, a, b) => ({ st, pts: [[x, a], [x, b]] });
+  const roads = [road(0, 200, 16.1), road(0, 16.1, 0), road(0, 0, -180), road(1.9, -50, -130)];
+  const sim = new TrafficSim({ roads, count: 1, groundAt: () => 0 });
+  sim.build();
+  const lanes = sim.lanes.filter(l => !l.conn);
+  check('adjacent freeway endpoints cannot disable a short through segment', lanes.slice(0, 6).every(l => !l.off && l.outs.length === 1));
+  check('a duplicate road along the same stretch is still suppressed', lanes.slice(-3).every(l => l.off));
+}
+
+// A northbound exit on the Downtown Connector branches just before
+// a short span. The first interpolated points are still 1.5 m apart.
+for (const reverse of [false, true]) {
+  const st = { base: 'motorway', lanes: 8, oneway: true, parkW: 0, hw: 14.8, sh: [0, 0] };
+  const incoming = { st, pts: [[0, 140], [0, 0]] };
+  const through = { st: { ...st, lanes: 7, hw: 12.95 }, pts: [[0, 0], [0, -4], [0, -22]] };
+  const exit = { st: { ...st, lanes: 2, hw: 3.7, link: true }, pts: [[0, 0], [1.5, -4], [6, -15]] };
+  const roads = reverse ? [exit, through, incoming] : [incoming, through, exit];
+  const sim = new TrafficSim({ roads, count: 1, groundAt: () => 0 });
+  sim.build();
+  const moves = sim.lanes.filter(l => l.conn);
+  const main = moves.filter(c => !sim.lanes[c.dst].edge.st.link);
+  check('one fork even when the first ramp sample is near a lane', sim.edges.length === 3 &&
+    moves.some(c => sim.lanes[c.dst].edge.st.link) && main.length === 8 && main.every(c => c.turn === 'S' && c.v0 === 27));
+}
+
+// Preserve a deliberate meeting of ramp and motorway away from their
+// ends. Consecutive near-duplicate samples are not junctions themselves.
+{
+  const st = { base: 'motorway', lanes: 3, oneway: true, parkW: 0, hw: 5.55, sh: [0, 0] };
+  const main = { st, pts: [[0, 190], [0, 130], [0, 129.4], [0, 90], [0, 0]] };
+  const ramp = { st: { ...st, lanes: 1, hw: 2, link: true }, pts: [[20, 140], [0, 90], [20, 30]] };
+  const sim = new TrafficSim({ roads: [main, ramp], count: 1, groundAt: () => 0 });
+  sim.build();
+  check('real mid-segment freeway junction survives and dense samples stay on one edge',
+    sim.edges.length === 4 && sim.nodes.some(n => n.z === 90 && n.ends.length === 4));
+}
 
 // ---- traffic on the new geometry
 for (const [label, N] of [['ground', G], ['deck', D]]) {

@@ -34,7 +34,10 @@ float nycGround() { return vWall.z > 0.5 ? vWall.x : uNycGround; }
 float nycNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(fHash(i), fHash(i + vec2(1.0, 0.0)), f.x), mix(fHash(i + vec2(0.0, 1.0)), fHash(i + vec2(1.0, 1.0)), f.x), f.y); }
 // occupancy at dusk: a few floors with a tenant working late (runs of 2-7 windows), single windows / corner offices
-float nycLit(vec2 uv, vec2 id, float seed) {
+#define FACADE_CUSTOM_OCCUPANCY
+float fOccupancy(vec2 uv, vec2 id, float store, float score, float threshold) {
+  if (store > 0.5) return step(threshold, score);
+  float seed = vInfo.z;
   float row = floor(uv.y), col = floor(uv.x);
   float occ = 0.3 + 1.4 * fract(seed * 7.13);
   float rowH = fHash(vec2(seed * 17.0 + 0.5, row));
@@ -44,8 +47,10 @@ float nycLit(vec2 uv, vec2 id, float seed) {
   float single = step(1.0 - uLitFrac * 0.16 * occ, fHash(id + 3.7));
   return max(rowLit, single);
 }
-// nycLit's mean over a wall: the share of lit rooms a far facade glows with (Buildings.js band limits)
-float nycLitM(float seed) {
+// The share of lit rooms a far facade glows with (Buildings.js band limits)
+float fMeanOccupancy(float store, float threshold, float spread) {
+  if (store > 0.5) return fAbove(threshold, spread);
+  float seed = vInfo.z;
   float occ = 0.3 + 1.4 * fract(seed * 7.13);
   return 1.0 - (1.0 - 0.6 * clamp(uLitFrac * 0.42 * occ, 0.0, 1.0)) * (1.0 - clamp(uLitFrac * 0.16 * occ, 0.0, 1.0));
 }
@@ -184,19 +189,16 @@ export function gradeFacades(o) {
       prev.call(m, sh, r);
       Object.assign(sh.uniforms, U);
       let f = sh.fragmentShader;
-      f = rep(f, 'return fract(p.x * p.y); }\n', `return fract(p.x * p.y); }\n#define NYC_LAMPS ${NL}\n${GLSL_UNIFORMS}`, 'uniforms');
-      // sparse, irregular lit windows (punched / texture windows), a warm or cool cast per building
-      f = rep(f, 'lit = step(1.0 - litP, hp);', 'lit = store > 0.5 ? step(1.0 - litP, hp) : nycLit(uv, id, vInfo.z);', 'lit');
+      const rooms = '#ifndef FACADE_CUSTOM_OCCUPANCY';
+      f = rep(f, rooms, `#define NYC_LAMPS ${NL}\n${GLSL_UNIFORMS}\n${rooms}`, 'occupancy and uniforms');
+      // A warm or cool cast per building.
       f = rep(f, 'step(0.72, fHash(id + 9.1))', 'step(0.7, mix(fHash(id + 9.1), fract(vInfo.z * 3.91), 0.8))', 'cast');
       f = rep(f, 'lc * lit * 0.62)', 'lc * lit * 0.62 * (0.3 + 1.2 * f.y * f.y))', 'far rooms');
       // the same rooms' means for windows under a few pixels (lit share, the building's cast, the lit ceiling's 0.7)
-      f = rep(f, 'float litM = fAbove(1.0 - litP, 0.45);', 'float litM = store > 0.5 ? fAbove(1.0 - litP, 0.45) : nycLitM(vInfo.z);', 'lit mean');
       f = rep(f, 'float coolM = 0.28;', 'float coolM = clamp((0.8 * fract(vInfo.z * 3.91) - 0.5) / 0.2, 0.0, 1.0);', 'cast mean');
       f = rep(f, 'glowM * 0.62)', 'glowM * 0.62 * 0.7)', 'far rooms mean');
       // curtain walls
-      f = rep(f, 'float lit = step(1.0 - uLitFrac * (0.6 + 0.9 * fract(vInfo.z * 5.7)), hp);', 'float lit = nycLit(vec2(g.x * 0.5, g.y), id, vInfo.z);', 'curtain lit');
       f = rep(f, 'lc * lit * 0.55)', 'lc * lit * 0.55 * (0.3 + 1.2 * fv * fv))', 'curtain far');
-      f = rep(f, 'float litM = fAbove(1.0 - uLitFrac * (0.6 + 0.9 * fract(vInfo.z * 5.7)), 0.25);', 'float litM = nycLitM(vInfo.z);', 'curtain lit mean');
       f = rep(f, 'lcM * litM * 0.55)', 'lcM * litM * 0.55 * 0.7)', 'curtain far mean');
       // ceiling fixtures: not the same bright panel in every room
       f = rep(f, 'room += lc * glow * 1.4;', 'room += lc * glow * 1.4 * (0.15 + 1.1 * fHash(id + 11.3));', 'fixtures');

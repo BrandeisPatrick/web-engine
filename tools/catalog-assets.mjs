@@ -271,7 +271,7 @@ function demoOf(modulePath) {
 function demoSources(demo) {
   const own = walk(`samples/${demo}`).filter((p) => p.endsWith('.js')).map(read).join('\n');
   // with the shared modules it imports (the city kit: samples/shared/city-game.js builds the MapWorld, the LooseProps)
-  const shared = walk('samples/shared').filter((p) => p.endsWith('.js') && own.includes(`../shared/${path.posix.basename(p)}`));
+  const shared = walk('samples/shared').filter((p) => p.endsWith('.js') && own.includes(`../${path.posix.relative('samples', p)}`));
   return [own, ...shared.map(read)].join('\n');
 }
 
@@ -321,7 +321,7 @@ export async function buildCatalog() {
       if (e.symbol && exists(mod) && !new RegExp(`function\\s+${e.symbol}\\b`).test(read(mod))) problems.push(`${e.id}: no function '${e.symbol}' in ${mod}`);
       const demo = demoOf(mod);
       out.scope = demo ? 'demo' : 'engine';
-      out.demo = demo;
+      out.demo = demo === 'shared' ? null : demo;
       const sub = /^src\/(\w+)\//.exec(mod || '');
       out.where = { module: mod, export: e.export || null, symbol: e.symbol || null, import: sub ? `@vibe/engine/${sub[1]}` : demo ? `../${mod.slice('samples/'.length)}` : null };
       // a demo listed as a user must import the name (or build a MapWorld when the entry comes through it)

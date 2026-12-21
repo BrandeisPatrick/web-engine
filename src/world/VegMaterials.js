@@ -384,6 +384,9 @@ export function createImpostorMaterial(albedo, normalTex, U, species, layout, fa
   };
   m.customProgramCacheKey = () => 'veg-impostor-v1';
   m.userData.uFade = uFade;
+  // The bounds and layout go with the atlas. A second view (for example
+  // a car's reflection probe) can reuse the same bake without a second GL context.
+  m.userData.impostor = { uAtlas, uSpecies };
   return m;
 }
 

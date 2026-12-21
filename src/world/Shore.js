@@ -63,9 +63,9 @@ function mapImage(id, file, fb) {
   return sharedTextureManifest(base).then((manifest) => (!manifestListsSet(manifest, id) ? fallback()
     : new Promise((done) => _loader.load(`${base}${id}/${file}.jpg`, done, undefined, () => done(fallback())))));
 }
-function loadMap(renderer, id, file, srgb, fb) {
+function loadMap(renderer, source, srgb) {
   const t = new THREE.Texture();
-  mapImage(id, file, fb).then((image) => { t.image = image; t.needsUpdate = true; });
+  source.then((image) => { t.image = image; t.needsUpdate = true; });
   t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.anisotropy = renderer ? Math.min(8, renderer.capabilities.getMaxAnisotropy()) : 4;
@@ -88,7 +88,7 @@ function fallbackImage(file, rgb) {
 // and flipped as three flips an image texture, so a layer reads exactly as its own texture would
 function loadLayers(renderer, sets) {
   const t = new THREE.DataArrayTexture(null, 1, 1, sets.length);
-  Promise.all(sets.map(([id, fb]) => mapImage(id, 'diff', fb))).then((imgs) => {
+  Promise.all(sets).then((imgs) => {
     const S = Math.max(...imgs.map((im) => im.width)), c = makeCanvas(S), g = ctx2d(c);
     g.setTransform(1, 0, 0, -1, 0, S);
     const data = new Uint8Array(S * S * 4 * imgs.length);
@@ -105,15 +105,21 @@ function loadLayers(renderer, sets) {
 /** Shared texture set (loaded once, async; materials pick them up when they arrive). */
 export function shoreTextures(renderer) {
   if (_tex) return _tex;
+  const rock = mapImage('rock_boulder_dry', 'diff', [150, 145, 135]);
   _tex = {
-    rock: loadMap(renderer, 'rock_boulder_dry', 'diff', true, [150, 145, 135]),
-    rockN: loadMap(renderer, 'rock_boulder_dry', 'nor_gl', false),
-    // the ground's own photos (createGroundMaterial; layers 0 dry grass, 1 aerial grass, 2 terrain): one texture unit,
-    // so the ground, with the verge's, the land class's, clustered lights' and the environment's, leaves PCSS its 2 units
-    // a cascade at 3 cascades (Atmosphere PCSS_MATERIAL_UNITS)
-    land: loadLayers(renderer, [['withered_grass', [150, 125, 80]], ['aerial_grass_rock', [120, 110, 60]], ['rocky_terrain_02', [80, 95, 50]]]),
-    conc: loadMap(renderer, 'concrete_wall_008', 'diff', true, [160, 158, 150]),
-    concN: loadMap(renderer, 'concrete_wall_008', 'nor_gl', false),
+    rock: loadMap(renderer, rock, true),
+    rockN: loadMap(renderer, mapImage('rock_boulder_dry', 'nor_gl'), false),
+    // Reuse the same decoded boulder image for retaining walls and layer 3 of the ground.
+    // With detail, verge, environment and clustered lighting the ground can afford only
+    // ten material samplers on a 16-unit GPU when PCSS uses six for three cascades.
+    land: loadLayers(renderer, [
+      mapImage('withered_grass', 'diff', [150, 125, 80]),
+      mapImage('aerial_grass_rock', 'diff', [120, 110, 60]),
+      mapImage('rocky_terrain_02', 'diff', [80, 95, 50]),
+      rock,
+    ]),
+    conc: loadMap(renderer, mapImage('concrete_wall_008', 'diff', [160, 158, 150]), true),
+    concN: loadMap(renderer, mapImage('concrete_wall_008', 'nor_gl'), false),
   };
   return _tex;
 }
@@ -138,7 +144,7 @@ export function createGroundMaterial(urbanMap, renderer, { lawn = false } = {}) 
     uClass: { value: null }, uClassRect: { value: new THREE.Vector4(0, 0, 1, 1) },
     uGrid: { value: new THREE.Vector4(0, 0, 1e6, 0) }, uAng: { value: new THREE.Vector4() },
     uBlock: { value: new THREE.Vector3(128, 92, 9.5) }, uCity: { value: new THREE.Vector4(-1e6, -1e6, 1e6, 1e6) },
-    uLand: { value: tx.land }, uRock: { value: tx.rock },
+    uLand: { value: tx.land },
     uNight: { value: 0 },
     // the verge class (Verge.js): off until MapWorld's `verge` bakes it; 1 everywhere in its box, 2 by the urban weight
     uVergeOn: { value: 0 }, uVerge: { value: null }, uVergeRect: { value: new THREE.Vector4(0, 0, 1, 1) },
@@ -154,7 +160,7 @@ export function createGroundMaterial(urbanMap, renderer, { lawn = false } = {}) 
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
 uniform sampler2D uClass; uniform vec4 uClassRect; uniform vec4 uGrid; uniform vec4 uAng; uniform vec3 uBlock; uniform vec4 uCity;
-uniform highp sampler2DArray uLand; uniform sampler2D uRock; uniform float uNight;
+uniform highp sampler2DArray uLand; uniform float uNight;
 uniform float uVergeOn; uniform float uVergeOut; uniform sampler2D uVerge; uniform vec4 uVergeRect; uniform sampler2D uVGrass; uniform sampler2D uVConc; uniform vec2 uVSize;
 varying vec3 vGWP; varying vec3 vGWN;
 ${HASH_GLSL}${lawn ? LAWN : ''}`)
@@ -211,9 +217,9 @@ float gNat = 0.0, gDet = 0.0, gStreet = 0.0, gGrass = 0.0; // gGrass: the verge'
     float rk = smoothstep(0.28, 0.55, slope + (big - 0.5) * 0.25 + cls.b * 0.25);
     if (rk > 0.0) {
       vec3 n = abs(vGWN) + 1e-3;
-      vec3 r3 = (textureGrad(uRock, vGWP.zy / 5.0, dFdx(vGWP.zy) / 5.0, dFdy(vGWP.zy) / 5.0).rgb * n.x
-        + textureGrad(uRock, vGWP.xy / 5.0, dFdx(vGWP.xy) / 5.0, dFdy(vGWP.xy) / 5.0).rgb * n.z
-        + textureGrad(uRock, p / 5.0, dx / 5.0, dy / 5.0).rgb * n.y) / (n.x + n.y + n.z);
+      vec3 r3 = (textureGrad(uLand, vec3(vGWP.zy / 5.0, 3.0), dFdx(vGWP.zy) / 5.0, dFdy(vGWP.zy) / 5.0).rgb * n.x
+        + textureGrad(uLand, vec3(vGWP.xy / 5.0, 3.0), dFdx(vGWP.xy) / 5.0, dFdy(vGWP.xy) / 5.0).rgb * n.z
+        + textureGrad(uLand, vec3(p / 5.0, 3.0), dx / 5.0, dy / 5.0).rgb * n.y) / (n.x + n.y + n.z);
       nat = mix(nat, r3 * vec3(0.78, 0.72, 0.64), rk);
     }
     nat *= mix(0.62, 1.0, smoothstep(0.2, 2.2, vGWP.y)); // damp ground at the waterline
@@ -245,7 +251,7 @@ float gNat = 0.0, gDet = 0.0, gStreet = 0.0, gGrass = 0.0; // gGrass: the verge'
       float n1 = shNoise(p / 9.0) * 0.65 + shNoise(p / 2.3 + 5.1) * 0.35, n2 = shNoise(p / 31.0 + 1.7); // patches of metres, tens of metres
       rg *= 0.8 + 0.4 * n2;
       rg = mix(rg, earth, smoothstep(0.62, 0.8, n1) * 0.6);
-      vec3 rk = texture2D(uRock, p / 1.3).rgb; // the rock photo at a small scale: crushed stone
+      vec3 rk = texture(uLand, vec3(p / 1.3, 3.0)).rgb; // the rock photo at a small scale: crushed stone
       vec3 gv = vec3(dot(rk, vec3(0.333))) * vec3(0.98, 0.95, 0.88) * (0.7 + 0.5 * n2) * (0.85 + 0.3 * n1); // mottled: tipped loads
       vec3 dirt = vec3(0.30, 0.205, 0.14) * (0.75 + 0.5 * shNoise(p / 1.7)) * (0.85 + 0.3 * dot(rk, vec3(0.333)));
       vec2 pr = mat2(0.8, -0.6, 0.6, 0.8) * p; // (turned: no grid in the patches)
