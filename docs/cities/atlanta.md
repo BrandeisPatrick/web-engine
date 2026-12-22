@@ -95,7 +95,7 @@ Names here are the real ones, to find the building; in the game every one gets a
 | S16 | The striped theatre with the onion dome, Peachtree at Ponce de Leon Avenue | (456, -1338) | The landmark model `theatre`; its canopy and upright sign face Peachtree Street, its long flank Ponce |
 | S17 | The observation wheel by the park | (-125, 197), 61 m | The landmark model `wheel`; only its deck is solid |
 | S18 | The wedge at the five-way corner | (146, 525), 50 m | The landmark model `wedge`; its rounded point looks up Peachtree Street |
-| S19 | The pair of white towers by Georgia 400 | (1740, -9500) 169 m and (1856, -9497) 174 m | The landmark models `tower-squares` (west) and `tower-arches` (east), in place of the suburbs' plots there; seen from Georgia 400 and Hammond Drive |
+| S19 | The pair of white towers by Georgia 400 | (1740, -9500) 169 m and (1856, -9497) 174 m | The landmark models `tower-squares` (west) and `tower-arches` (east), in place of the suburbs' plots there, with a low parking deck between them; seen from Georgia 400 and Hammond Drive |
 
 ### The street pattern
 

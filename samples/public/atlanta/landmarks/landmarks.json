@@ -67,6 +67,16 @@
    "nor": "tile_stripes_nor.jpg",
    "arm": "tile_stripes_arm.jpg"
   },
+  "enamel": {
+   "diff": "tile_enamel_diff.jpg",
+   "nor": "tile_enamel_nor.jpg",
+   "arm": "tile_enamel_arm.jpg"
+  },
+  "bands": {
+   "diff": "tile_bands_diff.jpg",
+   "nor": "tile_bands_nor.jpg",
+   "arm": "tile_bands_arm.jpg"
+  },
   "plain": {
    "diff": "tile_plain_diff.jpg",
    "nor": "tile_plain_nor.jpg",
@@ -110,7 +120,7 @@
     },
     "rootError": 10.408,
     "bytes": 104720,
-    "ms": 92
+    "ms": 85
    }
   },
   "tower-stepped": {
@@ -148,7 +158,7 @@
     },
     "rootError": 53.603,
     "bytes": 206772,
-    "ms": 111
+    "ms": 115
    }
   },
   "tower-twin": {
@@ -188,7 +198,7 @@
     },
     "rootError": 35.144,
     "bytes": 135936,
-    "ms": 78
+    "ms": 76
    },
    "dense": {
     "file": "tower-twin-dense.clod.glb",
@@ -201,7 +211,7 @@
     },
     "rootError": 30.288,
     "bytes": 519988,
-    "ms": 312
+    "ms": 387
    }
   },
   "tower-cylinder": {
@@ -239,7 +249,7 @@
     },
     "rootError": 61.157,
     "bytes": 113684,
-    "ms": 60
+    "ms": 59
    }
   },
   "capitol": {
@@ -277,7 +287,7 @@
     },
     "rootError": 11.749,
     "bytes": 282660,
-    "ms": 134
+    "ms": 135
    },
    "dense": {
     "file": "capitol-dense.clod.glb",
@@ -291,7 +301,7 @@
     },
     "rootError": 13.141,
     "bytes": 581172,
-    "ms": 548
+    "ms": 559
    }
   },
   "stadium": {
@@ -349,26 +359,41 @@
     "name": "One Atlantic Center",
     "records": 3
    },
-   "footprint_radius": 26.7,
+   "footprint_radius": 28.7,
    "triangles": {
-    "near": 3124,
+    "near": 4020,
     "mid": 740,
-    "far": 110
+    "far": 110,
+    "detail": 7772
    },
-   "bytes": 72300,
+   "bytes": 197732,
    "skirt": -6,
+   "detail": "tower-copper.detail",
    "clusters": {
     "file": "tower-copper.clod.glb",
-    "levels": 5,
-    "clusters": 53,
+    "levels": 4,
+    "clusters": 61,
     "triangles": {
-     "finest": 3124,
-     "all": 6273,
-     "roots": 343
+     "finest": 4020,
+     "all": 7600,
+     "roots": 569
     },
-    "rootError": 56.058,
-    "bytes": 105520,
-    "ms": 46
+    "rootError": 56.638,
+    "bytes": 126064,
+    "ms": 55
+   },
+   "dense": {
+    "file": "tower-copper-dense.clod.glb",
+    "levels": 6,
+    "clusters": 127,
+    "triangles": {
+     "finest": 7772,
+     "all": 15522,
+     "roots": 434
+    },
+    "rootError": 21.346,
+    "bytes": 213788,
+    "ms": 115
    }
   },
   "theatre": {
@@ -390,24 +415,39 @@
    },
    "footprint_radius": 58.5,
    "triangles": {
-    "near": 2774,
+    "near": 3546,
     "mid": 1199,
-    "far": 288
+    "far": 288,
+    "detail": 7583
    },
-   "bytes": 67480,
+   "bytes": 180912,
    "skirt": -6,
+   "detail": "theatre.detail",
    "clusters": {
     "file": "theatre.clod.glb",
     "levels": 6,
-    "clusters": 46,
+    "clusters": 57,
     "triangles": {
-     "finest": 2774,
-     "all": 5532,
-     "roots": 150
+     "finest": 3546,
+     "all": 6983,
+     "roots": 135
     },
-    "rootError": 23.691,
-    "bytes": 70728,
-    "ms": 40
+    "rootError": 25.283,
+    "bytes": 89688,
+    "ms": 52
+   },
+   "dense": {
+    "file": "theatre-dense.clod.glb",
+    "levels": 7,
+    "clusters": 121,
+    "triangles": {
+     "finest": 7583,
+     "all": 15038,
+     "roots": 180
+    },
+    "rootError": 22.997,
+    "bytes": 179296,
+    "ms": 111
    }
   },
   "warehouse": {
@@ -429,11 +469,12 @@
    },
    "footprint_radius": 164.3,
    "triangles": {
-    "near": 3828,
-    "mid": 406,
-    "far": 228
+    "near": 4804,
+    "mid": 442,
+    "far": 228,
+    "detail": 10026
    },
-   "bytes": 75716,
+   "bytes": 225448,
    "site": {
     "ring": [
      [
@@ -579,18 +620,32 @@
     ]
    },
    "skirt": -6,
+   "detail": "warehouse.detail",
    "clusters": {
     "file": "warehouse.clod.glb",
     "levels": 6,
-    "clusters": 62,
+    "clusters": 78,
     "triangles": {
-     "finest": 3828,
-     "all": 7601,
-     "roots": 215
+     "finest": 4804,
+     "all": 9603,
+     "roots": 280
     },
-    "rootError": 31.462,
-    "bytes": 107104,
-    "ms": 55
+    "rootError": 30.443,
+    "bytes": 131000,
+    "ms": 69
+   },
+   "dense": {
+    "file": "warehouse-dense.clod.glb",
+    "levels": 6,
+    "clusters": 161,
+    "triangles": {
+     "finest": 10026,
+     "all": 19725,
+     "roots": 456
+    },
+    "rootError": 27.856,
+    "bytes": 236452,
+    "ms": 191
    }
   },
   "wheel": {
@@ -612,11 +667,12 @@
    },
    "footprint_radius": 21.4,
    "triangles": {
-    "near": 2456,
-    "mid": 936,
-    "far": 298
+    "near": 2924,
+    "mid": 974,
+    "far": 298,
+    "detail": 6306
    },
-   "bytes": 58832,
+   "bytes": 140632,
    "site": {
     "ring": [
      [
@@ -661,19 +717,34 @@
     ]
    },
    "skirt": -6,
+   "detail": "wheel.detail",
    "clusters": {
     "file": "wheel.clod.glb",
     "thin": 4,
     "levels": 6,
-    "clusters": 41,
+    "clusters": 47,
     "triangles": {
-     "finest": 2456,
-     "all": 4720,
-     "roots": 72
+     "finest": 2924,
+     "all": 5623,
+     "roots": 86
     },
-    "rootError": 4.033,
-    "bytes": 58480,
-    "ms": 34
+    "rootError": 4.346,
+    "bytes": 67004,
+    "ms": 64
+   },
+   "dense": {
+    "file": "wheel-dense.clod.glb",
+    "thin": 4,
+    "levels": 5,
+    "clusters": 98,
+    "triangles": {
+     "finest": 6306,
+     "all": 11730,
+     "roots": 364
+    },
+    "rootError": 18.135,
+    "bytes": 119836,
+    "ms": 98
    }
   },
   "tower-squares": {
@@ -693,13 +764,14 @@
     "name": [],
     "records": 0
    },
-   "footprint_radius": 32.5,
+   "footprint_radius": 71,
    "triangles": {
-    "near": 1786,
-    "mid": 1258,
-    "far": 286
+    "near": 2516,
+    "mid": 1284,
+    "far": 296,
+    "detail": 5134
    },
-   "bytes": 44896,
+   "bytes": 117688,
    "site": {
     "ring": [
      [
@@ -740,23 +812,59 @@
        ]
       ],
       "h": 168.6
+     },
+     {
+      "p": [
+       [
+        1785,
+        -9520.5
+       ],
+       [
+        1811,
+        -9520.5
+       ],
+       [
+        1811,
+        -9476.5
+       ],
+       [
+        1785,
+        -9476.5
+       ]
+      ],
+      "h": 10.7
      }
     ]
    },
    "skirt": -6,
+   "detail": "tower-squares.detail",
    "clusters": {
     "file": "tower-squares.clod.glb",
     "thin": 2.5,
-    "levels": 5,
-    "clusters": 28,
+    "levels": 6,
+    "clusters": 43,
     "triangles": {
-     "finest": 1786,
-     "all": 3424,
-     "roots": 106
+     "finest": 2516,
+     "all": 4900,
+     "roots": 98
     },
-    "rootError": 24.928,
-    "bytes": 39928,
-    "ms": 25
+    "rootError": 81.481,
+    "bytes": 59700,
+    "ms": 37
+   },
+   "dense": {
+    "file": "tower-squares-dense.clod.glb",
+    "thin": 2.5,
+    "levels": 8,
+    "clusters": 87,
+    "triangles": {
+     "finest": 5134,
+     "all": 10268,
+     "roots": 136
+    },
+    "rootError": 70.967,
+    "bytes": 113036,
+    "ms": 74
    }
   },
   "tower-arches": {
@@ -778,11 +886,12 @@
    },
    "footprint_radius": 32.5,
    "triangles": {
-    "near": 1946,
+    "near": 2554,
     "mid": 1258,
-    "far": 206
+    "far": 206,
+    "detail": 5394
    },
-   "bytes": 45716,
+   "bytes": 117600,
    "site": {
     "ring": [
      [
@@ -827,19 +936,34 @@
     ]
    },
    "skirt": -6,
+   "detail": "tower-arches.detail",
    "clusters": {
     "file": "tower-arches.clod.glb",
     "thin": 2.5,
-    "levels": 5,
-    "clusters": 31,
+    "levels": 6,
+    "clusters": 41,
     "triangles": {
-     "finest": 1946,
-     "all": 3614,
-     "roots": 113
+     "finest": 2554,
+     "all": 5013,
+     "roots": 107
     },
-    "rootError": 92.296,
-    "bytes": 40504,
-    "ms": 26
+    "rootError": 79.34,
+    "bytes": 60588,
+    "ms": 36
+   },
+   "dense": {
+    "file": "tower-arches-dense.clod.glb",
+    "thin": 2.5,
+    "levels": 5,
+    "clusters": 88,
+    "triangles": {
+     "finest": 5394,
+     "all": 10335,
+     "roots": 782
+    },
+    "rootError": 71.11,
+    "bytes": 108060,
+    "ms": 72
    }
   },
   "wedge": {
@@ -861,24 +985,39 @@
    },
    "footprint_radius": 20.9,
    "triangles": {
-    "near": 750,
+    "near": 1395,
     "mid": 498,
-    "far": 103
+    "far": 103,
+    "detail": 5135
    },
-   "bytes": 29864,
+   "bytes": 119196,
    "skirt": -6,
+   "detail": "wedge.detail",
    "clusters": {
     "file": "wedge.clod.glb",
-    "levels": 4,
-    "clusters": 12,
+    "levels": 5,
+    "clusters": 23,
     "triangles": {
-     "finest": 750,
-     "all": 1404,
-     "roots": 93
+     "finest": 1395,
+     "all": 2697,
+     "roots": 86
     },
-    "rootError": 2.632,
-    "bytes": 29216,
-    "ms": 9
+    "rootError": 2.643,
+    "bytes": 46684,
+    "ms": 18
+   },
+   "dense": {
+    "file": "wedge-dense.clod.glb",
+    "levels": 5,
+    "clusters": 87,
+    "triangles": {
+     "finest": 5135,
+     "all": 10388,
+     "roots": 766
+    },
+    "rootError": 17.529,
+    "bytes": 128552,
+    "ms": 72
    }
   },
   "museum": {
@@ -905,24 +1044,39 @@
    },
    "footprint_radius": 75.5,
    "triangles": {
-    "near": 1084,
+    "near": 1840,
     "mid": 706,
-    "far": 252
+    "far": 252,
+    "detail": 4550
    },
-   "bytes": 51816,
+   "bytes": 130928,
    "skirt": -6,
+   "detail": "museum.detail",
    "clusters": {
     "file": "museum.clod.glb",
     "levels": 5,
-    "clusters": 20,
+    "clusters": 31,
     "triangles": {
-     "finest": 1084,
-     "all": 2085,
-     "roots": 66
+     "finest": 1840,
+     "all": 3603,
+     "roots": 167
     },
-    "rootError": 13.195,
-    "bytes": 42716,
-    "ms": 15
+    "rootError": 24.098,
+    "bytes": 59336,
+    "ms": 23
+   },
+   "dense": {
+    "file": "museum-dense.clod.glb",
+    "levels": 6,
+    "clusters": 76,
+    "triangles": {
+     "finest": 4550,
+     "all": 9296,
+     "roots": 352
+    },
+    "rootError": 11.924,
+    "bytes": 119024,
+    "ms": 64
    }
   }
  },

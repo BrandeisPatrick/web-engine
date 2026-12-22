@@ -4,7 +4,15 @@
 - Atlanta has eight more landmark buildings: the copper-roofed tower in Midtown, the striped theatre with
   the onion dome on Peachtree, the brick mail-order warehouse on Ponce de Leon Avenue, the observation wheel by
   the park, the wedge-shaped block of 1897, the white museum and the pair of crowned towers in Sandy Springs. They
-  are first models for a detailing pass. `landmarks.json` can give a landmark a `site` (the ring it claims and what
+  were first models; a detailing pass then gave them street fronts (shop bays with sashes, doors on steps, awnings
+  and blank boards), entrances, a marquee with a lit coffered soffit and a ticket booth, portal tracery and a
+  balcony, brick piers and spandrels with depth, the wheel's deck rails, stairs and booths, crown lacing, a low
+  parking deck between the northern pair, cornice brackets and a doorway at the wedge's point, and the museum's
+  panel joints, atrium posts, ramp rails and roof scoops. The white of the museum and the pair is darker and matte
+  (two new tiles: `enamel`, jointed panels with a tone each, and `bands`, a precast spandrel under a ribbon of
+  glass); the brick and stripe tiles carry courses. Each of the eight has a `detail` level for the desktop
+  (`<id>-dense.clod.glb`, 4,550 to 10,026 triangles, 1,218,044 bytes together); the files a phone fetches grew
+  from 2,063,889 to 2,310,007 bytes. `landmarks.json` can give a landmark a `site` (the ring it claims and what
   the car hits), for buildings the map has no record of, and a `skirt`, how far its walls run below the ground.
 - On touchscreens Atlanta places MAP beside the minimap and wraps long street names. Short
   screens use the minimap's compass and leave room between the accelerator and reset buttons.
