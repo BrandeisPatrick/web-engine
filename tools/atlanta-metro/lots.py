@@ -178,7 +178,7 @@ def parcels(file, lines, area):
         w = round(min(59,max(10,math.dist(a,b))))
         d = round(min(40,max(8,math.dist(b,c))))
         if kind=='house':
-            w,d = min(19 if raw.area>=330 else 16,w),min(14,d)
+            w,d,h = min(19 if raw.area>=330 else 16,w),min(14,d),min(h,13)
         score = min(4, h/10)+min(1.4,raw.area/900)+2.5*on_street+rng.random()*1.7 if not extra else -1
         candidates.append((-score,wid,x,z,w,d,ang,min(185,max(5,h)),kind,on_street))
     grid = defaultdict(list)

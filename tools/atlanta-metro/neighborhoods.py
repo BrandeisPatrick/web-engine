@@ -67,14 +67,26 @@ def street(tags):
     return opts
 
 
-def candidates(file, net, routes):
+def untraced(net, p):
+    """The stretches of a way that no main street already follows."""
+    run = [tuple(p[0])]
+    for a, b in pairwise(map(tuple, p)):
+        if (a, b) in net.edges:
+            if len(run) > 1: yield run
+            run = [b]
+        else: run.append(b)
+    if len(run) > 1: yield run
+
+
+def candidates(file, net, streets, highways):
     scope = unary_union([box(*b) for b in CITY_AREAS])
     prepare(scope)
     # The large roads already in the game own the space for their lanes. Clip
     # small streets at the curb, then project their last vertex onto the centre.
     core = Polygon(CITY['charted'][0])
-    main = [(l,t) for l,t in routes if t['c'] in CLASSES]
-    express = [l.buffer(17,quad_segs=2) for l,t in routes if t['c'].startswith('motorway')]
+    main = [b for s in streets for b in s.blocks()]
+    mains, zones = highways.reserve()
+    express = [l.buffer(17,quad_segs=2) for l in mains] + zones
     widths = [max(8,t['l']*1.85+3) for l,t in main]
     reserved = unary_union([core, *express, *[l.buffer(w,quad_segs=3) for (l,t),w in zip(main,widths)]])
     prepare(reserved)
@@ -88,10 +100,23 @@ def candidates(file, net, routes):
     cuts = [{0:xy(l.coords[0]),l.length:xy(l.coords[-1])} for l,t in main]
     joins = set(MOUTHS.values())
     anchors = set()
+    # A new main road carries on as a street of the same name.
+    starts = defaultdict(list)
+    beside = defaultdict(list)
+    for s in streets:
+        if s.key[0]!='new': continue
+        for name in {plain(n) for n in s.names if n}:
+            starts[name].extend(s.local)
+            beside[name].append(s.line.buffer(26,quad_segs=2))
+    beside = {n:unary_union(b) for n,b in beside.items()}
     def snap(u,road):
         q = Point(u)
-        if not reserved.intersects(q.buffer(.55)): return u
         name = plain(road['n'])
+        for p in starts[name]:
+            if math.dist(u,p) <= 29:
+                anchors.add(p)
+                return p
+        if not reserved.intersects(q.buffer(.55)): return u
         for end in sorted(ends[name],key=lambda p:math.dist(p,u)):
             if math.dist(u,end) <= 16:
                 anchors.add(end)
@@ -120,8 +145,12 @@ def candidates(file, net, routes):
         original = LineString(p)
         if not scope.intersects(original): continue
         if t.get('oneway')=='-1': p.reverse()
-        for part in pieces(LineString(p).intersection(scope)):
+        name = plain(style['n'])
+        for part in (k for run in untraced(net,p) for k in pieces(LineString(run).intersection(scope))):
             l = LineString([project(pt) for pt in part.coords])
+            if name in beside:
+                # The other carriageway of a divided road is already part of it.
+                l = l.difference(beside[name])
             for seg in pieces(l.difference(reserved) if reserved.intersects(l) else l):
                 pts = [xy(a) for a in seg.coords]
                 pts[0] = snap(pts[0],style)
@@ -281,19 +310,54 @@ def paired_streets(blocks):
         yield line,t
 
 
-def neighborhoods(file,net,routes):
-    g,main,cuts,anchors,joins = candidates(file,net,routes)
+def across(blocks, highways):
+    """Blocks that do not simply go over or under an inner freeway: they run along it or end on it."""
+    tracks = highways.inner()
+    bad = set()
+    for i,(line,_) in enumerate(blocks):
+        for pair in tracks:
+            if line.distance(pair[0]) > 14 and line.distance(pair[1]) > 14: continue
+            hits = [[q for q in pieces_of(line.intersection(p))] for p in pair]
+            ends = [Point(line.coords[k]).distance(p) for k in (0,-1) for p in pair]
+            inside = line.intersection(pair[0].buffer(11).union(pair[1].buffer(11))).length
+            if len(hits[0])!=1 or len(hits[1])!=1 or min(ends)<15 or inside>75: bad.add(i)
+    return bad
+
+
+def pieces_of(g):
+    return [q for q in getattr(g,'geoms',[g]) if q.geom_type=='Point']
+
+
+def neighborhoods(file,net,streets,highways):
+    """All surface streets: the main ones, cut at every junction, and the blocks of the neighborhoods."""
+    g,main,cuts,anchors,joins = candidates(file,net,streets,highways)
     connected(g,anchors)
     blocks,g = junctions(list(chains(g,anchors,shape=True)),anchors)
     blocks,g = junctions(blocks,anchors)
+    while bad := across(blocks,highways):
+        for i in bad:
+            for a,b in pairwise(blocks[i][0].coords):
+                for u,v in ((a,b),(b,a)):
+                    if g.has_edge(u,v): g.remove_edge(u,v)
+        connected(g,anchors)
+        blocks = list(chains(g,anchors))
     blocks = list(paired_streets(blocks))
-    access = joins & set(g)
-    print('Local network',len(blocks),'blocks',len(access),'old joins',
-          round(sum(l.length for l,t in blocks)/1000,1),'km')
-    roads = [(LineString([xy(p) for p in l.coords]),t) for l,t in routes if t['c'] not in CLASSES]
+    roads = []
     for (line,style),points in zip(main,cuts):
         marks = sorted(d for d,u in points.items() if d in (0,line.length) or u in g)
         for a,b in pairwise(marks):
             p = list(substring(line,a,b).coords)
             roads.append((LineString([points[a], *p[1:-1], points[b]]),style))
-    return roads+blocks, set(MOUTHS.values())|access
+    # A main road may end at a junction, a ramp or the downtown map, never in a field.
+    known = {tuple(e['p']) for e in CITY['ends']}
+    ramps = {q for p in highways.paths for q in p.nodes.values()}
+    while True:
+        degree = Counter(p for l,_ in roads+blocks for p in (l.coords[0],l.coords[-1]))
+        loose = [i for i,(l,t) in enumerate(roads) if any(degree[p]<2 and p not in known and p not in ramps for p in (l.coords[0],l.coords[-1]))]
+        if not loose: break
+        for i in loose: print('Cut back', roads[i][1]['n'], round(roads[i][0].length), roads[i][0].coords[0], roads[i][0].coords[-1])
+        roads = [r for i,r in enumerate(roads) if i not in loose]
+    access = joins & set(g)
+    print('Local network',len(blocks),'blocks',len(access),'old joins',
+          round(sum(l.length for l,t in blocks)/1000,1),'km')
+    return roads+blocks
