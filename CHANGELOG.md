@@ -14,6 +14,8 @@
   `test/freeway-lanes.mjs`.
 - No pause three seconds into a drive in Atlanta: a `CulledBatchedMesh` sends only the slot that changed. three.js kept every
   slot filled at the load on its list, so the first change after the load sent the whole ground again (15 MB, 0.2 s).
+- `clearGarbage()` (core) and the city kit's `clearLoad`: a big load's garbage collected before the start card. Atlanta's
+  2 GB went in play before, two minutes into a drive on the desktop tier, in one frame of 0.25 s. The load takes 0.7 s more.
 - `LooseProps` takes `settle` (metres): props sleep until the car comes that near. Atlanta's 685 barrels and cones no longer
   all drop onto the ground in the first frame (the city kit: 90 m).
 - Dusk in Atlanta changes evenly while the clock runs: the light no longer jumps a few degrees up when the afterglow takes

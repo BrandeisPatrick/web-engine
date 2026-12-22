@@ -98,6 +98,7 @@ startCity({
   // The full city has tens of thousands of tree and edge placements. Only the finished
   // meshes and colliders are needed during a drive. ?keepcpu retains the editing data.
   trimMemory: { dropPlacement: true },
+  clearLoad: true, // (some 2 GB of the load's garbage, cleared before the start card)
   landmarks: `${ATL}landmarks/`, // the fourteen hand-built landmarks (samples/shared/city-landmarks.js)
   signs: `${ATL}signs/`, // its brands and places (names.json; world/Signs.js): the shop fronts, the towers' names
   time: ATL_TIME,

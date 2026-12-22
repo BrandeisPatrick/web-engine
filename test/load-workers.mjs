@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as THREE from 'three';
 import { workerPool } from '../src/core/WorkerPool.js';
-import { lateJob, nextTask } from '../src/core/index.js';
+import { lateJob, nextTask, clearGarbage } from '../src/core/index.js';
 import { runLateJobs } from '../src/core/LoadJobs.js';
 import { buffersOf } from '../src/core/arrays.js';
 import { PAINT, paint } from '../src/render/painters.js';
@@ -62,6 +62,18 @@ const done = (what) => { n++; console.log(`PASS  ${what}`); };
   early.close(); assert.equal(early.ready, false);
   delete globalThis.Worker;
   done('WorkerPool: the queue, the workers at most, transfers, every failure rejects what is open, ready');
+}
+
+// ------------------------------------------------------------------ the load's garbage
+{
+  const wait = async () => {}, real = globalThis.FinalizationRegistry; let made = 0, at = 3;
+  globalThis.FinalizationRegistry = class { constructor(f) { this.f = f; } register() { told = this.f; } unregister() {} }; let told = null;
+  const make = () => { if (++made === at) told(); return []; };
+  assert.deepEqual(await clearGarbage({ make, wait }), { done: true, mb: 96 }); assert.equal(made, 3, 'stops once a collection ran');
+  at = Infinity; made = 0; assert.deepEqual(await clearGarbage({ make, wait, max: 320 }), { done: false, mb: 320 }); assert.equal(made, 10, 'at most max');
+  globalThis.FinalizationRegistry = undefined; assert.deepEqual(await clearGarbage({ make }), { done: false, mb: 0 });
+  globalThis.FinalizationRegistry = real;
+  done('clearGarbage: until a full collection ran, at most max MB, nothing without FinalizationRegistry');
 }
 
 // ------------------------------------------------------------------ late jobs, pauses, a message's buffers

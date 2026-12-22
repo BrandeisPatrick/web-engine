@@ -133,6 +133,9 @@ engine.start();
   waits for anyway. `core/WorkerPool.js` is the queue in front of a few workers that `MapWorld`, the photo sets and the
   texture compressor share; every job of theirs has its in-thread path, the same code. `await nextTask()` pauses a long
   job for whatever waits, without `setTimeout`'s 4 ms.
+- `await clearGarbage()` (`core/clearGarbage.js`): a big load's garbage collected behind the loading screen. V8 clears it
+  only near its heap's limit, minutes into play (Atlanta: 2.4 GB, one frame of 250 ms); arrays made and dropped bring that
+  forward, half a second under the bar. `GameShell.ready({ last: () => clearGarbage() })`; the city kit: `clearLoad: true`.
 - Lost WebGL context (phones drop it when GPU memory runs short): on `webglcontextlost` the loop stops,
   `engine.contextLost` is true, the loss is recorded for the browser session (`recordContextLoss`, see "Quality
   tiers") and `engine.onContextLost(event)` runs. The default, `engine.showContextLost()`, shows "The graphics were

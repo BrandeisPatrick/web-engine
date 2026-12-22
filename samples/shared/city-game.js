@@ -68,6 +68,8 @@
 //   dress(game)      the city's look after the world loaded (async). Returns { update(dt), beforeRender(), info(),
 //                    memTrim } or nothing; the kit keeps it as game.dress and sweeps memTrim (createMemoryTrim) once
 //                    the car and props exist, before the warm-up (their CPU arrays go after their upload)
+//   clearLoad        true: the load's garbage collected before the start card on the desktop tier (a city whose load
+//                    leaves gigabytes: else V8 does it in play, a quarter of a second in one frame)
 //   cars*            car defs (city-car.js), or ({ desk, Q, S, params }) => defs (a tier's own list); the first the
 //                    default; with more than one the kit's car cards choose (start and pause card, a saved setting)
 //   car              the default car id
@@ -90,7 +92,7 @@
 // placeCar, hideCar, setCar, input, rig, hud, sound, audio, sfx, loose, shell, harness, dress, Q, S, desk, lookName,
 // params, flag, held, street).
 import { Vector3 } from 'three';
-import { Engine, createBenchHarness, readBenchParams, resolveQuality, defineTier, loadJobsSettled } from '@vibe/engine/core';
+import { Engine, createBenchHarness, readBenchParams, resolveQuality, defineTier, loadJobsSettled, clearGarbage } from '@vibe/engine/core';
 import { DEFAULT_SUN, PostFX, TextureSets, TextureCompress, compressTextures } from '@vibe/engine/render';
 import { VehicleInput, VEHICLE_ACTIONS, PAD_BUTTONS as B } from '@vibe/engine/input';
 import { ChaseRig } from '@vibe/engine/camera';
@@ -748,7 +750,9 @@ async function boot(game, tag) {
   const states = [...wallStates, ...((D && D.warm) || [])];
   if (blur) states.push(() => { blurOn(true); return () => blurOn(false); });
   if (atmo.flare) states.push(() => { const f = atmo.flare, p = f.position.clone(), v = f.visible; f.position.copy(camera.position).addScaledVector(camera.getWorldDirection(new Vector3()), 1000); f.visible = true; f.updateMatrixWorld(); return () => { f.position.copy(p); f.visible = v; f.updateMatrixWorld(); }; });
-  await shell.ready(states.length ? { states } : undefined);
+  // a big city's load garbage collected under the loading bar (core/clearGarbage.js), where there is the memory for it
+  const last = city.clearLoad && game.desk && !bp.enabled && (navigator.deviceMemory ?? 8) >= 8 ? () => clearGarbage().then((r) => { game.cleared = r; }) : undefined;
+  await shell.ready({ ...(states.length && { states }), last });
   if (bp.enabled) { delete engine.start; harness.freeze(); }
   const warm = shell.warm || {};
   game.loadMs = Math.round(performance.now() - t0);

@@ -7,6 +7,8 @@ export { Assets } from './Assets.js';
 export { loadJob, loadJobsSettled, lateJob } from './LoadJobs.js';
 // a pause in a long job, without setTimeout's 4 ms
 export { nextTask } from './nextTask.js';
+// a big load's garbage collected behind the loading screen, not in play
+export { clearGarbage } from './clearGarbage.js';
 export { Events } from './Events.js';
 export { Clock } from './Clock.js';
 export { Entity, EntitySystem } from './Entity.js';
