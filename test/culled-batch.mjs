@@ -79,6 +79,10 @@ ref.perObjectFrustumCulled = ours.perObjectFrustumCulled = true;
 ours.setColorAt(ref._instanceInfo.findIndex((x) => x.active), new THREE.Color(0.5, 0.4, 0.3));
 const twin = new CulledBatchedMesh(N, V, I), pair = [gours[0], gours[3]];
 ours.settle((id) => (id % 2 ? pair : gours), twin);
+{ // three's renderer reads `colorTexture` to tell whether a batch's program still fits: it must be the batch's own (null: none)
+  const plain = new THREE.BatchedMesh(1, 8, 12);
+  assert.equal(plain.colorTexture, null); assert.ok(ours._colorsTexture && ours.colorTexture === ours._colorsTexture);
+}
 assert.ok(twin._sph === ours._sph && twin._stale === ours._stale);
 for (const t of [ours._matricesTexture, ours._colorsTexture]) { assert.ok(t.image.data.length > 0); t.onUpdate(); assert.equal(t.image.data.length, 0); }
 assert.throws(() => ours.setMatrixAt(0, m), /settle/); assert.throws(() => ours.setColorAt(0, new THREE.Color()), /settle/); assert.throws(() => twin.setMatrixAt(0, m), /settle/);

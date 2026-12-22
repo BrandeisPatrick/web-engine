@@ -23,6 +23,11 @@
 import * as THREE from 'three';
 
 const _m = new THREE.Matrix4(), _s = new THREE.Sphere(), _frustum = new THREE.Frustum();
+// three r180 asks a batch for `colorTexture`, which it never sets (the field is _colorsTexture), so a batch without colours
+// looked changed at every draw and its program was looked up again: a parameter object and a long key, 100 times a frame
+// in Atlanta (80 of them road tiles), a gigabyte of garbage a minute
+if (!('colorTexture' in THREE.BatchedMesh.prototype)) Object.defineProperty(THREE.BatchedMesh.prototype, 'colorTexture', { configurable: true, get() { return this._colorsTexture; } });
+
 const _none = new Int32Array(0);
 const MAX_LISTS = 16; // cameras remembered (view, cascades, probes); past that the lists start over
 

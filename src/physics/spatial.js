@@ -804,6 +804,7 @@ export class PagedRaster {
       (this.packed || (this.packed = []))[j] = out.slice(0, a); this.pages[j] = null; n++;
       if (release) releaseArray(pg);
     }
+    if (out) releaseArray(out); // twice a page, a page a frame while the car moves
     return n;
   }
   /** Cell (i, k) of the box (integers inside it) set to v, its page made if it has none. */

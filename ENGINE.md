@@ -1004,7 +1004,9 @@ texture re-uploaded at each camera switch: phones' New York views up to 0.5 ms a
 holds. `settle(levels)`, for a batch whose instances never move again: their matrices and colours (80 bytes each) leave
 the JS heap at their upload, their spheres are kept in 32 bits round every level an instance may take, and `setMatrixAt`
 throws from then on. `MapWorld.trimMemory({ dropPlacement: true })` settles the street furniture, the freeway kit and
-the road pieces (Atlanta's 200 k pieces of furniture and 190 k of the freeway kit). Users: Props (street furniture, its glass, parked cars),
+the road pieces (Atlanta's 200 k pieces of furniture and 190 k of the freeway kit). The module also gives
+`THREE.BatchedMesh` the `colorTexture` that r180's renderer asks for: without it every batch without colours has its
+program looked up again at each draw. Users: Props (street furniture, its glass, parked cars),
 Roadside, WallKit (culled per pass on phones only), NYC's street kit, and `TileBatch`
 (`world/MeshChunker.js`): a tiled static mesh as one multi-draw, its tiles ordered in the view as three orders
 separate opaque meshes (clip-space depth of each tile's sphere centre) and in tile order in shadow passes, the view's

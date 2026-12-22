@@ -657,14 +657,22 @@ export class Traffic {
     if (K) { K.prev.set(K.sel); K.sel.fill(0); }
     const reach = Math.max(H.radius * 1.15, H.midRadius * 1.1);
     let n = 0;
-    const nq = N + (K ? K.P.ids.length : 0);
-    for (let k = 0; k < nq; k++) { // candidates within reach: moving cars, then parked
-      let x, y, z, r;
-      if (k < N) { if (!A[k] || !this._ringOk[V[k].type]) continue; const q = k * 6; x = P[q]; y = P[q + 1] + V[k].Hc * 0.5; z = P[q + 2]; r = V[k].L * 0.5 + 0.6; }
-      else { const Q = K.P, j = k - N; if (!K.ok[Q.type[j]]) continue; x = Q.x[j]; y = Q.y[j] + 0.8; z = Q.z[j]; r = 3; }
+    const cand = (k, x, y, z, r) => {
       const d = Math.hypot(x - cam.x, y - cam.y, z - cam.z);
-      if (d > reach) continue;
+      if (d > reach) return;
       C.id[n] = k; C.d[n] = d; C.key[n] = !view || inPlanes(FP, 24, x, y, z, r) ? d : d * H.behind; n++;
+    };
+    // candidates within reach: moving cars, then parked. The far ones by their numbers alone: a call for each of a
+    // map's 20,000 parked cars made 30 MB of garbage a second
+    const x0 = cam.x - reach, x1 = cam.x + reach, z0 = cam.z - reach, z1 = cam.z + reach;
+    for (let k = 0; k < N; k++) {
+      const q = k * 6;
+      if (!A[k] || P[q] < x0 || P[q] > x1 || P[q + 2] < z0 || P[q + 2] > z1 || !this._ringOk[V[k].type]) continue;
+      cand(k, P[q], P[q + 1] + V[k].Hc * 0.5, P[q + 2], V[k].L * 0.5 + 0.6);
+    }
+    if (K) {
+      const Q = K.P, X = Q.x, Z = Q.z;
+      for (let j = 0, m = Q.ids.length; j < m; j++) if (X[j] >= x0 && X[j] <= x1 && Z[j] >= z0 && Z[j] <= z1 && K.ok[Q.type[j]]) cand(N + j, X[j], Q.y[j] + 0.8, Z[j], 3);
     }
     const ord = C.ord, sk = C.sk;
     for (let id = 1; id <= 2; id++) {
