@@ -18,8 +18,12 @@
 //   const batch = chunkMesh(mesh, { cell: 320, batch: true });     // TileBatch: one draw per pass
 //   batch.detailFar = 160;                                         // a tile's triangles past class 0 only within 160 m
 //   culler.add(batch.tileProxy(i), { center, radius, maxDistance }) // a tile hidden by a ChunkCuller (render/Culling.js)
+//   const split = splitAhead(mesh, opts, pool);                    // the batch's split in a worker (null: no worker), ...
+//   chunkMesh(mesh, { ...opts, batch: true, split: await split }); // ... and the batch made of it
 import * as THREE from 'three';
 import { releaseArray } from '../render/Memory.js';
+import { computeBounds, setBounds } from '../render/Bounds.js';
+import { classStarts, gather, sortTiles, splitTiles, tileName } from './tileSplit.js';
 import { CulledBatchedMesh } from '../render/CulledBatch.js';
 
 /**
@@ -31,6 +35,8 @@ import { CulledBatchedMesh } from '../render/CulledBatch.js';
  * @param {number} [o.cell=256]  tile size (m)
  * @param {(x:number, z:number) => number} [o.cellAt]  tile size at a location (overrides `cell`; sizes should be
  *        powers of two times a base so tiles nest)
+ * @param {{ x: number, z: number, to: [number, number][] }} [o.bands]  the same as data (splitAhead): [[d, size], ...], each
+ *        size up to d m from (x, z) along the farther axis, the last one beyond
  * @param {number} [o.minTris=0]  tiles with fewer triangles are merged into one "rest" tile
  * @param {number} [o.restCell]  m, gather sparse tiles into local squares instead of one city-wide tile
  * @param {Uint8Array} [o.triClass]  per source triangle class 0..255 (default geo.userData.triClass): each tile
@@ -43,82 +49,25 @@ import { CulledBatchedMesh } from '../render/CulledBatch.js';
  * @returns {{geometry: THREE.BufferGeometry, tris: number, key: string, center: number[]|null}[] | null}
  */
 export function chunkGeometry(geo, o = {}) {
-  if (!geo || !geo.attributes.position || (geo.groups && geo.groups.length > 1)) return null;
-  for (const k in geo.attributes) if (geo.attributes[k].isInterleavedBufferAttribute) return null;
-  const P = geo.attributes.position.array, I = geo.index ? geo.index.array : null;
-  const nTri = Math.floor((I ? I.length : P.length / 3) / 3);
-  const cell = o.cell || 256, cellAt = o.cellAt || null;
-  const cls = o.triClass || (geo.userData && geo.userData.triClass) || null;
-  const keyOf = new Float64Array(nTri);
-  const counts = new Map();
-  let kept = 0, lastKey = NaN, lastN = 0; // merged runs: consecutive triangles are mostly in the same tile
-  for (let t = 0; t < nTri; t++) {
-    const a = I ? I[t * 3] : t * 3, b = I ? I[t * 3 + 1] : t * 3 + 1, c = I ? I[t * 3 + 2] : t * 3 + 2;
-    const ax = P[a * 3], ay = P[a * 3 + 1], az = P[a * 3 + 2], bx = P[b * 3], by = P[b * 3 + 1], bz = P[b * 3 + 2], cx = P[c * 3], cy = P[c * 3 + 1], cz = P[c * 3 + 2];
-    if (a === b || b === c || a === c || (ax === bx && ay === by && az === bz && ax === cx && ay === cy && az === cz)) { keyOf[t] = NaN; continue; }
-    const x = (ax + bx + cx) / 3, z = (az + bz + cz) / 3;
-    const s = cellAt ? cellAt(x, z) : cell;
-    const i = Math.floor(x / s), k = Math.floor(z / s);
-    const key = (s * 4096 + (i + 2048)) * 4096 + (k + 2048); // exact in a double for s < 2^20, |i|,|k| < 2048
-    keyOf[t] = key;
-    if (key === lastKey) lastN++;
-    else { if (lastN) counts.set(lastKey, (counts.get(lastKey) || 0) + lastN); lastKey = key; lastN = 1; }
-    kept++;
-  }
-  if (lastN) counts.set(lastKey, (counts.get(lastKey) || 0) + lastN);
-  if (!kept) { releaseArray(keyOf); return []; }
-  // A city-wide rest tile can keep every sidewalk and bridge edge in
-  // the shadow pass. Regroup the sparse parts into local tiles instead.
-  const REST = -1;
-  if (o.minTris > 0 && o.restCell) {
-    const sparse = new Set(), s = o.restCell;
-    for (const [k, n] of counts) if (n < o.minTris) { counts.delete(k); sparse.add(k); }
-    for (let t = 0; t < nTri; t++) if (sparse.has(keyOf[t])) {
-      const a = (I ? I[t * 3] : t * 3) * 3;
-      const i = Math.floor(P[a] / s), k = Math.floor(P[a + 2] / s);
-      const key = (s * 4096 + (i + 2048)) * 4096 + (k + 2048);
-      keyOf[t] = key;
-      counts.set(key, (counts.get(key) || 0) + 1);
-    }
-  } else if (o.minTris > 0) {
-    let rest = 0;
-    for (const [k, n] of [...counts]) if (n < o.minTris) { counts.delete(k); rest += n; }
-    if (rest) counts.set(REST, rest);
-  }
-  const keys = [...counts.keys()];
-  const slot = new Map(keys.map((k, j) => [k, j]));
-  // triangle lists per tile (stable order)
-  const start = new Int32Array(keys.length + 1);
-  keys.forEach((k, j) => { start[j + 1] = start[j] + counts.get(k); });
-  const fill = start.slice(0, keys.length), order = new Int32Array(kept);
-  const nCls = cls ? 1 + cls.reduce((m, c) => (c > m ? c : m), 0) : 1;
-  for (let c = 0; c < nCls; c++) { // class-major within each tile (one pass without classes)
-    let pk = NaN, pj = -1;
-    for (let t = 0; t < nTri; t++) {
-      const k = keyOf[t]; if (k !== k || (cls && cls[t] !== c)) continue; // NaN = dropped
-      if (k !== pk) { pk = k; pj = slot.get(k); if (pj === undefined) pj = slot.get(REST); }
-      order[fill[pj]++] = t;
-    }
-  }
-  // City-wide sort and vertex maps can exceed the geometry of all the
-  // visible tiles combined. None of these arrays backs a tile attribute.
-  releaseArray(keyOf);
-  const nV = P.length / 3;
+  const from = splitSource(geo, o);
+  if (!from) return null;
+  const S = sortTiles(from, o);
+  if (!S) return [];
+  const { keys, start, order } = S, P = from.attributes.position.array, I = from.index, cls = from.triClass, nV = P.length / 3;
   const remap = new Int32Array(nV), stamp = new Int32Array(nV).fill(-1);
   const names = Object.keys(geo.attributes);
   const out = [];
   let maxT = 0; for (let j = 0; j < keys.length; j++) maxT = Math.max(maxT, start[j + 1] - start[j]);
-  const src = new Int32Array(maxT * 3); // tile vertex -> source vertex
+  const src = new Int32Array(maxT * 3), idx = new Uint32Array(maxT * 3); // tile vertex -> source vertex; the tile's indices
   const local = !!o.localOrigin;
   for (let j = 0; j < keys.length; j++) {
     const t0 = start[j], t1 = start[j + 1];
     // vertex remap for this tile
-    let nv = 0;
-    const idx = new Uint32Array((t1 - t0) * 3);
-    for (let q = t0, w = 0; q < t1; q++) {
-      const t = order[q];
+    let nv = 0, w = 0;
+    for (let q = t0; q < t1; q++) {
+      const t = order[q] * 3;
       for (let e = 0; e < 3; e++) {
-        const v = I ? I[t * 3 + e] : t * 3 + e;
+        const v = I ? I[t + e] : t + e;
         if (stamp[v] !== j) { stamp[v] = j; remap[v] = nv; src[nv++] = v; }
         idx[w++] = remap[v];
       }
@@ -132,33 +81,59 @@ export function chunkGeometry(geo, o = {}) {
     }
     const g = new THREE.BufferGeometry();
     for (const name of names) {
-      const A = geo.attributes[name], sz = A.itemSize, arr = A.array;
-      const dst = new arr.constructor(nv * sz);
-      if (local && name === 'position' && sz === 3) for (let v = 0; v < nv; v++) { const s0 = src[v] * 3, d0 = v * 3; dst[d0] = arr[s0] - cx; dst[d0 + 1] = arr[s0 + 1]; dst[d0 + 2] = arr[s0 + 2] - cz; }
-      else if (sz === 3) for (let v = 0; v < nv; v++) { const s0 = src[v] * 3, d0 = v * 3; dst[d0] = arr[s0]; dst[d0 + 1] = arr[s0 + 1]; dst[d0 + 2] = arr[s0 + 2]; }
-      else if (sz === 2) for (let v = 0; v < nv; v++) { const s0 = src[v] * 2, d0 = v * 2; dst[d0] = arr[s0]; dst[d0 + 1] = arr[s0 + 1]; }
-      else if (sz === 1) for (let v = 0; v < nv; v++) dst[v] = arr[src[v]];
-      else for (let v = 0; v < nv; v++) { const s0 = src[v] * sz, d0 = v * sz; for (let c = 0; c < sz; c++) dst[d0 + c] = arr[s0 + c]; }
+      const A = geo.attributes[name], sz = A.itemSize, dst = gather(A.array, sz, src, nv);
+      if (local && name === 'position' && sz === 3) for (let v = 0; v < nv; v++) { const s0 = src[v] * 3, d0 = v * 3; dst[d0] = P[s0] - cx; dst[d0 + 2] = P[s0 + 2] - cz; }
       const B = new THREE.BufferAttribute(dst, sz, A.normalized);
       B.name = A.name; B.usage = A.usage;
       g.setAttribute(name, B);
     }
-    g.setIndex(new THREE.BufferAttribute(nv > 65535 ? idx : Uint16Array.from(idx), 1));
-    if (nv <= 65535 && idx.byteLength >= 65536) releaseArray(idx);
-    g.computeBoundingBox(); g.computeBoundingSphere();
+    const index = nv > 65535 ? new Uint32Array(w) : new Uint16Array(w); index.set(idx.subarray(0, w));
+    g.setIndex(new THREE.BufferAttribute(index, 1));
+    computeBounds(g);
     const { triClass, ...ud } = geo.userData || {}; void triClass;
     g.userData = ud; ud.ownArrays = true; // (fresh arrays: render/Memory.js hands them back at their upload)
     if (local) g.userData.localOrigin = [cx, 0, cz];
-    if (cls) { // first index of each class in this tile
-      const cs = new Array(nCls + 1).fill(0);
-      for (let q = t0; q < t1; q++) cs[cls[order[q]] + 1] += 3;
-      for (let c = 1; c <= nCls; c++) cs[c] += cs[c - 1];
-      g.userData.classStarts = cs;
-    }
-    out.push({ geometry: g, tris: t1 - t0, key: keys[j] === REST ? 'rest' : String(keys[j]), center: local ? [cx, 0, cz] : null });
+    if (cls) g.userData.classStarts = classStarts(S, cls, j); // first index of each class in this tile
+    out.push({ geometry: g, tris: t1 - t0, key: tileName(keys[j]), center: local ? [cx, 0, cz] : null });
   }
-  for (const a of [order, remap, stamp, src]) releaseArray(a);
+  for (const a of [order, remap, stamp, src, idx]) releaseArray(a);
   return out;
+}
+
+/** Whether a mesh can become a TileBatch: one material, no render hooks of its own. */
+const canBatch = (mesh) => !Array.isArray(mesh.material) && ['onBeforeRender', 'onAfterRender', 'onBeforeShadow', 'onAfterShadow'].every((f) => mesh[f] === THREE.Object3D.prototype[f]);
+
+/** A geometry as tileSplit.js takes it, or null: groups or interleaved attributes. */
+function splitSource(geo, o) {
+  if (!geo || !geo.attributes.position || (geo.groups && geo.groups.length > 1)) return null;
+  const attributes = {};
+  for (const k in geo.attributes) {
+    const { array, itemSize, isInterleavedBufferAttribute } = geo.attributes[k];
+    if (isInterleavedBufferAttribute) return null;
+    attributes[k] = { array, itemSize };
+  }
+  return { attributes, index: geo.index ? geo.index.array : null, triClass: o.triClass || (geo.userData && geo.userData.triClass) || null };
+}
+
+/**
+ * Split a mesh for a TileBatch in a worker of `pool` (core/WorkerPool.js over load.worker.js, started ahead). The
+ * mesh's arrays go to the worker (transferred, not copied: Atlanta's sidewalks are 400 MB), so from here on the mesh is
+ * empty: only chunkMesh(mesh, { ...o, batch: true, split: await it }) may follow, and a worker that fails takes the mesh
+ * with it (it rejects; a slow machine has two minutes). Null: no worker is up, or not a geometry to split; chunkMesh does
+ * it all then.
+ * @param {THREE.Mesh} mesh
+ * @param {{ cell?: number, bands?: any, minTris?: number, restCell?: number, triClass?: Uint8Array }} o  chunkGeometry's
+ * @param {ReturnType<typeof import('../core/WorkerPool.js').workerPool>} pool
+ * @returns {Promise<any> | null}
+ */
+export function splitAhead(mesh, { cell, bands, minTris, restCell, triClass }, pool) {
+  const src = pool && pool.ready && canBatch(mesh) ? splitSource(mesh.geometry, { triClass }) : null;
+  if (!src) return null;
+  const own = new Set();
+  const give = (a) => { if (a.byteLength < a.buffer.byteLength) a = a.slice(); own.add(a.buffer); return a; }; // (a part of a shared buffer: a copy)
+  for (const k in src.attributes) src.attributes[k].array = give(src.attributes[k].array);
+  if (src.index) src.index = give(src.index);
+  return pool.run({ job: 'split', src, o: { cell, bands, minTris, restCell } }, [...own], 120000);
 }
 
 /**
@@ -172,17 +147,18 @@ export function chunkGeometry(geo, o = {}) {
  * @param {THREE.Mesh} mesh
  * @param {object} [o] chunkGeometry options + dispose (default true: dispose the source geometry) + release (the
  *        source's arrays handed back at once, render/Memory.js releaseArray: only when nothing else reads them)
- *        + batch
+ *        + batch + split (splitAhead's result, for a batch)
  * @returns {THREE.Object3D}
  */
 export function chunkMesh(mesh, o = {}) {
   if (!mesh || !mesh.isMesh || mesh.isInstancedMesh || mesh.isBatchedMesh || mesh.isSkinnedMesh) return mesh;
-  const P = THREE.Object3D.prototype, batch = !!o.batch && !Array.isArray(mesh.material)
-    && [mesh.onBeforeRender, mesh.onAfterRender, mesh.onBeforeShadow, mesh.onAfterShadow].every((f, i) => f === P[['onBeforeRender', 'onAfterRender', 'onBeforeShadow', 'onAfterShadow'][i]]);
-  const tiles = chunkGeometry(mesh.geometry, { localOrigin: !batch, ...o });
+  const batch = !!o.batch && canBatch(mesh);
+  let split = null, tiles;
+  if (batch) { const from = o.split ? null : splitSource(mesh.geometry, o); split = o.split || (from && splitTiles(from, o)); tiles = split && split.tiles; }
+  else tiles = chunkGeometry(mesh.geometry, { localOrigin: true, ...o });
   if (!tiles || tiles.length < (batch ? 1 : 2)) return mesh;
   mesh.updateMatrix();
-  const g = batch ? new TileBatch(tiles, mesh.material) : new THREE.Group();
+  const g = batch ? new TileBatch(split, mesh.geometry, mesh.material) : new THREE.Group();
   g.name = mesh.name;
   g.userData = { ...mesh.userData, chunked: tiles.length };
   g.matrix.copy(mesh.matrix); g.matrix.decompose(g.position, g.quaternion, g.scale);
@@ -302,13 +278,12 @@ const ALL = 0x7fffffff;
  */
 export class TileBatch extends CulledBatchedMesh {
   /**
-   * @param {{ geometry: THREE.BufferGeometry }[]} tiles  chunkGeometry's, world-space (their arrays are copied and handed back)
+   * @param {{ attributes: Record<string, any>, index: any, tiles: any[] }} split  tileSplit.splitTiles', world-space (its arrays become the batch's)
+   * @param {THREE.BufferGeometry} source  what was split: its attributes' kinds
    * @param {THREE.Material} material
    */
-  constructor(tiles, material) {
-    let V = 0, I = 0;
-    for (const t of tiles) { V += t.geometry.attributes.position.count; I += t.geometry.index.count; }
-    super(tiles.length, V, I, material);
+  constructor({ attributes, index, tiles }, source, material) {
+    super(tiles.length, attributes.position.length / 3, index.length, material);
     this.isTileBatch = true;
     this.frustumCulled = false;
     /** @type {number} m; Infinity: every tile's detail at every distance */
@@ -318,14 +293,24 @@ export class TileBatch extends CulledBatchedMesh {
     this.boxes = [];
     this._key = new Float64Array(n); this._cs1 = new Int32Array(n).fill(-1); this._cap = new Int32Array(n).fill(ALL);
     this._centre = new Float64Array(n * 3);
+    // the arrays as addGeometry would have filled them tile by tile, without its copy
+    for (const k in attributes) this.geometry.setAttribute(k, new THREE.BufferAttribute(attributes[k], source.attributes[k].itemSize, source.attributes[k].normalized));
+    this.geometry.setIndex(new THREE.BufferAttribute(index, 1));
+    this._geometryInitialized = true;
+    this._nextVertexStart = this._maxVertexCount; this._nextIndexStart = this._maxIndexCount;
     for (const t of tiles) {
-      const geo = t.geometry, id = this.addInstance(this.addGeometry(geo)), b = geo.boundingBox, cs = geo.userData.classStarts;
-      this.boxes.push(b.clone()); box.union(b);
-      const c = geo.boundingSphere.center; this._centre[id * 3] = c.x; this._centre[id * 3 + 1] = c.y; this._centre[id * 3 + 2] = c.z;
+      const one = new THREE.BufferGeometry();
+      if (!t.bounds) one.setAttribute('position', new THREE.BufferAttribute(attributes.position.subarray(3 * t.v0, 3 * (t.v0 + t.nv)), 3, source.attributes.position.normalized));
+      setBounds(one, t.bounds);
+      const { boundingBox, boundingSphere } = one, c = boundingSphere.center, cs = t.classStarts;
+      this._geometryInfo.push({
+        vertexStart: t.v0, vertexCount: t.nv, reservedVertexCount: t.nv, indexStart: t.i0, indexCount: t.ni, reservedIndexCount: t.ni,
+        start: t.i0, count: t.ni, boundingBox, boundingSphere, active: true,
+      });
+      const id = this.addInstance(this._geometryCount++);
+      this.boxes.push(boundingBox.clone()); box.union(boundingBox);
+      this._centre[id * 3] = c.x; this._centre[id * 3 + 1] = c.y; this._centre[id * 3 + 2] = c.z;
       if (cs && cs.length > 2) this._cs1[id] = cs[1];
-      geo.dispose();
-      for (const k in geo.attributes) releaseArray(geo.attributes[k].array);
-      releaseArray(geo.index.array);
     }
     this.geometry.boundingBox = box; this.geometry.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
     this.geometry.userData.ownArrays = true; // finished: a world's trimMemory (render/Memory.js) hands its arrays back after the upload

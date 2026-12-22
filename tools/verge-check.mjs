@@ -155,7 +155,7 @@ function scanGores(world, F) {
   for (const R of world.net.roads) for (const G of R.gores || []) {
     if (G.merge || !F.has(R)) continue;
     exits++;
-    const last = G.pts[G.pts.length - 1], [nx, nz] = G.chain.off(last.c, G.side * ((G.hw + last.L - G.hwR) / 2));
+    const last = G.pts[G.pts.length - 1], [nx, nz] = G.chain.off(last.c, G.side * (((last.e ?? G.hw) + last.L - G.hwR) / 2));
     if (!spots.some((s) => Math.hypot(s.x - nx, s.z - nz) < 6)) unprotected.push([Math.round(nx + world.offset.x), Math.round(nz + world.offset.z)]);
   }
   return { exits, unprotected };

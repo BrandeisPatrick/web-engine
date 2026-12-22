@@ -6,6 +6,8 @@
 // Water stays a flat plane at the world's water level (-0.6 by default), so terrain y == metres above sea level.
 //   terrain.json: { origin: [x0, z0], cell, nx, nz, h: Int16 decimetres row-major (z rows, then x),
 //                   outer?: { origin, cell, nx, nz, h } coarse grid, source?, datum?, frame? }
+// or the same grids packed (terrain-codec.js), a file ending in .bin or .bin.gz. With `smooth` set there the heights
+// between the grid's points follow a quadratic spline, so that a hill has no creases along the grid's lines.
 //
 // `GroundSurface` is the height field the visible ground is actually built from: a nested lattice
 // (5 m in the detailed district, 10 m over the filler ring, 20 m to the horizon) initialised from the
@@ -19,6 +21,7 @@
 import * as THREE from 'three';
 import { clamp, landPoly, landAt } from './geom.js';
 import { PagedRaster } from '../physics/spatial.js';
+import { decodeTerrain } from './terrain-codec.js';
 
 const smooth01 = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 
@@ -41,7 +44,8 @@ export class Terrain {
       }
       const res = await fetch(url);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      this.setData(await res.json());
+      if (/\.bin(\.gz)?(?:[?#]|$)/i.test(url)) this.setGrids(await unpack(new Uint8Array(await res.arrayBuffer())));
+      else this.setData(await res.json());
     } catch (e) {
       console.warn('[Terrain] terrain.json unavailable, using flat ground:', e.message || e);
       this.ready = false;
@@ -62,6 +66,14 @@ export class Terrain {
     this.ready = !!(this.fine || this.outer);
   }
 
+  /** Packed grids (terrain-codec.js decodeTerrain). */
+  setGrids({ fine, outer, info, smooth = false }) {
+    const grid = (g) => g && { ...g, h: Float32Array.from(g.h, (v) => v / 10), x1: g.x0 + (g.nx - 1) * g.cell, z1: g.z0 + (g.nz - 1) * g.cell };
+    this.fine = grid(fine); this.outer = grid(outer); this.info = info || {}; this.smooth = smooth;
+    this.ready = !!(this.fine || this.outer);
+    return this;
+  }
+
   setOffset(o) { this.offset = { x: (o && o.x) || 0, z: (o && o.z) || 0 }; }
   attachSurface(s) { this.surface = s; }
 
@@ -69,7 +81,7 @@ export class Terrain {
   rawHeightAt(x, z) {
     if (!this.ready) return 0;
     const bx = x + this.offset.x, bz = z + this.offset.z;
-    const F = this.fine, O = this.outer;
+    const F = this.fine, O = this.outer, bilinear = this.smooth ? spline : linear;
     if (F && bx >= F.x0 && bx <= F.x1 && bz >= F.z0 && bz <= F.z1) {
       const hf = bilinear(F, bx, bz);
       if (!O) return hf;
@@ -80,6 +92,17 @@ export class Terrain {
     }
     if (O) return bilinear(O, bx, bz);
     return bilinear(F, bx, bz);
+  }
+
+  /** rawHeightAt on n x n points `step` apart from WORLD (x0, z0), row by row into `out`: many times faster than one by one. */
+  fill(x0, z0, step, n, out) {
+    const F = this.fine, O = this.outer, bx = x0 + this.offset.x, bz = z0 + this.offset.z, w = (n - 1) * step;
+    if (this.ready && this.smooth) {
+      if (F && bx >= F.x0 + 150 && bx + w <= F.x1 - 150 && bz >= F.z0 + 150 && bz + w <= F.z1 - 150) return splines(F, bx, bz, step, n, out);
+      if (O && (!F || bx > F.x1 || bx + w < F.x0 || bz > F.z1 || bz + w < F.z0)) return splines(O, bx, bz, step, n, out);
+    }
+    for (let k = 0; k < n; k++) for (let i = 0; i < n; i++) out[k * n + i] = this.rawHeightAt(x0 + i * step, z0 + k * step);
+    return out;
   }
 
   /** Ground height at WORLD (x,z): the built ground surface when attached, else the DEM; 0 if not loaded. */
@@ -101,7 +124,40 @@ export class Terrain {
   }
 }
 
-function bilinear(G, x, z) {
+/** A gzipped file's bytes (a server that sets Content-Encoding has unzipped it already) as terrain grids. */
+async function unpack(bytes) {
+  if (bytes[0] === 31 && bytes[1] === 139) bytes = new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+  return decodeTerrain(bytes);
+}
+
+/** Quadratic B-spline over the grid's points: no creases, and never past the heights round it. */
+function spline(G, x, z) {
+  const fx = (x - G.x0) / G.cell, fz = (z - G.z0) / G.cell, h = G.h, n = G.nx;
+  const i = clamp(Math.round(fx), 1, n - 2), k = clamp(Math.round(fz), 1, G.nz - 2), a = clamp(fx - i, -0.5, 0.5), b = clamp(fz - k, -0.5, 0.5);
+  const u0 = 0.5 * (0.5 - a) * (0.5 - a), u1 = 0.75 - a * a, u2 = 0.5 * (0.5 + a) * (0.5 + a), r = k * n + i;
+  return 0.5 * (0.5 - b) * (0.5 - b) * (u0 * h[r - n - 1] + u1 * h[r - n] + u2 * h[r - n + 1])
+    + (0.75 - b * b) * (u0 * h[r - 1] + u1 * h[r] + u2 * h[r + 1])
+    + 0.5 * (0.5 + b) * (0.5 + b) * (u0 * h[r + n - 1] + u1 * h[r + n] + u2 * h[r + n + 1]);
+}
+
+/** spline() on a square lattice: the weights along x are the same for every row, those along z for every column. */
+function splines(G, x0, z0, step, n, out) {
+  const h = G.h, nx = G.nx, c = G.cell, at = new Int32Array(n), U = new Float64Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    const f = (x0 + i * step - G.x0) / c, j = clamp(Math.round(f), 1, nx - 2), a = clamp(f - j, -0.5, 0.5);
+    at[i] = j; U[i * 3] = 0.5 * (0.5 - a) * (0.5 - a); U[i * 3 + 1] = 0.75 - a * a; U[i * 3 + 2] = 0.5 * (0.5 + a) * (0.5 + a);
+  }
+  const lo = at[0] - 1, hi = at[n - 1] + 1, row = new Float64Array(hi - lo + 1);
+  for (let k = 0; k < n; k++) {
+    const f = (z0 + k * step - G.z0) / c, j = clamp(Math.round(f), 1, G.nz - 2), b = clamp(f - j, -0.5, 0.5), r = j * nx;
+    const v0 = 0.5 * (0.5 - b) * (0.5 - b), v1 = 0.75 - b * b, v2 = 0.5 * (0.5 + b) * (0.5 + b);
+    for (let i = lo; i <= hi; i++) row[i - lo] = v0 * h[r - nx + i] + v1 * h[r + i] + v2 * h[r + nx + i];
+    for (let i = 0, o = k * n; i < n; i++, o++) { const q = at[i] - lo; out[o] = U[i * 3] * row[q - 1] + U[i * 3 + 1] * row[q] + U[i * 3 + 2] * row[q + 1]; }
+  }
+  return out;
+}
+
+function linear(G, x, z) {
   const fx = (x - G.x0) / G.cell, fz = (z - G.z0) / G.cell;
   const i = clamp(Math.floor(fx), 0, G.nx - 2), k = clamp(Math.floor(fz), 0, G.nz - 2);
   const tx = clamp(fx - i, 0, 1), tz = clamp(fz - k, 0, 1);
@@ -248,6 +304,8 @@ export function groundQuery(d) {
   return (x, z) => (landAt(x, z, raster, d.waterBit, land, piers) ? terrain.heightAt(x, z) : d.water);
 }
 
+const COARSE = 64; // m, CutSurface's squares
+
 /**
  * Where the ground is open over a cutting (Cutting.js) and the height of its floor, as plain data a Worker can
  * receive: level ({x0, z0, cell, nx, nz, h}: the floor lattice, sampled like the ground's; h a PagedRaster of heights
@@ -259,6 +317,38 @@ export class CutSurface {
   constructor(d, top) {
     this.data = d; this.level = { ...d.level, h: Object.assign(Object.create(PagedRaster.prototype), d.level.h) };
     this.z = d.z; this.xa = d.xa; this.xb = d.xb; this.at = d.at; this.top = top;
+    this.coarse = this._coarse();
+  }
+  /**
+   * The outline on squares of COARSE m: 0 a square wholly outside it, 2 wholly inside, 1 one an edge comes near. Most
+   * questions about a map with a freeway across it are answered here, without its band's edges.
+   */
+  _coarse() {
+    const { z: Z, xa, xb, at } = this, C = COARSE;
+    if (Z.length < 2) return null;
+    let a = Infinity, b = -Infinity; for (let j = 0; j < xa.length; j++) { a = Math.min(a, xa[j], xb[j]); b = Math.max(b, xa[j], xb[j]); }
+    const x0 = Math.floor(a / C) - 1, z0 = Math.floor(Z[0] / C) - 1, nx = Math.floor(b / C) + 2 - x0, nz = Math.floor(Z[Z.length - 1] / C) + 2 - z0, s = new Uint8Array(nx * nz);
+    if (!(nx > 0)) return null;
+    for (let k = 0; k + 1 < Z.length; k++) for (let j = at[k]; j < at[k + 1]; j++) {
+      const i1 = Math.floor((Math.max(xa[j], xb[j]) + 0.5) / C) - x0, k1 = Math.floor((Z[k + 1] + 0.5) / C) - z0;
+      for (let q = Math.floor((Z[k] - 0.5) / C) - z0; q <= k1; q++) for (let i = Math.floor((Math.min(xa[j], xb[j]) - 0.5) / C) - x0; i <= i1; i++) s[q * nx + i] = 1;
+    }
+    for (const g of this.data.rings || []) for (let j = 0; j < g.length; j++) { // (an edge at one z crosses no band: along it too)
+      const p = g[j], r = g[(j + 1) % g.length]; if (p[1] !== r[1]) continue;
+      for (let q = Math.floor((p[1] - 0.5) / C) - z0; q <= Math.floor((p[1] + 0.5) / C) - z0; q++) for (let i = Math.floor((Math.min(p[0], r[0]) - 0.5) / C) - x0; i <= Math.floor((Math.max(p[0], r[0]) + 0.5) / C) - x0; i++) if (q >= 0 && i >= 0 && q < nz && i < nx) s[q * nx + i] = 1;
+    }
+    for (let q = 0; q < nz; q++) for (let i = 0; i < nx; i++) if (!s[q * nx + i] && this.inside((x0 + i + 0.5) * C, (z0 + q + 0.5) * C)) s[q * nx + i] = 2;
+    // (its own field first: V8 keeps objects of the same first fields as one family, and when another { x0, z0, ... } with
+    // fractions came to be, it compiled and threw away the code that reads this one ten thousand times in one load)
+    return { squares: s, x0, z0, nx, nz };
+  }
+  /** True where nothing of a box lies inside the outline, judged by its squares (false: something may). */
+  clear(minX, minZ, maxX, maxZ) {
+    const G = this.coarse;
+    if (!G) return this.z.length < 2;
+    const i0 = Math.max(0, Math.floor(minX / COARSE) - G.x0), i1 = Math.min(G.nx - 1, Math.floor(maxX / COARSE) - G.x0);
+    for (let q = Math.max(0, Math.floor(minZ / COARSE) - G.z0), e = Math.min(G.nz - 1, Math.floor(maxZ / COARSE) - G.z0); q <= e; q++) for (let i = i0; i <= i1; i++) if (G.squares[q * G.nx + i]) return false;
+    return true;
   }
   /** Band index of z, or -1 outside every band. */
   band(z) {
@@ -270,6 +360,13 @@ export class CutSurface {
   }
   /** Inside the outline (even-odd over every ring). */
   inside(x, z) {
+    const G = this.coarse;
+    if (G) {
+      const i = Math.floor(x / COARSE) - G.x0, q = Math.floor(z / COARSE) - G.z0;
+      if (!(i >= 0 && q >= 0 && i < G.nx && q < G.nz)) return false;
+      const s = G.squares[q * G.nx + i];
+      if (s !== 1) return s === 2;
+    }
     const k = this.band(z);
     if (k < 0) return false;
     const t = (z - this.z[k]) / (this.z[k + 1] - this.z[k]);
@@ -277,8 +374,8 @@ export class CutSurface {
     for (let j = this.at[k]; j < this.at[k + 1]; j++) if (this.xa[j] + (this.xb[j] - this.xa[j]) * t < x) n++;
     return (n & 1) === 1;
   }
-  /** The floor's height at (x, z) (also just outside the outline, where the wall's foot is drawn). */
-  floorAt(x, z) { return sampleLevel(this.level, x, z, this.top); }
+  /** The floor's height at (x, z) (also just outside the outline, where the wall's foot is drawn); lines: MedianFloor.js, evenPaving. */
+  floorAt(x, z) { let y = sampleLevel(this.level, x, z, this.top); if (this.lines) for (const l of this.lines) y = l.at(x, z, 0, y); return y; }
 }
 
 /**
@@ -290,8 +387,15 @@ export function sampleLevel(l, x, z, top) {
   const i = clamp(Math.floor(fx), 0, l.nx - 2), k = clamp(Math.floor(fz), 0, l.nz - 2);
   const tx = clamp(fx - i, 0, 1), tz = clamp(fz - k, 0, 1);
   let h00, h10, h01, h11;
-  if (top) {
-    h00 = pagedAt(l, i, k, top); h10 = pagedAt(l, i + 1, k, top); h01 = pagedAt(l, i, k + 1, top); h11 = pagedAt(l, i + 1, k + 1, top);
+  if (l.at) { // (TerrainPages.js)
+    h00 = l.at(i, k); h10 = l.at(i + 1, k); h01 = l.at(i, k + 1); h11 = l.at(i + 1, k + 1);
+  } else if (top) {
+    l.h.square(i, k, FOUR, NaN);
+    h00 = FOUR[0]; h10 = FOUR[1]; h01 = FOUR[2]; h11 = FOUR[3];
+    if (h00 !== h00) h00 = topPoint(l, i, k, top);
+    if (h10 !== h10) h10 = topPoint(l, i + 1, k, top);
+    if (h01 !== h01) h01 = topPoint(l, i, k + 1, top);
+    if (h11 !== h11) h11 = topPoint(l, i + 1, k + 1, top);
   } else {
     const h = l.h, r = k * l.nx + i;
     h00 = h[r]; h10 = h[r + 1]; h01 = h[r + l.nx]; h11 = h[r + l.nx + 1];
@@ -299,8 +403,9 @@ export function sampleLevel(l, x, z, top) {
   return tx >= tz ? h00 + (h10 - h00) * tx + (h11 - h10) * tz : h00 + (h11 - h01) * tx + (h01 - h00) * tz;
 }
 
-/** A paged level's point (i, k), or the ground's `top` where no page holds it (no closure per sample: millions at a city's load). */
-function pagedAt(l, i, k, top) { const y = l.h.cell(i, k, NaN); return y === y ? y : Math.fround(top(l.x0 + i * l.cell, l.z0 + k * l.cell)); }
+const FOUR = new Float64Array(4);
+/** The ground's `top` at point (i, k) of a paged level, where no page holds it (NaN: millions of samples at a city's load). */
+function topPoint(l, i, k, top) { return Math.fround(top(l.x0 + i * l.cell, l.z0 + k * l.cell)); }
 
 // ====================================================================== draping
 // Drape flat map polygons (land, piers, parks, plazas, parking lots, ponds) onto the GroundSurface
@@ -379,7 +484,7 @@ export function drapePolygon(surface, outer, holes, yOff, sink) {
     const latV = (i, k) => {
       const key = k * l.nx + i;
       let v = vmap.get(key);
-      if (v === undefined) { v = emit(l.x0 + i * c, l.h[key] + yOff, l.z0 + k * c); vmap.set(key, v); }
+      if (v === undefined) { v = emit(l.x0 + i * c, (l.at ? l.at(i, k) : l.h[key]) + yOff, l.z0 + k * c); vmap.set(key, v); }
       return v;
     };
     const tileCache = new Map();

@@ -1,6 +1,86 @@
 # Changelog
 
 ## Unreleased
+- Atlanta stands on its real hills: ground heights from USGS elevation data under the whole metro map (`terrain.bin.gz`,
+  `tools/atlanta-metro/terrain.mjs`), streets, bridges, houses and trees on them. `?noterrain` shows the city flat.
+- Atlanta's freeways have more on them: shoulders with rumble strips, planted medians and beds behind their own barriers,
+  retaining walls between carriageways at different heights, high light masts at the interchanges, a double line beside
+  the car pool lane, and fences on the ramps (`roadside: { interstate: true }`, `FreewayBeds.js`, `FreewaySteps.js`).
+- A freeway that changes width between two pieces of the map eases over instead of stepping: lanes, lines, shoulders and
+  barriers follow one taper (101 joints in Atlanta stepped by more than 0.3 m, now none). Kerbed trunk streets still step.
+- Atlanta's freeway lanes and ramps are clear by half a car and have their clear height under the bridges, but for five
+  places listed in the test: traffic uses a lane only once it is open, a ramp named after the freeway it flies over clears
+  it, a merge on a bridge runs at the bridge's height, no median lamp stands under a bridge. Checked lane by lane in
+  `test/freeway-lanes.mjs`.
+- No pause three seconds into a drive in Atlanta: a `CulledBatchedMesh` sends only the slot that changed. three.js kept every
+  slot filled at the load on its list, so the first change after the load sent the whole ground again (15 MB, 0.2 s).
+- `LooseProps` takes `settle` (metres): props sleep until the car comes that near. Atlanta's 685 barrels and cones no longer
+  all drop onto the ground in the first frame (the city kit: 90 m).
+- Dusk in Atlanta changes evenly while the clock runs: the light no longer jumps a few degrees up when the afterglow takes
+  over from the sun, which lit trees in a tower's shade at once, and its shadows and the haze's shafts fade
+  (`Atmosphere` `twilightKey: { soft }`, off by default).
+- `?phone` on an Atlanta link loads on a computer what an Android phone loads (`npm run perf -- atlanta-drive-mobile --query=phone`).
+- The larger Atlanta loads in 24 s on the desktop tier (Apple M4; the smaller map before it: 18.5 s), two thirds of what it
+  first took: repeated height, cutting and nearest-road reads are kept or ruled out early, and what needs no scene is made in workers (`core/WorkerPool.js`,
+  `world/load.worker.js`: procedural texels, the verge's bare ground, the road tiles at the start, the split into tiles;
+  photo layers and texture blocks in their own). `lateJob` (core): work done while the GPU finishes the warm frames.
+- The road surface on hills takes about half the triangles: a road's ribbon leaves out the rows on an even grade and has
+  points across only where the ground bends (`RoadNetwork.ribbon`), and car parks and plazas are laid in blocks where
+  the ground is even (`DrapeFlat.js`); within 2 cm of what every row and cell gave, without gaps.
+- `loadWallKit(base, { half })`: the wall kit's largest pictures at half size; the city kit asks for them on phones.
+- Map files can be packed (`packMap` / `unpackMap`, `tools/pack-map.mjs`): number tables and road points by column, as
+  steps; Atlanta's metro map is 40 % smaller to download with the same content.
+- Atlanta's map is held packed. In play the desktop heap is 627 MB (budget 600; the smaller map: 499), an Android phone's
+  280 MB (budget 350): buildings' heights, colliders, road segments, wall plans, trees and road ribbons are kept as
+  packed numbers, and what only the load needs is let go. Trees: 69 bytes each, looked up by cell round the camera.
+- Android phones build the area round the car (6 to 8 km across), as iPhones already did with a smaller one, instead of
+  the whole metro: under half the load time and heap of the full map (`samples/atlanta-drive/mobile.js`).
+- Atlanta's sky has cumulus clouds with real depth: flat bases, domed tops, billows lit by the sun and shading each
+  other (`Atmosphere` `cloudStyle: 'cumulus'`, `src/render/CloudMap.js`). They are marched into a map of the sky over
+  128 frames, so a frame reads one texel. The drive starts at 17:33 with the sun 13 degrees up instead of at dusk.
+- Atlanta's bridges are smooth cast concrete with soft weathering (`roads.concrete: 'cast'`) in place of a scan of
+  patched, corrugated panels that repeated every 2.7 m on girders, piers and walls. Undersides are concrete too, not paving.
+  Its garages, workshops and concrete offices got the same (`enableFacadeDetail` `cast`).
+- The highway drive (`played-frame.mjs --highway`) drives at most 7 km a way, on a long freeway the part nearest the
+  map's centre: Atlanta's joined freeways now run on for 80 km.
+- Placing the car, loose props and roadworks no longer assumes that no ground is higher than 50 m (`city-game.js`,
+  `LooseProps.js`): parts of Atlanta are.
+- Every tree the planter places in Atlanta is drawn. The limit of 48,000 dated from the smaller map and left out most
+  yard, street and park trees. Houses have more tall trees behind them.
+- The cutting's rim, ponds, kerb pads and painted decals are culled in tiles, far signal lenses and walls are
+  skipped: 0.3 to 0.55 million triangles a frame less on the desktop tier, 0.1 to 0.4 million on the phone tier.
+- A landmark stands on the ground at its entrance (`entrance` in `landmarks.json`) or near the top of the ground along
+  its outline, with its foundation filled downhill.
+- Atlanta's houses differ by neighborhood. Nine new forms join the ten there were: shotgun house, Queen Anne, folk
+  cottage, split-level, two-storey suburban, estate, modern infill, townhouse row and fourplex. Twenty regions set
+  their own mix, colours, fences and trees, and blend at the edges.
+- Atlanta has 269 roadside stores near where such businesses are mapped: gas stations under three invented brands,
+  drive-through coffee and burgers, pharmacies, grocery strips and a red discount store, each with its car park.
+  `node samples/atlanta-drive/tools/place-stores.mjs` places them again after a map change. A car park in the map data can set
+  `open` to stay unfenced along the street.
+- Atlanta has eight more landmark buildings: the copper-roofed tower in Midtown, the striped theatre with
+  the onion dome on Peachtree, the brick mail-order warehouse on Ponce de Leon Avenue, the observation wheel by
+  the park, the wedge-shaped block of 1897, the white museum and the pair of crowned towers in Sandy Springs. They
+  were first models; a detailing pass then gave them street fronts (shop bays with sashes, doors on steps, awnings
+  and blank boards), entrances, a marquee with a lit coffered soffit and a ticket booth, portal tracery and a
+  balcony, brick piers and spandrels with depth, the wheel's deck rails, stairs and booths, crown lacing, a low
+  parking deck between the northern pair, cornice brackets and a doorway at the wedge's point, and the museum's
+  panel joints, atrium posts, ramp rails and roof scoops. The white of the museum and the pair is darker and matte
+  (two new tiles: `enamel`, jointed panels with a tone each, and `bands`, a precast spandrel under a ribbon of
+  glass); the brick and stripe tiles carry courses. Each of the eight has a `detail` level for the desktop
+  (`<id>-dense.clod.glb`, 4,550 to 10,026 triangles, 1,218,044 bytes together); the files a phone fetches grew
+  from 2,063,889 to 2,310,007 bytes. `landmarks.json` can give a landmark a `site` (the ring it claims and what
+  the car hits), for buildings the map has no record of, and a `skirt`, how far its walls run below the ground.
+- Atlanta Drive has all of I-285 and every freeway inside it: I-75, I-85, I-20, GA 400, US 78 and
+  Langford Parkway, with ramps between them and at 47 street interchanges. New main streets include Cobb Parkway,
+  Northside Drive, Howell Mill Road, Donald Lee Hollowell Parkway, Moreland Avenue, Metropolitan Parkway,
+  Memorial Drive, Candler Road and Covington Highway. The map grows from 83.1 to 130.9 km² and from 28 to 32
+  destinations. The new ones are Cobb Parkway, Spaghetti Junction, Cascade Heights and Hapeville. The links
+  `?start=top-end` and `?start=brookwood` begin on I-285 and I-75.
+- The Atlanta map carries speed limits, car pool lanes, turn arrows, exit numbers and sign texts, walls and
+  guard rails for its freeways. docs/ATLANTA_METRO.md has the format.
+- A bridge keeps its height past the point where a ramp joins it. The deck could step by 4 m there
+  (`RoadNetwork.js`). No bridge in the four cities changed.
 - On touchscreens Atlanta places MAP beside the minimap and wraps long street names. Short
   screens use the minimap's compass and leave room between the accelerator and reset buttons.
 - City start cards keep the time selector outside the car choices. On narrow phones all four

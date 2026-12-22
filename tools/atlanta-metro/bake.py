@@ -5,6 +5,7 @@ from collections import Counter
 from itertools import pairwise
 import json
 import math
+import re
 import sys
 import gzip
 from pathlib import Path
@@ -13,12 +14,14 @@ from shapely import STRtree, unary_union
 from shapely.geometry import LineString, Point, Polygon
 
 from routes import CITY, Network, surface
-from express import at, freeways, tangent, shift, curve
+from corridors import network
+from express import at, tangent, shift
+from highways import Highways
 from neighborhoods import neighborhoods
 from lots import parcels
 from frontages import street_lots
 from roadside import roadside
-from approaches import approaches
+from details import details
 
 # Photogenic, accessible approaches on public streets. Fractions are along the
 # road in the direction listed in STREETS. The offset is to the right of travel.
@@ -50,6 +53,16 @@ NEIGHBORHOODS = [
     ('atlantic','Atlantic Station','17th Street Northwest',(-865,-3410)),
     ('west-midtown','West Midtown','West Marietta Street Northwest',(-2620,-2540)),
     ('emory-drive','Emory Drive','Emory Drive Northeast',(5203,-2306)),
+    ('cobb','Cobb Parkway','Cobb Parkway',(-3420,-7230)),
+    ('spaghetti','Spaghetti Junction','Chamblee Tucker Road',(5840,-7560)),
+    ('cascade','Cascade Heights','Cascade Road Southwest',(-4700,3300)),
+    ('hapeville','Hapeville','Virginia Avenue',(-1960,7060)),
+]
+
+# Entries on a freeway, for links. They are no destinations: a route on city streets cannot end there.
+ENTRIES = [
+    ('top-end','The Perimeter',(3900,-9470)),
+    ('brookwood','Interstate 75',(-900,-4430)),
 ]
 
 def rounded(p):
@@ -87,7 +100,21 @@ def stops(surfaces, lines):
         offset += (widths[left]-widths[right]) / 2
         p = shift(at(road,d),(-dz,dx),offset)
         out.append(dict(id=key,name=name,p=rounded(p),h=round(math.atan2(-dx,-dz),5),
-                        area=street.rsplit(' ',1)[0]))
+                        area=re.sub(' (North|South)(east|west)$','',street)))
+    return out
+
+
+def entries(roads):
+    out = []
+    for key,name,near in ENTRIES:
+        r = min((r for r in roads if r['c']=='motorway' and r['n']==name and not r.get('b')),
+                key=lambda r: LineString(r['p']).distance(Point(near)))
+        line = LineString(r['p'])
+        d = min(line.length-60,max(60,line.project(Point(near))))
+        dx,dz = tangent(line,d)
+        # The lane right of the middle, or the middle one of three.
+        p = shift(at(line,d),(-dz,dx),0 if r['l']%2 else 1.83)
+        out.append(dict(id=key,name=name,p=[round(a,2) for a in p],h=round(math.atan2(-dx,-dz),4)))
     return out
 
 
@@ -121,17 +148,10 @@ def ease_turns(line,style):
     for p in list(line.coords)[1:-1]:
         if min(math.dist(pts[-1],p),math.dist(p,end)) >= 1.1: pts.append(p)
     pts.append(end)
-    if style['n']=='Crestline Parkway' and min(p[1] for p in pts)<-10070:
-        # Compression squeezed both lanes on the median turnaround into
-        # a pointed hairpin. The tip is a single lane in the OSM extract.
-        # Open out the approaches here so the two kerbs never overlap.
-        style['l'] = 1
-        pts = [p for p in pts[:-1] if p[1]>-10000]
-        pts += curve(pts[-1],(1702.5,-10012),(1707.8,-10038),(1707.8,-10065),7)[1:]
-        pts += [(1694.8+13*math.cos(i*math.pi/21),-10065-13*math.sin(i*math.pi/21)) for i in range(1,22)]
-        pts += curve(pts[-1],(1681.8,-10053),(1694.8,-10046),end,8)[1:]
     main = style['c'] not in ('residential','unclassified')
     limit = 44 if style['c']=='motorway' else 16
+    # A wide deck that climbs through a bend shows a step at every corner of the edge.
+    turn = 2.2 if style['c']=='motorway' else 3.65 if main else 12
     out = [pts[0]]
     for a,b,c in zip(pts,pts[1:],pts[2:]):
         db,dc = math.dist(a,b), math.dist(b,c)
@@ -139,10 +159,10 @@ def ease_turns(line,style):
         v = [(x-y)/dc for x,y in zip(c,b)]
         angle = math.acos(max(-1,min(1,u[0]*v[0]+u[1]*v[1])))
         d = min(limit,db*0.44,dc*0.44)
-        if angle<math.radians(4.2 if main else 15) or d<1.5:
+        if angle<math.radians(turn*1.15 if main else 15) or d<1.5:
             out.append(b)
             continue
-        n = max(2,min(math.ceil(math.degrees(angle)/(3.65 if main else 12)),math.floor(1.5*d)))
+        n = max(2,min(math.ceil(math.degrees(angle)/turn),math.floor(1.5*d)))
         for j in range(n+1):
             t = j/n
             p = tuple(b[i]+d*(t*t*v[i]-(1-t)**2*u[i]) for i in (0,1))
@@ -151,28 +171,39 @@ def ease_turns(line,style):
     return result if result.is_simple else LineString(pts)
 
 
+def merging(a,b):
+    """Only the first metres of a ramp touch its freeway."""
+    ends = [Point(p) for p in {a.coords[0],a.coords[-1]} & {b.coords[0],b.coords[-1]}]
+    touch = a.intersection(b)
+    return all(min((p.distance(q) for q in ends),default=99) < 15 for p in getattr(touch,'geoms',[touch]))
+
+
 def road_data(lines,joins):
     roads = []
     endpoints = Counter()
     approaches = Counter()
     index = STRtree([l for l,t in lines])
+    wrong = []
     for i,(l,t) in enumerate(lines):
-        assert l.is_simple and l.length > 8
+        if not l.is_simple or l.length <= 8: wrong.append(('Folded or too short',t['n'],round(l.length,1),*l.coords))
         for j in index.query(l,predicate='intersects'):
             if j>=i: continue
             s,u = lines[j]
-            if (l.crosses(s) and not (t.get('b') or u.get('b'))) or l.overlaps(s) or l.equals(s):
-                raise ValueError('Unjoined crossing: '+str((t,u,l.intersection(s))))
+            if (l.crosses(s) and not (t.get('b') or u.get('b')) and not (t['c'].startswith('motorway') and merging(l,s))) or l.overlaps(s) or l.equals(s):
+                wrong.append(('Unjoined crossing',t['n'],u['n'],l.intersection(s).wkt[:90]))
+            # Two decks at the same height would run into each other.
+            elif l.crosses(s) and t.get('ly',0) == u.get('ly',0) and not merging(l,s):
+                wrong.append(('Same level',t['n'],u['n'],l.intersection(s).wkt[:90]))
         p = [[round(x,2),round(z,2)] for x,z in l.coords]
         p[0] = rounded(l.coords[0])
         p[-1] = rounded(l.coords[-1])
-        assert all(math.dist(a,b)>.5 for a,b in pairwise(p))
+        if min(math.dist(a,b) for a,b in pairwise(p)) <= .5: wrong.append(('Double point',t['n'],p[0]))
         roads.append({**t,'p':p})
         for xy in (p[0],p[-1]):
             endpoints[tuple(xy)] += 1
             if t['c'] not in ('motorway','residential','unclassified'): approaches[tuple(xy)] += 1
-    assert not {p for p,n in endpoints.items() if n==1} - joins
-    assert all(endpoints[p] > 0 for p in joins)
+    wrong += [('Loose end',p) for p,n in endpoints.items() if n==1 and p not in joins]
+    if wrong: raise ValueError('\n'.join(map(str,wrong)))
     for r in roads:
         x = [j for j in (0,len(r['p'])-1) if endpoints[tuple(r['p'][j])]>=3]
         if x: r['x'] = x
@@ -182,16 +213,24 @@ def road_data(lines,joins):
 def bake(file, dest):
     net = Network(file)
     segments = list(surface(net))
-    lines,joins = neighborhoods(file,net,list(freeways(net,segments)))
-    lines = approaches(net, lines, joins)
-    lines = [(ease_turns(l,t),t) for l,t in lines]
+    streets = network(net, segments)
+    highways = Highways(net, file, streets)
+    lines = neighborhoods(file, net, streets, highways)
+    # Two short residential streets meet old blocks without parking strips.
+    lines = [(l, dict(t,w=6) if t['c']=='residential' and l.length<=32 and l.coords[0] in ((-1418.1,-1382.4),(-998.4,1400.0)) else t)
+             for l,t in lines]
+    lines = highways.grade([(ease_turns(l,t),t) for l,t in lines])
+    lines = [(ease_turns(l,t) if t['c'].startswith('motorway') else l,t) for l,t in lines]
+    for c in highways.changed: print('Level differs from the survey:', *c)
+    joins = {tuple(e['p']) for e in CITY['ends']} & {p for l,_ in lines for p in (l.coords[0],l.coords[-1])}
     roads,signals = road_data(lines,joins)
+    signs = details(file,roads)
     starts = stops(segments,lines)
     poly,bounds = extent(lines,starts)
-    data = dict(source='OpenStreetMap contributors', date='2026-12-16', v=1,
+    data = dict(source='OpenStreetMap contributors', date='2026-12-21', v=1,
                 joins=sorted(joins), roads=roads, signals=signals, starts=starts,
-                parts=[dict(name=s['name'], kind='district') for s in starts],
-                **bounds)
+                entries=entries(roads), parts=[dict(name=s['name'], kind='district') for s in starts],
+                **bounds, **signs)
     print('Ways',len(net.ways),'roads',len(roads),'km',round(sum(l.length for l,t in lines)/1000,1),
           'signals',len(signals),'area',round(poly.area/1e6,1),'holes',len(bounds['chartHoles']))
     if dest.endswith('.gz'):

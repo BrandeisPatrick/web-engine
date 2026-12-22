@@ -87,7 +87,7 @@ function hillside(source, positions, scales, shades, origin) {
     g.setAttribute(name,new THREE.InstancedBufferAttribute(new Float32Array(vals),4));
   }
   g.instanceCount=positions.length/4;
-  g.boundingSphere=new THREE.Sphere(new THREE.Vector3(origin.x,48,origin.z),405);
+  g.boundingSphere=new THREE.Sphere(new THREE.Vector3(origin.x,origin.y+48,origin.z),405);
   // No near-model handoff on the inaccessible face. Retain the original
   // view-dependent atlas, wind and lighting when passing the foothills.
   const m=source.material.clone(), fade={ value:new THREE.Vector4(0,1,0,0) };
@@ -103,7 +103,10 @@ function hillside(source, positions, scales, shades, origin) {
   return stand;
 }
 
-export function graniteDome({ offset, colliders, world }, landscape) {
+export function graniteDome({ offset, colliders, world, groundAt }, landscape) {
+  // the mean of the ground round its foot (the rock itself goes on 5 m below that)
+  let foot = 0;
+  for (let i = 0; i < 48; i++) { const [x, z] = local(i / 48 * tau, 1); foot += groundAt(x - offset.x, z - offset.z) / 48; }
   const geo = new THREE.BufferGeometry(), xyz = [], uv = [], colors = [], ix = [];
   const source=landscape && world?.props?.trees?.group?.getObjectByName('veg-impostors');
   const positions=[], scales=[], shades=[], canopy=[];
@@ -151,7 +154,7 @@ export function graniteDome({ offset, colliders, world }, landscape) {
       const x=coord(0), y=coord(1), z=coord(2);
       if (y<1.6 || (z < -95 && cover<.52)) continue;
       const s=(.38+.56*cover)*(.72+rnd()*.55);
-      positions.push(x+X-offset.x,y-1.4,z+Z-offset.z,tau*rnd());
+      positions.push(x+X-offset.x,foot+y-1.4,z+Z-offset.z,tau*rnd());
       scales.push(s,s*(.67+rnd()*.51),rnd()<.48?5:rnd()<.66?1:0,0);
       shades.push(.22+rnd()*.07,.29+rnd()*.08,.17+rnd()*.05,.62);
     }
@@ -176,14 +179,14 @@ export function graniteDome({ offset, colliders, world }, landscape) {
   material.customProgramCacheKey = () => 'granite-runoff';
   const mesh = new THREE.Mesh(geo, material);
   mesh.name = 'Stone Mountain • granite dome';
-  mesh.position.set(X - offset.x, 0, Z - offset.z);
+  mesh.position.set(X - offset.x, foot, Z - offset.z);
   if (source && positions.length) landscape.add(hillside(source,positions,scales,shades,mesh.position));
   mesh.receiveShadow = mesh.castShadow = true;
   // Keep vehicles out of the cliff. The ring lies well inside the park road.
   for (let i = 0; i < 360; i++) {
     const a = tau * i / 360, [x, z] = local(a, ridge(a));
     const [u, v] = local(a + tau / 360, ridge(a + tau / 360));
-    colliders.add(Math.min(x, u) - offset.x - 0.4, -2, Math.max(x, u) - offset.x + 0.4, 18,
+    colliders.add(Math.min(x, u) - offset.x - 0.4, foot - 8, Math.max(x, u) - offset.x + 0.4, foot + 18,
       Math.min(z, v) - offset.z - 0.4, Math.max(z, v) - offset.z + 0.4, 1);
   }
   return mesh;

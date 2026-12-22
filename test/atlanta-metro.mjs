@@ -2,11 +2,13 @@
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { gunzipSync } from 'node:zlib';
+import { unpackMap } from '../src/world/MapPack.js';
+import { clashes, denyList, denyTargets } from '../tools/checks/names.mjs';
 import { RouteGuide, findPlace } from '../samples/atlanta-drive/metro/routes.js';
 
 const map = path => readFileSync(new URL('../samples/public/atlanta/map/' + path, import.meta.url));
 const core = JSON.parse(map('city.json'));
-const delta = JSON.parse(gunzipSync(map('metro.json.gz')));
+const delta = unpackMap(JSON.parse(gunzipSync(map('metro.json.gz'))));
 const points = [...core.starts, ...delta.starts];
 const guide = new RouteGuide([...core.roads, ...delta.roads]);
 
@@ -23,6 +25,39 @@ for (const name of ['Emory University', 'Emory Drive', 'Stone Mountain', 'Sandy 
   'Old Fourth Ward', 'Piedmont Park', 'Little Five Points', 'West End', 'Georgia Tech', 'Grant Park']) {
   assert.ok(points.some(p => p.name === name), 'missing stop ' + name);
 }
+for (const id of ['cobb', 'spaghetti', 'cascade', 'hapeville']) assert.ok(findPlace(points, id), 'missing stop ' + id);
+// Links can also start on a freeway, in a lane and in its direction. These are no destinations.
+assert.ok(delta.entries.length >= 2);
+for (const { id, p: [x, z], h } of delta.entries) {
+  assert.equal(findPlace(points, id), undefined);
+  assert.ok(delta.roads.some(r => r.c === 'motorway' && r.p.some(([bx, bz], i) => {
+    if (!i) return false;
+    const [ax, az] = r.p[i - 1], l = Math.hypot(bx - ax, bz - az), dx = (bx - ax) / l, dz = (bz - az) / l;
+    const s = (x - ax) * dx + (z - az) * dz;
+    return s >= 0 && s <= l && Math.abs((x - ax) * dz - (z - az) * dx) < 4 && -Math.sin(h) * dx - Math.cos(h) * dz > .99;
+  })), 'freeway start ' + id);
+}
+// Exits stand where a ramp leaves the carriageway (x: the game has no ramp there), with street, place and route
+// names only. The values of the downtown freeways are keyed by their place in city.json.
+const targets = denyTargets(denyList());
+const leaves = new Set([...core.roads, ...delta.roads].filter(r => r.c === 'motorway_link').map(r => r.p[0].join()));
+assert.ok(delta.exits.length > 150);
+for (const e of delta.exits) {
+  assert.ok(e.x || leaves.has(e.p.join()), 'exit without a ramp ' + JSON.stringify(e));
+  assert.ok(e.n || e.to || e.r);
+  if (e.n) assert.match(e.n, /^\d+[A-Z]?(-\d+)?$/);
+  for (const name of e.to || []) {
+    if (/ (Road|Street|Avenue|Parkway|Drive|Boulevard|Highway|Freeway|Terrace|Place|Circle|Connector|Way)( North| South| East| West)?$/.test(name)) continue;
+    assert.deepEqual(clashes(name, targets).filter(c => c.run === c.form), [], 'a business on an exit sign ' + name);
+  }
+  for (const r of e.r || []) assert.match(r, /^(I|US|GA)-\d+( Spur| Alternate| Connector| Loop)?( North| South| East| West)?$/);
+}
+for (const { i } of delta.core) assert.match(core.roads[i].c, /^motorway/);
+for (const r of [...delta.roads, ...delta.core]) {
+  if (r.ms) assert.ok(r.ms >= 15 && r.ms <= 70, 'speed limit ' + r.ms);
+  if (r.tl) assert.match(r.tl, /^[ltr|]*$/);
+}
+for (const w of delta.walls) assert.ok('nwgj'.includes(w.k) && w.p.length > 1);
 const ends = new Set(core.ends.map(e => e.p.join()));
 const degrees = new Map();
 for (const p of delta.joins) assert.ok(ends.has(p.join()), 'moved core connection ' + p);

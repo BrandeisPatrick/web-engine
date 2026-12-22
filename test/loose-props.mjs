@@ -3,6 +3,7 @@
 // less, everything comes to rest and sleeps (and render() then writes nothing), the same run twice gives the same
 // result, reset() puts every prop back, roadworks() lays a taper, barriers and drums inside the lane, a step
 // of a settled closure and render() allocate nothing once warm. No browser. Run: node test/loose-props.mjs
+import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { LooseProps, LOOSE_TYPES, roadworks } from '../src/world/LooseProps.js';
 import { PhysicsWorld, VehicleController, ROAD_CAR_SPEC } from '../src/physics/index.js';
@@ -140,6 +141,20 @@ check('barrier: moves less than a cone (barrier / cone distance)', R.barrier.mov
   };
   gate(check, note, 'couple() with a hit, x2000', bytesPerCall(hit, 2000, { force, budget: 400 }), { budget: 400, unit: 'hit' });
   if (!ALLOC.ok) note(ALLOC.reason);
+}
+
+
+// ---- 5. (last: what it warms up must not change what the allocation check reads)
+{ // settle: far props sleep from the start; one drops onto the ground when the car comes near, once
+  const physics = new PhysicsWorld({ heightfield: () => 0 });
+  const loose = new LooseProps({ scene: new THREE.Scene(), physics, settle: 90, spots: [{ type: 'drum', x: 20, z: 0 }, { type: 'drum', x: 400, z: 0 }] });
+  const car = new VehicleController(ROAD_CAR_SPEC); car.position.set(0, 0, 0);
+  const [near, far] = loose.bodies, y0 = far.pose.position.y, run = (n) => { for (let i = 0; i < n; i++) { loose.couple(car); loose.step(1 / 120); } };
+  assert.equal(loose.awake, 0);
+  run(1); assert.equal(loose.awake, 1); assert.ok(loose.dyn.isAwake(near.id));
+  run(240); assert.equal(loose.awake, 0); assert.ok(near.pose.position.y < y0 - 0.005); assert.equal(far.pose.position.y, y0);
+  car.position.x = 380; run(1); assert.ok(loose.dyn.isAwake(far.id)); assert.ok(!loose.dyn.isAwake(near.id));
+  run(240); assert.equal(loose.awake, 0); assert.ok(Math.abs(far.pose.position.y - near.pose.position.y) < 1e-3);
 }
 
 console.log(lines.join('\n'));

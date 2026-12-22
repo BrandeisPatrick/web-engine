@@ -2,7 +2,7 @@
 
 contact_sheet(levels, stats, out)  contact_sheet.png: each landmark alone at its three levels side by side, a 100 m
                                    scale bar (10 m black and white steps) in front, labels with the triangles
-skyline(levels, out)               skyline.png: at eye height (1.7 m) where the city's PICTURES say, the six at their
+skyline(levels, out)               skyline.png: at eye height (1.7 m) where the city's PICTURES say, the landmarks at their
                                    origins (near level) and every other baked building as a plain grey block
 lineup(levels, stats, out)         lineup.png: the near levels side by side on one ground, in an orthographic view from
                                    the south, a 100 m scale bar in front: their heights and widths to one scale
@@ -146,7 +146,10 @@ def contact_sheet(levels, stats, out):
             ob.hide_render = True
         for ob in made + [cam]:
             bpy.data.objects.remove(ob, do_unlink=True)
-    rows = [np.concatenate([_read(panels[i]), _read(panels[i + 1])], axis=1) for i in range(0, len(panels), 2)]
+    shots = [_read(p) for p in panels]
+    if len(shots) % 2 and len(shots) > 1:                   # an odd set: an empty panel closes the last row
+        shots.append(np.ones_like(shots[0]))
+    rows = [np.concatenate(shots[i:i + 2], axis=1) for i in range(0, len(shots), 2)]
     sheet = np.concatenate(rows[::-1], axis=0)              # pixels run bottom-up: first panel at the top
     img = bpy.data.images.new('contact', sheet.shape[1], sheet.shape[0])
     img.pixels.foreach_set(sheet.ravel())
@@ -207,8 +210,9 @@ def skyline(levels, out):
             o.hide_render = True
     hidden = {n for L in models.LANDMARKS.values() for n in models.names(L['replaces'])}
     city = Mesh()
+    rings = [L['site']['ring'] for L in models.LANDMARKS.values() if 'site' in L]
     for b in models.all_records():
-        if b.get('n') in hidden or len(b['p']) < 3:
+        if b.get('n') in hidden or len(b['p']) < 3 or any(models.inside(models.centre(b['p']), r) for r in rings):
             continue
         city.prism(outward(b['p']), float(b.get('mh') or 0), float(b['h']), 'Roof')
     mats = {m.name: m for m in bpy.data.materials}

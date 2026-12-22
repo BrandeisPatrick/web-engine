@@ -13,14 +13,17 @@
 // A city name builds with its game's options (cityWorld); any other city.json with the defaults. test/buried-roads.mjs
 // holds the four cities to it (npm test, npm run map:check).
 import { deckAt } from '../../src/world/Cutting.js';
+import { RBIT, deckPast } from '../../src/world/RoadNetwork.js';
 import { isMain } from '../cli.mjs';
 import { cityMap, parseArgs } from './lib.mjs';
+import { hills } from './hills.mjs';
 
 /**
  * Sample spacing along and across a road (m), the height a layer may lie over it (m), the step down beside it that
- * needs no wall (m: Cutting.js gives a wall a collider from 0.4 m), how far out its side is read (m).
+ * needs no wall (m: Cutting.js gives a wall a collider from 0.4 m), how far out its side is read (m); on real hills the
+ * land beside a road may climb `slope` m a metre more before it counts as a step.
  */
-export const BURIED = { step: 2, across: 3, tol: 0.3, kerb: 0.4, beside: [0.5, 2, 3.5, 5] };
+export const BURIED = { step: 2, across: 3, tol: 0.3, kerb: 0.4, beside: [0.5, 2, 3.5, 5], slope: 0.1 };
 
 /** The ground's meshes (MapWorld.js); the car parks and plazas are the road mesh's modes 4 and 5 (a car park without bays: mode 0, no lanes). */
 const GROUND = new Set(['ground', 'ground-cut', 'parks', 'ponds']);
@@ -42,13 +45,14 @@ export async function cityWorld(name) {
 
 /**
  * The ground drawn at (x, z): its highest triangle there (m), -Infinity where none is (a cutting, past the map); with
- * `floor` a cutting's floor counts too (the road mesh's mode -1).
+ * `floor` a cutting's floor counts too (the road mesh's mode -1). A paged ground (GroundLod.js) is drawn as the surface's
+ * own triangles near the camera, so it is read from the surface: its nodes and lawns, and the cells a cutting splits.
  */
 function groundHeights(world) {
   world.group.updateMatrixWorld(true);
   const T = [], F = [], C = 16, cells = new Map();
   world.group.traverse((m) => {
-    if (!m.isMesh || !(GROUND.has(m.name) || m.name === 'roads')) return;
+    if (!m.isMesh || m.userData.lod || !(GROUND.has(m.name) || m.name === 'roads')) return;
     const g = m.geometry, P = g.attributes.position.array, I = g.index ? g.index.array : null, n = I ? I.length : P.length / 3;
     const R2 = m.name === 'roads' ? g.attributes.aRoad2.array : null, e = m.matrixWorld.elements;
     for (let t = 0; t < n; t += 3) {
@@ -64,8 +68,9 @@ function groundHeights(world) {
     const k0 = Math.floor(Math.min(T[t + 2], T[t + 5], T[t + 8]) / C), k1 = Math.floor(Math.max(T[t + 2], T[t + 5], T[t + 8]) / C);
     for (let i = i0; i <= i1; i++) for (let k = k0; k <= k1; k++) { const q = i * 65536 + k; const l = cells.get(q); if (l) l.push(t); else cells.set(q, [t]); }
   }
+  const S = world.surface.paged ? world.surface : null;
   return (x, z, floor = false) => {
-    let best = -Infinity;
+    let best = S && !(S.cut && S.cut.inside(x, z)) ? S.topAt(x, z) + (world.raster.get(x, z) & RBIT.PARK ? 0.03 : 0) : -Infinity;
     for (const t of cells.get(Math.floor(x / C) * 65536 + Math.floor(z / C)) || []) {
       if (F[t / 9] && !floor) continue;
       const X0 = T[t], Z0 = T[t + 2], X1 = T[t + 3], Z1 = T[t + 5], X2 = T[t + 6], Z2 = T[t + 8];
@@ -104,7 +109,7 @@ function wallBetween(world, a, b, y, out) {
  *   road), x, z (bake frame), name, cls, bridge, n (samples) }, worst first
  */
 export function buriedRoads(world, o = {}) {
-  const { step, across, tol, kerb, beside } = { ...BURIED, ...o }, top = groundHeights(world), off = world.offset || { x: 0, z: 0 }, tmp = [];
+  const { step, across, tol, kerb, beside, slope } = { ...BURIED, ...o }, top = groundHeights(world), off = world.offset || { x: 0, z: 0 }, tmp = [];
   const hits = { under: [], drop: [] };
   let samples = 0;
   // a bank: where the ground begins on the way out from a to b (b on it), the cutting's floor has climbed to its height
@@ -123,18 +128,20 @@ export function buriedRoads(world, o = {}) {
         const t = k / n, s = pp.s[i] + t * L, h = hs[i] + (hs[i + 1] - hs[i]) * t + 0.05;
         const at = (o) => [pts[i][0] + pp.m[i][0] * o + (pts[i + 1][0] + pp.m[i + 1][0] * o - pts[i][0] - pp.m[i][0] * o) * t,
           pts[i][1] + pp.m[i][1] * o + (pts[i + 1][1] + pp.m[i + 1][1] * o - pts[i][1] - pp.m[i][1] * o) * t];
-        const eR = E.edge ? E.edge(s, 1) : st.hw, eL = E.edge ? E.edge(s, -1) : st.hw, J = Math.max(1, Math.ceil((eL + eR) / across));
+        // the road as it is drawn there: a deck level across (or as its cross-sections lie, RoadNetwork.conform), a ground road draped on the ground (in a cutting on its floor)
+        const c = at(0), cut = world.surface?.cut, low = cut && cut.inside(c[0], c[1]), own = (p, o) => (E.bridge ? (E.hx && (E.hx[i] || E.hx[i + 1]) ? bent(o) : h) : (low ? cut.floorAt(p[0], p[1]) : world.net.gh(p[0], p[1])) + 0.05);
+        const eR = E.edge ? E.edge(s, 1) : st.hw, eL = E.edge ? E.edge(s, -1) : st.hw, bent = (o) => deckPast({ ya: E.hx[i] || E.hx[i + 1].map(() => hs[i]), yb: E.hx[i + 1] || E.hx[i].map(() => hs[i + 1]), hw: 0.5 }, t, (o + eL) / (eL + eR) - 0.5) + 0.05, J = Math.max(1, Math.ceil((eL + eR) / across));
         for (let j = 0; j <= J; j++) { // across the paving, 0.3 m in from its edges
-          const p = at(-eL + 0.3 + (j * (eL + eR - 0.6)) / J), g = top(p[0], p[1]);
+          const o = -eL + 0.3 + (j * (eL + eR - 0.6)) / J, p = at(o), g = top(p[0], p[1]), y = own(p, o);
           samples++;
-          if (g > h + tol) put('under', g - h, p[0], p[1], E);
+          if (g > y + tol) put('under', g - y, p[0], p[1], E);
         }
         for (const side of [-1, 1]) { // beside each edge: the first ground drawn there, and a wall or bank up to it if it stands over the road
-          const e = side > 0 ? eR : -eL, a = at(e);
+          const e = side > 0 ? eR : -eL, a = at(e), y = own(a, e);
           for (const d of beside) {
             const b = at(e + side * d), g = top(b[0], b[1]);
             if (g === -Infinity) continue;
-            if (g > h + kerb && !wallBetween(world, a, b, g - kerb, tmp) && !bank(a, b)) put('drop', g - h, b[0], b[1], E);
+            if (g > y + kerb + (world.net.hilly ? slope * d : 0) && !wallBetween(world, a, b, g - kerb, tmp) && !bank(a, b)) put('drop', g - y, b[0], b[1], E);
             break;
           }
         }
@@ -162,7 +169,7 @@ export async function checkBuriedRoads(file, o = {}) {
   const { MapWorld } = await import('@vibe/engine/world');
   let map = JSON.parse(fs.readFileSync(file, 'utf8'));
   if (o.prepare) map = o.prepare(map) || map;
-  const world = new MapWorld({ scene: new THREE.Scene(), renderer: null, terrain: false, data: { map, farlandUrl: false }, traffic: false, streaming: false, physics: false, roads: o.roads, verge: o.verge, ground: o.ground });
+  const world = new MapWorld({ scene: new THREE.Scene(), renderer: null, ...hills({ map, farlandUrl: false }), traffic: false, streaming: false, physics: false, roads: o.roads, verge: o.verge, ground: o.ground });
   await world.load(() => {});
   return { world, ...buriedRoads(world, o) };
 }

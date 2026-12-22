@@ -3,6 +3,7 @@
 import './helpers/dom-shim.mjs';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
+import { unpackMap } from '../src/world/MapPack.js';
 import assert from 'node:assert/strict';
 import { ShaderLib } from 'three';
 import { TileBuildingBuilder, BuildingBuilder, createFacadeMaterials } from '../src/world/Buildings.js';
@@ -15,11 +16,16 @@ import { college } from '../samples/shared/architecture/campus.js';
 import { residence } from '../samples/shared/architecture/residences.js';
 import { compactPlots } from '../samples/atlanta-drive/metro/architecture/plots.js';
 import { residenceFinishes } from '../samples/shared/architecture/finishes.js';
+import { FORMS } from '../samples/shared/architecture/layout.js';
+import { toneIndex } from '../samples/shared/architecture/palettes.js';
+import { REGIONS, claims, regionalHome } from '../samples/atlanta-drive/metro/architecture/regions.js';
+import { BoxIndex, boxOf } from '../samples/atlanta-drive/metro/architecture/lots.js';
+import { roadOverlaps } from '../tools/fit-roads.mjs';
 
 const HOUSES = plans.houses.map(a => a.name),
   HALLS = plans.halls.map(a => a.name);
 const file = name => readFileSync(new URL('../samples/public/atlanta/map/' + name, import.meta.url));
-const delta = JSON.parse(gunzipSync(file('metro.json.gz')));
+const delta = unpackMap(JSON.parse(gunzipSync(file('metro.json.gz'))));
 const city = JSON.parse(file('city.json'));
 const first = city.buildings.length;
 addCorridors(city, delta, wayfinding(delta, true));
@@ -205,9 +211,74 @@ for (const offset of [
     }
     for (const k of ['x', 'z', 'w', 'd', 'nx', 'nz', 'setback', 'skew'])
       assert.ok(Math.abs(a.atl[k] - design[k]) < 1e-7, k);
-    for (const k of ['form', 'campus', 'sign', 'seed']) assert.equal(a.atl[k], design[k], k);
+    for (const k of ['form', 'tone', 'campus', 'sign', 'seed']) assert.equal(a.atl[k], design[k], k);
   }
 }
+
+// ---- each side of town has its own houses
+const forms = Object.keys(FORMS),
+  limits = Object.values(FORMS);
+assert.deepEqual(forms, plans.houses.map(p => p.id));
+const wide = new Set(['suburban-traditional', 'estate', 'row-houses', 'split-level'].map(id => forms.indexOf(id)));
+for (const { atl: m } of homes) {
+  assert.ok(m.tone >= 0 && m.tone < Object.keys(toneIndex).length);
+  if (wide.has(m.form)) assert.ok(m.w >= limits[m.form][0], forms[m.form] + ' on a lot ' + m.w + ' m wide');
+}
+const shares = {};
+for (const region of REGIONS) {
+  const here = homes.filter(({ atl: m }) => Math.hypot(m.x - region.at[0], m.z - region.at[1]) < region.r);
+  assert.ok(here.length > 25, region.id + ' has ' + here.length + ' homes');
+  const count = forms.map((_, i) => here.filter(b => b.atl.form === i).length / here.length);
+  shares[region.id] = Object.fromEntries(forms.map((id, i) => [id, count[i]]));
+  assert.ok(count.filter(v => v > 0.02).length >= 3, region.id + ' repeats itself');
+}
+const share = (region, ...ids) => ids.reduce((n, id) => n + shares[region][id], 0);
+for (const [region, least, ...ids] of [
+  ['inman-park', 0.45, 'queen-anne', 'folk-cottage'],
+  ['grant-park', 0.45, 'queen-anne', 'folk-cottage'],
+  ['virginia-highland', 0.5, 'craftsman', 'brick-bungalow'],
+  ['east-atlanta', 0.4, 'craftsman', 'brick-bungalow'],
+  ['old-fourth-ward', 0.45, 'shotgun', 'modern-infill', 'row-houses', 'folk-cottage'],
+  ['summerhill', 0.35, 'shotgun', 'folk-cottage'],
+  ['druid-hills', 0.45, 'tudor', 'georgian', 'colonial'],
+  ['buckhead', 0.35, 'estate'],
+  ['sandy-springs', 0.35, 'suburban-traditional'],
+  ['dunwoody', 0.3, 'suburban-traditional'],
+  ['doraville', 0.45, 'ranch', 'split-level'],
+  ['west-midtown', 0.7, 'modern-infill', 'row-houses'],
+  ['stone-mountain', 0.3, 'folk-cottage'],
+]) assert.ok(share(region, ...ids) > least, `${region} ${ids} ${share(region, ...ids).toFixed(2)}`);
+for (const [id, foreign] of [['buckhead', 'shotgun'], ['inman-park', 'split-level'], ['doraville', 'queen-anne'], ['druid-hills', 'modern-infill']])
+  assert.ok(shares[id][foreign] < 0.03, id + ' ' + foreign);
+
+// The same lot always gets the same house, and a border has no line in it: over
+// any 60 m the chance of a region changes by less than a third.
+for (const b of homes.filter((_, i) => i % 97 === 0)) {
+  const m = b.atl,
+    again = regionalHome({ ...m }, b.h);
+  assert.deepEqual([again.form, again.tone], [m.form, m.tone]);
+}
+const odds = (x, z) => {
+  const list = claims(x, z),
+    sum = list.reduce((n, r) => n + r[1], 0);
+  return new Map(list.map(([r, k]) => [r.id, k / sum]));
+};
+for (let x = -3600; x < 11900; x += 300)
+  for (let z = -10100; z < 3400; z += 300) {
+    const a = odds(x, z),
+      b = odds(x + 60, z);
+    for (const id of new Set([...a.keys(), ...b.keys()])) assert.ok(Math.abs((a.get(id) || 0) - (b.get(id) || 0)) < 0.34, `${id} at ${x} ${z}`);
+  }
+
+// Widened lots keep clear of one another.
+const lots = new BoxIndex(),
+  boxes = homes.filter(b => b.metroPlot).map(b => lots.add(boxOf(b.metroPlot)));
+let touching = 0;
+for (const b of boxes) if (b.w > 13 && lots.near(b, -0.2).length) touching++;
+assert.ok(touching < boxes.length * 0.004, touching + ' wide houses overlap a neighbour');
+// They keep off service roads, ramps and paths too, which the street search for a front door leaves out.
+assert.deepEqual(roadOverlaps(city).filter(o => o.over > 1.5).map(o => o.b.metroPlot), []);
+
 console.log(
   'PASS Atlanta residential streets and campus',
   homes.length,

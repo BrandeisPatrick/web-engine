@@ -54,8 +54,11 @@ export async function openPage(id, query = '', { size = [1280, 800], timeout = 2
  * traffic, streaming or physics; the game's road options and map changes), from this engine or another commit's
  * `src` folder; needs the canvas shim (--import ./test/helpers/dom-shim.mjs). Resolves { world, engine: that
  * src's world/index.js, traffic: the game's traffic per tier (samples/shared/fleet.js CITY_TRAFFIC) }.
+ * Beside the city's own: roadside and walls (MapWorld's options, their kits loaded), roads (more road options), map (a
+ * map read already), ground (hills.mjs hills: the city's real heights),
+ * edges: false (its designed map ends left out: they are the small map's).
  */
-export async function cityWorld(city, src = path.join(repoRoot, 'src'), { pilot = false, roadside } = {}) {
+export async function cityWorld(city, src = path.join(repoRoot, 'src'), { pilot = false, roadside, walls, roads, map: own, ground, edges = true } = {}) {
   const json = (p) => JSON.parse(fs.readFileSync(path.join(repoRoot, p), 'utf8'));
   const C = {
     atlanta: async () => { const d = await import('../../samples/atlanta-drive/dress.js'); return { prep: (map) => d.prepareAtlanta(map, (k) => k === 'pilot' && pilot), roads: pilot ? { ...d.ATL_ROADS, viaduct: true, relief: true } : d.ATL_ROADS, edges: { inset: 6, designed: json('samples/atlanta-drive/edges.json').ends } }; },
@@ -67,9 +70,9 @@ export async function cityWorld(city, src = path.join(repoRoot, 'src'), { pilot 
   if (!C) throw new Error(`no city '${city}' (${Object.keys(CITY_PAGE).join(', ')})`);
   const o = await C(), engine = await import(path.join(fs.realpathSync(src), 'world/index.js'));
   const THREE = await import('three');
-  let map = json(`samples/public/${city}/map/city.json`);
+  let map = own || json(`samples/public/${city}/map/city.json`);
   if (o.prep) map = o.prep(map);
-  const world = new engine.MapWorld({ scene: new THREE.Scene(), renderer: null, terrain: false, data: { map, farlandUrl: false }, traffic: false, streaming: false, physics: false, roads: o.roads, roadside, verge: true, ...(o.edges && { edges: o.edges }) });
+  const world = new engine.MapWorld({ scene: new THREE.Scene(), renderer: null, ...(ground ? ground({ map, farlandUrl: false }) : { terrain: false, data: { map, farlandUrl: false } }), traffic: false, streaming: false, physics: false, roads: { ...o.roads, ...roads }, roadside, walls, verge: true, ...(edges && o.edges && { edges: o.edges }) });
   await world.load(() => {});
   return { world, engine, traffic: (await import('../../samples/shared/fleet.js')).CITY_TRAFFIC[CITY_PAGE[city]] };
 }

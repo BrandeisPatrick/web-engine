@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { ColliderGrid } from '../src/physics/spatial.js';
-import { streetField, streetLight } from '../samples/atlanta-drive/street-field.js';
+import { sheet, streetField, streetLight } from '../samples/atlanta-drive/street-field.js';
 import { glazing } from '../samples/atlanta-drive/glazing.js';
 import { panorama } from '../samples/atlanta-drive/panorama.js';
 import { PRINTS, tireSpray, waterAt } from '../samples/atlanta-drive/spray.js';
@@ -106,6 +106,20 @@ console.log('PASS all four cars use their original body mesh with bounded new de
   assert.ok(f.update(grid, 0, 0));
   assert.deepEqual(f.data,origin);
   console.log('PASS street shade remains fixed on the world through a grid shift and a district jump');
+  // on a hill: the same shade as on the flat, and the street's height in the shader within a hand of the ground
+  const hill = (x, z) => 60 + .05*x - .03*z + 6*Math.sin(x/90)*Math.cos(z/110), high = new ColliderGrid(), h = streetField();
+  for (const [x0, y0, x1, y1, z0, z1, kind] of [[-9,0,-2,27,7,20,1],[4,-.25,4.52,5,1,1.52,2],[9,-.2,9.45,8,13,13.45,3],[23,6,32,13,-4,2,1]]) {
+    const g = hill((x0+x1)/2, (z0+z1)/2); high.add(x0, y0+g, x1, y1+g, z0, z1, kind);
+  }
+  assert.ok(h.update(high, 0, 0, hill));
+  assert.ok(h.data.every((v, k) => Math.abs(v-origin[k]) <= 1), 'the shade does not depend on the height of the hill');
+  const slope = new THREE.Vector3(), bend = new THREE.Vector3();
+  sheet(hill, 32, -64, [slope, bend]);
+  for (let x=-40;x<=40;x+=8)for(let z=-40;z<=40;z+=8) {
+    const y = slope.x+slope.y*x+slope.z*z+bend.x*x*x+bend.y*x*z+bend.z*z*z;
+    assert.ok(Math.abs(y-hill(32+x,-64+z))<.45,'the fitted street is off the ground');
+  }
+  console.log('PASS street shade follows the hills');
 }
 
 {
@@ -245,7 +259,8 @@ console.log('PASS all four cars use their original body mesh with bounded new de
 
 {
   const grid = new ColliderGrid();
-  const dome = graniteDome({offset:{x:10530,z:-2200},colliders:grid});
+  const dome = graniteDome({offset:{x:10530,z:-2200},colliders:grid,groundAt:(x,z)=>43+.01*(x-861)-.02*(z+422)});
+  assert.ok(Math.abs(dome.position.y-43)<1.5,'the mountain stands on the ground at its foot');
   const {position:p,normal:n,uv}=dome.geometry.attributes;
   assert.equal(grid.count,360);
   assert.ok([p,n,uv].every(a=>a.array.every(Number.isFinite)));

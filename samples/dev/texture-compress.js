@@ -3,9 +3,11 @@
 // family) with the GPU-decoded PSNR, the mip levels' byte lengths and, base64, the source pixels and level 0's blocks
 // (test/browser/texture-compress.mjs decodes them in its reference decoders and compares). window.__tc.synth: two
 // layers drawn by the material synthesiser (render/MaterialSynth.js), a brick and a tintable concrete, per layer where
-// it was made ('gpu'), the albedo's mean and spread and the normal map's spread.
+// it was made ('gpu'), the albedo's mean and spread and the normal map's spread. window.__tc.worker (BC): an array and
+// pictures from files encoded by compressTextures here and by its worker (?dies=n: only this, with a worker that goes
+// at its message n): a hash of every texture's blocks each time, what was left, the messages sent.
 import * as THREE from 'three';
-import { compressTexture, compressFormats, makeTextureArray, TextureSets } from '@vibe/engine/render';
+import { compressTexture, compressTextures, compressFormats, makeTextureArray, markCompressible, TextureCompress, TextureSets } from '@vibe/engine/render';
 
 const S = 256;
 const renderer = new THREE.WebGLRenderer();
@@ -55,9 +57,43 @@ const CASES = [
 ];
 const b64 = (u8) => { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); };
 
+/** compressTextures on the same four textures, here or in its worker -> { blocks: { name: bytes and hash }, first: how many the early call did, left }. */
+async function encodeAll(pix, worker, early = true) {
+  const c = document.createElement('canvas'); c.width = c.height = S;
+  c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(pix.photo), S, S), 0, 0);
+  const file = await new Promise((ok) => c.toBlob(ok)), element = new Image();
+  element.src = URL.createObjectURL(file); await element.decode();
+  const two = new Uint8Array(S * S * 8); two.set(pix.noise, 0); two.set(pix.normal, S * S * 4);
+  const list = [['array', new THREE.DataArrayTexture(two, S, S, 2), 'rgba'], ['element', new THREE.Texture(element), 'rgb'], ['bitmap', new THREE.Texture(await createImageBitmap(file)), 'rg'], ['pixels', new THREE.DataTexture(pix.text.slice(), S, S), 'rgb']];
+  list[0][1].userData.ownPixels = true;
+  TextureCompress.configure({ enabled: true, family: 'bc', worker, early }); TextureCompress.stats = null;
+  for (const [name, t, kind] of list) { Object.assign(t, { name, colorSpace: kind === 'rg' ? THREE.NoColorSpace : THREE.SRGBColorSpace, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, needsUpdate: true }); markCompressible(t, /** @type {any} */ (kind)); }
+  const blocks = {}, init = renderer.initTexture; // (the blocks go once they are uploaded)
+  renderer.initTexture = (t) => {
+    if (t.isCompressedTexture) { let h = 0x811c9dc5, n = 0; for (const m of t.mipmaps) { for (const b of m.data) h = Math.imul(h ^ b, 16777619); n += m.data.length; } blocks[t.name] = `${n} bytes ${(h >>> 0).toString(16)}`; }
+    init.call(renderer, t);
+  };
+  if (worker) await new Promise((r) => setTimeout(r, 1500)); // (until it is up)
+  await compressTextures(renderer, { only: 'images' }); const first = Object.keys(blocks).length;
+  const { skipped } = await compressTextures(renderer);
+  renderer.initTexture = init; TextureCompress.configure({ enabled: false, worker: false, early: true });
+  for (const [, t] of list) t.dispose();
+  return { blocks, first, left: skipped.map((s) => `${s.texture}: ${s.why}`) };
+}
+async function workerAgainstHere(pix, dies = 0) {
+  const Real = window.Worker; let sent = 0;
+  window.Worker = class extends Real {
+    postMessage(m, transfer) { if (++sent !== dies) super.postMessage(m, transfer); else { structuredClone(m, { transfer }); this.onerror(new ErrorEvent('error', { message: 'gone' })); } }
+  };
+  const here = await encodeAll(pix, false), none = sent, there = await encodeAll(pix, true);
+  window.Worker = Real;
+  return { here, there, none, sent, late: dies ? null : await encodeAll(pix, false, false) };
+}
+
 async function run() {
   const params = new URLSearchParams(location.search), out = [], pix = {};
   for (const k of Object.keys(IMAGES)) pix[k] = await IMAGES[k]();
+  if (params.has('dies')) { window.__tc = { ready: true, worker: await workerAgainstHere(pix, +params.get('dies')) }; return; }
   const fams = (params.get('family') || 'bc,etc').split(',').filter((f) => compressFormats(renderer, /** @type {any} */ (f)).family);
   for (const family of fams) {
     for (const [img, kind, srgb] of CASES) {
@@ -79,6 +115,7 @@ async function run() {
     const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.MeshBasicMaterial({ map: arr.isCompressedArrayTexture ? null : arr }));
     const sc = new THREE.Scene(); sc.add(mesh); renderer.render(sc, new THREE.Camera());
   }
+  const worker = fams.includes('bc') ? await workerAgainstHere(pix) : null;
   TextureSets.configure({ synth: true });
   const sets = [{ role: 'brick_red', size: 2.5, proc: 'brick' }, { role: 'concrete_rough', size: 2.71, tint: true, proc: 'concrete' }];
   const syn = await makeTextureArray(renderer, sets, { size: S, manifest: null, free: false });
@@ -86,7 +123,7 @@ async function run() {
   const spread = (d, c) => { let m = 0, q = 0; for (let i = c; i < d.length; i += 4) { m += d[i]; q += d[i] * d[i]; } m /= d.length / 4; return [Math.round(m), Math.round(Math.sqrt(q / (d.length / 4) - m * m))]; };
   const synth = { size: [width, height, depth], layers: [0, 1].map((l) => { const a = layer(syn.albedo.image.data, l), n = layer(syn.normal.image.data, l); return { by: TextureSets.stats.sets[`array:(${sets[l].role})`].procIn, mean: [0, 1, 2].map((c) => spread(a, c)[0]), sd: spread(a, 1)[1], nsd: spread(n, 0)[1] }; }) };
   const gl = renderer.getContext();
-  window.__tc = { ready: true, exposed: compressFormats(renderer).exposed, families: fams, glError: gl.getError(), renderer: gl.getParameter(gl.RENDERER), results: out, synth };
+  window.__tc = { ready: true, exposed: compressFormats(renderer).exposed, families: fams, glError: gl.getError(), renderer: gl.getParameter(gl.RENDERER), results: out, worker, synth };
   document.getElementById('out').textContent = out.map((r) => `${r.family} ${r.img}.${r.kind} ${r.format || ''} ${r.error || `${r.psnr} dB ${r.ms} ms`}`).join('\n');
 }
 run().catch((e) => { window.__tc = { ready: true, fatal: String(e && e.stack || e) }; document.getElementById('out').textContent = String(e && e.stack || e); });

@@ -1,4 +1,5 @@
-"""The six Atlanta landmarks, each built from code at three levels from its baked footprint in
+"""Atlanta's landmarks: the six of the first set, here, and the second set of atlanta_sites.py, whose tables are merged
+into this module's at its foot. Each is built from code at three levels from its baked footprint in
 samples/public/atlanta/map/city.json (models.use('atlanta'); the shared helpers and the frame: models.py).
 
 LANDMARKS: name -> dict(replaces = the map name whose records the model stands for, height = the real height to
@@ -28,6 +29,7 @@ import math
 
 from materials import MATS
 from mesh import Front, Mesh, area, circle, min_rect, offset, oculus, opening, outline, outward, rect, ring_at, scale, simplify, RECESS, SOFFIT, SKIRT
+import atlanta_sites
 from models import GROUND, bbox_centre as _bbox_centre, centre, edges, inside, local, records, turned
 
 
@@ -1171,11 +1173,13 @@ LANDMARKS = {
     'stadium': dict(replaces='Mercedes-Benz Stadium', height=93.0, kind='large', build=stadium,
                     origin_is='centre of the footprint\'s bounding box'),
 }
+ORIGINS.update(atlanta_sites.ORIGINS)
+LANDMARKS.update(atlanta_sites.LANDMARKS)
 # The night layer (landmarks.night_layer), kept to the glow cell of the plain tile: the twin tower's lobbies, lanterns
-# and crowns light at night; the windows of the six stay dark, as they were (a mask for each window tile would light
+# and crowns light at night; the windows of them all stay dark, as they were (a mask for each window tile would light
 # them with the city's, a few KB more on both tiers).
 LIT = dict(frac=0.8, gain=0.6, tiles=('plain',))
 # the pictures (pictures.py): the skyline from the south edge of the map at eye height, looking north over the
-# middle of the six; where each near view's camera stands (x east, y north; else south-south-west)
+# middle of downtown; where each near view's camera stands (x east, y north; else south-south-west)
 PICTURES = dict(skyline=dict(eye=(-250.0, 2200.0), look=(30.0, -1000.0), lens=31),
-                near_from={'capitol': (-0.92, -0.39), 'stadium': (0.64, -0.77)})
+                near_from={'capitol': (-0.92, -0.39), 'stadium': (0.64, -0.77), **atlanta_sites.PICTURES})

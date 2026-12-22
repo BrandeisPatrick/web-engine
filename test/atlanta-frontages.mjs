@@ -3,6 +3,7 @@
 import './helpers/dom-shim.mjs';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
+import { unpackMap } from '../src/world/MapPack.js';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { ColliderGrid, SegmentHash } from '../src/physics/spatial.js';
@@ -17,7 +18,7 @@ import { wayfinding } from '../samples/atlanta-drive/metro/places.js';
 import { parkProfile, parkRoad, buildLedges } from '../samples/atlanta-drive/metro/park-road.js';
 
 const map = new URL('../samples/public/atlanta/map/metro.json.gz', import.meta.url);
-const { starts, roads, shopfronts, vergeBeds } = JSON.parse(gunzipSync(readFileSync(map)));
+const { starts, roads, shopfronts, vergeBeds } = unpackMap(JSON.parse(gunzipSync(readFileSync(map))));
 const shops = commercialFronts(shopfronts);
 const flat = { parking: [], plazas: [], trees: [] };
 paveShops(flat, shopfronts);
@@ -29,15 +30,20 @@ for (const [x, z] of stalls) assert.ok(shops.covers(x, z));
 
 function obstacles([x, z], desk) {
   const grid = new ColliderGrid();
+  // a hill in the map's frame: whatever is put up has to stand on it from either origin
+  const hill = (a, b) => 40 + .02 * a - .013 * b, stands = [];
   const colliders = {
     add(...bounds) {
+      stands.push(bounds[1] - hill((bounds[0] + bounds[2]) / 2 + x, (bounds[4] + bounds[5]) / 2 + z));
       assert.ok(grid.add(...bounds) >= 0, 'Invalid obstacle ' + bounds);
     },
   };
-  const ctx = { offset: { x, z }, colliders };
-  districtFronts({ put() {} }, ctx);
+  const ctx = { offset: { x, z }, colliders, groundAt: (a, b) => hill(a + x, b + z) };
+  const models = { put: (name, a, b, c) => hill(a, c), ground: hill };
+  districtFronts(models, ctx);
   const lights = [];
-  shops.build({ put() {} }, { ...ctx, world: { clustered: desk } }, lights);
+  shops.build(models, { ...ctx, world: { clustered: desk } }, lights);
+  assert.ok(stands.length && stands.every(d => d > -.6 && d < .3), 'A front is off the ground');
   assert.equal(lights.length, desk ? shopfronts.reduce((sum, f) => sum + f[3], 0) : 0);
   // Build the real parked fleet on a synthetic slope. Both origins
   // should produce the same stalls and the same collision slices.

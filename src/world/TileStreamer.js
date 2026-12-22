@@ -20,8 +20,9 @@
 //   const L = s.addLayer({ name: 'buildings', radius: 900, keep: 250 });
 //   s.addTile(L, i, j, { minX, maxX, minZ, maxZ, reach, build(level, from) {...}, dispose() {...} });
 //   await s.prewarm(view, { radius: 500, onProgress });  per frame: s.update(view, dt);  s.stats
+import { nextTask } from '../core/nextTask.js';
+
 const now = () => (globalThis.performance || Date).now();
-const nextTick = () => new Promise((r) => setTimeout(r, 0));
 
 export class TileStreamer {
   /**
@@ -286,7 +287,7 @@ export class TileStreamer {
         while (t.task && !t.task.done) {
           if (t.task.iter) this._step(t);
           else await t.task.promise.catch(() => {});
-          if (now() - ts > sliceMs) { await nextTick(); ts = now(); }
+          if (now() - ts > sliceMs) { await nextTask(); ts = now(); }
         }
         const ri = this._ready.indexOf(t);
         if (ri >= 0) { this._ready.splice(ri, 1); this._commit(t); }

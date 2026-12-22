@@ -6,6 +6,7 @@
 // Run: node --import ./test/helpers/dom-shim.mjs test/buried-roads.mjs
 import { checkBuriedRoads, cityWorld, formatBuried } from '../tools/checks/buried-roads.mjs';
 import { mapCities } from './helpers/cities.mjs';
+import { onHills } from '../tools/checks/hills.mjs';
 
 const KNOWN = {
   atlanta: [
@@ -13,6 +14,9 @@ const KNOWN = {
     // is drawn but has no collider: within 1.5 m of a deck a wall's collider stops at the deck's underside
     // (Cutting.js cutMeshes), 1.2 m under the street, which here is below the floor.
     [38.5, -569.9],
+    // on the hills, drop 2 m in one sample: the wall between the Connector's two carriageways, 2 m apart in height by
+    // Leonard Tate Street, ends a metre before the bank that takes over from it is level with the ground
+    ...(onHills ? [[995.4, 954.4]] : []),
   ],
 };
 

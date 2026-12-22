@@ -77,7 +77,8 @@
 // (camera position in each map's space: a sample's coordinate is origin + mat3(matrix) * dir * t), uShadowBias[4],
 // uProjInv, uCamWorld, uReproj, uInvVPw, uJitter, uPrevJitter, uSunDir, uPhase ((1 - g^2) / 4 pi, 1 + g^2, 2 g),
 // uMedium (haze sigma at the camera, hazeK, mist sigma at the camera, mistK), uSteps, uMarch (maxDistance, gate,
-// noise on, frame offset), uClip (near, far), uTemporal (blend, fresh). Per-frame scalars are packed into vectors:
+// noise on, frame offset), uClip (near, far), uTemporal (blend, fresh), uShadowFade
+// (the sun's light.shadow.intensity). Per-frame scalars are packed into vectors:
 // a double stored into a shared `{ value }` uniform object is boxed by V8, one allocation per store.
 // Cost per output pixel: 1 depth read + steps * (1 shadow tap + 3 exp + ~25 ALU) + 4 history texel reads
 // (temporal), plus per pixel 1 mat3 * vec3 per cascade and the HG pow. Defaults at 3024x1964: 756x491 = 0.37 MP x 16
@@ -227,6 +228,7 @@ const VolumetricShader = {
     uniform vec4 uMarch;             // max distance (m), sun gate, noise on (0 / 1), frame offset (0..1)
     uniform vec2 uClip;              // camera near, far
     uniform vec2 uTemporal;          // blend, fresh (1: no history)
+    uniform float uShadowFade;       // the sun's light.shadow.intensity: 1 = full shadows, 0 = none
     varying vec2 vUv;
 
     vec3 volDC[ 4 ]; // per pixel: shadow-space change per metre along the ray, by cascade
@@ -311,7 +313,7 @@ const VolumetricShader = {
         float sigma = dot( uMedium.xz, e );
         float tau = t * dot( uMedium.xz, f );
         float xi = uMarch.z > 0.5 ? fract( o + 0.618034 * float( i ) ) : 0.5;
-        sum += sigma * exp( - tau ) * sunVisibility( t, xi );
+        sum += sigma * exp( - tau ) * mix( 1.0, sunVisibility( t, xi ), uShadowFade );
       }
       float r = uMarch.y * phase * sum * dt;
 
@@ -416,7 +418,7 @@ export class VolumetricPass extends Pass {
         uSteps: { value: 16 },
         // per-frame scalars packed in vectors (see the header: no boxed doubles per frame)
         uMarch: { value: new THREE.Vector4(400, 0, 1, 0) }, uClip: { value: new THREE.Vector2(0.1, 1000) },
-        uTemporal: { value: new THREE.Vector2(0.9, 1) },
+        uShadowFade: { value: 1 }, uTemporal: { value: new THREE.Vector2(0.9, 1) },
       },
       vertexShader: VolumetricShader.vertexShader,
       fragmentShader: VolumetricShader.fragmentShader,
@@ -522,7 +524,9 @@ export class VolumetricPass extends Pass {
     let day = (el + 2 * DEG) / (5 * DEG);
     day = day < 0 ? 0 : day > 1 ? 1 : day;
     day = day * day * (3 - 2 * day);
-    const gate = day > 0.02 ? 1 : 0;
+    let gate = day > 0.02 ? 1 : 0;
+    // a soft twilight key (its `soft`): the shafts fade out over the last two degrees instead of going at once
+    if (gate > 0 && day < 0.42 && atmo.twilightKey && atmo.twilightKey.soft > 0 && sd === atmo.sunDir) gate = (day - 0.02) / 0.4;
     // the medium at the camera (layer(): height relative to each layer's base, clamped to -100..4000 m)
     const ce = cam.matrixWorld.elements, cx = ce[12], cy = ce[13], cz = ce[14];
     const fp = atmo.fogParams, dens = o.density, yh = cy - (fp.hazeBase || 0);
@@ -541,6 +545,7 @@ export class VolumetricPass extends Pass {
     mr.z = o.jitter ? 1 : 0;
     mr.w = o.jitter ? ((f % 4096) * 0.6180339887498949) % 1 : 0;
     tp.x = o.blend;
+    u.uShadowFade.value = n > 0 ? info.lights[0].shadow.intensity : 1;
 
     let ready = depth !== null && depth !== undefined && n > 0 && gate > 0 && sH + sM > 0;
     for (let i = 0; ready && i < n; i++) if (!(packed ? info.maps[i] : info.depthTextures[i])) ready = false;

@@ -1,7 +1,7 @@
 # Atlanta Drive
 
 Open `/atlanta-drive/`. Peachtree Street is the default. Press **M** or tap **Map** to
-choose one of 28 destinations. **Route** draws directions from the car. **Start here**
+choose one of 32 destinations. **Route** draws directions from the car. **Start here**
 loads the destination and moves the car there. **City streets** avoids freeways,
 including on the trip to Stone Mountain. If you switch modes while driving, use
 **Update** to replace your route. **R** recovers the car.
@@ -19,8 +19,8 @@ camera. An explicit time in a launch link overrides the saved choice for that vi
 Downtown, the neighborhoods and the outer drives share one street network.
 Use `?start=downtown&to=stone` to follow the fastest
 route from Downtown to Stone Mountain. Add `&route=city` to stay on city streets.
-Both ends accept any of the 28 map stops. Leave out `to` for free driving.
-The two freeway links start on a through lane, outside the destination list.
+Both ends accept any of the 32 map stops. Leave out `to` for free driving.
+The four freeway links start on a through lane, outside the destination list.
 
 | Drive | Start |
 | --- | --- |
@@ -28,6 +28,12 @@ The two freeway links start on a through lane, outside the destination list.
 | Capitol Avenue and Freedom Parkway | `?start=capitol-avenue` or `?start=freedom-parkway` |
 | Downtown Connector | `?start=connector` |
 | Northeast Expressway near the Buford Highway shops | `?start=northeast` |
+| I-285 at the top end | `?start=top-end` |
+| I-75 at the Brookwood split | `?start=brookwood` |
+| Cobb Parkway below I-285 | `?start=cobb` |
+| Chamblee Tucker Road beside Spaghetti Junction | `?start=spaghetti` |
+| Cascade Road into West End | `?start=cascade` |
+| Virginia Avenue in Hapeville | `?start=hapeville` |
 | Campus to Decatur | `?start=emory` |
 | Residential streets to the Emory gates | `?start=emory-drive&to=emory&route=city` |
 | Druid Hills to campus | `?start=druid&to=emory&route=city` |
@@ -42,8 +48,9 @@ The two freeway links start on a through lane, outside the destination list.
 
 ## Driving on a phone or tablet
 
-On iPhone and iPad the game keeps the entire street network for directions and
-loads the 3D scenery around the car. Long drives and distant **Start here** jumps
+On a phone or tablet the game keeps the entire street network for directions and
+loads the 3D scenery around the car: a square of 6 to 8 km on Android, 3 to 4 km on
+iPhone and iPad (`mobile.js`, `atl.area`). Long drives and distant **Start here** jumps
 can bring up a loading screen. Tap **Continue** to set off again. A long drive
 keeps its location, heading, time, road surface and selected route. The car
 starts at rest. The shared link stays unchanged.
@@ -53,21 +60,47 @@ loads a smaller area, reduces shadow resolution and omits detailed traffic
 models. A saved high graphics setting stays in storage. Normal desktop play
 keeps the continuous world and its original graphics settings.
 
+Add `?phone` to a link to load on a computer what an Android phone loads. `?quality=mobile`
+alone draws the phone's graphics over the whole map. To measure it:
+`npm run perf -- atlanta-drive-mobile --query=phone`.
+
 ## Map and scale
 
-The combined playable outline covers about 83.1 km². The extension adds 532.5 km of road
-centerlines, counting each divided carriageway separately. About 401.5 km come from
-the neighborhood pass. All 152 joins match existing street endpoints. The build
-uses 13,105 mapped plot records from the extension. At the outer scale a house
+The combined playable outline covers about 130.9 km². The extension adds 902.3 km of road
+centerlines, counting each divided carriageway separately. About 385 km come from
+the neighborhood pass. All 153 joins match existing street endpoints. The build
+uses 18,804 mapped plot records from the extension. At the outer scale a house
 can land on the pavement. On selected Druid Hills streets the bake looks for
 space to set these homes back on the same side. Existing lots stay in place
 when the game fills gaps with additional homes, shops and apartment buildings.
 The granite dome is a dedicated low-poly mesh.
 
-I-20 reaches Northside Drive on the west and Moreland Avenue on the east. Four ramps
-connect it to Boulevard SE. The south end of the Downtown Connector joins Ralph David
-Abernathy Boulevard. These shortened links let drivers leave the freeway and continue
-on city streets in either direction. Both sides of I-85 continue under 17th Street.
+The freeways form a closed network. I-285 makes the whole loop. These distances are
+of one carriageway after another, as the game draws them.
+
+| Freeway | From and to | km |
+| --- | --- | ---: |
+| I-285, the Perimeter | the full loop | 110.8 |
+| I-20 | I-285 in the west to I-285 in the east | 32.6 |
+| I-75 | the Brookwood split to I-285, and the southern split to I-285 | 17.3 |
+| I-85, Northeast Expressway | the Brookwood split to I-285 | 17.3 |
+| US 78, Stone Mountain Freeway | Scott Boulevard to Stone Mountain | 10.2 |
+| GA 166, Langford Parkway | I-285 to the Downtown Connector | 10.2 |
+| GA 400 | I-85 to Mount Vernon Highway, north of I-285 | 9.5 |
+| I-85 south | the southern split to I-285 | 8.3 |
+| Downtown Connector | the edge of the downtown map to the southern split | 7.7 |
+
+The ramps between freeways and to the streets add 91.6 km. Each freeway junction has a
+ramp for every sensible direction. Their shapes are simplified. I-285 crosses GA 400 and
+US 78 in a cloverleaf, and freeways that end at I-285 meet it in a trumpet. OpenStreetMap
+says which road is on top. Two crossings are the other way round in the game: Hammond Drive
+at GA 400 and Campbellton Road at Langford Parkway. The next deck is too close there for
+the real order. Decks have at least 155 m on each side of a crossing to reach the ground.
+
+Not every real exit has a ramp. Where two exits are close, the game keeps one. GA 400 has no
+ramps at Hammond Drive, and East Ponce de Leon Avenue has them on one side of I-285 only. The
+reversible toll lanes on I-75 lie outside I-285 and are left out.
+Both sides of I-85 continue under 17th Street.
 The expanded map places barriers at its own boundary. Only the original downtown
 map in development uses the old placements from `edges.json`.
 
@@ -122,9 +155,28 @@ and the separate visual check of regional geography. The compressed extension is
 a JSON database distributed under the same ODbL licence. It contains no map tiles
 and the game makes no calls to an online map provider.
 
+## Hills
+
+The ground has the city's real shape. `samples/public/atlanta/map/terrain.bin.gz` holds its height in decimetres, on a
+20 m grid downtown and a 40 m grid beyond, from the public AWS / Mapzen Terrarium tiles (USGS 3DEP, bare earth).
+Peachtree Street follows its ridge, and the streets on both sides fall away from it. Past 4,250 m, where the map
+squeezes distances, heights are eased as well, so a street out there has about the grade of the real one.
+
+The bake levels the ground under each entry of `map.pads`, smooths it along the roads until no street is steeper than
+its class allows, and fills the freeways' own cuttings, because `world/Cutting.js` digs those from street level.
+Run it again when the roads, the outline or the stores change, then place the stores again:
+
+```sh
+node tools/atlanta-metro/terrain.mjs --cache <folder for the elevation tiles>
+node samples/atlanta-drive/tools/place-stores.mjs
+```
+
+Add `?noterrain` to a link to see the same city on flat ground. The road suites (`world-bridges`, `road-smoothness`,
+`buried-roads` and the others) take `--terrain=samples/public/atlanta/map/terrain.bin.gz` to check a map on its hills.
+
 ## Residential streets and Emory
 
-Open `/assets/?q=atlanta+architecture` to rotate each of the ten house and three
+Open `/assets/?q=atlanta+architecture` to rotate each of the 19 house and three
 campus designs. Each card has a working example. The viewer loads its own
 thumbnails. Driving only needs the map, the procedural code and the texture
 arrays Atlanta already uses. No building model is fetched per address.
@@ -133,9 +185,68 @@ The side of the house facing the nearest street gets the entrance. Roof
 pitch, front gables, chimneys, dormers, porch depth, window proportions,
 cladding and planting vary with the lot. The plan and colors use the original
 map coordinates, so a different start or a return drive gives the same house.
-The 28,144 residential and 107 campus models share the normal streamed batches.
+The 32,581 residential and 108 campus models share the normal streamed batches.
 Irregular outlines, courtyards and raised buildings retain their original
 footprints. The close level adds steps, trim, garden paths and shrubs.
+
+### Which house stands where
+
+`samples/atlanta-drive/metro/architecture/regions.js` lists 20 regions as circles in
+the map's coordinates. Each has a mix of house forms, a palette and a way of planting
+the front yard. Lots outside every circle fall back on their distance from Downtown.
+
+| Region | Most common houses |
+| --- | --- |
+| Inman Park, Grant Park | Queen Anne and gabled-ell cottages in painted boards, picket fences |
+| Virginia-Highland, East Atlanta, Decatur | Craftsman and brick bungalows |
+| Old Fourth Ward, Summerhill, Atlanta University | Shotgun houses and folk cottages, with modern infill between |
+| Druid Hills, Ansley Park | Tudor, Georgian and colonial brick |
+| Buckhead | Estates with a portico and a deep front lawn |
+| Sandy Springs, Dunwoody | Two-storey brick or siding with a front garage |
+| Doraville, Chamblee | Ranches and split-levels |
+| West Midtown | Rows of townhouses and flat-roofed modern houses |
+| Stone Mountain Village | Small-town cottages with metal roofs |
+
+A region's pull fades over a band of 260 to 900 m outside its circle, and the hash
+of the lot decides between regions that overlap, so a border has no visible line. A form
+is only drawn from those that fit the lot. Suburban lots grow sideways into empty
+ground, or take in a generic plot next door, before the choice is made
+(`metro/architecture/lots.js`). That is why there are fewer homes than plots.
+
+To add a form, draw it in `samples/shared/architecture/`, list it in `plans.json`
+and in `FORMS` of `layout.js`, and give it a share in `regions.js`. The architecture
+test compares both levels of detail and checks each region's leading forms.
+
+### Gas stations, drive-throughs and large stores
+
+`samples/public/atlanta/map/sites.json` places 269 roadside stores: 128 gas stations
+under three brands, 24 coffee houses, 37 burger stands, 28 pharmacies, 38 grocery
+strips and 14 discount stores. All the names are invented. Each row holds a plan, a
+brand, a position and a heading. Where a store stands comes from where that kind
+of business is mapped in OpenStreetMap, moved to the frontage of the nearest
+main road with room for the whole site.
+
+The tool that writes the file reads the current maps, so run it again whenever
+`metro.json.gz` or `city.json` changes. It takes a few seconds:
+
+```sh
+node samples/atlanta-drive/tools/place-stores.mjs
+node test/atlanta-sites.mjs
+```
+
+A site must be clear of roads, sidewalks, water, parks, named buildings, landmarks and
+the other stores. Generic plots underneath are left out at load. `--dry` prints
+the counts without writing, `--explain` says why places were turned down, and
+`--import=<file>` replaces the mapped locations in `tools/atlanta-metro/pois.json`.
+
+The plans are in `samples/shared/street/stores/layouts.js`. The walls join the
+streamed building batches and the canopies, signs and fittings are street models with
+three levels of detail. The phone version leaves out the finest one. The paving,
+stalls, parked cars and driveways go through the map's own car parks and roads.
+Each site adds its outline to `map.pads`, so that terrain can be levelled under it,
+and takes the height of its lights and colliders from `ctx.groundAt`.
+
+### Materials and sources
 
 The sill and shutters use physical geometry. The glass shader draws the narrow
 window dividers after it computes room lighting. Each divider covers a
@@ -147,28 +258,31 @@ and [Emory's description of its early campus](https://magazine.emory.edu/issues/
 The campus uses pale marble courses, arched openings and red tile roofs. These
 are original interpretations. No photos from those sources ship with the game.
 
-The bake places 25,099 supplemental lots alongside the projected street
+The bake places 30,789 supplemental lots alongside the projected street
 network, respecting mapped buildings, parks, water, railways, sidewalks,
 entrances and the Stone Mountain outcrop. At load time the district and sign
-checks leave 25,087 of those lots. The use of each building follows the street
+checks, the roadside stores and the wider suburban lots leave 29,476 of those lots. The use of each building follows the street
 class and nearby mapped uses. These added buildings have no real addresses.
 The desktop and phone versions use the same positions.
 
-The second placement pass adds 10,674 offices, apartments and shops along
-major roads and behind the first row, for 35,761 extra buildings in play.
+The second placement pass adds 19,653 houses, offices, apartments and shops along
+major roads and behind the first row, for 49,129 extra buildings in play
+once the roadside stores have cleared their sites.
 It uses the game's merge profiles to keep lots out of exit tapers. Only
 walls that survive the landmark and sign checks can receive shop windows.
-The street kit supplies 1,037 shopfronts. The 234 cars outside use the same
+The street kit supplies 1,486 shopfronts. The cars outside use the same
 vehicle models as curbside parking. Low shrubs behind the guardrails use
-the existing park vegetation. The compressed map extension is 604,422 bytes.
+the existing park vegetation. The compressed map extension is 609,463 bytes (`tools/pack-map.mjs` stores its long lists by column).
+Past 5.2 km from the center only I-85 north, GA 400 and US 78 get buildings along
+the shoulder. The other freeways run between trees.
 
 To check the view beside Buford Highway, open
 `/atlanta-drive/?start=northeast&time=19.62&clock=0`. The spacing test
 samples each side of the surface streets every 5 m. It also samples the
-outside of each one-way freeway, excluding ramps and bridges. On Northeast
-Expressway, 1,856 of 2,539 samples now meet a wall within 35 m of the
-outside edge, up from 284 before the second pass. Gaps of at least 60 m
-total 425 m, down from 10.5 km. A gap ends at a road record boundary.
+outside of each one-way freeway, excluding wooded stretches, ramps, the shoulder
+within 60 m of a ramp and bridges. On Northeast Expressway, 78% of 9.1 km now
+meets a wall within 35 m of the outside edge, up from 16% before the second
+pass. Gaps of at least 60 m total 65 m, down from 6.7 km. A gap ends at a road record boundary.
 
 Rectangular plots are compacted after the street and collision passes. The
 minimap and streamed tiles read the same coordinates. The low roof and porch
@@ -211,6 +325,34 @@ upload releases the CPU copy of the pavement, including roads behind the car.
 Desktop startup also prepares the close retaining walls' shadows in daylight
 and at night, before the driver enters a cutting.
 
+## What the freeways carry
+
+OpenStreetMap also knows what a freeway's signs and lanes say. The bake looks up the values
+by place and direction of travel (`tools/atlanta-metro/details.py`). A key is only written
+when there is a value. Positions are in the frame of `city.json`: x east, z south, in meters.
+`addCorridors` puts everything on the combined map. The engine moves the map's roads to the
+start point. It does not know `exits` and `walls`, so subtract `world.offset` from those.
+
+| Where | Key | Meaning |
+| --- | --- | --- |
+| a freeway or ramp in `roads` | `ms` | speed limit in mph |
+| a freeway in `roads` | `hov` | number of car pool lanes, counted from the left |
+| a ramp in `roads` | `tl` | arrows where the ramp meets its street |
+| `exits[]` | `p` | where the ramp leaves the carriageway: the first point of the ramp |
+| | `n` | exit number, such as `248C` |
+| | `to` | up to three streets and places |
+| | `r` | up to three routes, such as `I-285 West` |
+| | `tl` | arrows for the lanes before the exit |
+| | `x` | 1 when the game has no ramp here. `p` is then on the carriageway |
+| `walls[]` | `k`, `p` | `n` noise barrier, `w` wall, `j` concrete barrier, `g` guard rail, and its line |
+| `core[]` | `i` | index of a downtown freeway in the `roads` of `city.json`, with its `ms`, `hov` and `tl` |
+
+`tl` lists the lanes from left to right, separated by `|`, one entry for each lane the game
+draws. The letters are `l`, `t` and `r`. `r` alone is an exit only lane, `tr` may also go
+through and an empty entry says nothing. Businesses, stadiums and other names that are no
+street, town or route are left out of `to`. There are 212 exits, 105 of them with a ramp in
+the game, and 7.4 km of walls and rails. All of it takes 7.5 KB of the compressed file.
+
 ## Regenerating the extension
 
 A normal build uses the committed `samples/public/atlanta/map/metro.json.gz`.
@@ -220,7 +362,7 @@ curb and sidewalk widths, entrances and reserved space for the bake. Start in
 the repository root. Use a separate working directory for the large raw
 input and the intermediate file.
 The source for the checked-in version is Geofabrik's Georgia snapshot through
-2026-12-16 21:21:18 UTC, MD5 `82d8db2149a440d6d32a2d959a9fc6f4`.
+2026-12-21 21:22:51 UTC, MD5 `1f83c17022837e246226c642a48d37dc`.
 The latest download changes over time. If using a newer snapshot, inspect any
 displaced controls or changed junctions before replacing the packaged file.
 
@@ -230,17 +372,25 @@ python3 -m venv ../atlanta-map
 python -m pip install osmium==4.4.0 networkx==3.7 shapely==2.2.0
 python tools/atlanta-metro/extract.py ../georgia.osm.pbf ../atlanta.ndjson
 python tools/atlanta-metro/bake.py ../atlanta.ndjson samples/public/atlanta/map/metro.json.gz
+node tools/pack-map.mjs samples/public/atlanta/map/metro.json.gz
+node samples/atlanta-drive/tools/place-stores.mjs
 npm run catalog
 node test/atlanta-metro.mjs
 node test/atlanta-architecture.mjs
 node test/atlanta-frontages.mjs
 node test/atlanta-spacing.mjs
+node test/atlanta-sites.mjs
 ```
 
 The extractor excludes private access ways, driveways and addresses. The bake
-follows named corridors, builds the ramps, then matches surface approaches to
-the old map and those corridors. It discards disconnected branches, preserves
-one-way streets and simplifies blocks without moving junctions. Passing an output
+follows the main streets named in `corridors.py` and cuts them at every junction.
+`highways.py` lays out the freeways: a middle line for each, two carriageways beside
+it, the junctions between freeways, the exits and then the decks. The bake then matches
+the neighborhood streets to the old map and those roads. It discards disconnected
+branches, preserves one-way streets and simplifies blocks without moving junctions.
+It stops at an unjoined crossing, a loose end or two decks at the same level.
+Small changes to a freeway's line can move the decks around it, so run
+`npm run check:atlanta` after each one. Passing an output
 name ending in `.json` produces a road-only preview. The gzip build also places
 plots and parks, avoiding street surfaces and reserved areas.
 
@@ -380,22 +530,24 @@ compares the saved choice with a temporary override.
 and vehicle geometry at three distances. The traffic test drives six staggered
 cars across both ends of a bridge and checks that low crossings still block
 traffic in both versions of the simulation. The city route test checks each of the
-756 ordered pairs in both modes. The architecture test checks both levels of
+992 ordered pairs in both modes. The architecture test checks both levels of
 each design, each quality tier and every compact plot at two different origins.
-The spacing test samples each side of 472 km of surface streets in the
+The spacing test samples each side of 567 km of surface streets in the
 extension every 5 m. It looks for a footprint within 35 m of the curb and
 counts runs of at least 60 m without one, ending runs at road record boundaries.
-With both placement passes the two sides have 61.6% and 63.2% coverage,
-up from 20.0% and 20.1%. Together they average 62.4%. Long gaps on
-those sides total 50.34 km, down from 467.77 km. These measurements
+With both placement passes the two sides have 64.5% and 65.6% coverage,
+up from 19.9% and 20.3%. Together they average 65.1%. Long gaps on
+those sides total 59.23 km, down from 580.83 km. These measurements
 describe the game geometry.
 
 Run `npm run check:atlanta` to check road widths,
 connections, building clearance, overlaps, buried roads, bridges, impacts, slope changes and
 roadside objects on the combined map. This command builds a temporary copy of the
-city with the extension and runs all seven map suites against it. The road test also
+city with the extension and runs all eight map suites against it. The road test also
 compares wheel heights to the visible mesh so a missing bridge surface cannot pass
-just because the tire height stayed level.
+just because the tire height stayed level. `test/freeway-lanes.mjs` follows every
+freeway lane and ramp and fails where something stands in a car's way, a bridge is too
+low, or a path turns back. The five places it lets through are listed at its top.
 
 Run `node test/browser/atlanta-mobile.mjs` with Playwright WebKit installed to check
 the shared wet I-85 drive. It exercises an iPad using a Mac user agent and an
@@ -406,8 +558,9 @@ to test the published files. These browser profiles do not enforce a physical
 phone's memory limits.
 
 The full browser check includes `node test/browser/atlanta-city.mjs --all`. It changes
-and cancels a route, starts at all 28 destinations from the touch map, then revisits
-Emory Drive, Downtown and Emory University. It checks for leftover meshes, retained
+and cancels a route, starts at all 32 destinations from the map with the whole
+metro loaded, then revisits Emory Drive, Downtown and Emory University. A phone page loads
+again when a start lies past the area it built; the check follows two of those too. It checks for leftover meshes, retained
 road arrays, the street names and recovery on both levels where Andrew Young
 International Boulevard crosses the Downtown Connector.
 

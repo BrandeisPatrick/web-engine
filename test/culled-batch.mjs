@@ -19,6 +19,15 @@ const place = (id) => { m.compose(p.set((rnd() - 0.5) * 400, rnd() * 20, (rnd() 
 const both = (f) => [f(ref), f(ours)];
 for (let i = 0; i < N - 50; i++) { const g = Math.floor(rnd() * geos.length), [a, b] = both((x) => x.addInstance(g)); assert.equal(a, b); place(a); }
 
+{ // the first upload sends whole arrays; a slot changed after it sends that slot, not every slot filled before it
+  const G = ours.geometry, all = [...Object.values(G.attributes), G.index];
+  for (const a of all) { assert.ok(a.updateRanges.length > 0); a.onUploadCallback(); assert.equal(a.updateRanges.length, 0); }
+  ours.setGeometryAt(gours[1], geos[1]);
+  const at = ours.getGeometryRangeAt(gours[1]);
+  assert.deepEqual(G.attributes.position.updateRanges, [{ start: at.vertexStart * 3, count: at.reservedVertexCount * 3 }]);
+  assert.deepEqual(G.index.updateRanges, [{ start: at.indexStart, count: at.reservedIndexCount }]);
+}
+
 const view = new THREE.PerspectiveCamera(60, 16 / 9, 0.5, 300);
 const sun = new THREE.OrthographicCamera(-80, 80, 80, -80, 1, 600);
 sun.position.set(100, 200, 50); sun.lookAt(0, 0, 0); sun.updateMatrixWorld(); sun.updateProjectionMatrix();

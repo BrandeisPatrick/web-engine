@@ -87,6 +87,7 @@ export class Minimap extends Widget {
 
   /**
    * data: { roads: [[ [x,z], ... ], ...], bounds?: {minX,maxX,minZ,maxZ}, roadClasses?: string[] (one per road),
+   * (or, once drawn, any road replaced in the list by an object with points() -> that array)
    * roadWidths?: number[] (m, one per road, added to the strokes' widths), localDetail?: boolean (cache a sharper crop),
    * land?, parks?, buildings?, charted? (the outline: the land outside it is drawn as fills.paper): [[ [x,z], ... ], ...]
    * rings } (null clears -> grid fallback). A building can also be a record
@@ -409,7 +410,7 @@ function indexLocal(data) {
       if (bin) for (const key of keys) for (const i of bin[key]) hit[key].add(i);
     });
     const local = { ...data };
-    for (const key of keys) local[key] = Array.from(hit[key], i => data[key][i]);
+    for (const key of keys) local[key] = Array.from(hit[key], i => { const e = data[key][i]; return e.points ? e.points() : e; });
     for (const key of ['roadClasses', 'roadWidths']) {
       if (data[key]) local[key] = Array.from(hit.roads, i => data[key][i]);
     }

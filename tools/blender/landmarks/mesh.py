@@ -514,13 +514,14 @@ class Mesh:
             self.quad(*A[::-1], mat)
 
     # ------------------------------------------------------------------ architecture
-    def pier_wall(self, ring, y0, y1, mat, pitch, depth=0.0, cap=False, skip=(), ends=False, closed=True):
+    def pier_wall(self, ring, y0, y1, mat, pitch, depth=0.0, cap=False, skip=(), ends=False, closed=True, share=PIER):
         """Walls of the outward ring in a material whose tile paints a pier on every bay line (materials.PIER of a
         bay wide). Every edge takes a whole number of bays near `pitch` metres. depth > 0 sets the glass back by
         that much and stands a real pier of the painted width on every bay line, front face on the outline, so the
         built and the painted piers coincide; depth 0 is the flat wall of the lower levels. skip: edges left open.
         ends: also the outer sides of each edge's first and last pier (an edge whose neighbour was skipped).
-        closed False: a line of walls, not a ring."""
+        closed False: a line of walls, not a ring. share: the pier's part of a bay, for a tile that paints another
+        than PIER (materials.MILL)."""
         cx, tv = cells(mat)[0], tile(mat)[1]
         n = len(ring)
         for i in range(n if closed else n - 1):
@@ -541,14 +542,14 @@ class Mesh:
             if depth <= 0:
                 panel(0, 0, L, 0, 0, bays / cx)
                 continue
-            w = PIER * cell
+            w = share * cell
             if L > 2 * w + 0.05:                                  # the glass, between the two end piers
                 with self.shaded(RECESS):
                     panel(w, depth, L - w, depth, w / cell / cx, (bays - w / cell) / cx)
             for k in range(bays + 1):
                 s0 = min(max(k * cell - w / 2, 0.0), L - w)
-                u0, u1 = (k - PIER / 2) / cx, (k + PIER / 2) / cx
-                us = u0 + min(depth / cell, PIER) / cx
+                u0, u1 = (k - share / 2) / cx, (k + share / 2) / cx
+                us = u0 + min(depth / cell, share) / cx
                 panel(s0, 0, s0 + w, 0, u0, u1)
                 if k > 0 or ends:
                     panel(s0, depth, s0, 0, u0, us)

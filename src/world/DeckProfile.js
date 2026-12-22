@@ -10,18 +10,34 @@
  * @param {Uint8Array|number[]} pin  1: the height stays P
  * @param {number[]} lb  lower bounds (-Infinity: none)
  * @param {number} len   how far a kink is rounded (m): the smoothing length; longer is gentler and moves the deck more
+ * @param {boolean} [over]  a sample held at its lower bound is let go again where the curve would rather pass above it (a
+ *   crest rounded over a crossing); off, the profile keeps to the bound wherever it once reached it
  * @returns {Float64Array} the eased heights
  */
-export function easeProfile(s, P, pin, lb, len) {
+export function easeProfile(s, P, pin, lb, len, over = false) {
   const n = s.length, mu = 1 / len ** 4, fix = Uint8Array.from(pin), val = Float64Array.from(P);
   let S = Float64Array.from(P);
-  for (let round = 0; round < 12; round++) {
+  for (let round = 0; round < (over ? 60 : 12); round++) {
     S = solve(s, P, fix, val, mu);
     let more = false;
+    if (over && round < 48) { const g = pull(s, P, S, mu); for (let i = 0; i < n; i++) if (fix[i] && !pin[i] && g[i] < -1e-12) { fix[i] = 0; more = true; } }
     for (let i = 0; i < n; i++) if (!fix[i] && S[i] < lb[i] - 1e-4) { fix[i] = 1; val[i] = lb[i]; more = true; }
     if (!more) break;
   }
   return S;
+}
+
+// the slope of that sum at every sample: below zero, the curve would rather pass higher there
+function pull(s, P, S, mu) {
+  const n = s.length, g = new Float64Array(n);
+  for (let i = 0; i < n; i++) {
+    const w = ((i + 1 < n ? s[i + 1] - s[i] : 0) + (i ? s[i] - s[i - 1] : 0)) / 2;
+    g[i] += mu * w * (S[i] - P[i]);
+    if (i === 0 || i === n - 1) continue;
+    const a = s[i] - s[i - 1], c = s[i + 1] - s[i], k = [2 / (a * (a + c)), -2 / (a * c), 2 / (c * (a + c))], v = w * (k[0] * S[i - 1] + k[1] * S[i] + k[2] * S[i + 1]);
+    for (let p = 0; p < 3; p++) g[i - 1 + p] += v * k[p];
+  }
+  return g;
 }
 
 // least squares: sum over inner samples of w (change of grade per metre)^2 + mu w (S - P)^2, the fixed samples held;

@@ -169,7 +169,7 @@ export const FILE_ENTRIES = [
   ...MODEL_CARS.map(modelCar),
   {
     id: 'roadside-kit', name: 'Freeway roadside kit (Blender)', category: 'prop', usedBy: ['miami-drive', 'chicago-drive'], via: 'MapWorld',
-    files: ['kit-hero.glb', 'kit.glb', 'sheet_diff.jpg', 'sheet_nor.jpg', 'sheet_arm.jpg', 'wall-kit.glb', 'wall-face_diff.jpg', 'wall-face_nor.jpg', 'wall-face_arm.jpg',
+    files: ['kit-hero.glb', 'kit.glb', 'sheet_diff.jpg', 'sheet_nor.jpg', 'sheet_arm.jpg', 'wall-kit.glb', 'wall-face_diff.jpg', 'wall-face_diff-half.jpg', 'wall-trim_diff-half.jpg', 'wall-face_nor.jpg', 'wall-face_arm.jpg',
       'wall-trim_diff.jpg', 'wall-trim_nor.jpg', 'wall-trim_arm.jpg', 'wall-paving_diff.jpg', 'wall-paving_nor.jpg', 'wall-paving_arm.jpg', 'wall-cards.webp', 'chainlink.png'].map((f) => `samples/public/roadside/${f}`),
     credit: { file: 'samples/public/roadside/CREDITS.md', row: 'Every file in this folder', author: 'the repository', licence: 'MIT (the repository licence)', source: 'made for this repository', url: 'https://github.com/BrandeisPatrick/web-engine' },
     tags: ['freeway', 'barrier', 'guardrail', 'gantry', 'sign', 'light', 'glb', 'blender', 'lod', 'roadside'],
@@ -318,11 +318,11 @@ const map = await loadMapData(${B} + 'chicago/map/city.json');`,
     preview: { mode: 'card', result: 'map', label: 'Map data', note: 'OpenStreetMap, ODbL' },
   },
   {
-    id: 'atlanta-map', name: 'Atlanta map and metro routes', category: 'map', usedBy: ['atlanta-drive'], files: ['samples/public/atlanta/map/city.json', 'samples/public/atlanta/map/designs.json', 'samples/public/atlanta/map/metro.json.gz'],
+    id: 'atlanta-map', name: 'Atlanta map and metro routes', category: 'map', usedBy: ['atlanta-drive'], files: ['samples/public/atlanta/map/city.json', 'samples/public/atlanta/map/designs.json', 'samples/public/atlanta/map/metro.json.gz', 'samples/public/atlanta/map/terrain.bin.gz', 'samples/public/atlanta/map/sites.json'],
     credit: { file: 'samples/public/atlanta/CREDITS.md', row: '`map/city.json`', author: 'OpenStreetMap contributors', licence: 'ODbL 1.0 (attribution required: "© OpenStreetMap contributors")', source: 'OpenStreetMap (Overpass and Geofabrik Georgia), baked by tools/bake-map.mjs and tools/atlanta-metro/', url: 'https://www.openstreetmap.org/copyright' },
     tags: ['openstreetmap', 'osm', 'city', 'roads', 'buildings', 'atlanta', 'freeway', 'downtown connector'],
     facts: { area: 'Atlanta and connected neighborhoods, with outlying distances compressed for play', bakedWith: 'tools/bake-map.mjs --lat 33.7606 --lon -84.3905 --size 2800 --outer 9000 --bridge-ext 0,0 --keep-outlines 0.6' },
-    description: 'Atlanta Drive uses baked OpenStreetMap streets, footprints, and the Downtown Connector. The metro.json.gz extension connects city streets with Emory, Stone Mountain, Buford Highway, and Sandy Springs. designs.json beside it, written in this repository and keyed by the map\'s names and positions, gives 70 real buildings of Peachtree Street and the Fairlie-Poplar district their own design (era, wall and colour, windows, ground floor, top), read by BuildingBuilder style.designs (ENGINE.md "Building designs").',
+    description: 'Atlanta Drive uses baked OpenStreetMap streets, footprints, and the Downtown Connector. The metro.json.gz extension connects city streets with Emory, Stone Mountain, Buford Highway, and Sandy Springs. terrain.bin.gz is the ground under both: USGS elevation read from the public Terrain Tiles, smoothed and packed by tools/atlanta-metro/terrain.mjs. designs.json beside it, written in this repository and keyed by the map\'s names and positions, gives 70 real buildings of Peachtree Street and the Fairlie-Poplar district their own design (era, wall and colour, windows, ground floor, top), read by BuildingBuilder style.designs (ENGINE.md "Building designs"). sites.json, written by samples/atlanta-drive/tools/place-stores.mjs, places the gas stations, drive-throughs and large stores.',
     snippet: `import { loadMapData } from '@vibe/engine/world';
 const map = await loadMapData(${B} + 'atlanta/map/city.json');`,
     preview: { mode: 'card', result: 'map', label: 'Map data', note: 'OpenStreetMap, ODbL' },
@@ -330,16 +330,16 @@ const map = await loadMapData(${B} + 'atlanta/map/city.json');`,
   {
     id: 'atlanta-landmarks', name: 'Atlanta landmark buildings (Blender)', category: 'building', usedBy: ['atlanta-drive'],
     files: [
-      ...['tower-spire', 'tower-stepped', 'tower-twin', 'tower-cylinder', 'capitol', 'stadium'].flatMap((n) => [`samples/public/atlanta/landmarks/${n}.glb`, `samples/public/atlanta/landmarks/${n}.clod.glb`]),
-      'samples/public/atlanta/landmarks/capitol-dense.clod.glb', 'samples/public/atlanta/landmarks/tower-twin-dense.clod.glb',
+      ...['tower-spire', 'tower-stepped', 'tower-twin', 'tower-cylinder', 'capitol', 'stadium', 'tower-copper', 'theatre', 'warehouse', 'wheel', 'tower-squares', 'tower-arches', 'wedge', 'museum'].flatMap((n) => [`samples/public/atlanta/landmarks/${n}.glb`, `samples/public/atlanta/landmarks/${n}.clod.glb`]),
+      ...['capitol', 'tower-twin', 'tower-copper', 'theatre', 'warehouse', 'wheel', 'tower-squares', 'tower-arches', 'wedge', 'museum'].map((n) => `samples/public/atlanta/landmarks/${n}-dense.clod.glb`),
       'samples/public/atlanta/landmarks/tile_plain_lit.png',
-      ...['piers', 'punched', 'mirror', 'curtain', 'stone', 'limestone', 'gold', 'panel', 'cushion', 'ribbed', 'plain'].flatMap((t) => ['diff', 'nor', 'arm'].map((m) => `samples/public/atlanta/landmarks/tile_${t}_${m}.jpg`)),
+      ...['piers', 'punched', 'mirror', 'curtain', 'stone', 'limestone', 'gold', 'panel', 'cushion', 'ribbed', 'brick', 'stripes', 'enamel', 'bands', 'plain'].flatMap((t) => ['diff', 'nor', 'arm'].map((m) => `samples/public/atlanta/landmarks/tile_${t}_${m}.jpg`)),
       'samples/public/atlanta/landmarks/landmarks.json',
     ],
     credit: { file: 'samples/public/atlanta/landmarks/CREDITS.md', row: 'Every file in this folder', author: 'the repository', licence: 'MIT (the repository licence)', source: 'made for this repository', url: 'https://github.com/BrandeisPatrick/web-engine' },
-    tags: ['skyscraper', 'tower', 'landmark', 'capitol', 'dome', 'stadium', 'glb', 'blender', 'lod', 'atlanta', 'peachtree street'],
-    facts: { models: 6, levels: 'near (towers <= 6,000 triangles, capitol and stadium <= 12,000), mid (~1,500), far (~300), three nodes per file; the twin tower a fourth, detail (22,197 triangles: its street fronts and crowns for a person at its foot)', clusterLod: '<id>.clod.glb: the near level as a cluster hierarchy (4 to 8 levels, 41 to 144 clusters of <= 128 triangles); capitol-dense.clod.glb: the capitol tessellated once (4x the triangles); tower-twin-dense.clod.glb: the twin tower\'s detail level (320 clusters), the desktop\'s', nightLayer: 'tile_plain_lit.png: the glow cell (the twin tower\'s lobbies, lanterns and crowns)', bakedWith: 'blender -b --factory-startup -P tools/blender/landmarks/landmarks.py; npm run landmarks:clusters' },
-    description: 'Six of downtown Atlanta\'s landmark buildings modelled in Blender from code (tools/blender/landmarks/), each on its footprint in atlanta/map/city.json at its real height: a granite tower with an open gilded pyramid and obelisk, a stepped granite tower, a twin-shafted tower with an arched entrance front, a loggia and open arcaded crowns, a round glass hotel with a lift tube, the domed state capitol and a faceted stadium with a pinwheel roof. The models carry no lettering or marks: their crowns and boards come from the invented names in samples/atlanta-drive/names.json (docs/WORLD_STANDARD.md section 9). Each file holds three levels (nodes <name>, <name>.mid, <name>.far) in the bake frame with no rotation; landmarks.json gives each origin and the map records it stands in for. The near level has real depth (piers proud of the glass, colonnades, cornices, columns with capitals, the pyramid\'s open girders), the lower levels keep the same masses and leave the rest to small repeating tiles (wrap in u and v). A level is one material and one draw call for each tile it uses (two to five): each material\'s tint and a baked shade are in the vertex colours; landmarks.json also gives the distances the levels were built for. Beside each file, <id>.clod.glb is its near level built into a cluster hierarchy (tools/cluster-lod.mjs; capitol-dense.clod.glb the capitol tessellated once, for the desktop): the Atlanta drive draws those (render/ClusterLOD.js: one batch over all six, the cut chosen by the error on screen, one draw call per tile, colliders from the outlines; ?noclod the three levels by distance); samples/dev/landmarks.html shows them under its sky.',
+    tags: ['skyscraper', 'tower', 'landmark', 'capitol', 'dome', 'stadium', 'theatre', 'warehouse', 'observation wheel', 'museum', 'glb', 'blender', 'lod', 'atlanta', 'peachtree street'],
+    facts: { models: 14, levels: 'near (towers <= 6,000 triangles, capitol and stadium <= 12,000), mid (~1,500), far (~300), three nodes per file; nine a fourth, detail, for a person at their foot (the twin tower 22,197 triangles; the eight detailed in the second pass 4,550 to 10,026: shop fronts, doors, railings, tracery, lacing)', clusterLod: '<id>.clod.glb: the near level as a cluster hierarchy (4 to 8 levels, 12 to 144 clusters of <= 128 triangles); capitol-dense.clod.glb: the capitol tessellated once (4x the triangles); <id>-dense.clod.glb for the twin tower and the eight of the second pass: their detail levels, the desktop\'s', nightLayer: 'tile_plain_lit.png: the glow cell (the twin tower\'s lobbies, lanterns and crowns)', bakedWith: 'blender -b --factory-startup -P tools/blender/landmarks/landmarks.py; npm run landmarks:clusters' },
+    description: 'Fourteen of Atlanta\'s landmark buildings modelled in Blender from code (tools/blender/landmarks/), each at its place in atlanta/map/city.json and at its real height: a granite tower with an open gilded pyramid and obelisk, a stepped granite tower, a twin-shafted tower with an arched entrance front, a loggia and open arcaded crowns, a round glass hotel with a lift tube, the domed state capitol and a faceted stadium with a pinwheel roof; and, detailed in a second pass (street fronts, entrances, a marquee with a lit soffit, railings, crown lacing), a pink granite tower under a copper pyramid, a striped theatre with an onion dome and minarets, a brick mail-order warehouse with its tower, an observation wheel, a pair of banded towers with open crowns in the northern suburbs, a wedge-shaped office block of the 1890s and a white panelled museum. The models carry no lettering or marks: their crowns and boards come from the invented names in samples/atlanta-drive/names.json (docs/WORLD_STANDARD.md section 9). Each file holds three levels (nodes <name>, <name>.mid, <name>.far) in the bake frame with no rotation; landmarks.json gives each origin and the map records it stands in for, and for a building the map does not have, or only a part of, its site (the ring it claims and what the car hits). The near level has real depth (piers proud of the glass, colonnades, cornices, columns with capitals, the pyramid\'s open girders), the lower levels keep the same masses and leave the rest to small repeating tiles (wrap in u and v). A level is one material and one draw call for each tile it uses (two to five): each material\'s tint and a baked shade are in the vertex colours; landmarks.json also gives the distances the levels were built for. Beside each file, <id>.clod.glb is its near level built into a cluster hierarchy (tools/cluster-lod.mjs; capitol-dense.clod.glb the capitol tessellated once, for the desktop): the Atlanta drive draws those (render/ClusterLOD.js: one batch over all fourteen, the cut chosen by the error on screen, one draw call per tile, colliders from the outlines; ?noclod the three levels by distance); samples/dev/landmarks.html shows them under its sky.',
     snippet: `import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
@@ -658,7 +658,7 @@ const { houses, halls } = JSON.parse(readFileSync(plans, 'utf8'));
 const atlantaArchitecture = [...houses, ...halls].map(({ id, name, w, d, description }) => ({
   id: 'atlanta-' + id, name, category: 'building',
   module: 'samples/shared/architecture/kit.js', export: 'makeAtlantaKit',
-  tags: ['atlanta architecture', 'atlanta', id, halls.some(h => h.id === id) ? 'emory campus' : 'druid hills house'],
+  tags: ['atlanta architecture', 'atlanta', id, halls.some(h => h.id === id) ? 'emory campus' : 'atlanta house'],
   // MapWorld calls the model on each lot. The snippet builds one in isolation.
   usedBy: ['atlanta-drive'], via: 'MapWorld',
   facts: { units: 'metres', footprint: w + ' × ' + d + ' m', axes: '+Y up, +Z facing the street', levels: 'shell and local detail' },
@@ -670,8 +670,37 @@ scene.add(building);`,
   preview: { result: 'building', az: 23, el: 13, zoom: 1.1, orbitFit: true },
 }));
 
+// The roadside stores: walls from the architecture kit, signs and fittings from the store kit, in one frame.
+const roadsideStores = [
+  ['fuel-lodestar', 'Lodestar gas station', 'fuel-6', 'lodestar', 'Six dispensers on three islands under a navy canopy with a teal light band, a price sign on two legs and a convenience store behind.', '46 × 39 m'],
+  ['fuel-amberway', 'Amberway gas station', 'fuel-4', 'amberway', 'Four dispensers on two islands under a black and amber canopy, a price sign and a small convenience store.', '36 × 39 m'],
+  ['fuel-trailhead', 'Trailhead gas station', 'fuel-4', 'trailhead', 'Four dispensers on two islands under a dark green and orange canopy, a price sign and a small convenience store.', '36 × 39 m'],
+  ['coffee-drive', 'Pine Kettle coffee house', 'coffee', '', 'Gabled drive-through coffee house in timber and dark green, with a patio, a menu board, a pick-up window and a clearance bar.', '40 × 33 m'],
+  ['burger-drive', 'Smashline burger drive-through', 'burger', '', 'Flat-roofed burger stand with an amber corner blade, a red eyebrow, a patio and a drive-through lane.', '40 × 35 m'],
+  ['pharmacy', 'Sagebrook pharmacy', 'pharmacy', '', 'Corner pharmacy with a square entrance tower, a brick base and a covered drive-up window.', '50 × 45 m'],
+  ['grocery', 'Sweetgum grocery strip', 'grocery', '', 'Grocery with a gabled brick entrance, produce stands and striped awnings, joined to an arcade of four small shops behind a car park.', '94 × 77 m'],
+  ['discount-store', 'Merriday discount store', 'bigbox', '', 'Wide discount store with a tall red entrance frame, red spheres along the walk, cart returns and a car park with five aisles.', '106 × 99 m'],
+].map(([id, name, plan, brand, description, footprint]) => ({
+  id: 'atlanta-' + id, name, category: 'building', module: 'samples/shared/street-pieces.js', export: 'roadside',
+  usedBy: ['atlanta-drive'], tags: ['roadside store', 'atlanta', 'commercial', 'car park', 'procedural', plan],
+  facts: { units: 'metres', footprint, axes: '+Y up, +Z to the road, origin on the back edge of the walk', levels: 'three additive layers and two for the walls', textures: 'generated in the browser' },
+  description: description + ' roadside() draws the signs, canopies and fittings, site() of the architecture kit the walls, and forecourt() stands in for the paving that the city lays.',
+  snippet: `import * as THREE from 'three';
+import { makeAtlantaKit } from '../shared/architecture/kit.js';
+import { makeStoreKit, roadside, forecourt } from '../shared/street-pieces.js';
+const walls = await makeAtlantaKit(renderer);
+const kit = makeStoreKit();
+kit.put('ground', 0, 0, 0, 0, b => forecourt(b, '${plan}'));
+kit.put('${plan}', 0, 0, 0, 0, b => roadside(b, '${plan}'${brand && `, '${brand}'`}));
+const store = new THREE.Group();
+store.add(walls.site('${plan}'), kit.build());
+scene.add(store);`,
+  preview: { result: 'store', az: 24, el: 15, zoom: 1.35, orbitFit: true },
+}));
+
 export const CODE_ENTRIES = [
   ...atlantaArchitecture,
+  ...roadsideStores,
   ...peachtree,
   ...Object.entries(VEH).map(vehicleEntry),
   {

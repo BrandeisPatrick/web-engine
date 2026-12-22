@@ -12,7 +12,9 @@ It uses the same city data and materials as the game. The loading screen display
 | File | Source | Licence | Bytes |
 |---|---|---|---|
 | `map/city.json` (downtown, Midtown, the Downtown Connector, I-20 and Freedom Parkway, centred on 33.7606, -84.3905). Overpass data, with the earlier downtown bake and later corridor passes described below. | © OpenStreetMap contributors, <https://www.openstreetmap.org/copyright> | ODbL 1.0 (attribution required, "© OpenStreetMap contributors") | 2,030,842 |
-| `map/metro.json.gz` (connected roads, district extents, mapped and supplemental plots, dimensions and building classes, derived with `tools/atlanta-metro/` from [Geofabrik Georgia](https://download.geofabrik.de/north-america/us/georgia.html), OSM data through 2026-12-16 21:21 UTC) | © OpenStreetMap contributors, <https://www.openstreetmap.org/copyright> | ODbL 1.0 (attribution required: "© OpenStreetMap contributors") | 489,791 |
+| `map/metro.json.gz` (connected roads, district extents, mapped and supplemental plots, dimensions and building classes, derived with `tools/atlanta-metro/` from [Geofabrik Georgia](https://download.geofabrik.de/north-america/us/georgia.html), OSM data through 2026-12-21 21:22 UTC, MD5 `1f83c17022837e246226c642a48d37dc`) | © OpenStreetMap contributors, <https://www.openstreetmap.org/copyright> | ODbL 1.0 (attribution required: "© OpenStreetMap contributors") | 959,283 |
+| `map/terrain.bin.gz` (the height of the ground under the whole map: a 20 m grid downtown, 40 m beyond, in decimetres) | Terrain Tiles (Mapzen / Tilezen, on the AWS Open Data registry), <https://registry.opendata.aws/terrain-tiles/>; over Georgia they carry the U.S. Geological Survey's 3D Elevation Program (3DEP). Read, smoothed, freeways and quarries filled in, and packed by `tools/atlanta-metro/terrain.mjs` | Public domain (USGS); attribution asked for: "Elevation data courtesy of the U.S. Geological Survey" | 207,999 |
+| `map/sites.json` (roadside stores under invented names, placed by `samples/atlanta-drive/tools/place-stores.mjs` near businesses of the same kind in the same Geofabrik extract; `tools/atlanta-metro/pois.json` holds those positions without names) | © OpenStreetMap contributors, <https://www.openstreetmap.org/copyright> | ODbL 1.0 (attribution required: "© OpenStreetMap contributors") | 8,816 |
 
 Atlanta Drive combines the two maps during loading. The outer roads are shortened for play, with simplified
 junctions and stand-in buildings. Google Maps was used for a visual check of relative locations only.
@@ -36,9 +38,12 @@ only: the bake skips covered ways, so the Downtown Connector stopped short on bo
 Piedmont Avenue overpasses; each gap is joined with a straight piece of the same carriageway. It also adds tree
 points along the streets and the Connector's verges (invented placement, no data).
 
-Atlanta has no coastline, so `land` is empty (the engine reads that as "all land"). No `terrain.json` or `farland.json`
-was baked: the city demos run on flat ground (`terrain: false`). The real ground is not flat: Peachtree Street runs
-on a ridge at about 320 to 328 m and the Downtown Connector 20 to 35 m lower.
+Atlanta has no coastline, so `land` is empty (the engine reads that as "all land"), and there is no `farland.json`.
+The ground has its real shape (`map/terrain.bin.gz`; height 0 of the game is 250 m above sea level): Peachtree Street
+runs on its ridge at about 328 m and the Downtown Connector some 30 m lower. Three things are made for the game: the
+elevation tiles show the freeways' cuttings, which the game digs itself, so the ground is filled in along them; the
+quarries are filled; and heights are eased to 45 % outside the city, where distances are shortened too, so that no hill
+is steeper than the real one. Stone Mountain is a model of its own on level ground.
 
 ## Made in this repository
 

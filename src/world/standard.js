@@ -213,7 +213,51 @@ export const ROADSIDE = {
   delineator: { spacing: 12, radius: 300 },
   deck: 0.25,
   dressed: { gore: 10, next: 1200, under: 40 },
-  lod: { near: 30, mid: 120, far: { small: 200, run: 250, sign: 350, big: 700 }, shadow: { small: 45, run: 45, sign: 150, big: 250 } },
+  lod: { near: 30, mid: 120, far: { small: 200, run: 250, sign: 350, big: 700, mast: 1600 }, shadow: { small: 45, run: 45, sign: 150, big: 250, mast: 250 } },
+};
+
+/**
+ * Section 5.12 of the standard: an interstate in a cutting (FreewayBeds.js, Roadside.js; a city's option, `roadside:
+ * { interstate: true }`). line: the barrier's middle line off the paved edge (its face 2.4 m off, a shoulder a car can
+ * stop on); set: a bed's kerb off the paved edge; median: opposite carriageways up to this far apart share one barrier
+ * on their middle line; part: m over which the two barriers of a wider median part from it; width / area: the least
+ * width (m) and area (m2) of a bed; sliver: half the least width of the ground a barrier closes off; rim: how far a
+ * region stays in from the cutting's outline where no wall (`wall` m tall or more) stands; under / pier: a bed's
+ * distance from a deck's edge and from a column; foot: a deck lower than this over the floor is paving, one lower than
+ * `head` a wall; kerb; bank: the ground rises h m over `run` m from the kerb; tree: every 12 to 20 m, `edge` m inside a
+ * bed, `deck` m off a deck; shrub: a group per `every` m square on `share` of the ground; shoulder: the asphalt strip
+ * outside the paved edge (its paving tier, m below the floor's height). step (FreewaySteps.js): a wall where the floor
+ * climbs beside a carriageway within `reach` m of its edge steeper than `steep`, by `min` m or more (down to `end` at its
+ * ends, `low` a single sample) a `bare` share of it or more no planted ground, over `run` m; the wall `off` m or more off
+ * the edge, the ground behind it planted where wider than `plant`. twin: the paved floor between two decks of a
+ * viaduct at least `run` m long, `gap` m apart: each half level with its own deck (heights up to `step` m apart), a
+ * barrier (half width, height) on the middle line, no road within `clear` m above or below it, no building whose roof
+ * and what stands on it (`roof` m) reach it. gear (FreewayFurniture.js): the message signs'
+ * size and spacing, the call boxes, the inlets and reflectors along the barriers, the glare screen on a median's one
+ * barrier, a car pool lane's signs; mast: a high-mast light, `h` m, about every `every` m where `lanes` freeway lanes lie
+ * within `within` m, `edge` m off every paved edge (on a median's one barrier `line` m), `deck` m clear of any deck, on
+ * ground no steeper than `slope`, no other pole within `apart` m; lamp, flood: what a pole and a mast light; fence: chain
+ * link on a ramp's parapet `over` m or more above another road, `past` m on at both ends, a run of `least` m or more;
+ * median: where the two carriageways lie more than `level` m apart in height (from, fully) the one barrier between them
+ * stands at the upper one's less `sunk` m, on a wall reaching `deep` m down where the floor falls away by more than `gap` m.
+ */
+export const INTERSTATE = {
+  line: 2.7, set: 3.35, median: 19, part: 24, width: 3.9, area: 70, sliver: 0.8, rim: 1.2, under: 1.8, pier: 0.8,
+  foot: 0.6, head: 3.2, wall: 0.9, sample: 4,
+  kerb: { w: 0.18, h: 0.16 }, bank: { h: 0.55, run: 7 },
+  tree: { every: [16, 24], edge: 2.6, deck: 6 }, shrub: { every: 10, edge: 1.2, share: 0.56 },
+  shoulder: { width: 3.05, down: 0.01, tier: 0.2 },
+  step: { reach: 24, steep: 0.8, low: 0.3, end: 0.45, min: 1.2, bare: 0.5, run: 16, off: 0.7, plant: 2 },
+  twin: { gap: [1, 19], run: 150, step: 6.5, clear: 4.6, thick: 0.35, wall: [0.3, 0.85], roof: 3.6 },
+  gear: {
+    message: { w: 7.6, h: 2.3, first: 700, every: 1900 }, call: { first: 500, every: 1000 },
+    inlet: { every: 45, gap: 0.05, tint: [0.62, 0.62, 0.62] }, reflector: { every: 24 }, glare: { h: 0.62, every: 3, tint: [0.1, 0.3, 0.16] },
+    hov: { sign: 800 }, fence: { over: 2.5, past: 4, least: 8 }, median: { level: [0.2, 0.5], deep: 2.6, sunk: 0.08, gap: 0.13 },
+    mast: { h: 30, lanes: 11, within: 75, every: 165, step: 10, edge: 3.6, line: 2.2, deck: 3, slope: 0.35, apart: 32 },
+    // (what a fixture lights: NearestLights' optics)
+    lamp: { power: 0.2, reach: 55, decay: 1, cosInner: 0.6, cosOuter: 0.2, near: 5, range: 260 },
+    flood: { power: 0.11, reach: 115, decay: 1, cosInner: 0.45, cosOuter: 0.15, near: 8, range: 420 },
+  },
 };
 
 /**

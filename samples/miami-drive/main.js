@@ -56,6 +56,9 @@ startCity({
         // roof (chase), and at 0.0025, where the picture holds, it saves nothing measurable
         lights: { clustered: true, clusteredRange: 85 },
         world: { streamRadius: 800, streamSpawn: 500, traffic: 70, trafficHd: { count: 8, radius: 40, tris: 320000, midCount: 24, midRadius: 90, midTris: 230000, parked: true } },
+        // the walls' photos and the vans' liveries are on the GPU before the last compressTextures call and stay
+        // uncompressed; compressed early they take 97 MB less there and the walls change by up to 6 / 255
+        textures: { compressEarly: false },
         car: { lod: 'high' },
         effects: { particles: 1, decals: 1 },
       },

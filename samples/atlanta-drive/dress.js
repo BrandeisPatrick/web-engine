@@ -1,5 +1,5 @@
-// Atlanta's look on the city kit (samples/shared/city-game.js): late afternoon, golden hour. A low warm sun in the
-// west-south-west (the engine's solar model at ATL_TIME: under 4 deg up), long shadows across the streets, warmer and
+// Atlanta's look on the city kit (samples/shared/city-game.js): late afternoon. A low warm sun in the
+// south-west (the engine's solar model at ATL_TIME: 13 deg up), fair-weather cumulus, long shadows across the streets, warmer and
 // hazier air near the horizon (the Atmosphere's looks with more haze and Mie scatter at low sun), a warm environment
 // toward the sun (lowSunEnv) so the glass towers catch it, a warm grade with eye adaptation for the shaded canyons,
 // and "the city in a forest": street trees on every street with a sidewalk and woods on the Connector's verges, added
@@ -14,9 +14,10 @@ import { neighborhoodReflection } from './reflections.js';
 import { streetLight } from './street-field.js';
 import { glazing } from './glazing.js';
 import { tireSpray } from './spray.js';
+import { parkPad } from './details/park.js';
 
 export const ATL = `${(import.meta.env && import.meta.env.BASE_URL) || "/"}atlanta/`; // Node (test/world-bridges.mjs): no env
-export const ATL_TIME = 18.3; // the engine's default sun model: under 4 deg up, azimuth 253 (west-south-west)
+export const ATL_TIME = 17.55; // the engine's default sun model: 13 deg up, azimuth 244 (south-west)
 /** The local day lasts about 24 minutes, with more time at dusk. */
 export const atlantaClock = () => true;
 /**
@@ -26,7 +27,7 @@ export const atlantaClock = () => true;
  * cells are laid from the Downtown spawn (cut.at, bake frame), the grid it was built and checked on, whatever the world
  * is built round.
  */
-export const ATL_ROADS = { freeway: 'concrete', cut: { at: [1155.5, 650] }, rail: true, wear: true, markings: 'atlanta' };
+export const ATL_ROADS = { freeway: 'concrete', concrete: 'cast', cut: { at: [1155.5, 650] }, rail: true, wear: true, markings: 'atlanta' };
 /** The generated buildings' rules (Buildings.js style): downtown towers of glass and concrete with some pre-war blocks;
  * the Old Fourth Ward east of the Connector has houses. */
 export const ATL_STYLE = { oldProb: () => 0.3, victorianProb: (xb) => (xb > 950 ? 0.4 : 0.02), storeProb: { prewar: 0.8, other: 0.5, curtain: 0.4 } };
@@ -133,6 +134,7 @@ export function prepareAtlanta(map) {
     if (exit) exit.destination = 'Fort Street Northeast';
   }
   console.info(`[atlanta] map: ${joined} Connector gaps joined, ${trees.length - n0} tree points added`);
+  (map.pads ||= []).push(parkPad()); // (level ground under Woodruff Park's fountain)
   return map;
 }
 
@@ -142,11 +144,11 @@ export function prepareAtlanta(map) {
 const LOOKS = DEFAULT_LOOKS.map((L) => {
   const low = L.el >= 3 && L.el <= 18;
   return {
-    ...L, cover: L.cover + (L.el < 0 ? .075 : .261), cirrus: L.cirrus * .76, cop: Math.min(1,L.cop * 1.16),
+    ...L, cover: L.cover + (L.el < 0 ? .075 : .15), cirrus: L.cirrus * .6, cop: Math.min(1, L.cop * 1.18),
     haze: L.haze * (low ? 2.93 : 1.68), mist: L.mist * (low ? 2.23 : L.el < 0 ? 1.45 : 3.57),
     mie: L.mie * (low ? 1.32 : 1), turb: L.turb * (low ? 1.2 : 1),
-    hemi: L.hemi * (L.el < 0 ? 1.12 : .72),
-    env: L.env * (L.el < 0 ? 1 : .78),
+    hemi: L.hemi * (L.el < 0 ? 1.12 : 1.5),
+    env: L.env * (L.el < 0 ? 1 : 1.12),
   };
 });
 
@@ -169,16 +171,18 @@ export async function atlantaWorld({ camera, S, desk, lights, flag = () => false
       ...(!flag('notreecull') && { view: camera }),
       // The round hotel's 24 m entrance canopy and its clearance at both ends (landmarks/atlanta.py).
       ...(!flag('nolandmarks') && { keep: (x, z) => x < 256 || x > 263 || z < 115 || z > 144 }) },
-    atmosphere: { camera, shadows: S.shadows, looks: LOOKS, cloudStyle: 'lit',
-      lowSunEnv: { intensity: 1.46, warm: .42, below: 18 }, twilightKey: true, maxCasterHeight: S.atl.casterHeight },
+    atmosphere: { camera, shadows: S.shadows, looks: LOOKS, cloudStyle: 'cumulus', cloudMap: desk ? {} : { width: 2048, height: 384, steps: 48, lights: 4 },
+      lowSunEnv: { intensity: 1.46, warm: .42, below: 18 }, twilightKey: { soft: 0.7 }, maxCasterHeight: S.atl.casterHeight },
     spawn: { at: params.get('start') === 'connector' ? { x: 942.10, z: 18.15, heading: -2.5297 }
       : { x: 266.40, z: 118.01, heading: 3.1253 } },
     buildings: { style: { ...ATL_STYLE, designs,
       ...(detail && { storeDressing: detail.storeDressing, dressedDeck: detail.dressedDeck }) } },
+    // the city's real hills (tools/atlanta-metro/terrain.mjs; ?noterrain: the flat ground, for a comparison)
+    terrain: flag('noterrain') ? false : { paged: true, lod: S.atl.ground }, terrainUrl: `${ATL}map/terrain.bin.gz`,
     pbrSize: S.atl.pbrSize,
     // Keep the surface independent of the viaduct and guide signs for comparisons.
     roads: { ...ATL_ROADS, relief: !flag('norelief'), viaduct: true },
-    roadside: { dressed: true },
+    roadside: { dressed: true, interstate: !flag('nobeds') }, // (interstate: the Connector's shoulders, planted medians and barriers, FreewayBeds.js)
     verge: true, // grass or concrete beside every road, kerbed islands behind the exits' gores (WORLD_STANDARD 6)
     // sidewalk flags with granite kerbs and a brick band on the main streets, mown lawns, car parks in bays (WORLD_STANDARD 7)
     // (chipped kerbs, leaves in the gutters under the street trees, grit before the corners)
@@ -196,8 +200,8 @@ export async function atlantaWorld({ camera, S, desk, lights, flag = () => false
 // the engine's day grade at low sun, warmer: white balance toward gold, warm highlights over cool shadows, a firmer
 // curve, and eye adaptation that lifts a street in the towers' shade without flattening the sunlit faces
 const GRADE = DEFAULT_GRADE.map((g) => (g.el >= 0 && g.el <= 25 ? {
-  ...g, wb: [g.wb[0] * 1.01, g.wb[1], g.wb[2]], aeS: .54, aeMax: 2.12, con: .249, sat: g.sat * .83,
-  exp: g.exp * .85, vig: .393, aeK: g.aeK*.90, ao: .93,
+  ...g, wb: [g.wb[0] * 1.01, g.wb[1], g.wb[2]], aeS: .66, aeMax: 3, con: .17, sat: g.sat * .93,
+  exp: g.exp * .98, vig: .27, aeK: g.aeK*.90, ao: .93,
   sh: [-0.001, 0.003, 0.006], hi: [0.028, 0.014, -0.004], bT: g.bT * 0.92, bS:g.bS*.79,
 } : g.el < 0 ? {
   ...g, wb: [1.0, 1.0, 1.02], sat: 1.03, con: .16, bS: g.bS*.90,
@@ -206,40 +210,11 @@ const GRADE = DEFAULT_GRADE.map((g) => (g.el >= 0 && g.el <= 25 ? {
 
 export const atlantaPostFX = () => ({ grade: GRADE, ao: { radius: 1.49, thickness: 1.25, samples: 8, maxPixels: 0.51e6 }, look: { aoLit: 0.94 } });
 
-// The same weather in the sky, the image-based lighting and the wet road.
-// Compare the base of the bank to two layers further up the viewing ray.
-// A denser shelf towards the sun shades the underside. The rim keeps its
-// low, warm light. Leave the stars and the existing night sky alone.
-function cloudBanks(material) {
-  const hook='float n = rsCloud3( q );';
-  const rim='cc += uCloudSun * d * ( 1.0 - d )';
-  if (!material.fragmentShader.includes(hook)||!material.fragmentShader.includes(rim)) throw Error('Atlanta sky layer missing');
-  material.fragmentShader=material.fragmentShader.replace(hook,hook+`
-    float dayBank = smoothstep(-.10,.10,vSunDirection.y);
-    vec2 slope = direction.xz * (.0052/(dy+.077));
-    float crest = rsCloud3(q+slope);
-    float above = rsCloud(q+slope*2.1+sdir*1.6);
-    float tuft = texture2D(tCloud,q*14.23).b-.5;
-    float depth = smoothstep(thr-.11,thr+.29,.56*crest+.44*above);
-    n += dayBank*(.091*(depth-.43)+.076*tuft);
-  `).replace(rim,`
-    float lightSide = smoothstep(-.07,.21, n-above+.11*(relief-.5));
-    vec3 base = uCloudAmb*vec3(.57,.69,.91) + col*vec3(.09,.12,.16);
-    float shadow = dayBank*depth*(1.-.72*lightSide);
-    cc = mix(cc,base,.87*shadow);
-    cc += dayBank*uCloudSun*lightSide*(.29+.34*fwd)*(.5+.5*relief);
-    `+rim).replace('1.0 - exp( -t * 0.00004 )','1.0 - exp( -t * .000024 )');
-  material.needsUpdate=true;
-}
-
 // ------------------------------------------------------------------ after the world loads
 export function dressAtlanta(game) {
   const { world, S, postfx, metro } = game;
-  for (const sky of [world.atmo.sky,world.atmo.envSky]) {
-    cloudBanks(sky.material);
-    sky.material.uniforms.uCloudScale.value=1/17200;
-    sky.material.uniforms.uCloudH.value=1510;
-  }
+  // the same weather in the sky, the image-based lighting and the wet road: fair-weather cumulus over the city
+  world.atmo.setClouds({ base: 1280, deep: 980, tile: 11800 });
   // the trees lit as leaves (wrap, the low sun through the crowns, a rim against the bright sky); on phones they cast
   // no shadow (their shadow pass is a third of the triangles)
   const isTree = (m, o) => /^veg-/.test(o.name);
@@ -294,7 +269,7 @@ export function dressAtlanta(game) {
   G.needsUpdate = true;
   // facades: panes that differ, shades, dim rooms behind the glass (no lit rooms by day); walls with their age (grime
   // at the foot, under the cornices and the sills) and each building its own shade
-  if (world.mat.facadeSet) enableFacadeDetail(world.mat.facadeSet, { dimRooms: 0.3, shades: 0.45, grime: 1, variety: 1 });
+  if (world.mat.facadeSet) enableFacadeDetail(world.mat.facadeSet, { dimRooms: 0.3, shades: 0.45, grime: 1, variety: 1, cast: 1 });
   metro?.residenceFinishes(world.mat.facadeSet);
   glazing(world.mat.facadeSet);
   metro?.compactPlots(world);

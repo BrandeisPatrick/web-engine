@@ -34,7 +34,7 @@ check('deck barrier colliders', world.net.barriers.length, 3622);
 check('other colliders (buildings, piers, props, trees)', s.colliders - world.net.barriers.length, 7993);
 check('traffic vehicles', s.vehicles, 250);
 check('traffic runs in-thread headless', s.trafficSim, 'main');
-check('static mesh tiles', s.chunkTiles, 81); // 55 before the rails, seawalls and pier dressing were cut into tiles
+check('static mesh tiles', s.chunkTiles, 118); // 55 before the rails, seawalls and pier dressing were cut into tiles, 81 before the ponds, kerb pads and decals were
 check('lamps', s.lamps, 698);
 check('trees', s.trees, 1546); // 1202 before: a tree dropped under a deck shifts the random draw of every later one
 check('physics world attached', world.physics ? 1 : 0, 1);

@@ -91,7 +91,7 @@
     "smoke": "node test/browser/smoke.mjs",
     "catalog": "node tools/catalog-assets.mjs",
     "catalog:thumbs": "node tools/render-asset-thumbs.mjs",
-    "landmarks:clusters": "node tools/cluster-lod.mjs --manifest=samples/public/atlanta/landmarks/landmarks.json --dense=capitol:1",
+    "landmarks:clusters": "node tools/cluster-lod.mjs --manifest=samples/public/atlanta/landmarks/landmarks.json --dense=capitol:1 --thin=wheel:4,tower-squares:2.5,tower-arches:2.5",
     "bench": "node test/browser/bench.mjs",
     "perf": "node test/browser/perf.mjs",
     "map": "node tools/map/run.mjs",

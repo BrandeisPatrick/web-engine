@@ -9,7 +9,8 @@
 //     vacant land (greenfield, or unmapped and no building near) rough grass past a mown strip along the roads; the
 //     trees for its open ground (yards, campuses, grounds, woods in clumps on vacant land) as `plant` for Props. Only on
 //     charted land (world.isCharted): a map's outline, not its box (an arm at an angle). Building density and road
-//     clearance are read from the raster through sum tables kept as a band of rows (memory with the box's width).
+//     clearance are read from the raster. BareGround.js works it out, in a worker where there is one: vergeAhead(world, pool)
+//     starts it once the roads are in the raster, and buildVerge(world, await that) goes on with it.
 //   - islands: past each gore's painted wedge (RoadMerges.js, RoadNetwork.gores), the land between the ramp and the
 //     main carriageway: a kerb along both edges and round the nose, grass inside (at street level) or a raised
 //     concrete slab (in a cutting); none of it under a deck (the bridge's piers stand there) or on a deck.
@@ -19,109 +20,10 @@
 import * as THREE from 'three';
 import { releaseArray } from '../core/arrays.js';
 import { RBIT } from './RoadNetwork.js';
+import { PagedRaster } from '../physics/spatial.js';
 import { VERGE as V, LAND } from './standard.js';
-import { pointInRing, mulberry32 } from './geom.js';
-
-/**
- * Scan the 1 m raster once for both land tests. A box is smaller than BAND
- * squared, so each count fits in 16 bits. The integral image can overflow,
- * but subtracting its four corners modulo 2^32 recovers the exact packed
- * counts for a box. Only the last BAND rows need to be kept.
- */
-const BAND = 64;
-function sumTable(r) {
-  const W = r.w + 1, T = new Uint32Array(W * BAND), line = new Uint8Array(r.w);
-  const bits = Uint32Array.from({ length: 256 }, (_, v) =>
-    (v & RBIT.BUILDING ? 1 : 0) + (v & (RBIT.ROAD | RBIT.SERVICE) ? 65536 : 0));
-  let n = 0; // rows 0 .. n - 1 of the table made (row k: the cells above row k of the raster), the last BAND of them kept
-  const row = (k) => {
-    if (k < n - BAND) n = 0;
-    for (; n <= k; n++) {
-      const o = (n % BAND) * W, p = ((n + BAND - 1) % BAND) * W;
-      if (!n) { T.fill(0, o, o + W); continue; }
-      let s = 0;
-      r.row(n - 1, line);
-      for (let i = 0; i < r.w; i++) { s += bits[line[i]]; T[o + i + 1] = T[p + i + 1] + s; }
-    }
-    return (k % BAND) * W;
-  };
-  const cl = (v, n) => Math.max(0, Math.min(n, v));
-  return (x, z, radius) => {
-    const i0 = cl(Math.floor((x - radius - r.minX) / r.res), r.w), i1 = cl(Math.floor((x + radius - r.minX) / r.res), r.w);
-    const k0 = cl(Math.floor((z - radius - r.minZ) / r.res), r.h), k1 = cl(Math.floor((z + radius - r.minZ) / r.res), r.h);
-    if (k1 - k0 >= BAND) throw new Error(`sumTable: a box ${k1 - k0} rows tall (at most ${BAND - 1})`);
-    const a = row(k0), c = row(k1);
-    return T[c + i1] - T[a + i1] - T[c + i0] + T[a + i0];
-  };
-}
-
-/** Fill rings (even-odd: holes included) into the grid g of nx x nz cells of C m from (x0, z0) with v. */
-function fillCells(g, nx, nz, x0, z0, C, rings, v) {
-  let a = Infinity, b = -Infinity;
-  for (const r of rings) for (const p of r) { a = Math.min(a, p[1]); b = Math.max(b, p[1]); }
-  for (let k = Math.max(0, Math.floor((a - z0) / C)); k < Math.min(nz, Math.ceil((b - z0) / C)); k++) {
-    const z = z0 + (k + 0.5) * C, xs = [];
-    for (const r of rings) for (let i = 0; i < r.length; i++) { const p = r[i], q = r[(i + 1) % r.length]; if ((p[1] > z) !== (q[1] > z)) xs.push(p[0] + ((z - p[1]) * (q[0] - p[0])) / (q[1] - p[1])); }
-    xs.sort((m, n) => m - n);
-    for (let j = 0; j + 1 < xs.length; j += 2)
-      for (let i = Math.max(0, Math.ceil((xs[j] - x0) / C - 0.5)); i < Math.min(nx, Math.ceil((xs[j + 1] - x0) / C - 0.5)); i++) g[k * nx + i] = v;
-  }
-}
-
-/** Smooth value noise in 0..1 over cells of s m (the woods' clumps). */
-function clumps(x, z, s) {
-  const h = (i, k) => { let q = Math.imul(i, 374761393) ^ Math.imul(k, 668265263); q = Math.imul(q ^ (q >>> 13), 1274126177); return ((q ^ (q >>> 16)) >>> 0) / 4294967296; };
-  const u = x / s, v = z / s, i = Math.floor(u), k = Math.floor(v), f = u - i, g = v - k, a = f * f * (3 - 2 * f), e = g * g * (3 - 2 * g);
-  return (h(i, k) * (1 - a) + h(i + 1, k) * a) * (1 - e) + (h(i, k + 1) * (1 - a) + h(i + 1, k + 1) * a) * e;
-}
-
-/**
- * The bare ground by its land use (section 8): writes concrete aprons into `data`, gravel and rough grass into their
- * grids, the ground it says something about into `own` (drawn as the verge whatever the land class's urban weight),
- * and returns the trees of its open ground: [[x, z, park kind]].
- */
-function bareGround(world, data, grav, rough, own, nx, nz, x0, z0, C) {
-  const d = world.data || {}, b = world.bounds, r = world.raster, kinds = Object.keys(LAND), VA = LAND.vacant;
-  const use = new Uint8Array(nx * nz), plant = [], rnd = mulberry32(911);
-  for (const u of d.uses || []) { const k = kinds.indexOf(u.k); if (k >= 0 && u.p) fillCells(use, nx, nz, x0, z0, C, [u.p, ...(u.hl || [])], k + 1); }
-  // covered: parks, car parks, plazas, water, and 4 m either side of a track
-  for (const L of ['parks', 'parking', 'plazas', 'water']) for (const o of d[L] || []) if (o && o.p && o.p.length > 2) fillCells(use, nx, nz, x0, z0, C, [o.p, ...(o.hl || [])], 255);
-  for (const t of d.rail || []) for (let s = 0; t.p && s + 1 < t.p.length; s++) {
-    const [ax, az] = t.p[s], [bx, bz] = t.p[s + 1], n = Math.ceil(Math.hypot(bx - ax, bz - az) / 2);
-    for (let j = 0; j <= n; j++) for (const [di, dk] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) {
-      const i = Math.floor((ax + (bx - ax) * j / n - x0) / C) + di, k = Math.floor((az + (bz - az) * j / n - z0) / C) + dk;
-      if (i >= 0 && k >= 0 && i < nx && k < nz) use[k * nx + i] = 255;
-    }
-  }
-  const count = r ? sumTable(r) : () => 0;
-  const D = V.block.radius, full = V.block.density * (2 * D) ** 2;
-  // Scan the outline at the same cell centres the loop will query. The spare
-  // channel is overwritten below, avoiding a map-sized temporary allocation.
-  const indexed = d.uses && d.charted && world.charted.outerCount === 1;
-  if (indexed) fillCells(own, nx, nz, x0, z0, C, world.charted.rings, 1);
-  for (let k = 0; k < nz; k++) for (let i = 0; i < nx; i++) {
-    const c = k * nx + i, x = x0 + (i + 0.5) * C, z = z0 + (k + 0.5) * C;
-    const inside = indexed ? own[c] !== 0 : !d.charted || !d.uses || world.charted.has(x, z);
-    own[c] = 0;
-    if ((count(x,z,D) & 65535) >= full || (count(x,z,V.foot) & 65535)) data[c] = 255;
-    if (!d.uses || !inside || use[c] === 255 || x < b.minX || x > b.maxX || z < b.minZ || z > b.maxZ) continue;
-    const kind = use[c] ? kinds[use[c] - 1] : (count(x,z,VA.clear) & 65535) ? null : 'vacant';
-    if (!kind) continue;
-    const L = LAND[kind];
-    own[c] = 255;
-    if (L.apron && (count(x,z,L.apron) & 65535)) data[c] = 255;
-    if (L.gravel) grav[c] = 255;
-    if (kind === 'vacant' && !(count(x,z,VA.mown) >>> 16)) rough[c] = 255;
-    if (!L.tree || data[c] || (count(x,z,L.road) >>> 16) || (count(x,z,2) & 65535)) continue;
-    let edge = false; // no tree in a cell beside a park, car park, plaza, water or track (its crown would stand over it)
-    for (let dk = -1; dk <= 1; dk++) for (let di = -1; di <= 1; di++) if (use[Math.min(nz - 1, Math.max(0, k + dk)) * nx + Math.min(nx - 1, Math.max(0, i + di))] === 255) edge = true;
-    if (edge) continue;
-    if (rnd() < L.tree * C * C * (kind !== 'vacant' ? 1 : clumps(x, z, VA.clump) > VA.share ? 1 : 0.06))
-      plant.push([x + (rnd() - 0.5) * C, z + (rnd() - 0.5) * C, L.mix]);
-  }
-  releaseArray(use);
-  return plant;
-}
+import { pointInRing } from './geom.js';
+import { bareGround } from './BareGround.js';
 
 /**
  * The islands behind every gore's nose: [{ L: [[x, z, y]], R: [[x, z, y]], cut, deck: [bool], exit }] (L along the ramp's
@@ -147,7 +49,7 @@ export function goreIslands(net) {
       if (s < 0 || s > pp.L) break;
       const [x, z] = at(s), pr = C.project(x, z), Lc = G.side * pr.u;
       if ((pr.c - last.c) * dc < -1) break; // back over the painted wedge
-      const eR = Lc - G.hwR - I.kerbOff, eM = G.hw + I.kerbOff;
+      const eR = Lc - G.hwR - I.kerbOff, eM = (last.e ?? G.hw) + I.kerbOff;
       if (eR - eM > I.wide) break;
       if (eR - eM < I.min) { if (k < 3) continue; break; }
       const a = C.off(pr.c, G.side * eR), b = C.off(pr.c, G.side * eM), m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
@@ -197,19 +99,55 @@ export function islandMeshes(islands, S) {
   return (S.idx.length - n0) / 3;
 }
 
+/** The layers of the map that cover the ground whatever its land use. */
+const COVER = ['parks', 'parking', 'plazas', 'water'];
+
+/**
+ * What bareGround reads of a world, over grid { x0, z0, nx, nz, C } (C: m a cell). `within` (a map of several outlines):
+ * a function, so that map's ground is not a worker's, nor one over a raster that is not paged.
+ */
+function landUse(world, grid) {
+  const d = world.data || {}, kinds = Object.keys(LAND), rings = (o) => [o.p, ...(o.hl || [])], r = world.raster;
+  const outline = d.uses && d.charted ? world.charted : null, one = !!outline && outline.outerCount === 1;
+  return {
+    grid, bounds: { ...world.bounds }, mapped: !!d.uses,
+    uses: (d.uses || []).filter((u) => u.p && kinds.includes(u.k)).map((u) => ({ kind: kinds.indexOf(u.k), rings: rings(u) })),
+    covers: COVER.flatMap((L) => (d[L] || []).filter((o) => o && o.p && o.p.length > 2).map(rings)),
+    rails: (d.rail || []).map((t) => t.p).filter(Boolean),
+    outline: one ? outline.rings : null, within: outline && !one ? (x, z) => outline.has(x, z) : null,
+    raster: r || null, bits: { building: RBIT.BUILDING, road: RBIT.ROAD | RBIT.SERVICE },
+  };
+}
+
+/** The class's grid: { x0, z0, nx, nz, C } (C: m a cell). */
+function gridOf(world) {
+  const net = world.net, b = world.bounds, C = Math.max(V.cell, world.opts?.ground?.vergeCell || 0), m = V.margin;
+  let [ax, az, bx, bz] = [b.minX, b.minZ, b.maxX, b.maxZ]; // the map's box and every drivable road in it, and m past them
+  for (const R of net.roads) if (!R.st.minor) for (const p of R.pts) { ax = Math.min(ax, p[0]); bx = Math.max(bx, p[0]); az = Math.min(az, p[1]); bz = Math.max(bz, p[1]); }
+  return { x0: ax - m, z0: az - m, nx: Math.ceil((bx - ax + 2 * m) / C), nz: Math.ceil((bz - az + 2 * m) / C), C };
+}
+
+/**
+ * The bare ground of buildVerge, started once the buildings and every road are in the raster: in a worker of `pool`
+ * (core/WorkerPool.js over load.worker.js; Atlanta: a second of the load), else here at once.
+ * @returns {Promise<any>} for buildVerge's `ahead`; null: the worker failed (buildVerge does it)
+ */
+export async function vergeAhead(world, pool) {
+  const grid = gridOf(world), use = landUse(world, grid);
+  if (!pool || use.within || !(use.raster instanceof PagedRaster)) return { grid, land: bareGround(use) };
+  try { return { grid, land: await pool.run({ job: 'ground', ...use }) }; } catch { return null; }
+}
+
 /**
  * The verge class over the world's box and the islands; sets the ground material's verge uniforms and adds the islands'
  * kerbs to the road network's concrete (call before net.meshes()).
  * @param {any} world  MapWorld after net.build()
+ * @param {any} [ahead]  what vergeAhead(world) came to
  */
-export function buildVerge(world) {
-  const net = world.net, b = world.bounds, C = Math.max(V.cell, world.opts?.ground?.vergeCell || 0), m = V.margin, r = world.raster;
-  let [ax, az, bx, bz] = [b.minX, b.minZ, b.maxX, b.maxZ]; // the map's box and every drivable road in it, and m past them
-  for (const R of net.roads) if (!R.st.minor) for (const p of R.pts) { ax = Math.min(ax, p[0]); bx = Math.max(bx, p[0]); az = Math.min(az, p[1]); bz = Math.max(bz, p[1]); }
-  const x0 = ax - m, z0 = az - m, nx = Math.ceil((bx - ax + 2 * m) / C), nz = Math.ceil((bz - az + 2 * m) / C);
-  const data = new Uint8Array(nx * nz);
-  const grav = new Uint8Array(nx * nz), rough = new Uint8Array(nx * nz), own = new Uint8Array(nx * nz);
-  const plant = bareGround(world, data, grav, rough, own, nx, nz, x0, z0, C);
+export function buildVerge(world, ahead = null) {
+  const net = world.net, grid = gridOf(world), { x0, z0, nx, nz, C } = grid;
+  const known = ahead && Object.keys(grid).every((k) => grid[k] === ahead.grid[k]);
+  const { data, grav, rough, own, plant } = known ? ahead.land : bareGround(landUse(world, grid));
   const stamp = (x, z, rad, v) => {
     for (let k = Math.max(0, Math.floor((z - rad - z0) / C)); k <= Math.min(nz - 1, Math.floor((z + rad - z0) / C)); k++)
       for (let i = Math.max(0, Math.floor((x - rad - x0) / C)); i <= Math.min(nx - 1, Math.floor((x + rad - x0) / C)); i++)
@@ -229,7 +167,7 @@ export function buildVerge(world) {
     for (let z = Math.min(...zs); z <= Math.max(...zs); z += C) for (let x = Math.min(...xs); x <= Math.max(...xs); x += C) if (pointInRing(x, z, P.ring)) stamp(x, z, 0, 255);
   }
   // the islands at street level are grass (not under a deck)
-  const islands = goreIslands(net);
+  const islands = goreIslands(net).filter((I) => !(I.cut && net.interstate)); // (in an interstate's cutting its beds and shoulders lie there: FreewayBeds.js)
   for (const I of islands) if (!I.cut) I.L.forEach((p, k) => { if (I.deck[k]) return; const q = I.R[k]; for (let t = 0; t <= 1; t += 0.25) stamp(p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, Math.max(1, Math.hypot(q[0] - p[0], q[1] - p[1]) / 8), 0); });
   const tris = islandMeshes(islands, net.solid);
   const rect = { x0, z0, x1: x0 + nx * C, z1: z0 + nz * C };
@@ -243,20 +181,26 @@ export function buildVerge(world) {
   if (u && u.uVerge) {
     // Factor the 3 x 3 filter into two 1-2-1 passes. Retain only three
     // unrounded scanlines and normalise once, including the cropped borders.
-    const px = new Uint8Array(nx * nz * 4);
+    const px = new Uint8Array(nx * nz * 4), last = nx - 1;
     const rows = Array.from({ length: 3 }, () => new Uint16Array(nx));
     [data, grav, rough, own].forEach((A, ch) => {
       rows[2].fill(0);
+      const some = [false, false, false]; // whether a scanline has anything in it (most of a map's box has nothing)
       for (let k = 0; k <= nz; k++) {
-        const below = rows[k % 3], mid = rows[(k+2) % 3], above = rows[(k+1) % 3], offset = k * nx;
-        if (k === nz) below.fill(0);
-        else for (let i = 0; i < nx; i++) below[i] = 2 * A[offset+i] +
-          (i > 0 ? A[offset+i-1] : 0) + (i+1 < nx ? A[offset+i+1] : 0);
-        if (!k) continue;
+        const j = k % 3, below = rows[j], mid = rows[(k+2) % 3], above = rows[(k+1) % 3], offset = k * nx;
+        let on = 0;
+        if (k < nz) for (let i = 1, a = A[offset], b = a, c; i <= nx; i++, a = b, b = c) { // (a, b, c: the cells at i - 2, i - 1, i)
+          c = i < nx ? A[offset+i] : 0;
+          on |= below[i-1] = (i > 1 ? a : 0) + 2 * b + c;
+        }
+        else below.fill(0);
+        some[j] = on !== 0;
+        if (!k || !(some[0] || some[1] || some[2])) continue;
         const height = 2 + (k > 1 ? 1 : 0) + (k < nz ? 1 : 0);
         for (let i = 0, o = (offset - nx) * 4 + ch; i < nx; i++, o += 4) {
-          const width = 2 + (i > 0 ? 1 : 0) + (i+1 < nx ? 1 : 0);
-          px[o] = Math.round((above[i] + 2 * mid[i] + below[i]) / (width * height));
+          const sum = above[i] + 2 * mid[i] + below[i];
+          if (!sum) continue;
+          px[o] = height === 4 && i > 0 && i < last ? (sum + 8) >> 4 : Math.round(sum / ((2 + (i > 0 ? 1 : 0) + (i < last ? 1 : 0)) * height));
         }
       }
     });

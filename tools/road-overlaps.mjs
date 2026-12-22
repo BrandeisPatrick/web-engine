@@ -14,6 +14,7 @@
 
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { smoothstep } from '../src/world/geom.js';
+import { hills } from './checks/hills.mjs';
 
 /** A loaded MapWorld's road surface as one geometry (its tiles' meshes, 'roads', world space, merged), or null. */
 export function roadGeometry(world) {
@@ -148,7 +149,7 @@ export async function checkMapOverlaps(path, o = {}) {
   const { MapWorld } = await import('@vibe/engine/world');
   let map = JSON.parse(fs.readFileSync(path, 'utf8'));
   if (o.prepare) map = o.prepare(map) || map;
-  const world = new MapWorld({ scene: new THREE.Scene(), renderer: null, terrain: false, data: { map, farlandUrl: false }, traffic: false, streaming: false, physics: false, roads: o.roads });
+  const world = new MapWorld({ scene: new THREE.Scene(), renderer: null, ...hills({ map, farlandUrl: false }), traffic: false, streaming: false, physics: false, roads: o.roads });
   await world.load(() => {});
   const r = roadOverlaps(world, o);
   if (o.after) await o.after(world);

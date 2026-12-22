@@ -15,9 +15,25 @@
   "skinned": 0,
   "points": 0
  },
+ "atlanta-burger-drive": {
+  "triangles": 1358,
+  "meshes": 2,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 0,
+  "points": 0
+ },
  "atlanta-cape": {
   "triangles": 1021,
   "meshes": 1,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 0,
+  "points": 0
+ },
+ "atlanta-coffee-drive": {
+  "triangles": 1642,
+  "meshes": 2,
   "instanced": 0,
   "instances": 0,
   "skinned": 0,
@@ -39,8 +55,40 @@
   "skinned": 0,
   "points": 0
  },
+ "atlanta-discount-store": {
+  "triangles": 3770,
+  "meshes": 2,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 0,
+  "points": 0
+ },
  "atlanta-english-cottage": {
   "triangles": 857,
+  "meshes": 1,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 0,
+  "points": 0
+ },
+ "atlanta-estate": {
+  "triangles": 1598,
+  "meshes": 1,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 0,
+  "points": 0
+ },
+ "atlanta-folk-cottage": {
+  "triangles": 1485,
+  "meshes": 1,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 0,
+  "points": 0
+ },
+ "atlanta-fourplex": {
+  "triangles": 1439,
   "meshes": 1,
   "instanced": 0,
   "instances": 0,
@@ -63,9 +111,41 @@
   "skinned": 0,
   "points": 0
  },
+ "atlanta-fuel-amberway": {
+  "triangles": 1702,
+  "meshes": 2,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 0,
+  "points": 0
+ },
+ "atlanta-fuel-lodestar": {
+  "triangles": 2266,
+  "meshes": 2,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 0,
+  "points": 0
+ },
+ "atlanta-fuel-trailhead": {
+  "triangles": 1702,
+  "meshes": 2,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 0,
+  "points": 0
+ },
  "atlanta-georgian": {
   "triangles": 1293,
   "meshes": 1,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 0,
+  "points": 0
+ },
+ "atlanta-grocery": {
+  "triangles": 2741,
+  "meshes": 2,
   "instanced": 0,
   "instances": 0,
   "skinned": 0,
@@ -90,8 +170,32 @@
  "atlanta-map": {
   "ran": true
  },
+ "atlanta-modern-infill": {
+  "triangles": 407,
+  "meshes": 1,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 0,
+  "points": 0
+ },
+ "atlanta-pharmacy": {
+  "triangles": 784,
+  "meshes": 2,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 0,
+  "points": 0
+ },
  "atlanta-quadrangle": {
   "triangles": 1206,
+  "meshes": 1,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 0,
+  "points": 0
+ },
+ "atlanta-queen-anne": {
+  "triangles": 2148,
   "meshes": 1,
   "instanced": 0,
   "instances": 0,
@@ -114,8 +218,40 @@
   "skinned": 0,
   "points": 0
  },
+ "atlanta-row-houses": {
+  "triangles": 1934,
+  "meshes": 1,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 0,
+  "points": 0
+ },
+ "atlanta-shotgun": {
+  "triangles": 735,
+  "meshes": 1,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 0,
+  "points": 0
+ },
  "atlanta-signs": {
   "triangles": 2,
+  "meshes": 1,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 0,
+  "points": 0
+ },
+ "atlanta-split-level": {
+  "triangles": 734,
+  "meshes": 1,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 0,
+  "points": 0
+ },
+ "atlanta-suburban-traditional": {
+  "triangles": 928,
   "meshes": 1,
   "instanced": 0,
   "instances": 0,

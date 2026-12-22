@@ -26,6 +26,7 @@ import { prepareAtlanta, ATL_ROADS } from '../samples/atlanta-drive/dress.js';
 import { CHI_ROADS } from '../samples/chicago-drive/dress.js';
 import { FLEET_CARS, carSpec } from '../samples/shared/fleet.js';
 import { mapCities } from './helpers/cities.mjs';
+import { hills } from '../tools/checks/hills.mjs';
 
 const ROADS = { atlanta: { cut: ATL_ROADS.cut }, chicago: { bridgeRules: CHI_ROADS.bridgeRules, bascule: CHI_ROADS.bascule }, nyc: { bridgeRules: true }, miami: { bridgeRules: true } };
 const PREP = { atlanta: prepareAtlanta };
@@ -210,7 +211,7 @@ function drive(phys, E, s0, s1, v, deg) {
 for (let { city, map } of mapCities(Object.keys(ROADS))) {
   if (PREP[city]) map = PREP[city](map) || map;
   const t0 = Date.now();
-  const world = new MapWorld({ scene: new THREE.Scene(), renderer: null, terrain: false, data: { map, farlandUrl: false }, traffic: false, streaming: false, physics: false, roads: ROADS[city] || { bridgeRules: true } });
+  const world = new MapWorld({ scene: new THREE.Scene(), renderer: null, ...hills({ map, farlandUrl: false }), traffic: false, streaming: false, physics: false, roads: ROADS[city] || { bridgeRules: true } });
   await world.load(() => {});
   const o = world.offset, at = (e) => `${Math.round(e.x + o.x)},${Math.round(e.z + o.z)}`, name = (R) => (R.r.n || R.st.cls).slice(0, 40);
   // 1. the census

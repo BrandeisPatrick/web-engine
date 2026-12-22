@@ -3,6 +3,7 @@ import './helpers/dom-shim.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
+import { unpackMap } from '../src/world/MapPack.js';
 import { Charted } from '../src/world/MapData.js';
 import { RoadNetwork } from '../src/world/RoadNetwork.js';
 import { ColliderGrid, PagedRaster } from '../src/physics/spatial.js';
@@ -20,9 +21,10 @@ function choice(env, extra) {
   return q;
 }
 assert.equal(choice(mac).settings.atl.compact, undefined);
+assert.equal(choice({ ...mac, phone: true }).settings.atl.area.reach, 4200); // (?phone on a computer: an Android phone's area)
 assert.equal(choice({ ...mac, maxTouchPoints: 5 }).settings.atl.regional, true);
 assert.equal(choice({ ...mac, coarse: true }).settings.atl.regional, true);
-assert.equal(choice({ ...mac, userAgent: 'Macintosh Chrome/149.0 Safari/537.36', coarse: true }).settings.atl.regional, false);
+assert.equal(choice({ ...mac, userAgent: 'Macintosh Chrome/149.0 Safari/537.36', coarse: true }).settings.atl.area.reach, 4200); // (not an iPad: Android's area)
 assert.equal(choice(phone).settings.engine.maxPixelRatio, 1);
 assert.equal(choice(phone).settings.atl.retry, false);
 assert.equal(choice(phone, { search: '?quality=desktop' }).tier, 'desktop');
@@ -31,7 +33,13 @@ assert.equal(retry.tier, 'mobile');
 assert.equal(retry.settings.atl.retry, true);
 assert.equal(retry.settings.world.trafficHd, false);
 assert.equal(choice(phone).settings.atl.retry, false);
-assert.equal(choice({ ...phone, userAgent: 'Android' }, { contextLosses: 1 }).settings.atl.regional, true);
+// every phone builds an area round the car: Android's larger than iOS's, a retry's the smallest
+const android = { ...phone, userAgent: 'Android' }, reach = (...a) => choice(...a).settings.atl.area.reach;
+assert.equal(choice(android).settings.atl.regional, true);
+assert.ok(reach(android) > reach(phone) && reach(phone) > reach(phone, { crashed: true }));
+assert.equal(reach(android, { contextLosses: 1 }), reach(phone, { crashed: true }));
+assert.equal(reach({ ...android, continuing: { small: false } }), reach(android)); // the next area is as large
+assert.equal(reach({ ...android, continuing: { small: true } }), reach(phone)); // but not after a crash
 
 // The outline's holes have opposite normals. Visiting either edge repeatedly
 // must give exactly the original boxes, once, without expanding the other.
@@ -90,18 +98,18 @@ for (const detailed of [false, true]) {
 // Use the production input. A remote route must still reach Stone Mountain
 // even though its scenery is outside the expressway's initial 3D region.
 const file = name => readFileSync(new URL('../samples/public/atlanta/map/' + name, import.meta.url));
-const city = JSON.parse(file('city.json')), metro = JSON.parse(gunzipSync(file('metro.json.gz')));
+const city = JSON.parse(file('city.json')), metro = unpackMap(JSON.parse(gunzipSync(file('metro.json.gz'))));
 const roads = [...city.roads, ...metro.roads];
 const start = { x: 2946.38, z: -5341.98, heading: 1.8884 };
 const stone = metro.starts.find(s => s.id === 'stone');
 const dest = { ...stone, p: [stone.p[0] - start.x, stone.p[1] - start.z] };
 let previous = Infinity;
-for (const retry of [false, true]) {
-  const area = recoveryDrive({ S: { atl: { retry } } }, null);
+for (const env of [[android], [phone], [phone, { crashed: true }]]) { // (chosen here: the choices share one atl object)
+  const { settings: S } = choice(...env), area = recoveryDrive({ S }, null);
   const map = { roads, bounds: metro.bounds };
   const inside = area.configure(map, start);
   assert.ok(inside([start.x, start.z]) && !inside(stone.p));
-  assert.ok(map.roads.length > 0 && map.roads.length < roads.length / 3);
+  assert.ok(map.roads.length > 0 && map.roads.length < roads.length * (S.atl.area.crowd > 2600 ? .7 : 1 / 3));
   assert.ok(map.roads.length < previous);
   previous = map.roads.length;
   const inset = area.minimap({});

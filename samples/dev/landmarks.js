@@ -90,7 +90,8 @@ if (batch) scene.add(batch.build());
 const EYE = 1.6, sun = Math.atan2(atmo.sunDir.z, atmo.sunDir.x), off = 28 * Math.PI / 180;
 const SIDE = { 'tower-twin': -1 };
 const VIEWS = {};
-const centre = marks.reduce((c, m) => ({ x: c.x + m.x / marks.length, z: c.z + m.z / marks.length }), { x: 0, z: 0 });
+const core = marks.filter((m) => Math.hypot(m.x, m.z) < 5000); // not Atlanta's pair far in the north
+const centre = core.reduce((c, m) => ({ x: c.x + m.x / core.length, z: c.z + m.z / core.length }), { x: 0, z: 0 });
 for (const [tag, base, turn] of [['', sun, off], ['-shade', sun + Math.PI, -off]]) {
   const from = (c, d, a = base + turn) => [c.x + Math.cos(a) * d, EYE, c.z + Math.sin(a) * d];
   VIEWS[`all${tag}`] = { eye: from(centre, 2000), target: [centre.x, 120, centre.z] };
@@ -106,7 +107,7 @@ for (const [tag, base, turn] of [['', sun, off], ['-shade', sun + Math.PI, -off]
 }
 
 // ------------------------------------------------------------------ flat ground; the map's other buildings as grey blocks
-const ground = new THREE.Mesh(new THREE.PlaneGeometry(12000, 12000).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x5d5c58, roughness: 0.95 }));
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(24000, 24000).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x5d5c58, roughness: 0.95 }));
 ground.receiveShadow = true; scene.add(ground);
 const boxes = q.get('boxes') || 'near';
 if (boxes !== 'none') {

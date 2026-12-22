@@ -111,7 +111,8 @@ function site(stop, roads) {
 }
 
 export function wayfinding(delta, desk) {
-  const sites = delta.starts.filter(s => places[s.id]).map(s => site(s, delta.roads));
+  const sites = []; // (a loop: a callback here would keep the whole bake alive for as long as these functions)
+  for (const s of delta.starts) if (places[s.id]) sites.push(site(s, delta.roads));
   let models;
   return {
     name: 'metroPlaces',
@@ -133,14 +134,14 @@ export function wayfinding(delta, desk) {
       return false;
     },
     afterProps(ctx) {
-      const { offset, colliders } = ctx;
-      models = new StreetModels(atlas(desk), desk, offset);
+      const { offset, colliders, groundAt } = ctx;
+      models = new StreetModels(atlas(desk), desk, offset, groundAt);
       for (const { id, x, z, yaw, tall } of sites) {
-        models.put(id, x, 0, z, yaw, b => (tall ? pylon : entrance)(b, id), [235, 68, 40]);
+        const g = models.put(id, x, 0, z, yaw, b => (tall ? pylon : entrance)(b, id), [235, 68, 40]);
         const count = tall ? 3 : 5;
         for (let j = -count; j <= count; j++) {
           const a = x + j * 0.9 * Math.cos(yaw) - offset.x, c = z - j * 0.9 * Math.sin(yaw) - offset.z;
-          colliders.add(a - 0.55, 0, a + 0.55, tall ? 9.2 : 2.95, c - 0.55, c + 0.55, 1);
+          colliders.add(a - 0.55, g - 0.3, a + 0.55, g + (tall ? 9.2 : 2.95), c - 0.55, c + 0.55, 1);
         }
       }
       const group = models.build();

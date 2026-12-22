@@ -57,6 +57,7 @@ import { releaseArray } from '../core/arrays.js';
 import { FACADE, WIN_RECTS, PBR, PBR_SETS } from './FacadeTextures.js';
 import { signedArea, sanitizeRing, pointInPoly, ringBounds, centroid, clamp, hashStr, mulberry32 } from './geom.js';
 import { PagedRaster } from '../physics/spatial.js';
+import { computeBounds } from '../render/Bounds.js';
 import { GBUFFER_CHUNK_TAILS } from '../render/GBuffer.js'; // G-buffer captures for the chunks this material replaces
 import { GLSL_MICRO } from '../render/MicroDetail.js';
 import { lineBoxes } from './Cutting.js';
@@ -81,7 +82,7 @@ uniform float uTime;
 uniform float uClock;
 #ifdef FACADE_DETAIL
 uniform vec4 uFd;  // facade detail (enableFacadeDetail): x dim rooms, y room spill, z pane variation, w curtain-wall shades
-uniform vec4 uFd2; // x spandrel / mullion weathering, y wall grime, z per-building wall tone
+uniform vec4 uFd2; // x spandrel / mullion weathering, y wall grime, z per-building wall tone, w rough concrete drawn as smooth cast concrete
 #endif
 varying vec2 vFuv;
 varying vec2 vWuv;
@@ -194,6 +195,14 @@ int fPi = int(fPbrF + 0.5);
 vec2 fWu = vWuv / uPbrSize[fPi];
 vec4 fPA = texture(uPA, vec3(fWu, fPbrF));
 vec4 fPN = texture(uPN, vec3(fWu, fPbrF));
+#ifdef FACADE_DETAIL
+if (uFd2.w > 0.0 && fPi == ${PBR.CONCRETE_ROUGH}) { // cast concrete: the scan's own colour, its patches and corrugations blurred to a soft mottling, drawn large, and faint rain streaks
+	vec3 cMean = textureLod(uPA, vec3(0.5, 0.5, fPbrF), 16.0).rgb;
+	float cSoft = textureLod(uPA, vec3(vWuv / 8.7, fPbrF), 5.0).g, cRain = textureLod(uPA, vec3(vWuv / vec2(3.1, 46.0), fPbrF), 2.5).g, cK = max(cMean.g, 0.02);
+	fPA = mix(fPA, vec4(cMean * clamp(1.0 + 0.55 * (cSoft / cK - 1.0) + 0.3 * (cRain / cK - 1.0), 0.6, 1.25), 1.0), uFd2.w);
+	fPN.rg = mix(fPN.rg, vec2(0.5), 0.9 * uFd2.w);
+}
+#endif
 vec3 fCol = fPA.rgb * vTint;
 float fRough = fPN.b;
 float fMetal = 0.0;
@@ -814,13 +823,15 @@ if (fGlass > 0.5) { material.specularColor = fSpec; material.specularF90 = 1.0; 
  * @param {number} [o.grime=0]  walls (0 = clean): soot and splash at the foot, the ground floor darker, rain streaks
  *   under the cornice and dirt washed down from the sills, more on some buildings than others
  * @param {number} [o.variety=0]  each building's walls a shade lighter or darker, warmer or cooler than its neighbours'
+ * @param {number} [o.cast=0]  the rough concrete walls (PBR.CONCRETE_ROUGH) as smooth cast concrete (1), not as the scan of
+ *   patched, corrugated panels (0); three reads of small mips, on those walls only
  * @returns {object} the uniforms ({ uFd, uFd2 }), shared by both materials
  */
 export function enableFacadeDetail(mats, o = {}) {
   const ms = [mats.facade, mats.windows, mats.relief].filter(Boolean);
   const U = (mats.uniforms) || (ms[0] && ms[0].userData.uniforms);
   U.uFd.value.set(o.dimRooms ?? 0.22, o.spill ?? 0.05, o.paneVariation ?? 1, o.shades ?? 0.4);
-  U.uFd2.value.set(o.weathering ?? 1, o.grime ?? 0, o.variety ?? 0, 0);
+  U.uFd2.value.set(o.weathering ?? 1, o.grime ?? 0, o.variety ?? 0, o.cast ?? 0);
   for (const m of ms) { m.defines = { ...(m.defines || {}), FACADE_DETAIL: '' }; m.needsUpdate = true; }
   return U;
 }
@@ -930,7 +941,7 @@ export class GeoBuf {
     g.setAttribute('aGy', new THREE.BufferAttribute(cut(this.gy, n * 2), 2, false));
     if (this.hasSk) g.setAttribute('aSk', new THREE.BufferAttribute(cut(this.sk, n * 2), 2, false)); // style.massing's sky occlusion
     g.setIndex(new THREE.BufferAttribute(cut(this.idx, this.ni), 1));
-    g.computeBoundingSphere(); g.computeBoundingBox();
+    computeBounds(g);
     return g;
   }
   build(mats, name = 'buildings') {
@@ -1008,39 +1019,95 @@ export class RelBuf extends GeoBuf {
  */
 export class BuildingHeights {
   constructor(fps, res = 2) {
-    let minX = Infinity, minZ = Infinity, maxX = -Infinity, maxZ = -Infinity;
-    const list = fps.filter((f) => f && f.mh < 0.5);
-    for (const f of list) for (const p of f.outer) { minX = Math.min(minX, p[0]); maxX = Math.max(maxX, p[0]); minZ = Math.min(minZ, p[1]); maxZ = Math.max(maxZ, p[1]); }
-    if (!list.length) { minX = minZ = 0; maxX = maxZ = 1; }
+    let minX = Infinity, minZ = Infinity, maxX = -Infinity, maxZ = -Infinity, points = 0, rings = 0;
+    const list = fps.filter((f) => f && f.mh < 0.5), n = list.length;
+    for (const f of list) {
+      for (const p of f.outer) { minX = Math.min(minX, p[0]); maxX = Math.max(maxX, p[0]); minZ = Math.min(minZ, p[1]); maxZ = Math.max(maxZ, p[1]); }
+      points += f.outer.length; rings += 1 + f.holes.length; for (const h of f.holes) points += h.length;
+    }
+    if (!n) { minX = minZ = 0; maxX = maxZ = 1; }
     // Keep exactly the same two-metre cells and decimetre heights, allocating
     // only where a footprint covers a cell. A long drive can leave most of
     // the rectangular bounds empty between the outlying districts.
-    const R = this.R = new PagedRaster(minX - 2, minZ - 2, maxX + 2, maxZ + 2, res,
+    const R = new PagedRaster(minX - 2, minZ - 2, maxX + 2, maxZ + 2, res,
       { page: 32, type: Int16Array, init: -32768, keep: () => false });
-    this.B = 24; this.cells = new Map(); this.list = list;
-    list.forEach((f, k) => {
-      f.top = f.base + f.h;
-      R.fillPolygon([f.outer, ...f.holes], Math.round(f.top * 10), 'max', true);
-      const b = ringBounds(f.outer); f.bb = b;
-      for (let j = Math.floor(b.minZ / this.B); j <= Math.floor(b.maxZ / this.B); j++) for (let i = Math.floor(b.minX / this.B); i <= Math.floor(b.maxX / this.B); i++) {
-        const key = i * 65536 + j; let a = this.cells.get(key); if (!a) this.cells.set(key, (a = [])); a.push(k);
-      }
+    // the footprints as numbers (as objects a large map's held 36 MB): P x, z of every ring's points, ring k at at[k] ..
+    // at[k + 1] - 1, footprint i's rings (outer, holes) of[i] .. of[i + 1] - 1, its box and top
+    const P = this.P = new Float64Array(2 * points), at = this.at = new Uint32Array(rings + 1), of = this.of = new Uint32Array(n + 1);
+    const box = this.box = new Float64Array(4 * n), tops = this.tops = new Float64Array(n);
+    points = rings = 0;
+    list.forEach((f, i) => {
+      tops[i] = f.base + f.h;
+      R.fillPolygon([f.outer, ...f.holes], Math.round(tops[i] * 10), 'max', true);
+      const b = ringBounds(f.outer); box[4 * i] = b.minX; box[4 * i + 1] = b.minZ; box[4 * i + 2] = b.maxX; box[4 * i + 3] = b.maxZ;
+      for (const r of [f.outer, ...f.holes]) { for (const p of r) { P[2 * points] = p[0]; P[2 * points++ + 1] = p[1]; } at[++rings] = points; }
+      of[i + 1] = rings;
     });
+    // the footprints whose boxes touch each B m square: ids[cells[q]] .. ids[cells[q + 1] - 1]
+    const B = this.B = 24, i0 = this.i0 = Math.floor(minX / B), k0 = this.k0 = Math.floor(minZ / B), nx = this.nx = Math.floor(maxX / B) - i0 + 1, nz = this.nz = Math.floor(maxZ / B) - k0 + 1;
+    const cells = this.cells = new Uint32Array(nx * nz + 1);
+    const each = (fn) => { for (let f = 0; f < n; f++) for (let k = Math.floor(box[4 * f + 1] / B); k <= Math.floor(box[4 * f + 3] / B); k++) for (let i = Math.floor(box[4 * f] / B); i <= Math.floor(box[4 * f + 2] / B); i++) fn((k - k0) * nx + i - i0, f); };
+    each((q) => { cells[q + 1]++; });
+    for (let q = 0; q < nx * nz; q++) cells[q + 1] += cells[q];
+    const ids = this.ids = new Uint32Array(cells[nx * nz]), next = cells.slice();
+    each((q, f) => { ids[next[q]++] = f; });
+    this._pack(R);
+  }
+  /** The raster's pages packed (one holds a few buildings' heights): each cell a 1, 2, 4, 8 or 16-bit number into its page's list of heights. */
+  _pack(R) {
+    const { pages, pw, sw, minX, minZ, res, w, h } = R, bits = new Uint8Array(pages.length), at = new Uint32Array(pages.length), list = new Uint32Array(pages.length), V = [], seen = new Map();
+    let bytes = 0;
+    pages.forEach((a, j) => {
+      if (!a) return;
+      seen.clear(); list[j] = V.length; at[j] = bytes;
+      for (let c = 0, last = NaN; c < a.length; c++) if (a[c] !== last) { last = a[c]; if (!seen.has(last)) { seen.set(last, seen.size); V.push(last); } }
+      const b = bits[j] = seen.size <= 2 ? 1 : seen.size <= 4 ? 2 : seen.size <= 16 ? 4 : seen.size <= 256 ? 8 : 16;
+      bytes += Math.ceil(a.length * b / 8);
+    });
+    const D = new Uint8Array(bytes);
+    pages.forEach((a, j) => {
+      if (!a) return;
+      const b = bits[j], o = at[j]; seen.clear();
+      for (let q = list[j]; q < V.length && seen.size < 2 ** b && !seen.has(V[q]); q++) seen.set(V[q], q - list[j]);
+      for (let c = 0, last = NaN, v = 0; c < a.length; c++) {
+        if (a[c] !== last) { last = a[c]; v = seen.get(last); }
+        if (b === 16) { D[o + 2 * c] = v & 255; D[o + 2 * c + 1] = v >> 8; } else D[o + (c * b >> 3)] |= v << (c * b & 7);
+      }
+      releaseArray(a);
+    });
+    const heights = Int16Array.from(V);
+    this.R = { minX, minZ, res, w, h, pw, sw: Int32Array.from(sw), bits, at, list, D, V: heights, bytes: D.byteLength + heights.byteLength + 9 * pages.length };
   }
   top(x, z) {
     const R = this.R, i = Math.floor((x - R.minX) / R.res), k = Math.floor((z - R.minZ) / R.res);
     if (i < 0 || k < 0 || i >= R.w || k >= R.h) return -Infinity;
-    const v = R.cell(i, k, -32768);
+    const p = i >> 5, j = (k >> 5) * R.pw + p, b = R.bits[j];
+    if (!b) return -Infinity;
+    const c = (k & 31) * R.sw[p] + (i & 31), o = R.at[j], v = R.V[R.list[j] + (b === 16 ? R.D[o + 2 * c] | R.D[o + 2 * c + 1] << 8 : R.D[o + (c * b >> 3)] >> (c * b & 7) & (1 << b) - 1)];
     return v === -32768 ? -Infinity : v / 10;
   }
   exactTop(x, z) {
-    const a = this.cells.get(Math.floor(x / this.B) * 65536 + Math.floor(z / this.B));
+    const i = Math.floor(x / this.B) - this.i0, k = Math.floor(z / this.B) - this.k0, { cells, ids, box, tops } = this;
     let t = -Infinity;
-    if (a) for (const k of a) {
-      const f = this.list[k], b = f.bb;
-      if (f.top > t && x >= b.minX && x <= b.maxX && z >= b.minZ && z <= b.maxZ && pointInPoly(x, z, f.outer, f.holes)) t = f.top;
+    if (!(i >= 0 && k >= 0 && i < this.nx && k < this.nz)) return t;
+    for (let q = cells[k * this.nx + i], e = cells[k * this.nx + i + 1]; q < e; q++) {
+      const f = ids[q], o = 4 * f;
+      if (tops[f] > t && x >= box[o] && x <= box[o + 2] && z >= box[o + 1] && z <= box[o + 3] && this._in(f, x, z)) t = tops[f];
     }
     return t;
+  }
+  /** geom.js pointInPoly (the same arithmetic) of footprint f. */
+  _in(f, x, z) {
+    const { P, at, of } = this;
+    for (let r = of[f]; r < of[f + 1]; r++) {
+      let inside = false;
+      for (let i = at[r], e = at[r + 1], j = e - 1; i < e; j = i++) {
+        const xi = P[2 * i], zi = P[2 * i + 1], xj = P[2 * j], zj = P[2 * j + 1];
+        if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside;
+      }
+      if (inside !== (r === of[f])) return false;
+    }
+    return true;
   }
 }
 
@@ -1230,6 +1297,17 @@ export const DEFAULT_BUILDING_STYLE = {
   victorianProb: () => 0.3,
   namedRe: /building|hotel|bank|exchange|hall|church|theat|temple|club|lodge|house|cathedral|mission/i,
 };
+
+/** The height a building stands at: the lowest ground along its outline, so no wall ends above a falling street. */
+export function footing(ring, groundAt) {
+  let base = Infinity;
+  for (let i = 0; i < ring.length; i++) {
+    const a = ring[i], e = ring[(i + 1) % ring.length];
+    const n = Math.max(1, Math.ceil(Math.hypot(e[0] - a[0], e[1] - a[1]) / 2.5));
+    for (let s = 0; s < n; s++) base = Math.min(base, groundAt(a[0] + ((e[0] - a[0]) * s) / n, a[1] + ((e[1] - a[1]) * s) / n));
+  }
+  return Number.isFinite(base) ? base : 0;
+}
 
 /** The style add() picks (see the header): b, h / area (footprint()), rnd = the building's seeded RNG before add() drew from it,
  * ctx = { xb, zb } (bake frame centroid), S = the builder's style. Consumes the same draws as add(). */
@@ -1428,16 +1506,7 @@ export class BuildingBuilder {
     if (area < 3) return null;
     const c = centroid(outer);
     if (mh > 0 && this.lowered && this.lowered(c[0], c[1])) mh = UNDERSIDE;
-    let base = 0;
-    if (this.groundAt) {
-      base = Infinity;
-      for (let i = 0; i < outer.length; i++) {
-        const a = outer[i], e = outer[(i + 1) % outer.length];
-        const n = Math.max(1, Math.ceil(Math.hypot(e[0] - a[0], e[1] - a[1]) / 2.5));
-        for (let s = 0; s < n; s++) base = Math.min(base, this.groundAt(a[0] + ((e[0] - a[0]) * s) / n, a[1] + ((e[1] - a[1]) * s) / n));
-      }
-      if (!Number.isFinite(base)) base = 0;
-    }
+    const base = this.groundAt ? footing(outer, this.groundAt) : 0;
     return { outer, holes, h, mh, area, c, base };
   }
 
@@ -1737,14 +1806,10 @@ export class BuildingBuilder {
   // ---------------------------------------------------------------- walls
   /** Flat wall quad (per-vertex top heights for gables). info[0] window layer, [1] storefront layer. */
   shellWall(buf, f, y0, ya, yb, u0, bw, fh, info, tint, wall = f.wall) {
-    const nb = f.L / bw;
-    const p = (s, y) => [f.ax + f.dx * s, y, f.az + f.dz * s];
-    const n = [f.ox, 0, f.oz];
+    const nb = f.L / bw, xa = f.ax + f.dx * 0, za = f.az + f.dz * 0, xb = f.ax + f.dx * f.L, zb = f.az + f.dz * f.L, ua = u0 + f.uDir0 * nb, ub = u0 + f.uDir1 * nb;
     buf.wall = wall || null;
-    const k0 = buf.v(...p(0, y0), ...n, u0 + f.uDir0 * nb, y0 / fh, info, tint);
-    const k1 = buf.v(...p(f.L, y0), ...n, u0 + f.uDir1 * nb, y0 / fh, info, tint);
-    const k2 = buf.v(...p(f.L, yb), ...n, u0 + f.uDir1 * nb, yb / fh, info, tint);
-    const k3 = buf.v(...p(0, ya), ...n, u0 + f.uDir0 * nb, ya / fh, info, tint);
+    const k0 = buf.v(xa, y0, za, f.ox, 0, f.oz, ua, y0 / fh, info, tint), k1 = buf.v(xb, y0, zb, f.ox, 0, f.oz, ub, y0 / fh, info, tint);
+    const k2 = buf.v(xb, yb, zb, f.ox, 0, f.oz, ub, yb / fh, info, tint), k3 = buf.v(xa, ya, za, f.ox, 0, f.oz, ua, ya / fh, info, tint);
     buf.wall = null;
     buf.quad(k0, k1, k2, k3);
   }
@@ -1770,14 +1835,13 @@ export class BuildingBuilder {
     }
     if (!slices && o.split == null) { this.shellWall(buf, f, y0, ya, yb, u0, bw, fh, info, tint); return; }
     if (!slices) slices = [[0, L, 0]];
-    const n = [f.ox, 0, f.oz];
     const U = (s) => u0 + (f.uDir0 * (L - s) + f.uDir1 * s) / bw;
-    const rect = (sa, sb, yA, tA, tB, inf, tn, wall) => {
+    const rect = (sa, sb, yA, tA, tB, inf, tn, wall) => { // (no arrays: a wall has a slice every 5 m)
       if (Math.min(tA, tB) - yA < 0.02) return;
       buf.wall = wall || null;
-      const P = (s, y) => [f.ax + f.dx * s, y, f.az + f.dz * s];
-      const k0 = buf.v(...P(sa, yA), ...n, U(sa), yA / fh, inf, tn), k1 = buf.v(...P(sb, yA), ...n, U(sb), yA / fh, inf, tn);
-      const k2 = buf.v(...P(sb, tB), ...n, U(sb), tB / fh, inf, tn), k3 = buf.v(...P(sa, tA), ...n, U(sa), tA / fh, inf, tn);
+      const xa = f.ax + f.dx * sa, za = f.az + f.dz * sa, xb = f.ax + f.dx * sb, zb = f.az + f.dz * sb, ua = U(sa), ub = U(sb);
+      const k0 = buf.v(xa, yA, za, f.ox, 0, f.oz, ua, yA / fh, inf, tn), k1 = buf.v(xb, yA, zb, f.ox, 0, f.oz, ub, yA / fh, inf, tn);
+      const k2 = buf.v(xb, tB, zb, f.ox, 0, f.oz, ub, tB / fh, inf, tn), k3 = buf.v(xa, tA, za, f.ox, 0, f.oz, ua, tA / fh, inf, tn);
       buf.wall = null;
       buf.quad(k0, k1, k2, k3);
     };

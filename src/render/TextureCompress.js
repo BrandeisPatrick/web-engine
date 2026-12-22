@@ -9,9 +9,9 @@
 //   markCompressible(texture, kind)   kind: 'rgb' (alpha unused) | 'rgba' | 'rg' (two data channels, normal xy) | 'r'
 //                                     the owner says what the channels mean; nothing happens until compressTextures
 //   markMaterialMaps(root)            the maps of every material under a loaded model or kit, kinds by slot
-//   compressTextures(renderer)        -> Promise<stats>: encodes every texture marked so far (in place), when
-//                                     TextureCompress.options.enabled; a game awaits it under its loading screen
-//                                     (the city demos: a load job before Engine.warmUp)
+//   compressTextures(renderer, { only })  -> Promise<stats>: encodes every texture marked so far (in place; only: these of
+//                                     them, or 'images': those from image files), when TextureCompress.options.enabled; a
+//                                     game awaits it under its loading screen (the city demos: before Engine.warmUp)
 //   compressTexture(renderer, texture, kind, { keep })  one texture now; keep: the blocks stay on the CPU (tests)
 //   compressFormats(renderer)         -> { family, exposed, reason }: what this browser can sample compressed
 //   TextureCompress.options / .stats / .configure(o)
@@ -40,25 +40,34 @@
 // converted together when all of them are marked; one left unmarked would upload nothing: mark every holder. A
 // texture compressed cannot be redrawn (a canvas painted again): mark only textures painted once, before the load ends.
 //
+// In a worker (options.worker, BC only: a phone keeps to one WebGL context): textureCompress.worker.js runs this same
+// encoder on a small context of its own, so the main thread neither uploads the texels nor waits for the blocks. It gets
+// the arrays whose pixels nobody else holds (freeAfterUpload's `own`: handed over, not copied) and copies of the images
+// that came from files; canvases and mip chains painted here stay here. The worker starts when it is configured; while it
+// is not up (or where there is none) everything is encoded here, and what it cannot do it gives back.
+//
 // options.measure (or ?texpsnr in the page URL) adds a pass per texture (level 0 of each layer): the blocks are
 // uploaded and sampled by the GPU, compared with the source, and the PSNR per channel (dB, sRGB space for colour)
 // goes into stats.textures[i].psnr: the encoder's error as the hardware decodes it.
 import * as THREE from 'three';
 import { releaseArray } from '../core/arrays.js';
+import { workerPool } from '../core/WorkerPool.js';
 
-/** Options (configure before the textures are marked) and the last compressTextures statistics. */
+/** Options (configure before the textures are marked) and what compressTextures has done so far. */
 export const TextureCompress = {
   options: {
     enabled: false,     // markCompressible queues textures only when true (a game turns it on, e.g. a tier's textures.compress)
     /** @type {'auto'|'bc'|'etc'} */
     family: 'auto',     // 'etc' forces the phone formats where exposed, 'bc' the desktop ones
     measure: false,     // PSNR per texture (an extra GPU pass each; ?texpsnr in the URL turns it on)
-    log: true,          // one console line per compressTextures call
+    log: true,          // one console line at the last compressTextures call
+    early: true,        // false: the calls made before the load's last one (`more`) leave all to it
+    worker: false,      // a worker with a WebGL context of its own encodes what can be handed to it (header "In a worker")
   },
   /** @type {CompressStats|null} */
   stats: null,
   /** @param {Partial<typeof TextureCompress.options>} o */
-  configure(o = {}) { Object.assign(this.options, o); return this; },
+  configure(o = {}) { Object.assign(this.options, o); encoder(); return this; },
 };
 
 /**
@@ -84,7 +93,7 @@ export const TextureCompress = {
  * @property {number} beforeMB
  * @property {number} afterMB
  * @property {number} ms
- * @property {number} fences  GPU readbacks (one gl.fenceSync each, three's readRenderTargetPixelsAsync)
+ * @property {number} fences  GPU readbacks (one gl.fenceSync each)
  */
 
 let fences = 0; // readbacks issued, for CompressStats.fences
@@ -514,10 +523,36 @@ function encoderMaterial(k, family, kind) {
 }
 
 /**
+ * The bound RGBA32UI target's pixels, once the GPU is done with them. (three's readRenderTargetPixelsAsync asks the
+ * driver first whether it can read the format, and that question waits for all the uploads before it.)
+ */
+async function readBlocks(gl, w, h) {
+  const out = new Uint32Array(w * h * 4), buf = gl.createBuffer();
+  gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buf);
+  gl.bufferData(gl.PIXEL_PACK_BUFFER, out.byteLength, gl.STREAM_READ);
+  gl.readPixels(0, 0, w, h, gl.RGBA_INTEGER, gl.UNSIGNED_INT, 0);
+  gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+  const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+  gl.flush();
+  for (;;) {
+    await new Promise((r) => setTimeout(r, 4));
+    const s = gl.clientWaitSync(sync, gl.SYNC_FLUSH_COMMANDS_BIT, 0);
+    if (s === gl.WAIT_FAILED) throw new Error('no readback');
+    if (s !== gl.TIMEOUT_EXPIRED) break;
+  }
+  gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buf);
+  gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, out);
+  gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+  gl.deleteBuffer(buf); gl.deleteSync(sync);
+  return out;
+}
+
+/**
  * Draw every level of one 2D source into an RGBA32UI target (the levels stacked from row 0) and start its readback.
  * -> { promise of the Uint32Array, rows: [{ y, bw, bh }] per level, width }
  */
 function encodeLevels(renderer, k, mat, src, w, h, levels, bytes, srgb, rt) {
+  const prevTarget = renderer.getRenderTarget(), prevClear = renderer.autoClear; // (put back at once: other textures are encoded meanwhile)
   const pair = bytes === 8 ? 2 : 1, rows = [];
   let y = 0;
   for (let l = 0; l < levels; l++) {
@@ -531,6 +566,7 @@ function encodeLevels(renderer, k, mat, src, w, h, levels, bytes, srgb, rt) {
   }
   const T = rt.target, u = mat.uniforms;
   k.mesh.material = mat;
+  renderer.autoClear = false;
   u.uSrc.value = src; u.uSrgb.value = srgb;
   for (let l = 0; l < levels; l++) {
     const { y: y0, bw, bh } = rows[l];
@@ -539,8 +575,9 @@ function encodeLevels(renderer, k, mat, src, w, h, levels, bytes, srgb, rt) {
     renderer.setRenderTarget(T);
     renderer.render(k.scene, k.camera);
   }
-  const promise = renderer.readRenderTargetPixelsAsync(T, 0, 0, W, H, new Uint32Array(W * H * 4));
+  const promise = readBlocks(renderer.getContext(), W, H);
   fences++;
+  renderer.setRenderTarget(prevTarget); renderer.autoClear = prevClear;
   return { promise, rows, width: W };
 }
 
@@ -563,10 +600,14 @@ async function measure(renderer, k, src, data, w, h, format, colorSpace, mask) {
   const u = k.err.uniforms;
   u.uSrc.value = src; u.uDec.value = dec; u.uSize.value.set(w, h); u.uSrgb.value = colorSpace === THREE.SRGBColorSpace;
   k.mesh.material = k.err;
+  const prevTarget = renderer.getRenderTarget(), prevClear = renderer.autoClear;
+  renderer.autoClear = false;
   renderer.setRenderTarget(T);
   renderer.render(k.scene, k.camera);
   fences++;
-  const e = await renderer.readRenderTargetPixelsAsync(T, 0, 0, bw, bh, new Float32Array(bw * bh * 4));
+  const read = renderer.readRenderTargetPixelsAsync(T, 0, 0, bw, bh, new Float32Array(bw * bh * 4));
+  renderer.setRenderTarget(prevTarget); renderer.autoClear = prevClear;
+  const e = await read;
   T.dispose(); dec.dispose();
   const s = [0, 0, 0, 0];
   for (let i = 0; i < e.length; i += 4) for (let c = 0; c < 4; c++) s[c] += e[i + c];
@@ -574,6 +615,7 @@ async function measure(renderer, k, src, data, w, h, format, colorSpace, mask) {
 }
 
 const MASK = { rgb: [1, 1, 1, 0], rgba: [1, 1, 1, 1], rg: [1, 1, 0, 0], r: [1, 0, 0, 0] };
+const AT_ONCE = 6; // textures on their way at most (compressTextures)
 const mb = (b) => Math.round(b / 1048576 * 100) / 100;
 function levelCount(tex, w, h) {
   if (tex.mipmaps && tex.mipmaps.length) return tex.mipmaps.length;
@@ -592,29 +634,44 @@ function levelCount(tex, w, h) {
  * @returns {Promise<CompressedEntry|string>}
  */
 export async function compressTexture(renderer, tex, kind, { family, keep = false, measure: meas = TextureCompress.options.measure, shared = [] } = {}) {
+  const t0 = performance.now(), p = planTexture(renderer, tex, kind, family);
+  if (typeof p === 'string') return p;
+  const { mips, psnr } = await encodeTexture(renderer, tex, p, meas);
+  return finishTexture(renderer, tex, p, mips, { keep, shared, psnr, t0 });
+}
+
+/** @typedef {{ family: string, kind: string, F: { format: any, bytes: number, ext: string, name: string }, w: number, h: number, layers: number, array: boolean, levels: number }} Plan */
+/** How `tex` will be encoded, or why it cannot be. @returns {Plan|string} */
+export function planTexture(renderer, tex, kind, family) {
   family = family === undefined ? compressFormats(renderer).family : family;
   if (!family) return 'no compressed format';
   const F = FORMATS[family][kind];
   if (!F) return `kind '${kind}'`;
   if (!renderer.extensions.get(F.ext)) return `${F.name} not exposed`;
   if (tex.isCompressedTexture || tex.isRenderTargetTexture) return 'not a plain texture';
-  const t0 = performance.now(), k = kit(renderer), mat = encoderMaterial(k, family, kind), name = texName(tex);
   const array = !!tex.isDataArrayTexture, img = /** @type {any} */ (tex.image) || {};
   const w = img.width || img.videoWidth || 0, h = img.height || img.videoHeight || 0, layers = array ? img.depth : 1;
   if (!w || !h || w % 4 || h % 4) return `size ${w}x${h} (multiples of 4 only)`;
   if (tex.type !== THREE.UnsignedByteType || tex.format !== THREE.RGBAFormat) return 'not RGBA8';
   if (array && !img.data) return 'array without its CPU data (uploaded and freed)';
-  const srgb = tex.colorSpace === THREE.SRGBColorSpace, levels = levelCount(tex, w, h);
+  return { family, kind, F, w, h, layers, array, levels: levelCount(tex, w, h) };
+}
+
+/**
+ * The blocks of `tex` by Plan p, level by level (each level's layers one after the other), and its PSNR with `meas`.
+ * @returns {Promise<{ mips: { data: Uint8Array, width: number, height: number }[], psnr: number[]|null }>}
+ */
+export async function encodeTexture(renderer, tex, p, meas = false) {
+  const { F, w, h, layers, levels, kind } = p, k = kit(renderer), mat = encoderMaterial(k, p.family, kind), srgb = tex.colorSpace === THREE.SRGBColorSpace;
   const mips = [];
   for (let l = 0; l < levels; l++) {
     const lw = Math.max(1, w >> l), lh = Math.max(1, h >> l);
     mips.push({ data: new Uint8Array(Math.ceil(lw / 4) * Math.ceil(lh / 4) * F.bytes * layers), width: lw, height: lh });
   }
-  const prevTarget = renderer.getRenderTarget(), prevClear = renderer.autoClear, rt = { target: null };
-  renderer.autoClear = false;
+  const rt = { target: null };
   let psnr = null, scratch = null;
   try {
-    if (!array) {
+    if (!p.array) {
       renderer.initTexture(tex); // uploads it (and its mips) if it was not yet
       const enc = encodeLevels(renderer, k, mat, tex, w, h, levels, F.bytes, srgb, rt);
       scatter(await enc.promise, enc, F.bytes, mips, 0);
@@ -625,7 +682,7 @@ export async function compressTexture(renderer, tex, kind, { family, keep = fals
       Object.assign(scratch, { colorSpace: tex.colorSpace, generateMipmaps: levels > 1, minFilter: levels > 1 ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter, magFilter: THREE.LinearFilter });
       const n = w * h * 4, sums = [], reads = [];
       for (let l = 0; l < layers; l++) {
-        scratch.image.data = img.data.subarray(l * n, (l + 1) * n); scratch.needsUpdate = true;
+        scratch.image.data = tex.image.data.subarray(l * n, (l + 1) * n); scratch.needsUpdate = true;
         renderer.initTexture(scratch);
         const enc = encodeLevels(renderer, k, mat, scratch, w, h, levels, F.bytes, srgb, rt);
         if (!meas) { // up to four layers' readbacks in flight
@@ -639,14 +696,19 @@ export async function compressTexture(renderer, tex, kind, { family, keep = fals
       }
       await Promise.all(reads);
       // the layers' PSNR from their mean squared error
-      if (meas) psnr = sums[0].map((_, c) => Math.round(10 * -10 * Math.log10(sums.reduce((s, p) => s + Math.pow(10, -p[c] / 10), 0) / layers)) / 10);
+      if (meas) psnr = sums[0].map((_, c) => Math.round(10 * -10 * Math.log10(sums.reduce((s, q) => s + Math.pow(10, -q[c] / 10), 0) / layers)) / 10);
     }
   } finally {
-    renderer.setRenderTarget(prevTarget); renderer.autoClear = prevClear;
     if (rt.target) rt.target.dispose();
     if (scratch) { scratch.image.data = null; scratch.dispose(); }
   }
+  return { mips, psnr };
+}
+
+/** `tex` and `shared` become the compressed texture of these blocks, on the GPU at once -> its CompressedEntry (ms: since t0). */
+function finishTexture(renderer, tex, { F, kind, w, h, layers, array, levels }, mips, { keep = false, shared = [], psnr = null, t0 = 0, ms = Math.round(performance.now() - t0) }) {
   if (renderer.getContext().isContextLost()) return 'context lost';
+  const name = texName(tex);
   // the texture, and the others that share its source (GLTFLoader's clones), become compressed and are uploaded now
   // (under the loading screen, not at their first draw); then the blocks' CPU copy goes unless `keep`
   for (const t of [tex, ...shared]) { becomeCompressed(t, F.format, mips, array ? layers : 0); renderer.initTexture(t); }
@@ -657,7 +719,7 @@ export async function compressTexture(renderer, tex, kind, { family, keep = fals
   const before = w * h * 4 * layers * mips.reduce((s, m) => s + (m.width * m.height) / (w * h), 0);
   const after = mips.reduce((s, m) => s + Math.ceil(m.width / 4) * Math.ceil(m.height / 4) * F.bytes * layers, 0);
   /** @type {CompressedEntry} */
-  const entry = { name, kind, format: F.name, width: w, height: h, layers, levels, beforeMB: mb(before), afterMB: mb(after), ms: Math.round(performance.now() - t0) };
+  const entry = { name, kind, format: F.name, width: w, height: h, layers, levels, beforeMB: mb(before), afterMB: mb(after), ms };
   if (psnr) entry.psnr = psnr;
   return entry;
 }
@@ -686,35 +748,121 @@ function becomeCompressed(tex, format, mips, depth) {
   t.needsUpdate = true;
 }
 
+// ------------------------------------------------------------------ in a worker (header "In a worker")
+let pool = null;
+/** The worker, started the first time the options ask for it (null: none here). */
+function encoder() {
+  const o = TextureCompress.options;
+  if (!pool && o.enabled && o.worker && o.family !== 'etc' && typeof OffscreenCanvas !== 'undefined') {
+    pool = workerPool(() => new Worker(new URL('./textureCompress.worker.js', import.meta.url), { type: 'module' }), 1, { ahead: true, timeout: 120000 });
+  }
+  return pool && o.worker ? pool : null;
+}
+const isImage = (tex) => { const i = /** @type {any} */ (tex.image); return (typeof ImageBitmap !== 'undefined' && i instanceof ImageBitmap) || (typeof HTMLImageElement !== 'undefined' && i instanceof HTMLImageElement); };
+
+/**
+ * One message to the worker for `list` ({ q: { tex, ... }, p: Plan }) -> per item { mips, ms }, or null: not done. An
+ * array's pixels go with it and come back with a failure; an image is copied, turned as its upload would turn it.
+ */
+async function encodeAway(list) {
+  const items = await Promise.all(list.map(async ({ q: { tex }, p }) => {
+    const { colorSpace, minFilter, generateMipmaps } = tex, o = { kind: p.kind, colorSpace, minFilter, generateMipmaps, width: p.w, height: p.h };
+    if (p.array) return { ...o, layers: p.layers, data: tex.image.data };
+    const element = !(tex.image instanceof ImageBitmap); // (an upload does not turn a bitmap)
+    return { ...o, bitmap: await createImageBitmap(tex.image, { colorSpaceConversion: 'none', premultiplyAlpha: 'none', ...(element && tex.flipY ? { imageOrientation: 'flipY' } : {}) }) };
+  }));
+  const { done } = await pool.run({ items }, items.map((o) => (o.data ? o.data.buffer : o.bitmap)));
+  return done.map((r, i) => {
+    if (r.mips) return r;
+    if (r.data) list[i].q.tex.image.data = r.data;
+    return null;
+  });
+}
+
+let last = null; // the last call's work
+
+/**
+ * run(item) for every item of the list, the next one while the last ones are still on their way (their blocks' way back
+ * is a wait of 5 ms and more each), as long as they and it hold no more texels than the biggest one alone does.
+ * @template T
+ * @param {T[]} list @param {(item: T) => number} texels @param {(item: T, i: number) => Promise<any>} run (never rejects)
+ */
+export async function overlapped(list, texels, run) {
+  const most = Math.max(...list.map(texels)), open = new Set();
+  let held = 0;
+  for (const [i, q] of list.entries()) {
+    const size = texels(q);
+    while (open.size && (held + size > most || open.size >= AT_ONCE)) await Promise.race(open);
+    held += size;
+    const one = run(q, i).then(() => { held -= size; open.delete(one); });
+    open.add(one);
+  }
+  await Promise.all(open);
+}
+
 /**
  * Encode every texture marked since the last call (markCompressible), in place, when TextureCompress.options.enabled.
- * Resolves to (and keeps in TextureCompress.stats) what was done: per texture its format, sizes, MB before and after,
- * time (and PSNR with options.measure); textures left as they were in `skipped`. Never throws.
+ * Resolves to (and keeps in TextureCompress.stats) what has been done so far: per texture its format, sizes, MB before
+ * and after, time (and PSNR with options.measure); textures left as they were in `skipped`. Never throws.
+ * Calls do their work one after the other. `only`: these of the marked ones now, the rest at a later call: for what is
+ * ready early in a load, encoded while it goes on with other things. 'images': those from image files, which nobody
+ * paints again (once nothing clones or marks one of their sources any more). `more`: another call follows (with `only`
+ * one does); the last one ends the worker and writes the console line.
  * @param {THREE.WebGLRenderer} renderer
+ * @param {{ only?: THREE.Texture[] | 'images' | null, more?: boolean }} [o]
  * @returns {Promise<CompressStats>}
  */
-export async function compressTextures(renderer) {
+export function compressTextures(renderer, { only = null, more = !!only } = {}) {
+  if (more && !TextureCompress.options.early) only = []; // (nothing now)
+  // one entry per source: textures that share one (clone()) are converted together, as the first one's kind
+  const bySource = new Map(), wanted = Array.isArray(only) && new Set(only.map((t) => t.source));
+  for (const [tex, kind] of pending) {
+    if (wanted ? !wanted.has(tex.source) : only && !isImage(tex)) continue;
+    const g = bySource.get(tex.source); if (g) g.shared.push(tex); else bySource.set(tex.source, { tex, kind, shared: [] });
+    pending.delete(tex);
+  }
+  const before = last, run = (async () => {
+    await before;
+    const st = await encodeAll(renderer, [...bySource.values()], !more);
+    if (!more && pool) pool.close(); // (the load is over: what is marked later is encoded here)
+    return st;
+  })();
+  last = run;
+  return run;
+}
+
+/** compressTextures of `list` ({ tex, kind, shared }), added to the statistics; log: the console line. */
+async function encodeAll(renderer, list, log) {
   const o = TextureCompress.options, t0 = performance.now(), f0 = fences;
   if (typeof location !== 'undefined' && /[?&]texpsnr\b/.test(location.search)) o.measure = true;
   const { family, exposed, reason } = renderer ? compressFormats(renderer) : { family: null, exposed: [], reason: 'no renderer' };
   /** @type {CompressStats} */
-  const st = TextureCompress.stats = { family, exposed, textures: [], skipped: [], beforeMB: 0, afterMB: 0, ms: 0, fences: 0 };
-  // one entry per source: textures that share one (clone()) are converted together, as the first one's kind
-  const bySource = new Map();
-  for (const [tex, kind] of pending) { const g = bySource.get(tex.source); if (g) g.shared.push(tex); else bySource.set(tex.source, { tex, kind, shared: [] }); }
-  pending.clear();
+  const st = TextureCompress.stats = TextureCompress.stats || { family, exposed, textures: [], skipped: [], beforeMB: 0, afterMB: 0, ms: 0, fences: 0 };
   if (!o.enabled) return st;
-  for (const { tex, kind, shared } of bySource.values()) {
-    const name = texName(tex);
-    if (!family) { st.skipped.push({ texture: name, why: reason }); continue; }
-    try {
-      const r = await compressTexture(renderer, tex, /** @type {any} */ (kind), { family, shared });
-      if (typeof r === 'string') st.skipped.push({ texture: name, why: r });
-      else { st.textures.push(r); st.beforeMB += r.beforeMB; st.afterMB += r.afterMB; }
-    } catch (e) { st.skipped.push({ texture: name, why: e && e.message ? e.message : String(e) }); }
+  const done = [], here = [], sent = [], away = family === 'bc' && !o.measure ? encoder() : null;
+  for (const [i, q] of list.entries()) {
+    const p = family ? planTexture(renderer, q.tex, /** @type {any} */ (q.kind), family) : reason;
+    if (typeof p === 'string') { done[i] = { texture: texName(q.tex), why: p }; continue; }
+    (away && away.ready && (p.array ? q.tex.userData.ownPixels : isImage(q.tex)) ? sent : here).push({ q, p, i });
   }
-  st.beforeMB = mb(st.beforeMB * 1048576); st.afterMB = mb(st.afterMB * 1048576); st.ms = Math.round(performance.now() - t0); st.fences = fences - f0;
-  if (o.log && (st.textures.length || st.skipped.length)) {
+  if (sent.length) {
+    const back = await encodeAway(sent).catch((e) => { console.warn(`[TextureCompress] no worker (${e && e.message ? e.message : e})`); return []; });
+    sent.forEach((s, n) => {
+      const r = back[n];
+      if (r) done[s.i] = finishTexture(renderer, s.q.tex, s.p, r.mips, { shared: s.q.shared, ms: r.ms });
+      else if (s.p.array && !s.q.tex.image.data.length) done[s.i] = 'its pixels were lost with the worker';
+      else here.push(s);
+    });
+  }
+  await overlapped(here, ({ p }) => p.w * p.h, ({ q, p, i }) => compressTexture(renderer, q.tex, /** @type {any} */ (q.kind), { family: p.family, shared: q.shared })
+    .then((r) => { done[i] = r; }, (e) => { done[i] = e && e.message ? e.message : String(e); }));
+  for (const [i, q] of list.entries()) if (typeof done[i] === 'string') done[i] = { texture: texName(q.tex), why: done[i] };
+  for (const r of done) {
+    if ('why' in r) st.skipped.push(r);
+    else { st.textures.push(r); st.beforeMB = mb((st.beforeMB + r.beforeMB) * 1048576); st.afterMB = mb((st.afterMB + r.afterMB) * 1048576); }
+  }
+  st.ms += Math.round(performance.now() - t0); st.fences += fences - f0;
+  if (o.log && log && (st.textures.length || st.skipped.length)) {
     console.info(`[TextureCompress] ${st.textures.length} textures ${family ? `to ${family.toUpperCase()}` : ''}: ${st.beforeMB} -> ${st.afterMB} MB in ${st.ms} ms${st.skipped.length ? `; left: ${st.skipped.map((s) => `${s.texture} (${s.why})`).join(', ')}` : ''}`);
     if (o.measure) for (const e of st.textures) console.info(`[TextureCompress] ${JSON.stringify(e)}`); // one line each: tools read them
   }

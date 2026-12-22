@@ -12,6 +12,7 @@
 // Run: node --import ./test/helpers/dom-shim.mjs test/road-smoothness.mjs [--city=atlanta]
 import { checkMapSmoothness, places, SMOOTH, bends } from '../tools/road-smoothness.mjs';
 import { mapCities } from './helpers/cities.mjs';
+import { onHills } from '../tools/checks/hills.mjs';
 import { ALIGN } from '../src/world/standard.js';
 import { prepareAtlanta, ATL_ROADS } from '../samples/atlanta-drive/dress.js';
 import { CHI_ROADS } from '../samples/chicago-drive/dress.js';
@@ -30,6 +31,12 @@ const LIMIT = { step: 0.01, grade: 0.05 };
  * left as mapped beside a building).
  */
 const BENDS = { main: 3, km: 1, classes: /^(motorway|trunk|primary|secondary|tertiary)$/ };
+/**
+ * On a city's real hills (--terrain): the ground is drawn on a 5 m lattice, so a street that climbs across it meets its
+ * facets (1 to 2 cm, a change of grade every 5 m), and the real streets climb at 10 % onto level ones. Judged there
+ * against these: the roads, and the service ways and driveways (step in m, change of grade over SMOOTH.car m).
+ */
+const HILL_LIMIT = { step: [0.03, 0.05], grade: [0.08, 0.12] };
 /** Atlanta's cutting until its ramps' overlaps and gores are rounded (was not judged: 216 cm steps, 138 % changes of grade; then 7 cm, 10 %). */
 const CUT_LIMIT = { step: 0.05, grade: 0.1 };
 /**
@@ -62,6 +69,22 @@ const KNOWN = {
   },
 };
 
+/** The same on the hills. */
+const JOG = 'an 8 m piece of the street\'s bridge over I-285 set 45 degrees across the pieces either side of it, as mapped, on a 6 % grade';
+const FOOT = 'a street at 9 to 10 % coming onto a level one 5 m from a deck\'s end: the lattice rounds it over one cell';
+const YARD = 'a driveway climbing off a street cut into the slope, 1 m in 7';
+const DIP = (street) => `a lowest point of the Connector's floor, dug to clear ${street}: 5 to 6 % down, then as much up`;
+const HILL_KNOWN = onHills ? {
+  atlanta: {
+    step: [[8126.3, -1132.8, JOG], [8132.6, -1136.8, JOG], [388.4, 422.1, BEND],
+      [1014.7, 972.9, 'a wheel leaving the foot of Leonard Tate Street\'s deck for the ramp beside it']],
+    grade: [[2.9, -2882.6, FOOT], [-18.6, -3475.4, FOOT], [-172.7, 716.6, 'a deck coming down at 10 % onto a street that climbs at 7 %'],
+      [1075.9, 155.8, DIP('Ellis Street')], [1086.3, 151.9, DIP('Ellis Street')], [225.5, -734.2, DIP('Ted Turner Drive')], [219.7, -725.9, DIP('Ted Turner Drive')],
+      [-77.3, -2914, DIP('14th Street')], [-87.3, -2913.9, DIP('14th Street')],
+      [336, 1517.1, 'a service bridge 25 m long between two streets\' decks 1.3 m apart in height'], [23.2, -1775.9, YARD], [750.5, -2750.2, YARD]],
+  },
+} : {};
+
 let failures = 0;
 for (const k of ['info', 'log', 'warn']) if (k !== 'log') console[k] = () => {};
 const log = console.log;
@@ -74,15 +97,18 @@ for (const { city, file } of mapCities(Object.keys(CITIES))) {
   const km = (r.lines.reduce((a, l) => a + l.hP.length, 0) * SMOOTH.ds) / 1000;
   log(`${city}: ${r.lines.length} wheel tracks, ${km.toFixed(0)} km`);
   for (const kind of ['step', 'grade']) {
-    const over = places(r.bumps[kind]).filter((p) => Math.abs(p.v) > LIMIT[kind]);
-    const known = (p) => (KNOWN[city] || {})[kind]?.find(([x, z]) => Math.hypot(p.x - x, p.z - z) < 6);
+    const limit = (p) => (r.world.net.hilly ? HILL_LIMIT[kind][p.cls === 'service' ? 1 : 0] : LIMIT[kind]);
+    const all = places(r.bumps[kind]), over = all.filter((p) => Math.abs(p.v) > limit(p));
+    const known = (p) => [...((KNOWN[city] || {})[kind] || []), ...((HILL_KNOWN[city] || {})[kind] || [])].find(([x, z]) => Math.hypot(p.x - x, p.z - z) < 6);
     const loose = (p) => inCut(p) && Math.abs(p.v) <= CUT_LIMIT[kind], cut = over.filter((p) => !known(p) && loose(p)), kept = over.filter(known), bad = over.filter((p) => !known(p) && !loose(p));
     const unit = (p) => (kind === 'step' ? `${(p.v * 100).toFixed(1)} cm` : `${(p.v * 100).toFixed(1)} %`);
     for (const p of kept) log(`  known: ${unit(p)} ${p.name} at bake (${p.x}, ${p.z}): ${known(p)[2]}`);
-    for (const [x, z, why] of (KNOWN[city] || {})[kind] || []) if (!kept.some((p) => Math.hypot(p.x - x, p.z - z) < 6)) log(`  no longer found (take it out of KNOWN): ${kind} at (${x}, ${z}): ${why}`);
+    for (const [x, z, why] of ((onHills ? HILL_KNOWN : KNOWN)[city] || {})[kind] || []) if (!kept.some((p) => Math.hypot(p.x - x, p.z - z) < 6)) log(`  no longer found (take it out of KNOWN): ${kind} at (${x}, ${z}): ${why}`);
     if (cut.length) log(`  in the cutting, under ${unit({ v: CUT_LIMIT[kind] })}: ${cut.length} places, worst ${cut.slice(0, 4).map((p) => `${unit(p)} at (${p.x}, ${p.z})`).join('; ')}`);
     failures += bad.length ? 1 : 0;
-    const what = kind === 'step' ? `no step over ${LIMIT.step * 100} cm` : `no change of grade over ${LIMIT.grade * 100} % in ${SMOOTH.car} m`;
+    const most = r.world.net.hilly ? HILL_LIMIT[kind].map((v) => v * 100).join(' / ') : LIMIT[kind] * 100;
+    const what = kind === 'step' ? `no step over ${most} cm` : `no change of grade over ${most} % in ${SMOOTH.car} m`;
+    if (r.world.net.hilly) log(`      ${city}: over the flat cities' ${kind === 'step' ? `${LIMIT.step * 100} cm` : `${LIMIT.grade * 100} %`}: ${all.filter((p) => Math.abs(p.v) > LIMIT[kind]).length} places (not judged)`);
     log(`${bad.length ? 'FAIL' : 'PASS'}  ${city}: ${what} (${bad.length} places${bad.length ? ': ' + bad.slice(0, 8).map((p) => `${unit(p)} ${p.bridge ? 'deck' : 'ground'} ${p.name} at (${p.x}, ${p.z})`).join('; ') : ''})`);
   }
   const b = bends(r.world), per = ([g, G]) => `${g} ${(G.bends / G.km).toFixed(2)} (${G.km.toFixed(0)} km)`;

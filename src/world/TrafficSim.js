@@ -188,6 +188,9 @@ function offsetPolyline(pts, off) {
       const px = xs[xs.length - 1], pz = zs[zs.length - 1];
       if ((x - px) * b[0] + (z - pz) * b[1] < 0.05 && (x - px) * a[0] + (z - pz) * a[1] < 0.05) continue;
     }
+    // (and the ones before the end where it would lie behind them: a cut a few cm past a bend's vertex, seen from the
+    // outer lanes, turned a lane's last 5 cm back, and with it the turn it makes there into a U-turn)
+    if (i === n - 1) while (xs.length > 1 && (x - xs[xs.length - 1]) * a[0] + (z - zs[zs.length - 1]) * a[1] < 0.05) { xs.pop(); zs.pop(); }
     xs.push(x); zs.push(z);
   }
   if (xs.length < 2) { const e = pts[n - 1]; const bb = d[n - 2]; xs.push(e[0] - bb[1] * off); zs.push(e[1] + bb[0] * off); }
@@ -364,12 +367,13 @@ export class TrafficSim {
       };
       if (R.taper?.pts !== pts) { out.push(road); continue; }
       const { runs, lanePts, rampStart, rampEnd } = R.taper;
+      if (R.taper.hs) { road.hs = R.taper.hs; road.onDeck = true; } // (a ground ramp's path along a deck)
       if (!runs) { out.push({ ...road, lanePts, rampStart, rampEnd }); continue; }
       // Split where a full lane opens or closes. Keep the surviving
       // centres fixed by counting the unavailable strip as shoulder.
       for (const { start, end, left, right } of runs) {
         const sh = [st.sh[0] + left * st.laneW, st.sh[1] + right * st.laneW];
-        out.push({ ...road, pts: pts.slice(start, end + 1), lanePts: lanePts.slice(start, end + 1), hs: road.hs && road.hs.slice(start, end + 1),
+        out.push({ ...road, ...(rampStart && !start && { rampStart }), ...(rampEnd && end === pts.length - 1 && { rampEnd }), pts: pts.slice(start, end + 1), lanePts: lanePts.slice(start, end + 1), hs: road.hs && road.hs.slice(start, end + 1),
           st: { ...road.st, lanes: st.lanes - left - right, sh } });
       }
     }
@@ -475,7 +479,7 @@ export class TrafficSim {
         // The graph uses shared nodes. Offset a motorway's lane frame at
         // the join only after snapping it to the adjoining carriageway.
         const pts = [R.lanePts?.[ids[start].i] || [a.x, a.z]];
-        const hs = R.bridge && R.hs ? [P[ids[start].id].h] : null; // the deck profile (height reference for the bake)
+        const hs = (R.bridge || R.onDeck) && R.hs ? [P[ids[start].id].h] : null; // the deck profile (height reference for the bake)
         for (let q = start + 1; q < k; q++) { const i = ids[q].i, v = R.lanePts?.[i] || R.pts[i]; pts.push([v[0], v[1]]); if (hs) hs.push(R.hs[i] || 0); }
         pts.push(R.lanePts?.[ids[k].i] || [b.x, b.z]);
         if (hs) hs.push(P[ids[k].id].h);
@@ -488,7 +492,7 @@ export class TrafficSim {
         start = k;
         if (len < 0.4 || (a === b && len < 8)) continue;
         const e = {
-          id: edges.length, pts, cum, len, a, b, st, bridge: !!R.bridge, filler: !!R.filler,
+          id: edges.length, pts, cum, len, a, b, st, bridge: !!R.bridge, onDeck: !!R.onDeck, filler: !!R.filler,
           rank: RANK[st.base] ?? 1, hw: st.hw,
           v0: R.filler ? 12 : (st.link ? Math.min(17, (SPEED[st.base] || 11) * 0.8) : (SPEED[st.base] || 11)) * (R.bridge && st.base === 'motorway' ? 1.05 : 1),
           trimA, trimB, name: R.name, hs,
@@ -1072,7 +1076,7 @@ export class TrafficSim {
   _bakeLane(L) {
     const G = this.groundAt, h = L.hy, n = h.length, bridge = L.bridge;
     if (!G) { h.fill(0); return; }
-    const e = L.conn ? null : L.edge, ref = bridge && e && e.hs ? e : null;
+    const e = L.conn ? null : L.edge, ref = e && (bridge || e.onDeck) && e.hs ? e : null;
     let prev = L.conn ? laneY(this.lanes[L.src], this.lanes[L.src].len) : NaN;
     for (let k = 0; k < n; k++) {
       const s = n > 1 ? Math.min(L.len, k / L.hk) : 0;
@@ -1110,7 +1114,7 @@ export class TrafficSim {
       if (L.off || !L.hy) continue;
       for (let s = 0; s <= L.len; s += step) {
         sampleLane(L, s, P2);
-        const yb = laneY(L, s), live = groundAt(P2.x, P2.z, L.bridge ? yb : yb - 1.5);
+        const yb = laneY(L, s), live = groundAt(P2.x, P2.z, L.bridge || L.edge?.onDeck ? yb : yb - 1.5);
         if (!Number.isFinite(live)) continue;
         const e = Math.abs(yb - live);
         errs.push(e);

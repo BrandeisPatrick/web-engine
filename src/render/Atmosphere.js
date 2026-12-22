@@ -37,6 +37,7 @@ import { Sky } from 'three/addons/objects/Sky.js';
 import { Lensflare, LensflareElement } from 'three/addons/objects/Lensflare.js';
 import { clamp, smoothstep } from './noise.js';
 import { makeCloudTexture, sampleCloud, makeFlareTextures } from './skyTextures.js';
+import { CloudMap, CLOUD_GAIN } from './CloudMap.js';
 import { installCascadeShadowChunk, MAX_CASCADES } from './shadowCascade.js';
 import { installSkipUnlitChunk } from './shadowSkipUnlit.js';
 import { ShadowCache, lightAxes } from './ShadowCache.js';
@@ -129,6 +130,7 @@ function sunlightColor(el) {
 
 // ------------------------------------------------------------------ sky shader patch
 const SKY_PARS = /* glsl */`
+const vec3 CLOUD_GAIN = vec3( ${CLOUD_GAIN.map((v) => v.toFixed(2)).join(', ')} );
 uniform float skyGain;
 uniform float uDisc, uDiscCos;
 uniform vec3 uGlowCol;
@@ -142,7 +144,9 @@ uniform float uStars, uTime;
 uniform vec3 uMoonDir, uMoonCol;
 uniform vec3 uHorizonTint;
 uniform float uSkySat;
-uniform float uCloudStyle, uEnvWarm;
+uniform float uCloudStyle, uEnvWarm, uCloudMix, uCloudMid;
+uniform sampler2D tCloudMap0, tCloudMap1;
+uniform vec3 uCloudShift0, uCloudShift1;
 uniform vec3 uEnvWarmCol;
 float rsHash13( vec3 p ) { p = fract( p * 0.1031 ); p += dot( p, p.zyx + 31.32 ); return fract( ( p.x + p.y ) * p.z ); }
 vec3 rsHash33( vec3 p ) { p = fract( p * vec3( 0.1031, 0.1030, 0.0973 ) ); p += dot( p, p.yxz + 33.33 ); return fract( ( p.xxy + p.yxx ) * p.zyx ); }
@@ -150,6 +154,12 @@ float rsCloud( vec2 uv ) { return texture2D( tCloud, uv ).r * 0.65 + texture2D( 
 // 'lit' style: three octaves (the third from the detail channel) on a domain-warped position
 vec2 rsWarp( vec2 uv ) { return uv + ( vec2( texture2D( tCloud, uv * 0.43 + vec2( 0.11, 0.29 ) ).r, texture2D( tCloud, uv * 0.43 + vec2( 0.53, 0.07 ) ).r ) - 0.5 ) * 0.1; }
 float rsCloud3( vec2 q ) { return rsCloud( q ) + ( texture2D( tCloud, q * 7.3 + vec2( 0.19, 0.83 ) ).b - 0.5 ) * 0.14; }
+// 'cumulus' style: the clouds' light baked over the sky (CloudMap.js), shifted by the camera's and the wind's movement since
+vec4 rsCloudMap( sampler2D map, vec3 dir, float dy, vec3 shift ) {
+	vec2 p = dir.xz / dy * max( uCloudMid - cameraPosition.y, 60.0 ) + shift.xy;
+	vec3 b = normalize( vec3( p.x, shift.z, p.y ) );
+	return texture2D( map, vec2( atan( b.z, b.x ) * 0.15915494 + 0.5, sqrt( b.y ) ) );
+}
 `;
 
 const SKY_MAIN = /* glsl */`
@@ -221,6 +231,11 @@ const SKY_MAIN = /* glsl */`
 			float dS = smoothstep( thr, thr + 0.2, rsCloud( uv + sdir ) );
 			float lit = clamp( 1.0 - 0.7 * dS + 0.2 * ( 1.0 - d ), 0.0, 1.0 );
 			cc = uCloudAmb * ( 0.7 + 0.3 * ( 1.0 - d ) ) + uCloudSun * lit * ( 0.45 + 1.5 * fwd * ( 1.0 - 0.6 * d ) );
+		} else if ( uCloudStyle > 1.5 ) {
+			vec4 cu = rsCloudMap( tCloudMap0, direction, dy, uCloudShift0 );
+			if ( uCloudMix > 0.0 ) cu = mix( cu, rsCloudMap( tCloudMap1, direction, dy, uCloudShift1 ), uCloudMix );
+			d = cu.a;
+			cc = ( uCloudAmb * cu.g * CLOUD_GAIN.g + uCloudSun * ( cu.r * CLOUD_GAIN.r + cu.b * CLOUD_GAIN.b * ( 0.12 + 1.7 * fwd ) ) ) / max( cu.a, 0.01 );
 		} else {
 			// soft deck lit by its relief: density falling toward the sun is a face the sun reaches (self-shadowing
 			// from the density gradient), warm raking light on it, a cool shaded body, a bright rim on the thin edges
@@ -249,7 +264,7 @@ const SKY_MAIN = /* glsl */`
 		float a2 = ci * 0.5 * fade;
 		vec3 sky0 = col;
 		col = mix( col, mix( cic, sky0, ( 1.0 - exp( -t2 * 0.00002 ) ) * 0.8 ), a2 );
-		col = mix( col, mix( cc, sky0, 1.0 - exp( -t * 0.00004 ) ), a1 );
+		col = mix( col, mix( cc, sky0, 1.0 - exp( -t * ( uCloudStyle > 1.5 ? 0.000022 : 0.00004 ) ) ), a1 );
 	}
 	if ( uEnvWarm > 0.0 ) { // environment capture only (lowSunEnv): a warmer, brighter sky toward a low sun
 		float ts = clamp( dot( normalize( direction.xz + vec2( 1e-5 ) ), normalize( vSunDirection.xz + vec2( 1e-5 ) ) ) * 0.5 + 0.5, 0.0, 1.0 );
@@ -276,7 +291,8 @@ function makeSkyUniforms(cloudTex) {
     uCloudSun: { value: new THREE.Color(1, 1, 1) }, uCloudAmb: { value: new THREE.Color(0.3, 0.3, 0.35) },
     uStars: { value: 0 }, uTime: { value: 0 },
     uHorizonTint: { value: new THREE.Color(0.8, 0.93, 1.15) }, uSkySat: { value: 1.3 },
-    uCloudStyle: { value: 0 }, uEnvWarm: { value: 0 }, uEnvWarmCol: { value: new THREE.Color(0, 0, 0) },
+    uCloudStyle: { value: 0 }, uCloudMix: { value: 0 }, uCloudMid: { value: 1600 },
+    tCloudMap0: { value: null }, tCloudMap1: { value: null }, uCloudShift0: { value: new THREE.Vector3(0, 0, 1600) }, uCloudShift1: { value: new THREE.Vector3(0, 0, 1600) }, uEnvWarm: { value: 0 }, uEnvWarmCol: { value: new THREE.Color(0, 0, 0) },
     uMoonDir: { value: new THREE.Vector3(0, 1, 0) }, uMoonCol: { value: new THREE.Color(1.6, 1.55, 1.45) },
   };
 }
@@ -312,6 +328,10 @@ export const DEFAULT_FLARE = [
  * `elevation` degrees, warm (`color`, linear), at up to `intensity`, where it beats the sun and the moon. The bright
  * band of sky over the set sun then lights the scene from one side: a key direction, rim light and shadows that read,
  * instead of an even, dim sky fill. `scatter`: the post fog's forward-scatter glow toward the afterglow (fogParams).
+ * `soft` (0..1, default 0 = off): for a clock that runs. The light stops at `elevation` on its way down instead of
+ * jumping back up to it when the afterglow takes over (a jump that lights at once what a tower had in its shade), its
+ * colour goes over to the afterglow's gradually, and the shadows fade by up to `soft`: the glow is wide, a far tower's
+ * shadow has no edge in it.
  */
 /**
  * Low-sun environment (Atmosphere option `lowSunEnv`, off by default): while the sun is lower than `below` degrees (and
@@ -321,7 +341,7 @@ export const DEFAULT_FLARE = [
  */
 export const DEFAULT_LOW_SUN_ENV = { intensity: 1.7, warm: 0.5, below: 20 };
 
-export const DEFAULT_TWILIGHT_KEY = { intensity: 1.1, elevation: 5, color: [1.0, 0.56, 0.34], fadeIn: -0.5, fadeOut: -9, scatter: 0.03 };
+export const DEFAULT_TWILIGHT_KEY = { intensity: 1.1, elevation: 5, color: [1.0, 0.56, 0.34], fadeIn: -0.5, fadeOut: -9, scatter: 0.03, soft: 0 };
 
 const DEFAULT_SHADOWS = {
   cascades: 2,            // 2 = near + far cascade (needs the chunk patch), 3 / 4 add middle cascades, 1 = a single map
@@ -379,9 +399,14 @@ const DEFAULT_SHADOWS = {
  * @property {number[]} [cloudWind]  [x, z] m/s at cloud height
  * @property {number} [shadowNearHalf]  legacy: shadows.near
  * @property {boolean|object} [twilightKey]  opt-in warm key light from the afterglow around sunset: true or
- *   { intensity, elevation (deg), color, fadeIn, fadeOut (deg of sun elevation), scatter } (DEFAULT_TWILIGHT_KEY); off by default
+ *   { intensity, elevation (deg), color, fadeIn, fadeOut (deg of sun elevation), scatter, soft } (DEFAULT_TWILIGHT_KEY); off by default
  * @property {string} [cloudStyle='classic']  'lit': soft cloud deck shaded by its relief toward the sun, with warm
- *   undersides, a rim near the sun, a domain warp and a third octave; 'classic': the original two-octave puffs
+ *   undersides, a rim near the sun, a domain warp and a third octave; 'cumulus': clouds with depth, flat bases and
+ *   lit billows, marched into a map of the sky a few columns a frame (CloudMap.js; one texture read a pixel);
+ *   'classic': the original two-octave puffs
+ * @property {{ width?: number, height?: number, steps?: number, lights?: number, slices?: number, fade?: number }} [cloudMap]
+ *   'cumulus': the map's size, the march's steps, the frames a bake is spread over (CloudMap.js); setClouds({ base,
+ *   deep, tile }) sets the layer's height, depth and the pattern's size (m)
  * @property {boolean|object} [lowSunEnv]  opt-in brighter, warmer environment light at low sun: true or
  *   { intensity (environmentIntensity at the horizon), warm (0..1 warmth of the sunward horizon), below (deg) }
  *   (DEFAULT_LOW_SUN_ENV); off by default
@@ -424,7 +449,8 @@ export class Atmosphere {
     // opt-in twilight key (DEFAULT_TWILIGHT_KEY): off (null) by default
     this.twilightKey = opts.twilightKey ? { ...DEFAULT_TWILIGHT_KEY, ...(opts.twilightKey === true ? {} : opts.twilightKey) } : null;
     this.twilightKeyAmount = 0;
-    this.cloudStyle = opts.cloudStyle === 'lit' ? 'lit' : 'classic';
+    this.cloudStyle = opts.cloudStyle === 'lit' || opts.cloudStyle === 'cumulus' ? opts.cloudStyle : 'classic';
+    this.cloudMap = opts.cloudMap || null; // 'cumulus': CloudMap options (size, steps, frames per bake)
     this.lowSunEnv = opts.lowSunEnv ? { ...DEFAULT_LOW_SUN_ENV, ...(opts.lowSunEnv === true ? {} : opts.lowSunEnv) } : null;
     this.nearHalf = sh.near;                                   // near cascade half size (m), 2048 map
     this.farHalfSteps = Array.isArray(sh.far) ? sh.far.slice() : [sh.far]; // far cascade half size by camera height, 4096 map
@@ -523,6 +549,9 @@ export class Atmosphere {
     this.envSky = patchSky(new Sky(), ct);
     this.envSky.scale.setScalar(500);
     this.envScene.add(this.envSky);
+    /** 'cumulus' clouds: the baked map both skies read. Its base height, depth and scale: setClouds(). */
+    this.clouds = renderer && this.cloudStyle === 'cumulus' ? new CloudMap(renderer, ct, this.cloudMap || {}) : null;
+    this._cloudAt = { x: 0, z: 0, y: 0, thr: 1, sun: new THREE.Vector3(0, 1, 0) };
     // PMREMGenerator.fromScene makes, compiles and frees its 'PMREM.Background' material on every call: a twin drawn
     // with the sky (an empty box) keeps that program in use, so a clock's environment step links nothing in play
     const keep = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ name: 'PMREM.Background', side: THREE.BackSide, depthWrite: false, depthTest: false }));
@@ -835,13 +864,18 @@ export class Atmosphere {
     if (tk) {
       const k = smoothstep(tk.fadeOut * DEG, tk.fadeIn * DEG, el) * (1 - smoothstep(tk.fadeIn * DEG, tk.fadeIn * DEG + 6 * DEG, el));
       const ki = tk.intensity * k;
-      if (ki > this.sun.intensity && ki > 0.001) {
+      const soft = tk.soft > 0 && day > 0.02, over = ki > this.sun.intensity && ki > 0.001;
+      if (over || (soft && el < tk.elevation * DEG)) {
         const ke = Math.max(el, tk.elevation * DEG);
         this.lightDir.set(Math.sin(az) * Math.cos(ke), Math.sin(ke), -Math.cos(az) * Math.cos(ke)).normalize();
-        this.sun.color.setRGB(tk.color[0], tk.color[1], tk.color[2]);
-        this.sun.intensity = ki;
-        this.twilightKeyAmount = k;
+        // soft: how far the glow has taken over, 0 while the sun is well the stronger, 1 while the glow is
+        const t = soft ? smoothstep(0.12, 0.65, ki / Math.max(ki + this.sun.intensity, 1e-6)) : 1;
+        this.sun.color.lerp(_keyColor.setRGB(tk.color[0], tk.color[1], tk.color[2]), t);
+        if (over) this.sun.intensity = ki;
+        this.twilightKeyAmount = k * t;
       }
+      // the moon's shadows come back as the glow leaves
+      if (tk.soft > 0) for (const l of this.cascadeLights) l.shadow.intensity = 1 - tk.soft * this.twilightKeyAmount;
     }
     const moonLit = this.moonScatter > 0 && !(day > 0.02); // moonScatter: the fog glow / volumetrics follow the moon
     if (this.moonScatter > 0) { this.scatterDir.copy(moonLit ? this.moonDir : d); this.scatterColor.copy(moonLit ? moonCol : sl.color); }
@@ -868,7 +902,12 @@ export class Atmosphere {
       u.uCloudAmb.value.setRGB(L.ca[0], L.ca[1], L.ca[2]);
       u.uMoonDir.value.copy(this.moonDir);
       u.uHorizonTint.value.setRGB(0.8, 0.93, 1.15).lerp(_white, L.tw);
-      u.uCloudStyle.value = this.cloudStyle === 'lit' ? 1 : 0;
+      u.uCloudStyle.value = this.cloudStyle === 'cumulus' ? 2 : this.cloudStyle === 'lit' ? 1 : 0;
+    }
+    if (this.clouds) {
+      this.clouds.sync(this._cloudNow());
+      this.clouds.apply(this.sky.material.uniforms, this._cloudAt);
+      this.clouds.apply(this.envSky.material.uniforms, this._cloudAt, true);
     }
     // low-sun environment (opt-in): how much of it applies at this sun elevation
     const lse = this.lowSunEnv;
@@ -1004,6 +1043,33 @@ export class Atmosphere {
     return out;
   }
 
+  /** Where the clouds are seen from now (CloudMap): the camera with the wind's drift, in metres; the threshold; the sun. */
+  _cloudNow() {
+    const u = this.sky.material.uniforms, s = u.uCloudScale.value, at = this._cloudAt, p = this.sky.position;
+    at.x = p.x + u.uCloudOffset.value.x / s; at.z = p.z + u.uCloudOffset.value.y / s; at.y = p.y;
+    at.thr = 1 - u.uCover.value; at.sun.copy(u.sunPosition.value).normalize();
+    return at;
+  }
+
+  /**
+   * The cloud layer: height of the bases over y = 0, depth to the highest tops (the 'cumulus' style's) and the size of
+   * one tile of the coverage pattern, in metres.
+   * @param {{ base?: number, deep?: number, tile?: number }} [o]
+   */
+  setClouds({ base, deep, tile } = {}) {
+    for (const s of [this.sky, this.envSky]) {
+      const u = s.material.uniforms;
+      if (base) u.uCloudH.value = base;
+      if (tile) u.uCloudScale.value = 1 / tile;
+    }
+    const c = this.clouds;
+    if (!c) return;
+    if (base) c.base = base;
+    if (deep) c.deep = deep;
+    if (tile) c.scale = 1 / tile;
+    c.ready = false; // baked again by the next update or hour
+  }
+
   /** Cloud density (0..1) seen in a direction from a position: mirrors the sky shader (used to dim the flare). */
   cloudDensityToward(pos, dir) {
     if (!this.cloudAtlas || dir.y <= 0.01) return 0;
@@ -1013,7 +1079,7 @@ export class Atmosphere {
     const x = (pos.x + dir.x * t) * s + o.x, y = (pos.z + dir.z * t) * s + o.y;
     // texture v runs with +z (DataTexture rows), matching the shader's uv.y = world z
     const n = sampleCloud(this.cloudAtlas, x, y) * 0.65 + sampleCloud(this.cloudAtlas, x * 2.9 + 0.37, y * 2.9 + 0.71) * 0.35;
-    const thr = 1 - u.uCover.value;
+    const thr = 1 - u.uCover.value + (this.cloudStyle === 'cumulus' ? 0.03 : 0); // (cumulus: at a third of its height)
     return smoothstep(thr, thr + 0.2, n) * u.uCloudOpacity.value * smoothstep(0, 0.05, dir.y);
   }
 
@@ -1038,6 +1104,7 @@ export class Atmosphere {
     const su = this.sky.material.uniforms;
     su.uTime.value = (now / 1000) % 3600;
     su.uCloudOffset.value.addScaledVector(this.cloudWind, dt * su.uCloudScale.value);
+    if (this.clouds) { const at = this._cloudNow(); this.clouds.update(at, dt); this.clouds.apply(su, at); }
 
     // horizontal view direction: cascades lead the camera
     let fx = 0, fz = 0;
@@ -1155,6 +1222,7 @@ export class Atmosphere {
     if (this.envRT) this.envRT.dispose();
     if (this.skyCubeRT) this.skyCubeRT.dispose();
     if (this.pmrem) this.pmrem.dispose();
+    if (this.clouds) this.clouds.dispose();
     if (this.cloudAtlas) this.cloudAtlas.texture.dispose();
     if (this._flareTex) for (const t of Object.values(this._flareTex)) t.dispose();
   }
@@ -1162,3 +1230,4 @@ export class Atmosphere {
 const _f = new THREE.Vector3(), _r = new THREE.Vector3(), _u = new THREE.Vector3(), _c = new THREE.Vector3(), _v = new THREE.Vector3();
 const _focus = new THREE.Vector3();
 const _white = new THREE.Color(1, 1, 1);
+const _keyColor = new THREE.Color();

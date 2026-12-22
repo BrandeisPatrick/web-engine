@@ -12,7 +12,7 @@ import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { VolumetricPass, VOLUMETRIC_DEFAULTS } from '../src/render/passes/VolumetricPass.js';
 import { CameraHistory } from '../src/render/CameraHistory.js';
-import { Atmosphere } from '../src/render/Atmosphere.js';
+import { Atmosphere, DEFAULT_TWILIGHT_KEY } from '../src/render/Atmosphere.js';
 import { cascadeShadowChunkText } from '../src/render/shadowCascade.js';
 import { clamp } from '../src/core/mathDet.js';
 
@@ -205,7 +205,7 @@ function march(M, dirY, L, steps, o) {
     && src.includes('layer( uCamPos.y - uFogA.z, wp.y - uFogA.z, dist, uFogA.x, uFogA.y ) + layer( uCamPos.y - uFogB.z, wp.y - uFogB.z, dist, uFogB.x, uFogB.y )'));
   const frag = VolumetricPassFrag();
   check('shader medium = the ported per-sample code', frag.includes('vec2 x = clamp( kdy * t, - 60.0, 60.0 );') && frag.includes('vec2 kdy = uMedium.yw * dir.y;')
-    && frag.includes('float sigma = dot( uMedium.xz, e );') && frag.includes('float tau = t * dot( uMedium.xz, f );') && frag.includes('sum += sigma * exp( - tau ) * sunVisibility( t, xi );'));
+    && frag.includes('float sigma = dot( uMedium.xz, e );') && frag.includes('float tau = t * dot( uMedium.xz, f );') && frag.includes('sum += sigma * exp( - tau ) * mix( 1.0, sunVisibility( t, xi ), uShadowFade );'));
 
   const atmo = fakeAtmosphere(), fp = atmo.fogParams;
   const sigmaAt = (h) => fp.haze * Math.exp(-fp.hazeK * (h - fp.hazeBase)) + fp.mist * Math.exp(-fp.mistK * h);
@@ -289,7 +289,7 @@ const balanced = (s, open, close) => { let d = 0; for (const ch of s) { if (ch =
     && fs.includes('if ( c.z > 1.0 ) return false;') && fs.includes('float w = smoothstep( 0.39, 0.47, max( e.x, e.y ) );') && fs.includes('if ( w <= xi ) return true;')
     && fs.includes('xi /= w;') && fs.includes('c.z > 1.0 ) return 1.0;') && fs.includes('s = mix( s, 1.0, smoothstep( 0.43, 0.495, max( e.x, e.y ) ) );'));
   const documented = ['tDepth', 'tHistory', 'tShadow0', 'tShadow1', 'tShadow2', 'tShadow3', 'uShadowMatrix', 'uShadowOrigin', 'uShadowBias', 'uProjInv', 'uCamWorld',
-    'uReproj', 'uInvVPw', 'uJitter', 'uPrevJitter', 'uSunDir', 'uPhase', 'uMedium', 'uSteps', 'uMarch', 'uClip', 'uTemporal'];
+    'uReproj', 'uInvVPw', 'uJitter', 'uPrevJitter', 'uSunDir', 'uPhase', 'uMedium', 'uSteps', 'uMarch', 'uClip', 'uTemporal', 'uShadowFade'];
   const declared = (n) => new RegExp(`uniform [^;]*\\b${n}\\b`).test(fs);
   check('every documented uniform declared in the shader and present on the material', documented.every((n) => declared(n) && u[n] && 'value' in u[n]), documented.filter((n) => !declared(n) || !u[n]).join());
   check('material uniforms: none undocumented', Object.keys(u).every((n) => documented.includes(n)));
@@ -628,6 +628,25 @@ function historyTap(tex, w, h, huv, z, zPrev) {
     agree &&= u.uMarch.value.y === (sunCasts ? 1 : 0);
   }
   check("Atmosphere sunset sweep: gate 1 exactly while the cascades are the sun's", agree && nSun > 0 && nMoon > 0, `${nSun} sun / ${nMoon} moon`);
+  // a soft twilight key (Atmosphere twilightKey.soft): no jump while a clock runs through dusk, shafts and shadows fade
+  const dusk = (soft) => {
+    const old = atmo.twilightKey, out = { height: 0, colour: 0, gate: 0, fade: 1, follows: true };
+    atmo.twilightKey = { ...DEFAULT_TWILIGHT_KEY, soft };
+    let p = null;
+    for (let hr = 18; hr <= 18.95; hr += 0.01) { // until the moon takes over
+      atmo.setTime(hr); vol.render(r, null, readBuffer);
+      const q = [Math.asin(atmo.lightDir.y) * 180 / Math.PI, atmo.sun.color.b, u.uMarch.value.y], fade = atmo.sun.shadow.intensity;
+      if (p) { out.height = Math.max(out.height, Math.abs(q[0] - p[0])); out.colour = Math.max(out.colour, Math.abs(q[1] - p[1])); out.gate = Math.max(out.gate, Math.abs(q[2] - p[2])); }
+      out.fade = Math.min(out.fade, fade); out.follows &&= q[2] === 0 || u.uShadowFade.value === fade; p = q;
+    }
+    atmo.setTime(23); out.night = atmo.sun.shadow.intensity;
+    atmo.twilightKey = old; for (const l of atmo.cascadeLights) l.shadow.intensity = 1;
+    return out;
+  };
+  const hard = dusk(0), soft = dusk(0.7);
+  check('twilight key, soft 0 (the default): the light jumps to the afterglow, full shadows, as before', hard.height > 3 && hard.colour > 0.2 && hard.gate === 1 && hard.fade === 1);
+  check('twilight key, soft 0.7: height, colour and shafts change little by little, shadows fade to 0.3 and are back at night',
+    soft.height < 0.2 && soft.colour < 0.06 && soft.gate < 0.2 && Math.abs(soft.fade - 0.3) < 0.02 && soft.follows && soft.night === 1, JSON.stringify(soft));
   atmo.setTime(15.5);
   gate(inRange, note, 'render() on a real Atmosphere (its shadowCascadeInfo)', bytesPerCall((n) => { for (let i = 0; i < n; i++) vol.render(r, null, readBuffer); }, 50000), { unit: 'frame' });
   check('default Atmosphere: scatterDir / scatterColor are the sun\'s own objects', atmo.scatterDir === atmo.sunDir && atmo.scatterColor === atmo.sunColor && atmo.moonScatter === 0);

@@ -61,7 +61,7 @@ export function cityMap({ minimap, world, shell, player, touch = false, travel }
     if (k < 0 || r.length < 2) return;
     const w = (data.roadWidths && data.roadWidths[i]) || 0, box = [Infinity, Infinity, -Infinity, -Infinity];
     for (const p of r) { box[0] = Math.min(box[0], p[0]); box[1] = Math.min(box[1], p[1]); box[2] = Math.max(box[2], p[0]); box[3] = Math.max(box[3], p[1]); }
-    const m = groups[k]; if (!m.has(w)) m.set(w, []); m.get(w).push({ r, box });
+    const m = groups[k]; if (!m.has(w)) m.set(w, []); m.get(w).push({ i, box }); // (the line itself stays the corner map's: the world packs it once the drive begins)
   });
   // a name for each named stretch of road, at its middle along it: the higher class first, the longer first
   const labels = [];
@@ -125,8 +125,9 @@ export function cityMap({ minimap, world, shell, player, touch = false, travel }
           ctx.strokeStyle = st[1]; ctx.setLineDash(st[2] ? st[2].map((d) => d * s) : []);
           for (const [w, rs] of groups[k]) {
             ctx.lineWidth = Math.max(0.8, (st[0] + w) * s); ctx.beginPath();
-            for (const { r, box } of rs) {
+            for (const { i: n, box } of rs) {
               if (box[2] < x0 || box[0] > x1 || box[3] < z0 || box[1] > z1) continue;
+              const r = data.roads[n].points ? data.roads[n].points() : data.roads[n];
               ctx.moveTo(X(r[0][0]), Z(r[0][1])); for (let i = 1; i < r.length; i++) ctx.lineTo(X(r[i][0]), Z(r[i][1]));
             }
             ctx.stroke();

@@ -54,16 +54,17 @@ export function commercialFronts(rows) {
       for (const { at, yaw, count, span, depth, seed, width } of fronts) {
         const solid = (u, v, r, height) => {
           const [a,b] = at(u,v), x = a - offset.x, z = b - offset.z;
-          colliders.add(x-r, 0, x+r, height, z-r, z+r, 1);
+          const g = models.ground(a, b);
+          colliders.add(x-r, g-.3, x+r, g+height, z-r, z+r, 1);
         };
         for (let k = 0; k < count; k++) {
           const u = (k + .5) * span - width * .5, [x,z] = at(u, .14);
           const kind = brands[(seed + k) % brands.length], [id, color] = tenants[kind];
-          models.put(`commercial-${span}-${kind}`, x, .086, z, yaw,
-            b => shop(b, span - .12, id, kind, color), [180, 65, 29]);
+          const g = models.put(`commercial-${span}-${kind}`, x, .086, z, yaw,
+            b => { b.plinth(span - .12); shop(b, span - .12, id, kind, color); }, [180, 65, 29], span);
           if (world.clustered) {
             const [px,pz] = at(u, 2.05);
-            lights.push({ x:px-offset.x, z:pz-offset.z, y:2.81, range:5.4, power:15 });
+            lights.push({ x:px-offset.x, z:pz-offset.z, y:g+2.81, range:5.4, power:15 });
           }
         }
         for (let u = .6 - width / 2; u < width / 2; u += 1) solid(u, .6, .6, 3.7);

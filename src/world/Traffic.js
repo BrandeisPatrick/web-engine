@@ -3,7 +3,8 @@
 // as do Node / headless builds) or on the main thread.
 //
 // Worker mode: the main thread builds the same TrafficSim (lane graph + baked ground heights + initial spawn; also the
-// fallback and what dev tools read), hands the worker the road data + baked heights, and from then on posts ONE small
+// fallback and what dev tools read) and hands the worker the road data + baked heights; the worker's own build runs
+// while the load goes on (`ready`, a core loadJob: warmUp waits for it; the cars stand until then). From then on it posts ONE small
 // message per frame (dt, camera position + view-projection matrix, player footprint, the 169 signal phases the bulbs
 // show, the pose buffer it is done with). The worker steps the AI and answers with a transferable Float32Array of
 // poses (POSE_STRIDE floats per vehicle: x, y, z, yaw, pitch, brake, speed, yaw rate, flags), double-buffered.
@@ -36,12 +37,13 @@ import { makeVehicleGeometry, VEHICLE_SPECS, VEHICLE_HD_TYPES, createVehicleMate
 import { shadowCount, shadowFrustum } from './ShadowPasses.js';
 import { releaseStaticGeometry } from '../render/Memory.js';
 import { movingCaster } from '../render/ShadowCache.js';
+import { lateJob } from '../core/LoadJobs.js';
 import { TrafficSim, TRAFFIC_TYPES, POSE_STRIDE, buildSignalInfos, playerInfoFrom, vehicleSlices } from './TrafficSim.js';
 import { FarTraffic } from './FarTraffic.js';
 
 const TYPES = TRAFFIC_TYPES;
 const MAX_SLICES = 10;
-const READY_TIMEOUT = 5000; // ms for the worker to build its sim before the in-thread sim takes over
+const READY_TIMEOUT = 10000; // ms for the worker to build its sim before the in-thread sim takes over (the load goes on meanwhile)
 const GROW = 0.6;           // s: a vehicle respawned in view (far ahead on a freeway) grows from nothing, no pop
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _e = new THREE.Euler(0, 0, 0, 'YXZ');
 const _one = new THREE.Vector3(1, 1, 1), _sph = new THREE.Sphere(), _pm = new THREE.Matrix4();
@@ -238,6 +240,7 @@ export class Traffic {
   // the same lanes and slot order, without sampling the ground a second time.
   trimWorkerGraph() {
     const sim = this._sim;
+    if (this.worker && !this.snap) { this._trimLate = true; return; } // (its sim is not built yet: once it is)
     if (this.mode !== 'worker' || !this.snap || this._deferred || !sim) return;
     const held = new TrafficSim({
       roads: sim.roads, signals: sim.sigInfos, baked: sim.baked, spawn: sim.spawn,
@@ -335,6 +338,7 @@ export class Traffic {
           this.mode = 'worker';
           this.stats.worker = { buildMs: m.buildMs, lanes: m.lanes, poseDiff: dmax };
           console.info('[Traffic] simulating in a Web Worker', this.stats.worker);
+          if (this._trimLate) this.trimWorkerGraph();
           finish();
         } else if (m.type === 'error') { this._fallback(new Error(m.message)); finish(); }
       };
@@ -417,7 +421,8 @@ export class Traffic {
       const late = this._postedT - this._snapT - dt; // > 0: the last snapshot missed its frame
       if (late > 1e-4) this.perf.late++;
       this._present(this.snap, Math.min(0.1, Math.max(0, this._postedT - this._snapT)));
-    } else {
+    } else if (this.worker) this._present(this.poses, 0); // (its sim is still being built: the cars stand where it starts them)
+    else {
       S.setView(this._cam.x, this._cam.y, this._cam.z, pv);
       S.setPlayer(info);
       S.update(dt);
@@ -589,16 +594,16 @@ export class Traffic {
    * The ring programs without the ring meshes (MapWorld.load, before the warm-up): two empty one-car meshes of the
    * first ring type, moving (HD + glass, with its shadow proxy) and parked. Every type shares those materials and the
    * attribute layout (the Blender cars too), so the warm-up compiles every ring program and the first car to come
-   * near in play compiles none; the ring meshes themselves stay lazy. Each ring type's shared geometry is built here
-   * too (_pre), a 21-54 ms build each: built in play it was a missed frame (Atlanta, Chicago). A ring mesh still
-   * appears in the frame it did before (one per frame, _ensure), it just takes no build.
+   * near in play compiles none; the ring meshes themselves stay lazy. Each ring type's shared geometry is built before
+   * play too (_pre, a late job), a 21-54 ms build each: built in play it was a missed frame (Atlanta, Chicago). A ring
+   * mesh still appears in the frame it did before (one per frame, _ensure), it just takes no build.
    */
   warmHD() {
     if (!this.hd || !this._sim || this._warm) return;
     const H = this.hd, pre = this._pre = new Map(), want = [];
     TYPES.forEach((T, ti) => { if (this._ringOk[ti]) want.push([T.name, 'hd', this._cap[ti][0]], [T.name, 'mid', this._cap[ti][1]]); });
     if (this._pk) for (const nm of new Set(this._pk.names)) if (VEHICLE_HD_TYPES.includes(nm)) want.push([nm, 'hd', H.count], [nm, 'mid', H.midCount]);
-    for (const [nm, lod, cap] of want) if (cap && !pre.has(`${nm}:${lod}`)) pre.set(`${nm}:${lod}`, makeVehicleGeometry(nm, { lod }));
+    lateJob(() => { for (const [nm, lod, cap] of want) if (cap && !pre.has(`${nm}:${lod}`)) pre.set(`${nm}:${lod}`, makeVehicleGeometry(nm, { lod })); });
     const ti = this._ringOk.findIndex(Boolean), name = ti < 0 ? null : TYPES[ti].name;
     if (!name) return;
     const had = this._geos.has(`${name}:hd`);
