@@ -2887,7 +2887,7 @@
     "axes": "+Y up, +Z to the road, origin on the back edge of the walk",
     "levels": "three additive layers and two for the walls",
     "textures": "generated in the browser",
-    "triangles": 1630
+    "triangles": 1642
    },
    "tags": [
     "roadside store",
