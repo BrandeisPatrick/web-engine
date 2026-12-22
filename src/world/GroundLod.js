@@ -21,6 +21,7 @@ import * as THREE from 'three';
 import { CulledBatchedMesh } from '../render/CulledBatch.js';
 import { PAGE, SEGMENT, pageIndex } from './TerrainPages.js';
 import { drapePolygon } from './Terrain.js';
+import { DRAW_LATE } from './drawOrder.js';
 import { ringBounds } from './geom.js';
 import { outsideCut, tiles } from './Cutting.js';
 
@@ -52,7 +53,7 @@ export class GroundLod {
     const rings = Math.ceil((2 * reach + 1.4) ** 2) * 4;
     this.slots = Math.min(400, Math.ceil(rings * this.top + ((2 * far) / (this.size << this.top) + 2) ** 2 + (this._cut ? 60 * cutReach / 850 : 0)));
     const m = this.mesh = new CulledBatchedMesh(this.slots, this.slots * VERTS, this.slots * INDEX, material);
-    m.name = 'ground'; m.receiveShadow = true; m.castShadow = false; m.frustumCulled = false; m.userData.lod = this;
+    m.name = 'ground'; m.receiveShadow = true; m.castShadow = false; m.frustumCulled = false; m.userData.lod = this; m.renderOrder = DRAW_LATE.ground;
     const g = this._geo = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(this._pos = new Float32Array(VERTS * 3), 3));
     g.setAttribute('normal', new THREE.BufferAttribute(this._nor = new Int8Array(VERTS * 4), 4, true));
@@ -69,7 +70,7 @@ export class GroundLod {
   // ------------------------------------------------------------------ the lawns
   _lawnBatch({ list, material }) {
     const S = this.surface, n = Math.max(8, Math.ceil(this.slots * 0.3)), m = new CulledBatchedMesh(n, n * LAWN.verts, n * LAWN.index, material);
-    m.name = 'parks'; m.receiveShadow = true; m.castShadow = false; m.frustumCulled = false; m.userData.lod = this;
+    m.name = 'parks'; m.receiveShadow = true; m.castShadow = false; m.frustumCulled = false; m.userData.lod = this; m.renderOrder = DRAW_LATE.ground;
     const g = new THREE.BufferGeometry(), at = (T, k, norm) => new THREE.BufferAttribute(new T(LAWN.verts * k), k, norm);
     g.setAttribute('position', at(Float32Array, 3)); g.setAttribute('normal', at(Int8Array, 4, true)); g.setAttribute('uv', at(Float32Array, 2));
     g.setIndex(new THREE.BufferAttribute(new Uint16Array(LAWN.index), 1));

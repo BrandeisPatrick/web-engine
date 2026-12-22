@@ -72,6 +72,7 @@ import { Terrain, GroundSurface, drapePolygon } from './Terrain.js';
 import { drapeFlat } from './DrapeFlat.js';
 import { PagedSurface } from './TerrainPages.js';
 import { GroundLod } from './GroundLod.js';
+import { DRAW_LATE } from './drawOrder.js';
 import { outsideCut, tiles, wallRuns } from './Cutting.js';
 import { loadMapData, prepareMapData, generateProceduralCity, assetBase } from './MapData.js';
 import { mulberry32, signedArea, sanitizeRing, pointInRing, ringBounds, hashStr, clamp, lerp, landPoly, landAt, clipRing, gridAngles, quadOf } from './geom.js';
@@ -880,7 +881,7 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
       L.update(sp ? sp.x : 0, sp ? sp.z : 0, true);
       this.group.add(L.mesh);
       if (L.lawns) this.group.add(L.lawns.mesh);
-      if (L.edgeGeometry) { const m = new THREE.Mesh(L.edgeGeometry, this.mat.ground); m.name = 'ground-cut'; m.receiveShadow = true; this.group.add(m); }
+      if (L.edgeGeometry) { const m = new THREE.Mesh(L.edgeGeometry, this.mat.ground); m.name = 'ground-cut'; m.renderOrder = DRAW_LATE.ground; m.receiveShadow = true; this.group.add(m); }
       tris = L.triangles;
     } else if (this.landPolys.length) {
       for (const L of this.landPolys) tris += drapePolygon(S, L.ring, [], 0, sink(G, white));
@@ -901,8 +902,8 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
       tris += drapePolygon(S, [[l.x0, l.z0], [l.x1, l.z0], [l.x1, l.z1], [l.x0, l.z1]], [], 0, sink(G, white));
     }
     this._groundTris = tris;
-    const gm = G.build(this.mat.ground); if (gm) { gm.name = 'ground'; this.group.add(gm); }
-    const cm = cutG && cutG.build(this.mat.ground); if (cm) { cm.name = 'ground-cut'; this.group.add(cm); }
+    const gm = G.build(this.mat.ground); if (gm) { gm.name = 'ground'; gm.renderOrder = DRAW_LATE.ground; this.group.add(gm); }
+    const cm = cutG && cutG.build(this.mat.ground); if (cm) { cm.name = 'ground-cut'; cm.renderOrder = DRAW_LATE.ground; this.group.add(cm); }
     // open water, seawalls, piers, rip-rap, boats, distant land (Shore.js / Water.js / Boats.js)
     if (this.landPolys.length) {
       try {
@@ -938,7 +939,7 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
       const r = sanitizeRing(pk && pk.p); if (!r) continue;
       drapePolygon(GS, r, (pk.hl || []).map((h) => sanitizeRing(h)).filter(Boolean), 0.03, pkSink);
     }
-    const pm = Pk.build(this.mat.grass); if (pm) { pm.name = 'parks'; this.group.add(pm); }
+    const pm = Pk.build(this.mat.grass); if (pm) { pm.name = 'parks'; pm.renderOrder = DRAW_LATE.ground; this.group.add(pm); }
     // parking lots -> asphalt (pieces of the road surface, net.paving). ground.lots: laid out in bays (Ground.js
     // layoutLot: along the lot's mapped aisles, lot.a, else rows in its minimum-area rectangle), each layout's strips
     // (rows of bays, aisles) the lot clipped to them, drawn by the road shader's car park (mode 4) from the layout's
@@ -1319,7 +1320,7 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
   /** Road tile t's mesh from its RoadBuf (its arrays its own: render/Memory.js hands them back at the upload). */
   _roadMesh(B, t, split = null) {
     const m = B.build(this.mat.road);
-    m.name = 'roads'; m.geometry.userData.ownArrays = true; m.userData.tile = { minX: t.minX, maxX: t.maxX, minZ: t.minZ, maxZ: t.maxZ };
+    m.name = 'roads'; m.renderOrder = DRAW_LATE.road; m.geometry.userData.ownArrays = true; m.userData.tile = { minX: t.minX, maxX: t.maxX, minZ: t.minZ, maxZ: t.maxZ };
     // TileBatch culls inside the tile. The first frame uploads even an
     // offscreen tile and releases its static arrays before a U-turn.
     const cell = this.streamOpts?.roadCell;

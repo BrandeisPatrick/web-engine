@@ -24,6 +24,7 @@
 import * as THREE from 'three';
 import { samplePolyline, RBIT } from './RoadNetwork.js';
 import { PIECES, GROUND } from './standard.js';
+import { DRAW_LATE } from './drawOrder.js';
 import { computeBounds } from '../render/Bounds.js';
 import { CulledBatchedMesh } from '../render/CulledBatch.js';
 import { LevelClock } from '../render/LODGroup.js';
@@ -487,7 +488,7 @@ export class RoadPieces {
     const bm = this.mesh = new CulledBatchedMesh(n, V, I, piecesMaterial(piecesAtlas()));
     const gid = new Map([...geos].map(([k, g]) => [k, bm.addGeometry(g)]));
     for (const g of geos.values()) g.dispose();
-    bm.name = 'road-pieces'; bm.frustumCulled = false; bm.castShadow = false; bm.receiveShadow = true;
+    bm.name = 'road-pieces'; bm.renderOrder = DRAW_LATE.road; bm.frustumCulled = false; bm.castShadow = false; bm.receiveShadow = true;
     this.ids = new Int32Array(n); this.cx = new Float32Array(n); this.cy = new Float32Array(n); this.cz = new Float32Array(n); this.r2 = new Float32Array(n);
     this.vis = new Int8Array(n).fill(1); this.n = n;
     /** Each piece's type (an index into `types`) and heading, for the checks (tools/checks/piece-shots.mjs). */
