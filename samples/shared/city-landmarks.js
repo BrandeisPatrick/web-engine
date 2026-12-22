@@ -12,7 +12,11 @@
 //   - the map data first (claimLandmarks, in the city's `map.prepare`): every record with the `replaces` name whose
 //     centre is within footprint_radius of the origin, and every other record whose centre lies inside one of those
 //     records' outlines, is claimed (`_lm`: the building builder skips it, so no generated block and no collider
-//     stays inside a model; the records stay in the data, so the corner map, trees and props still see a building)
+//     stays inside a model; the records stay in the data, so the corner map, trees and props still see a building).
+//     A landmark with a `site` (the map has no record of it, or only of a part): every record whose centre is inside
+//     site.ring is claimed too, and each of site.solid ({ p: ring, h }) joins the data as a claimed record, so the map,
+//     trees and props see the building and the car hits it. city-game.js claims once more (lm.claim) when the city has
+//     added its suburbs' plots to the map
 //   - the models at their origins on the ground, no rotation: one mesh per tile with every level of every landmark
 //     (one material per tile across all files and levels: textures loaded once), its index buffer rewritten to the
 //     levels shown when one changes; the level follows the camera's distance to the origin (near to `switch.mid`, mid
@@ -22,7 +26,8 @@
 //     one mesh per tile, the cut where every piece's error is under the tier's `lod.error` pixels, 2 desktop, 1.5
 //     phones, frustum-culled per cluster, chosen every world update); phones load the whole hierarchy and draw its cut,
 //     the desktop a landmark's `dense` hierarchy where it has one; `?noclod`: the three levels, `?nodense`: no dense one
-//   - the claimed records' outlines as static colliders (kind 1, as the generated buildings had)
+//   - the claimed records' outlines as static colliders (kind 1, as the generated buildings had); of a landmark with a
+//     `site` only its solids; from 1 m under the ground, or from the landmark's `skirt`, which its walls run down to
 //   - phones (game.desk false): never the near level of the three (not even loaded into the meshes), no shadow casting
 //   - shadows: the tile meshes cast none; one positions-only mesh of every tile casts for all (desktop)
 //   - a set with a night layer (landmarks.json `night`, tiles.<t>.lit: New York, Miami): lit windows, crowns and
@@ -45,8 +50,10 @@ const centre = (p) => { let x = 0, z = 0; for (const q of p) { x += q[0]; z += q
 
 /**
  * Claim the map records each landmark stands for (bake frame, before MapWorld): `_lm = <landmark id>` on every record
- * with its `replaces` name (or one of its names) within footprint_radius of its origin and on every other record
- * whose centre lies inside one of those. Returns { <id>: number of records claimed }.
+ * with its `replaces` name (or one of its names) within footprint_radius of its origin, on every other record
+ * whose centre lies inside one of those, and on every record whose centre lies inside the ring of its `site`. The
+ * solids of a site are added to the map as claimed records (`solid`), once. Can run again when the map has grown.
+ * Returns { <id>: number of the map's records claimed }.
  */
 export function claimLandmarks(map, manifest) {
   const B = map.buildings.filter((b) => b && b.p && b.p.length > 2), out = {};
@@ -54,8 +61,11 @@ export function claimLandmarks(map, manifest) {
     const [ox, oz] = L.origin;
     const names = [].concat(L.replaces.name);
     const own = B.filter((b) => { if (!names.includes(b.n)) return false; const [x, z] = centre(b.p); return Math.hypot(x - ox, z - oz) <= L.footprint_radius; });
-    for (const b of B) if (!b._lm && (own.includes(b) || own.some((o) => pointInRing(...centre(b.p), o.p)))) b._lm = id;
-    out[id] = B.filter((b) => b._lm === id).length;
+    const rings = own.map((o) => o.p);
+    if (L.site) rings.push(L.site.ring);
+    for (const b of B) if (!b._lm && (own.includes(b) || rings.some((p) => pointInRing(...centre(b.p), p)))) b._lm = id;
+    out[id] = B.filter((b) => b._lm === id && !b.solid).length;
+    if (L.site && !B.some((b) => b._lm === id && b.solid)) for (const s of L.site.solid) map.buildings.push({ p: s.p.map((q) => [...q]), h: s.h, t: 'landmark', _lm: id, solid: 1 });
   }
   return out;
 }
@@ -89,7 +99,7 @@ export async function loadLandmarks(base, { anisotropy = 1, clusters = true, den
     gltf.scene.traverse((o) => { if (o.isMesh) o.material = materials[o.material.name] ||= o.material; }); // one per tile
     markMaterialMaps(gltf.scene);
     const lod = clustered ? (await readClusterLOD(gltf))[0] : null;
-    return { id, x: L.origin[0], z: L.origin[1], h: L.height, r: L.footprint_radius, scene: gltf.scene, levels, lod, triangles: L.triangles };
+    return { id, x: L.origin[0], z: L.origin[1], h: L.height, r: L.footprint_radius, site: !!L.site, skirt: L.skirt ?? -1, scene: gltf.scene, levels, lod, triangles: L.triangles };
   }));
   return { manifest, marks, materials, clustered };
 }
@@ -144,13 +154,14 @@ export async function lightLandmarks(set, base, U = {}) {
   return u;
 }
 
-/** The claimed records' outlines as colliders, from 1 m under the ground to their height. */
+/** The claimed records' outlines (a site's solids alone) as colliders, from 1 m under the ground or the skirt to their height. */
 function addColliders(world, marks, ground) {
   const P = world.physics;
   for (const b of world.data.buildings) {
     if (!b || !b._lm || !b.p) continue;
     const i = marks.findIndex((m) => m.id === b._lm);
-    for (const bx of polygonToBoxes(b.p, b.hl)) P.addStaticBox(bx[0], ground[i] - 1, bx[2], ground[i] + (b.h || 10), bx[1], bx[3], 1);
+    if (i < 0 || (marks[i].site && !b.solid)) continue;
+    for (const bx of polygonToBoxes(b.p, b.hl)) P.addStaticBox(bx[0], ground[i] + marks[i].skirt, bx[2], ground[i] + (b.h || 10), bx[1], bx[3], 1);
   }
 }
 
@@ -187,6 +198,7 @@ export async function cityLandmarks(base, game) {
       console.info(`[landmarks] records claimed: ${Object.entries(claimLandmarks(m, manifest)).map(([k, n]) => `${k} ${n}`).join(', ')}`);
       return m;
     },
+    claim: (map) => claimLandmarks(map, manifest), // again, on a map that has grown since prepare
     async place({ world, scene, desk }) {
       const marks = await set.marks, o = world.offset, lods = desk ? LODS : LODS.slice(1);
       const facade = world.mat && world.mat.facade && world.mat.facade.userData.uniforms;
@@ -258,7 +270,7 @@ export async function cityLandmarks(base, game) {
       }
       scene.add(group);
       addColliders(world, marks, ground);
-      // the level switch: six distances per update
+      // the level switch: a distance a landmark per update
       const level = marks.map(() => null);
       for (const m of meshes) m.userData.show(level); // nothing shown before the first update
       const show = (i, lod) => {

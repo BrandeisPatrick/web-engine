@@ -1,6 +1,9 @@
 """landmarks: a city's landmark buildings, built from code at three levels of detail on small repeating tiles.
 
   blender -b --factory-startup -P tools/blender/landmarks/landmarks.py -- [--city atlanta|chicago|nyc|miami] [--out dir] [--no-render]
+                                                                          [--only name,name]
+--only builds, checks and draws just those landmarks into <out> (default: its own folder, landmarks-only) and writes
+no game files: the quick pass while a model is being shaped.
 
 Rebuilds one city's set from nothing (the map footprints in samples/public/<city>/map/city.json are the input; the
 models are the module named after the city, atlanta.py (the default) or chicago.py, on the helpers of models.py).
@@ -25,7 +28,11 @@ models are the module named after the city, atlanta.py (the default) or chicago.
 The contract (check() reads the files back and raises on a broken rule):
 - Metres, +Y up, the bake frame's axes: x east, z south. No rotation: the model's origin is the bake point
   landmarks.json gives as `origin` [x, z], at ground level (y = 0). Walls run on 2 m below the ground (y = -2) so
-  the model can stand on the lowest ground under its footprint, as the generated buildings do.
+  the model can stand on the lowest ground under its footprint, as the generated buildings do; a landmark whose
+  record gives `skirt` runs on down to that instead (-6: a hillside), and landmarks.json says so.
+- A landmark stands for the map records named in `replaces`. One the map has no record of (or only a part of) gives a
+  `site` as well or instead: dict(ring = [[x, z], ...] in the bake frame: every record whose centre is inside is
+  claimed; solid = [dict(p = ring, h = metres), ...]: what the car hits, default the ring at the landmark's height).
 - One node per level, at the origin, no transform, no children; its extras: landmark, lod, origin, height, replaces.
 - The highest point of every level is the landmark's real height (HEIGHT_TOL); the levels keep to their budgets.
 - One glTF material for every tile a level uses (materials.TILES; its name is the tile's), so a level is one draw
@@ -97,8 +104,9 @@ def export(objects, path):
         export_vertex_color='ACTIVE', export_all_vertex_colors=False)
 
 
-def check(name, path):
-    """One landmark's file: every level against the contract. Returns its figures; raises listing every broken rule."""
+def check(name, path, strict=True):
+    """One landmark's file: every level against the contract. Returns its figures; raises listing every broken rule
+    (strict False, a quick pass: prints them)."""
     L = models.LANDMARKS[name]
     budgets = dict(models.BUDGETS[L['kind']], detail=L.get('detail'))
     js, acc, _ = read_glb(path)
@@ -127,16 +135,18 @@ def check(name, path):
             bad.append(f'{lod}: {tris} triangles, budget {budgets[lod]}')
         if abs(hi[1] - L['height']) > HEIGHT_TOL:
             bad.append(f'{lod}: top at {hi[1]:.2f} m, the landmark is {L["height"]} m')
-        if abs(lo[1] - SKIRT) > 1e-3:
-            bad.append(f'{lod}: lowest point {lo[1]:.3f}, expected {SKIRT}')
+        if abs(lo[1] - L.get('skirt', SKIRT)) > 1e-3:
+            bad.append(f'{lod}: lowest point {lo[1]:.3f}, expected {L.get("skirt", SKIRT)}')
         if not mats <= set(materials.TILES):
             bad.append(f'{lod}: materials outside the tiles: {sorted(mats - set(materials.TILES))}')
         if nd.get('extras', {}).get('origin') != list(models.ORIGINS[name]):
             bad.append(f'{lod}: extras origin missing or wrong')
         figs[lod] = dict(triangles=tris, bbox={'min': [round(v, 2) for v in lo], 'max': [round(v, 2) for v in hi]},
                          materials=sorted(mats))
-    if bad:
+    if bad and strict:
         raise ContractError(f'{name}:\n  - ' + '\n  - '.join(bad))
+    if bad:
+        print(f'CONTRACT {name}:\n  - ' + '\n  - '.join(bad))
     return figs
 
 
@@ -194,12 +204,19 @@ def manifest(stats, sizes, used):
             footprint_radius=round(max(max(abs(v) for v in stats[name][lod]['bbox'][k][::2]) for lod in LEVELS
                                        for k in ('min', 'max')), 1),
             triangles={lod: stats[name][lod]['triangles'] for lod in levels_of(name)}, bytes=sizes[name + '.glb'])
+        if 'site' in L:
+            ring = [[round(v, 1) for v in p] for p in L['site']['ring']]
+            solid = L['site'].get('solid') or [dict(p=ring, h=L['height'])]
+            recs[name]['site'] = dict(ring=ring, solid=[dict(p=[[round(v, 1) for v in p] for p in s['p']], h=s['h']) for s in solid])
+        if 'skirt' in L:
+            recs[name]['skirt'] = L['skirt']
         if 'detail' in L:                           # the node tools/cluster-lod.mjs builds its dense hierarchy from
             recs[name]['detail'] = node_name(name, 'detail')
     doc = dict(about=f'Hand-built landmarks of the {models.CITY.title()} map (tools/blender/landmarks/landmarks.py). Frame: the bake '
                      'frame of map/city.json (x east, z south), metres, y up; a model is placed at its origin on the '
-                     'ground with no rotation and stands in for every map record with the name in replaces.',
-               ground='y = 0 is the ground at the origin; walls run on to y = -2',
+                     'ground with no rotation and stands in for every map record with the name in replaces, and '
+                     'for every record inside the ring of its site; site.solid are its colliders.',
+               ground='y = 0 is the ground at the origin; walls run on to y = -2, or to the landmark\'s skirt',
                switch=dict(mid=SWITCH[0], far=SWITCH[1], about='metres from the origin where the mid and the far level '
                            'take over: what their thin members were sized for'),
                tiles={t: materials.tile_files(t) for t in used}, landmarks=recs)
@@ -232,7 +249,11 @@ def main():
     mod = models.use(city)
     LIT, DOWNLOAD = getattr(mod, 'LIT', None), getattr(mod, 'DOWNLOAD', DOWNLOAD)
     PUBLIC = os.path.join(export_game.REPO, 'samples', 'public', city, 'landmarks')
-    default = os.path.join(HERE, '..', 'out', 'landmarks' if city == 'atlanta' else f'landmarks-{city}')
+    only = argv[argv.index('--only') + 1].split(',') if '--only' in argv else None
+    if only:
+        for n in set(models.LANDMARKS) - set(only):
+            del models.LANDMARKS[n]
+    default = os.path.join(HERE, '..', 'out', 'landmarks-only' if only else 'landmarks' if city == 'atlanta' else f'landmarks-{city}')
     out = os.path.abspath(argv[argv.index('--out') + 1] if '--out' in argv else default)
     os.makedirs(out, exist_ok=True)
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -243,17 +264,18 @@ def main():
     for name, lv in levels.items():
         path = os.path.join(out, name + '.glb')
         export(list(lv.values()), path)
-        stats[name] = check(name, path)
+        stats[name] = check(name, path, not only)
         print(f'{name:16s}' + ''.join(f'{stats[name][lod]["triangles"]:>7}' for lod in levels_of(name)))
-    print('check: all', len(stats), 'landmarks pass at every level')
-    used = used_tiles(stats)
-    sizes = write_game(out, tiles, used)
-    print('game files:', sizes)
-    doc = manifest(stats, sizes, used)
-    if LIT:
-        doc = night_layer(out, used, sizes, doc)
-    with open(os.path.join(out, 'stats.json'), 'w') as f:
-        json.dump(dict(levels=stats, files=sizes, manifest=doc), f, indent=1)
+    print('check:', len(stats), 'landmarks at every level')
+    if not only:
+        used = used_tiles(stats)
+        sizes = write_game(out, tiles, used)
+        print('game files:', sizes)
+        doc = manifest(stats, sizes, used)
+        if LIT:
+            doc = night_layer(out, used, sizes, doc)
+        with open(os.path.join(out, 'stats.json'), 'w') as f:
+            json.dump(dict(levels=stats, files=sizes, manifest=doc), f, indent=1)
     bpy.context.preferences.filepaths.save_version = 0
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(out, 'landmarks.blend'), compress=True)
     if '--no-render' in argv:
@@ -261,6 +283,8 @@ def main():
     import pictures
     pictures.contact_sheet(levels, stats, out)
     pictures.near_views(levels, stats, out)
+    if only:
+        return
     pictures.skyline(levels, out)
     pictures.lineup(levels, stats, out)
 

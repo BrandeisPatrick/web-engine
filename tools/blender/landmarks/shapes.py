@@ -58,20 +58,23 @@ def side(m, a, b, y0a, y0b, y1a, y1b, mat, fit=True):
     m.face(pts, mat, uvs)
 
 
-def massing(m, P, mat_of, lobby=None):
+def massing(m, P, mat_of, lobby=None, skirt=SKIRT, skip=lambda part, a, b: False):
     """Walls of the parts that stand on the ground (lo 0) side by side, without the faces another part hides: an
     edge a part at least as high holds is left to it, an edge's foot starts at what stands outside it. mat_of(part,
     y0, y1) -> material, or a list [(y_end, material), ...] from the bottom up. Caps every part's top (flat: Roof,
-    sloped: the wall's material). Parts that start in the air (lo > 0) get their walls and a soffit."""
+    sloped: the wall's material). Parts that start in the air (lo > 0) get their walls and a soffit. skirt: how deep
+    the walls run below the ground; skip(part, a, b): edges left open, for a front the model builds itself."""
     for i, q in enumerate(P):
         for e in edges(q['ring']):
             a, b, L, mid, o = e
+            if skip(q, a, b):
+                continue
             pin = (mid[0] - o[0] * 0.3, mid[1] - o[1] * 0.3)
             hi = q['top'](mid)
             if any(j != i and r['lo'] <= q['lo'] + 0.1 and inside(pin, r['ring']) and (r['top'](mid) > hi + 0.05 or (abs(r['top'](mid) - hi) <= 0.05 and j < i))
                    for j, r in enumerate(P)):
                 continue
-            y0 = q['lo'] if q['lo'] > 0 else SKIRT
+            y0 = q['lo'] if q['lo'] > 0 else skirt
             low = 1e9
             for f in (1 / 6, 1 / 2, 5 / 6):
                 p = (a[0] + (b[0] - a[0]) * f + o[0] * 0.3, a[1] + (b[1] - a[1]) * f + o[1] * 0.3)

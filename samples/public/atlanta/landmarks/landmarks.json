@@ -1,6 +1,6 @@
 {
- "about": "Hand-built landmarks of the Atlanta map (tools/blender/landmarks/landmarks.py). Frame: the bake frame of map/city.json (x east, z south), metres, y up; a model is placed at its origin on the ground with no rotation and stands in for every map record with the name in replaces.",
- "ground": "y = 0 is the ground at the origin; walls run on to y = -2",
+ "about": "Hand-built landmarks of the Atlanta map (tools/blender/landmarks/landmarks.py). Frame: the bake frame of map/city.json (x east, z south), metres, y up; a model is placed at its origin on the ground with no rotation and stands in for every map record with the name in replaces, and for every record inside the ring of its site; site.solid are its colliders.",
+ "ground": "y = 0 is the ground at the origin; walls run on to y = -2, or to the landmark's skirt",
  "switch": {
   "mid": 400,
   "far": 1200,
@@ -57,6 +57,16 @@
    "nor": "tile_ribbed_nor.jpg",
    "arm": "tile_ribbed_arm.jpg"
   },
+  "brick": {
+   "diff": "tile_brick_diff.jpg",
+   "nor": "tile_brick_nor.jpg",
+   "arm": "tile_brick_arm.jpg"
+  },
+  "stripes": {
+   "diff": "tile_stripes_diff.jpg",
+   "nor": "tile_stripes_nor.jpg",
+   "arm": "tile_stripes_arm.jpg"
+  },
   "plain": {
    "diff": "tile_plain_diff.jpg",
    "nor": "tile_plain_nor.jpg",
@@ -100,7 +110,7 @@
     },
     "rootError": 10.408,
     "bytes": 104720,
-    "ms": 202
+    "ms": 95
    }
   },
   "tower-stepped": {
@@ -138,7 +148,7 @@
     },
     "rootError": 53.603,
     "bytes": 206772,
-    "ms": 256
+    "ms": 107
    }
   },
   "tower-twin": {
@@ -178,7 +188,7 @@
     },
     "rootError": 35.144,
     "bytes": 135936,
-    "ms": 129
+    "ms": 73
    },
    "dense": {
     "file": "tower-twin-dense.clod.glb",
@@ -191,7 +201,7 @@
     },
     "rootError": 30.288,
     "bytes": 519988,
-    "ms": 511
+    "ms": 304
    }
   },
   "tower-cylinder": {
@@ -229,7 +239,7 @@
     },
     "rootError": 61.157,
     "bytes": 113684,
-    "ms": 58
+    "ms": 59
    }
   },
   "capitol": {
@@ -267,7 +277,7 @@
     },
     "rootError": 11.749,
     "bytes": 282660,
-    "ms": 216
+    "ms": 137
    },
    "dense": {
     "file": "capitol-dense.clod.glb",
@@ -281,7 +291,7 @@
     },
     "rootError": 13.141,
     "bytes": 581172,
-    "ms": 1582
+    "ms": 529
    }
   },
   "stadium": {
@@ -319,7 +329,597 @@
     },
     "rootError": 76,
     "bytes": 82600,
-    "ms": 171
+    "ms": 35
+   }
+  },
+  "tower-copper": {
+   "file": "tower-copper.glb",
+   "nodes": {
+    "near": "tower-copper",
+    "mid": "tower-copper.mid",
+    "far": "tower-copper.far"
+   },
+   "origin": [
+    289.8,
+    -2947.7
+   ],
+   "origin_is": "centre of the footprint's bounding box",
+   "height": 250,
+   "replaces": {
+    "name": "One Atlantic Center",
+    "records": 3
+   },
+   "footprint_radius": 26.7,
+   "triangles": {
+    "near": 3124,
+    "mid": 740,
+    "far": 110
+   },
+   "bytes": 72300,
+   "skirt": -6,
+   "clusters": {
+    "file": "tower-copper.clod.glb",
+    "levels": 5,
+    "clusters": 53,
+    "triangles": {
+     "finest": 3124,
+     "all": 6273,
+     "roots": 343
+    },
+    "rootError": 56.058,
+    "bytes": 105520,
+    "ms": 43
+   }
+  },
+  "theatre": {
+   "file": "theatre.glb",
+   "nodes": {
+    "near": "theatre",
+    "mid": "theatre.mid",
+    "far": "theatre.far"
+   },
+   "origin": [
+    456.1,
+    -1338.5
+   ],
+   "origin_is": "centre of the bounding box of its parts",
+   "height": 36,
+   "replaces": {
+    "name": "Fox Theatre",
+    "records": 10
+   },
+   "footprint_radius": 58.5,
+   "triangles": {
+    "near": 2774,
+    "mid": 1199,
+    "far": 288
+   },
+   "bytes": 67480,
+   "skirt": -6,
+   "clusters": {
+    "file": "theatre.clod.glb",
+    "levels": 6,
+    "clusters": 46,
+    "triangles": {
+     "finest": 2774,
+     "all": 5532,
+     "roots": 150
+    },
+    "rootError": 23.691,
+    "bytes": 70728,
+    "ms": 37
+   }
+  },
+  "warehouse": {
+   "file": "warehouse.glb",
+   "nodes": {
+    "near": "warehouse",
+    "mid": "warehouse.mid",
+    "far": "warehouse.far"
+   },
+   "origin": [
+    2309.6,
+    -1390.4
+   ],
+   "origin_is": "centre of the tower on the avenue",
+   "height": 77,
+   "replaces": {
+    "name": "Ponce City Market",
+    "records": 1
+   },
+   "footprint_radius": 164.3,
+   "triangles": {
+    "near": 3828,
+    "mid": 406,
+    "far": 228
+   },
+   "bytes": 75716,
+   "site": {
+    "ring": [
+     [
+      2194.3,
+      -1306.9
+     ],
+     [
+      2230.1,
+      -1304.4
+     ],
+     [
+      2233.9,
+      -1358.4
+     ],
+     [
+      2308.3,
+      -1353.1
+     ],
+     [
+      2299.5,
+      -1230.6
+     ],
+     [
+      2360.6,
+      -1226.3
+     ],
+     [
+      2361.4,
+      -1237.9
+     ],
+     [
+      2370.8,
+      -1237.2
+     ],
+     [
+      2377.4,
+      -1329
+     ],
+     [
+      2367.4,
+      -1329.8
+     ],
+     [
+      2371.8,
+      -1391.5
+     ],
+     [
+      2318.5,
+      -1395.3
+     ],
+     [
+      2301.6,
+      -1396.6
+     ],
+     [
+      2201.2,
+      -1403.8
+     ]
+    ],
+    "solid": [
+     {
+      "p": [
+       [
+        2194.3,
+        -1306.9
+       ],
+       [
+        2230.1,
+        -1304.4
+       ],
+       [
+        2233.9,
+        -1358.4
+       ],
+       [
+        2308.3,
+        -1353.1
+       ],
+       [
+        2299.5,
+        -1230.6
+       ],
+       [
+        2360.6,
+        -1226.3
+       ],
+       [
+        2361.4,
+        -1237.9
+       ],
+       [
+        2370.8,
+        -1237.2
+       ],
+       [
+        2377.4,
+        -1329
+       ],
+       [
+        2367.4,
+        -1329.8
+       ],
+       [
+        2371.8,
+        -1391.5
+       ],
+       [
+        2318.5,
+        -1395.3
+       ],
+       [
+        2301.6,
+        -1396.6
+       ],
+       [
+        2201.2,
+        -1403.8
+       ]
+      ],
+      "h": 39.4
+     },
+     {
+      "p": [
+       [
+        2301.8,
+        -1400.2
+       ],
+       [
+        2300.4,
+        -1381.9
+       ],
+       [
+        2317.3,
+        -1380.6
+       ],
+       [
+        2318.8,
+        -1399
+       ]
+      ],
+      "h": 70
+     }
+    ]
+   },
+   "skirt": -6,
+   "clusters": {
+    "file": "warehouse.clod.glb",
+    "levels": 6,
+    "clusters": 62,
+    "triangles": {
+     "finest": 3828,
+     "all": 7601,
+     "roots": 215
+    },
+    "rootError": 31.462,
+    "bytes": 107104,
+    "ms": 50
+   }
+  },
+  "wheel": {
+   "file": "wheel.glb",
+   "nodes": {
+    "near": "wheel",
+    "mid": "wheel.mid",
+    "far": "wheel.far"
+   },
+   "origin": [
+    -125.1,
+    196.9
+   ],
+   "origin_is": "under the hub",
+   "height": 61,
+   "replaces": {
+    "name": "SkyView Atlanta",
+    "records": 1
+   },
+   "footprint_radius": 21.4,
+   "triangles": {
+    "near": 2456,
+    "mid": 936,
+    "far": 298
+   },
+   "bytes": 58832,
+   "site": {
+    "ring": [
+     [
+      -111.1,
+      190.6
+     ],
+     [
+      -129.5,
+      211.6
+     ],
+     [
+      -139.1,
+      203.2
+     ],
+     [
+      -120.7,
+      182.2
+     ]
+    ],
+    "solid": [
+     {
+      "p": [
+       [
+        -111.1,
+        190.6
+       ],
+       [
+        -129.5,
+        211.6
+       ],
+       [
+        -139.1,
+        203.2
+       ],
+       [
+        -120.7,
+        182.2
+       ]
+      ],
+      "h": 3.8
+     }
+    ]
+   },
+   "skirt": -6,
+   "clusters": {
+    "file": "wheel.clod.glb",
+    "levels": 6,
+    "clusters": 41,
+    "triangles": {
+     "finest": 2456,
+     "all": 4720,
+     "roots": 72
+    },
+    "rootError": 1.008,
+    "bytes": 58480,
+    "ms": 32
+   }
+  },
+  "tower-squares": {
+   "file": "tower-squares.glb",
+   "nodes": {
+    "near": "tower-squares",
+    "mid": "tower-squares.mid",
+    "far": "tower-squares.far"
+   },
+   "origin": [
+    1740,
+    -9500
+   ],
+   "origin_is": "the middle of the tower, placed by the map's compression of the suburbs",
+   "height": 168.6,
+   "replaces": {
+    "name": [],
+    "records": 0
+   },
+   "footprint_radius": 32.5,
+   "triangles": {
+    "near": 1786,
+    "mid": 1258,
+    "far": 286
+   },
+   "bytes": 44896,
+   "site": {
+    "ring": [
+     [
+      1740,
+      -9550
+     ],
+     [
+      1790,
+      -9500
+     ],
+     [
+      1740,
+      -9450
+     ],
+     [
+      1690,
+      -9500
+     ]
+    ],
+    "solid": [
+     {
+      "p": [
+       [
+        1740,
+        -9535.3
+       ],
+       [
+        1775.3,
+        -9500
+       ],
+       [
+        1740,
+        -9464.7
+       ],
+       [
+        1704.7,
+        -9500
+       ]
+      ],
+      "h": 168.6
+     }
+    ]
+   },
+   "skirt": -6,
+   "clusters": {
+    "file": "tower-squares.clod.glb",
+    "levels": 5,
+    "clusters": 28,
+    "triangles": {
+     "finest": 1786,
+     "all": 3424,
+     "roots": 106
+    },
+    "rootError": 9.971,
+    "bytes": 39924,
+    "ms": 22
+   }
+  },
+  "tower-arches": {
+   "file": "tower-arches.glb",
+   "nodes": {
+    "near": "tower-arches",
+    "mid": "tower-arches.mid",
+    "far": "tower-arches.far"
+   },
+   "origin": [
+    1856,
+    -9497
+   ],
+   "origin_is": "the middle of the tower, placed by the map's compression of the suburbs",
+   "height": 173.7,
+   "replaces": {
+    "name": [],
+    "records": 0
+   },
+   "footprint_radius": 32.5,
+   "triangles": {
+    "near": 1946,
+    "mid": 1258,
+    "far": 206
+   },
+   "bytes": 45716,
+   "site": {
+    "ring": [
+     [
+      1856,
+      -9547
+     ],
+     [
+      1906,
+      -9497
+     ],
+     [
+      1856,
+      -9447
+     ],
+     [
+      1806,
+      -9497
+     ]
+    ],
+    "solid": [
+     {
+      "p": [
+       [
+        1856,
+        -9532.3
+       ],
+       [
+        1891.3,
+        -9497
+       ],
+       [
+        1856,
+        -9461.7
+       ],
+       [
+        1820.7,
+        -9497
+       ]
+      ],
+      "h": 173.7
+     }
+    ]
+   },
+   "skirt": -6,
+   "clusters": {
+    "file": "tower-arches.clod.glb",
+    "levels": 5,
+    "clusters": 31,
+    "triangles": {
+     "finest": 1946,
+     "all": 3614,
+     "roots": 113
+    },
+    "rootError": 36.918,
+    "bytes": 40504,
+    "ms": 23
+   }
+  },
+  "wedge": {
+   "file": "wedge.glb",
+   "nodes": {
+    "near": "wedge",
+    "mid": "wedge.mid",
+    "far": "wedge.far"
+   },
+   "origin": [
+    146.4,
+    524.8
+   ],
+   "origin_is": "centre of the footprint's bounding box",
+   "height": 50,
+   "replaces": {
+    "name": "FlatironCity",
+    "records": 1
+   },
+   "footprint_radius": 20.9,
+   "triangles": {
+    "near": 750,
+    "mid": 498,
+    "far": 103
+   },
+   "bytes": 29864,
+   "skirt": -6,
+   "clusters": {
+    "file": "wedge.clod.glb",
+    "levels": 4,
+    "clusters": 12,
+    "triangles": {
+     "finest": 750,
+     "all": 1404,
+     "roots": 93
+    },
+    "rootError": 2.632,
+    "bytes": 29216,
+    "ms": 9
+   }
+  },
+  "museum": {
+   "file": "museum.glb",
+   "nodes": {
+    "near": "museum",
+    "mid": "museum.mid",
+    "far": "museum.far"
+   },
+   "origin": [
+    431,
+    -3248
+   ],
+   "origin_is": "between the building of 1983 and the pavilions of 2005",
+   "height": 22.6,
+   "replaces": {
+    "name": [
+     "High Museum of Art",
+     "Hill Auditorium",
+     "Wieland Pavilion",
+     "Anne Cox Chambers Wing"
+    ],
+    "records": 8
+   },
+   "footprint_radius": 75.5,
+   "triangles": {
+    "near": 1084,
+    "mid": 706,
+    "far": 252
+   },
+   "bytes": 51816,
+   "skirt": -6,
+   "clusters": {
+    "file": "museum.clod.glb",
+    "levels": 5,
+    "clusters": 20,
+    "triangles": {
+     "finest": 1084,
+     "all": 2085,
+     "roots": 66
+    },
+    "rootError": 13.195,
+    "bytes": 42716,
+    "ms": 14
    }
   }
  },

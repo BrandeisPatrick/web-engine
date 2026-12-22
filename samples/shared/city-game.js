@@ -335,7 +335,7 @@ async function boot(game, tag) {
     streetCity ? loadStreetKit(`${import.meta.env.BASE_URL}street/`, streetCity) : null,
   ]);
   // Optional corridors load alongside the city's assets, after its local map edits and landmark claims.
-  if (look.extendMap) { look.extendMap(map.map); delete look.extendMap; }
+  if (look.extendMap) { look.extendMap(map.map); delete look.extendMap; if (marks) marks.claim(map.map); } // and the plots under a landmark
   const CT = (CITY_TRAFFIC[city.name] || {})[game.Q.tier]; // the city's area and far cars on this tier
   const EDGE = 6; // a wall just inside the charted outline (beyond it there are no streets to drive): runs of boxes along each edge
   const presets = solarHours(look.atmosphere?.sun);

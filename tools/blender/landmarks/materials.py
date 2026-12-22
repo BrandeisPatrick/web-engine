@@ -37,6 +37,11 @@ colour, so every material on one tile is ONE glTF material and one draw call a l
   fluted     stone in fluted piers FLUTE of a bay wide with a narrow window and a ribbed spandrel between, eight
              bays by four floors (New York's deco slab and masonry faces); laid on its side by a model's own uvs it
              is a screen of rods before a slot of glass on each floor (newyork.py rod_wall)
+  brick      a mill's brick wall, a bay a column and a floor a row: brick piers MILL of a bay wide on the bay line, a
+             wide steel window of small panes between them over a pale sill and a brick spandrel. Its colours are in
+             the tile, so a material on it is near white (Atlanta's mail-order warehouse)
+  stripes    plain brick in level bands, cream and brown by turns, two of each a tile; its colours in the tile
+             (Atlanta's theatre)
   plain      32 pixels, four flat finishes (matte, smooth, steel, gloss) for the materials without a pattern: a
              face of one sits at the middle of its cell
 
@@ -54,6 +59,7 @@ import numpy as np
 QUALITY = dict(diff=86, nor=88, arm=84)
 PIER = 0.30          # the share of a bay the piers tile paints as pier
 FLUTE = 0.56         # the share of a bay the fluted tile paints as pier
+MILL = 0.20          # the share of a bay the brick tile paints as pier
 
 # tu, tv: metres covered by one tile across and up. color: the factor the tile is multiplied by (linear).
 MATS = {
@@ -89,6 +95,36 @@ MATS = {
     # the stadium
     'PanelMetal':     dict(tile='panel', tu=9.0, tv=9.0, color=(0.64, 0.65, 0.67)),
     'Etfe':           dict(tile='cushion', tu=14.0, tv=14.0, color=(0.84, 0.86, 0.88)),
+    # Atlanta's second set (atlanta_sites.py). The tower with the copper roof: pink granite, 5 m bays (a pair of
+    # windows each), 3.93 m floors; the roof's copper in standing seams, and the same green flat
+    'GranitePink':      dict(tile='piers', tu=10.0, tv=7.86, color=(0.70, 0.54, 0.48)),
+    'GranitePinkStone': dict(tile='stone', tu=3.0, tv=3.0, color=(0.70, 0.54, 0.48)),
+    'CopperSeam':       dict(tile='ribbed', tu=9.0, tv=12.0, color=(0.20, 0.42, 0.37)),
+    'CopperGreen':      dict(color=(0.20, 0.40, 0.35), cell=(1, 0), tu=4.0, tv=4.0),
+    'GoldTrim':         dict(color=(0.85, 0.60, 0.22), cell=(0, 1), tu=4.0, tv=4.0),
+    # the theatre: banded brick (0.6 m a band), glazed blue-green domes, the canopy's red
+    'BrickBand':        dict(tile='stripes', tu=4.8, tv=2.4, color=(0.96, 0.96, 0.96)),
+    'BrickBuff':        dict(color=(0.60, 0.46, 0.31), cell=(0, 0), tu=4.0, tv=4.0),
+    'TileTurquoise':    dict(color=(0.10, 0.40, 0.42), cell=(1, 0), tu=4.0, tv=4.0),
+    'TileCream':        dict(color=(0.78, 0.71, 0.56), cell=(1, 0), tu=4.0, tv=4.0),
+    'TileBrown':        dict(color=(0.30, 0.17, 0.10), cell=(1, 0), tu=4.0, tv=4.0),
+    'CanopyRed':        dict(color=(0.32, 0.035, 0.03), cell=(1, 0), tu=4.0, tv=4.0),
+    # the warehouse: 6 m bays and 4.2 m floors; plain brick; its pale green roof
+    'BrickMill':        dict(tile='brick', tu=12.0, tv=8.4, color=(0.96, 0.96, 0.96)),
+    'BrickRed':         dict(tile='stone', tu=2.0, tv=1.6, color=(0.47, 0.215, 0.15)),
+    'CopperPale':       dict(tile='ribbed', tu=6.0, tv=9.0, color=(0.42, 0.56, 0.47)),
+    # the pair in the north: white bands and strips of glass, the piers tile on its side (uvs by the model: a floor a
+    # bay of the tile), and the white of their crowns
+    'BandWhite':        dict(tile='piers', tu=7.8, tv=12.0, color=(0.80, 0.83, 0.87)),
+    'CageWhite':        dict(color=(0.86, 0.87, 0.88), cell=(1, 0), tu=4.0, tv=4.0),
+    # the museum: white enamel panels, 1.5 m square; granite at its foot
+    'EnamelWhite':      dict(tile='panel', tu=3.0, tv=3.0, color=(0.93, 0.94, 0.95)),
+    'ScoopRoof':        dict(tile='ribbed', tu=24.0, tv=24.0, color=(0.80, 0.81, 0.82)),      # rows of light scoops, 2 m apart
+    'GraniteFoot':      dict(tile='stone', tu=2.4, tv=2.4, color=(0.55, 0.54, 0.52)),
+    # the wedge: pale limestone, 2.5 m bays and 4.1 m floors
+    'WedgeStone':       dict(tile='punched', tu=5.0, tv=8.2, color=(0.80, 0.785, 0.735)),
+    'WedgeTrim':        dict(color=(0.80, 0.785, 0.735), cell=(1, 0), tu=4.0, tv=4.0),
+    'WedgeAshlar':      dict(tile='stone', tu=2.4, tv=2.05, color=(0.74, 0.725, 0.68)),
     # Chicago (chicago.py). The bundled tower: black aluminium and bronze glass, 1.5 m panes, 4.1 m floors
     'GlassBlack':     dict(tile='curtain', tu=3.05, tv=8.2, color=(0.20, 0.18, 0.16)),
     'SteelBlack':     dict(color=(0.07, 0.07, 0.075), cell=(0, 1), tu=4.0, tv=4.0),    # its mullion fins
@@ -566,6 +602,36 @@ def decks(c):
     return 4.0
 
 
+def brick(c):
+    c.col[:] = np.array((0.47, 0.215, 0.15), np.float32)
+    c.col *= (0.95 + c.noise(7, 82, 0.04))[..., None]                      # no courses: under a pixel past 10 m
+    c.rough[:] = 0.86
+    c.lay(1 - c.span(c.fx, MILL / 2, 1 - MILL / 2, c.px), hgt=0.6)         # the pier stands proud
+    x0, x1, y0, y1 = MILL / 2 + 0.02, 1 - MILL / 2 - 0.02, 0.27, 0.93
+    win = c.rect(x0, x1, y0, y1)
+    c.glass(win, 83, 0.34, 0.52, rough=0.12, hgt=-1.0)
+    u, v = (c.fx - x0) / (x1 - x0), (c.fy - y0) / (y1 - y0)                # small panes: nine across, four up
+    bars = np.clip(2 - c.span((u * 9) % 1, 0.08, 0.92, c.px * 11) - c.span((v * 4) % 1, 0.06, 0.94, c.py * 6), 0, 1)
+    posts = 1 - c.span((u * 3) % 1, 0.045, 0.955, c.px * 4)
+    c.lay(win * np.clip(bars * 0.75 + posts, 0, 1), (0.10, 0.12, 0.11), rough=0.55, metal=0.3)
+    c.lay(win * posts, hgt=-0.7)                                           # only the posts stand out
+    c.lay(c.rect(x0 - 0.01, x1 + 0.01, 0.225, 0.265), (0.60, 0.56, 0.49), rough=0.7, hgt=0.3)   # the sill
+    c.shadow(c.rect(x0, x1, 0.84, 0.93) + c.rect(x0, x0 + 0.05, y0, y1), 0.45)
+    c.shadow(c.rect(x0, x1, 0.18, 0.225), 0.3)
+    return 4.0
+
+
+def stripes(c):
+    dark = c.span(c.fy, 0.0, 0.5, c.py)
+    cream, brown = np.array((0.74, 0.58, 0.37), np.float32), np.array((0.33, 0.19, 0.105), np.float32)
+    c.col[:] = cream * (1 - dark[..., None]) + brown * dark[..., None]
+    c.col *= (0.93 + 0.07 * c.per_cell(91, 6, 4) + c.noise(6, 92, 0.025))[..., None]
+    c.rough[:] = 0.84
+    joint = 1 - c.span((c.fy * 8) % 1, 0.10, 0.90, c.py * 8)
+    c.lay(joint * 0.35, (0.45, 0.36, 0.27), hgt=-0.4)
+    return 2.0
+
+
 def plain(c):
     """Four flat finishes, one a cell, for the materials without a pattern (MATS cell=(ix, iy)): matte (roofs),
     smooth (plaster, trim), steel, gloss (a dark screen). White: the colour comes from the vertex."""
@@ -630,6 +696,8 @@ TILES = {
     'balconies': dict(paint=balconies, cells=(4, 4), size=512),
     'glazing':   dict(paint=glazing, cells=(4, 4), size=512),
     'stucco':    dict(paint=stucco, cells=(4, 4), size=512),
+    'brick':     dict(paint=brick, cells=(2, 2), size=512),
+    'stripes':   dict(paint=stripes, cells=(2, 2), size=256),
     'plain':     dict(paint=plain, cells=(2, 2), size=32),
     'decks':     dict(paint=decks, cells=(4, 4), size=512),
     'office':    dict(paint=office, cells=(8, 4), size=512),
