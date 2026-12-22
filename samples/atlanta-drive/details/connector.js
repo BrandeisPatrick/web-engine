@@ -109,7 +109,7 @@ function deckFittings(models, { offset, world }) {
       count++;
     }
   }
-  for (const [tag, { x, z, list }] of spans) models.put('edge-' + tag, x + offset.x, 0, z + offset.z, 0, b => {
+  for (const [tag, { x, z, list }] of spans) models.place('edge-' + tag, x + offset.x, 0, z + offset.z, 0, b => {
     for (const args of list) deckEdge(b, ...args);
   }, [224, 86, 40]);
   return count;
@@ -160,11 +160,12 @@ function underpass(models, { offset, world }, lights) {
       const grade = (hb - ha) / Math.hypot(x1 - x0, z1 - z0);
       if (y - 5.94 * Math.abs(grade) < world.net.gh(x, z) + BRIDGE.clear.road - 0.001) continue;
       const yaw = Math.atan2(x1 - x0, z1 - z0);
-      models.put('soffit-' + grade.toFixed(3), x + offset.x, y, z + offset.z, yaw,
+      models.place('soffit-' + grade.toFixed(3), x + offset.x, y, z + offset.z, yaw,
         b => soffit(b, grade), [130, 61, 29]);
+      const h = y - world.net.gh(x, z); // (over the road below)
       if (world.clustered) {
-        lights.push({ x, y: y + 0.072, z, range: y * 1.84, power: 2.15 * y * y });
-      } else world.props.lampHeads.push([x, y + 0.072, z, Math.min(1, 2.15 * y * y / 260)]);
+        lights.push({ x, y: y + 0.072, z, range: h * 1.84, power: 2.15 * h * h });
+      } else world.props.lampHeads.push([x, y + 0.072, z, Math.min(1, 2.15 * h * h / 260)]);
       runs++;
     }
   }
@@ -203,14 +204,14 @@ export function connector(models, ctx, lights) {
     if (!area(x + offset.x, z + offset.z) || !it.face || !/^(gantry-panel-|sign-wide$|sign-gore$)/.test(p)) continue;
     const m = R.kit.pieces[p].meta, overhead = p.startsWith('gantry');
     const key = 'housing-' + p + (stand ? '-' + stand.map(t => t.toFixed(2)).join('-') : '');
-    models.put(key, x + offset.x + Math.sin(yaw) * m.face_z, y + m.bottom_y, z + offset.z + Math.cos(yaw) * m.face_z,
+    models.place(key, x + offset.x + Math.sin(yaw) * m.face_z, y + m.bottom_y, z + offset.z + Math.cos(yaw) * m.face_z,
       yaw, b => panel(b, m.W, m.panel_h || m.H - m.bottom_y, stand, overhead), [202, 82, 32]);
     housings++; if (stand) bridgeMounts++;
   }
   for (const [x0, y0, x1, y1, z0, z1] of world.net.piers) {
     const x = (x0 + x1) * 0.5, z = (z0 + z1) * 0.5;
     if (!area(x + offset.x, z + offset.z) || Math.abs(x1 - x0 - VIADUCT.column * 1.5) > 0.01 ||
-      Math.abs(z1 - z0 - VIADUCT.column * 1.5) > 0.01 || y0 > 0 || y1 - y0 < 3.118) continue;
+      Math.abs(z1 - z0 - VIADUCT.column * 1.5) > 0.01 || y0 > world.net.gh(x, z) || y1 - y0 < 3.118) continue;
     let yaw = null;
     world.net.deckHash.forEachNear(x, z, 0, sg => {
       if (sg.road?.st.cls !== 'motorway') return;
@@ -218,7 +219,7 @@ export function connector(models, ctx, lights) {
     });
     if (yaw == null) continue;
     const h = y1 - y0 - 0.5;
-    models.put('pier-' + h.toFixed(2), x + offset.x, y0 + 0.5, z + offset.z, yaw, b => column(b, h));
+    models.place('pier-' + h.toFixed(2), x + offset.x, y0 + 0.5, z + offset.z, yaw, b => column(b, h));
     columns++;
   }
   return { housings, bridgeMounts, deckEdges, columns, lightRuns };

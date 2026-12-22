@@ -613,11 +613,13 @@ export function dressStreets(P) {
     const pu = x * L.u[0] + z * L.u[1], pv = x * L.v[0] + z * L.v[1] - L.v0;
     return pu > L.ext[0] - ends - rb && pu < L.ext[1] + ends + rb && L.strips.some(([a, b]) => pv > a - rb && pv < b + rb);
   });
+  const layouts = (P.lots || []).map((o) => ({ o, b: ringBounds(o.stalls.filter((q) => q.ok).map((q) => [q.x, q.z])) })); // (each layout's bays, their box)
   for (const lot of P.data.parking || []) {
     const p = lot && lot.p; if (!p || p.length < 3 || !r) continue;
-    const Ls = (P.lots || []).filter((o) => o.stalls.some((q) => q.ok && pointInPoly(q.x, q.z, p)));
+    const pb = ringBounds(p), Ls = [];
+    for (const { o, b } of layouts) if (b.minX < pb.maxX + 1 && b.maxX > pb.minX - 1 && b.minZ < pb.maxZ + 1 && b.maxZ > pb.minZ - 1 && o.stalls.some((q) => q.ok && pointInPoly(q.x, q.z, p))) Ls.push(o);
     const h = Math.abs(signedArea(p)), kind = fence || ['lowWall', 'fenceChainlink', 'hedge'][Math.floor(rnd() * 3)];
-    if (rnd() < 0.5) for (let i = 0; i < p.length; i++) { // half the lots open to the street
+    if (rnd() < 0.5 && !lot.open) for (let i = 0; i < p.length; i++) { // half the lots open to the street, and any marked so
       const a = p[i], b = p[(i + 1) % p.length], ex = b[0] - a[0], ez = b[1] - a[1], l = Math.hypot(ex, ez);
       if (l < 4) continue;
       const ux = ex / l, uz = ez / l; let nx = uz, nz = -ux;

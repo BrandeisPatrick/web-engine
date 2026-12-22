@@ -77,7 +77,7 @@ Names here are the real ones, to find the building; in the game every one gets a
 
 | # | Item | Position | Test |
 |---|---|---|---|
-| S1 | Midtown's tallest tower, with a pointed pyramid top | [(290, -2948)](https://www.google.com/maps/@33.78708,-84.38737,17z), 250 m | A building record of at least 225 m; seen from the Connector NB at [(-40, -1900)](https://www.google.com/maps/@33.77767,-84.39093,17z) and from Peachtree Street |
+| S1 | Midtown's tallest tower, with a pointed pyramid top | [(290, -2948)](https://www.google.com/maps/@33.78708,-84.38737,17z), 250 m | The landmark model `tower-copper`; seen from the Connector NB at [(-40, -1900)](https://www.google.com/maps/@33.77767,-84.39093,17z) and from Peachtree Street |
 | S2 | The second tall tower, on West Peachtree at 12th Street | [(207, -2609)](https://www.google.com/maps/@33.78404,-84.38826,17z), 240 m | A record of at least 215 m |
 | S3 | The cluster at Peachtree and 14th Street | [(496, -3036)](https://www.google.com/maps/@33.78787,-84.38514,17z) 211 m, [(583, -2930)](https://www.google.com/maps/@33.78692,-84.38420,17z) 200 m, [(732, -2829)](https://www.google.com/maps/@33.78601,-84.38259,17z) 200 m, [(479, -2841)](https://www.google.com/maps/@33.78612,-84.38532,17z) 186 m | Four records of at least 165 m; from Peachtree Street at 10th Street they close the view north |
 | S4 | The towers on Peachtree between 10th and 12th Street | [(701, -2567)](https://www.google.com/maps/@33.78366,-84.38293,17z) 157 m, [(632, -2705)](https://www.google.com/maps/@33.78490,-84.38367,17z) 130 m, [(627, -2283)](https://www.google.com/maps/@33.78111,-84.38373,17z) 120 m | Records of at least 0.9 of these heights |
@@ -87,11 +87,15 @@ Names here are the real ones, to find the building; in the game every one gets a
 | S8 | The skyline over the parkway westbound | from [(2100, -47)](https://www.google.com/maps/@33.76102,-84.36781,17z) to [(1500, 38)](https://www.google.com/maps/@33.76026,-84.37429,17z), heading west | Downtown ahead and Midtown to the right for the whole run |
 | S9 | The 17th Street bridge | [(-120, -3440)](https://www.google.com/maps/@33.79150,-84.39180,17z) | A wide street bridge with the view south down the Connector to Midtown and downtown |
 | S10 | The towers across the 17th Street bridge | [(-664, -3351)](https://www.google.com/maps/@33.79070,-84.39767,17z) 176 m, [(-478, -3446)](https://www.google.com/maps/@33.79156,-84.39566,17z) 113 m | Backdrop shells west of the bridge |
-| S11 | The arts campus on Peachtree at 15th to 16th Street (white museum, theatre halls) | [(560, -3230)](https://www.google.com/maps/@33.78962,-84.38445,17z) | A low white group on the west side of Peachtree Street; a landmark model later |
+| S11 | The arts campus on Peachtree at 15th to 16th Street (white museum, theatre halls) | [(560, -3230)](https://www.google.com/maps/@33.78962,-84.38445,17z) | A low white group on the west side of Peachtree Street; the landmark model `museum` (the halls beside it are still generated) |
 | S12 | The cauldron tower at Fulton Street and Capitol Avenue | about [(250, 2110)](https://www.google.com/maps/@33.74165,-84.38780,17z) | A slender tower at the corner; a landmark model later. Its exact place needs a look |
-| S13 | The great brick market building on Ponce de Leon Avenue | about [(2310, -1340)](https://www.google.com/maps/@33.77264,-84.36554,17z) | A long brick block of about ten floors on the north side of Ponce; a landmark model later. Its exact place needs a look |
+| S13 | The great brick market building on Ponce de Leon Avenue | about [(2310, -1340)](https://www.google.com/maps/@33.77264,-84.36554,17z) | A long brick block of about nine floors on the north side of Ponce with a tower on the avenue; the landmark model `warehouse`, on its mapped outline |
 | S14 | The technical campus west of the Connector | [(-400, -1900)](https://www.google.com/maps/@33.77767,-84.39482,17z) | Backdrop: brick and glass blocks of 4 to 12 floors west of Techwood Drive from North Avenue to 10th Street |
 | S15 | The campus quarter on 5th Street east of the bridge | [(225, -1760)](https://www.google.com/maps/@33.77641,-84.38807,17z) | Mid-rise brick and glass at Spring and West Peachtree, a 119 m tower at [(225, -1659)](https://www.google.com/maps/@33.77550,-84.38807,17z) |
+| S16 | The striped theatre with the onion dome, Peachtree at Ponce de Leon Avenue | (456, -1338) | The landmark model `theatre`; its canopy and upright sign face Peachtree Street, its long flank Ponce |
+| S17 | The observation wheel by the park | (-125, 197), 61 m | The landmark model `wheel`; only its deck is solid |
+| S18 | The wedge at the five-way corner | (146, 525), 50 m | The landmark model `wedge`; its rounded point looks up Peachtree Street |
+| S19 | The pair of white towers by Georgia 400 | (1740, -9500) 169 m and (1856, -9497) 174 m | The landmark models `tower-squares` (west) and `tower-arches` (east), in place of the suburbs' plots there, with a low parking deck between them; seen from Georgia 400 and Hammond Drive |
 
 ### The street pattern
 
@@ -304,7 +308,8 @@ ramps. All four agree with OpenStreetMap.
 - **The parkway under its three street bridges.** Jackson Street, Randolph Street and Highland Avenue pass over the
   parkway, and Boulevard, between them, meets it at street level. On flat ground that asks for the Connector's
   cutting rule on a `trunk` road: down under Jackson Street, up to Boulevard in 209 m (about 3 %), down again under
-  Randolph Street in 390 m. Decision 14 has the fallback.
+  Randolph Street in 390 m. Decision 14 has the fallback. (Written before the city had its real ground, which already
+  falls under these streets: ATLANTA_METRO.md, "Hills".)
 - **I-20 over the cutting, Capitol Avenue over I-20.** Three levels within 200 m: the Connector lowest, I-20 at
   street level over it, Capitol Avenue rising about 6.5 m over I-20 between Memorial Drive and Fulton Street (280 m
   each way, about 2.5 %). Decision 1 has the fallback.

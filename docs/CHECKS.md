@@ -20,6 +20,7 @@ system temp folder. Coordinates are the bake frame: metres from the map's centre
 | Does a map that is not a square build right (city.json v2: the paged raster, the outline, its edge wall)? | `node --import ./test/helpers/dom-shim.mjs test/map-outline.mjs`; pictures: `node test/browser/map-outline.mjs [--map=<city.json>]` | all PASS; the pictures (test/browser/out/map-outline/) show the red wall runs along the outline and the corner map's paper outside it | 3 s; no (pictures: GPU, second lane) | "Focus on Atlanta go" (the maps grown past their squares) |
 | Do merges, exits and lane drops build right? | `node test/road-merges.mjs` | all PASS | 2 s; no | The freeway merges track |
 | Is the freeway kit out of the lanes and off the decks? | `node --import ./test/helpers/dom-shim.mjs test/roadside.mjs [--city=...]` | all PASS | 7 s; no | The freeway kit track |
+| Can a car drive every freeway lane? | `node --import ./test/helpers/dom-shim.mjs test/freeway-lanes.mjs [--city=...] [--map= --terrain=]` | all PASS: nothing solid within 1.0 m of a freeway lane's or path's centre up to 1.9 m, 5.0 m clear under every deck over one, no path between two freeways turning back, no dead lane; known places are listed with their reason | 30 s; no | `npm run check:atlanta` runs it on the hills |
 | Is the ground where the driver looks laid out right (car park bays, accessible bays, no sidewalk at kerb height over a driveway, no plaza or footpath over a road)? | `node --import ./test/helpers/dom-shim.mjs test/ground.mjs` | `all passed` | 8 s; no | "The map or the buildings need way more detail" (the ground pass, standard section 7) |
 | Do the landmarks sit on their map records? | `node test/landmarks.mjs` | all PASS | 1 s; no | The landmark track |
 | Is every name invented, nowhere near a real company's, and keyed to the map; does no logo pair a real chain's colours with its kind of shape (standard 9)? | `node tools/checks/names.mjs [--city=atlanta]` (in `npm test`: `test/names.mjs`); the sheet of every sign: `node tools/sign-atlas.mjs --sheet <prefix>` | `clean` (a clash names the brand, the chain, the colour words and the look words it was judged on); the sheet looked at by a person: the look words are written by whoever drew the mark | 3 s; no (the sheet: Chrome) | "Avoid direct naming of the brand, but we can use some off brand naming"; "The logo should mimic real logos" |
@@ -526,8 +527,9 @@ found "way too many cars" (160 cars, far cars 70 m apart, up to 700, 901 parked 
 The test of step 6 of the plan to grow the maps ("highway speed: load further ahead, traffic to the horizon, cheap far
 buildings"), a mode of the played-frame check rather than a second harness. The route is the page's longest freeway
 carriageway (oneway motorway ways joined end to start, the straightest on) and the longest one running the other way,
-each from past the last closure or work-zone drum at its start to short of the first one ahead (Atlanta: the Connector,
-5.7 km southbound and 5.3 km northbound). The autopilot drives each leg at up to 30 m/s and changes to the lane beside
+each from past the last closure or work-zone drum at its start to short of the first one ahead, at most 7 km: of a
+longer one the stretch nearest the map's centre (Atlanta: the Connector through Downtown; until December 2026, on the
+smaller map, 5.7 km southbound and 5.3 km northbound, so older numbers are of a slightly shorter drive). The autopilot drives each leg at up to 30 m/s and changes to the lane beside
 with the most room past slower traffic; the second leg starts after a forced collection with the tiles round its start
 built, and is timed apart. The phone tier (`--quality=mobile`) runs as played: 1280x720, vsync on, the 30 cap; it fails
 on a frame over 50 ms, over 1 % of the cap's ticks missed, a frame drawing more than the phone's triangle budget or a

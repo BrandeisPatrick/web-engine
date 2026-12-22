@@ -101,16 +101,18 @@ const _o = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion() }
 export class LooseProps {
   /**
    * @param {{ scene: THREE.Object3D, physics: import('../physics/PhysicsWorld.js').PhysicsWorld, spots: LooseSpot[],
-   *   types?: Record<string, LooseType>, castShadow?: boolean, cell?: number }} o
+   *   types?: Record<string, LooseType>, castShadow?: boolean, cell?: number, settle?: number }} o
    *   cell: group the same type by its starting cell (metres) for frustum culling on large maps.
    *   Groups share geometry and follow their members' actual positions even outside that cell.
+   *   settle: a prop first drops onto the ground when the car of couple() is this near (metres), and sleeps until then:
+   *   for hundreds of them over a large map. Default: all of them in the first steps.
    */
-  constructor({ scene, physics, spots, types = LOOSE_TYPES, castShadow = true, cell = 0 }) {
+  constructor({ scene, physics, spots, types = LOOSE_TYPES, castShadow = true, cell = 0, settle = Infinity }) {
     this.scene = scene;
-    this.types = types;
+    this.types = types; this.settle = settle;
     const maxBodies = Math.max(64, spots.length);
     this.dyn = new DynamicsWorld({ physics, substeps: 2, maxBodies, maxContacts: 8192, sleep: { linear: 0.08, angular: 0.08, time: 0.6 } });
-    /** @type {{ id: number, type: string, batch: string, slot: number, T: LooseType, pose: { position: THREE.Vector3, quaternion: THREE.Quaternion }, smooth: PoseInterpolator, start: number[], awake: boolean, draw: boolean }[]} */
+    /** @type {{ id: number, type: string, batch: string, slot: number, T: LooseType, pose: { position: THREE.Vector3, quaternion: THREE.Quaternion }, smooth: PoseInterpolator, start: number[], awake: boolean, draw: boolean, fresh: boolean }[]} */
     this.bodies = [];
     /** @type {Record<string, THREE.InstancedMesh>} */
     this.meshes = {};
@@ -139,12 +141,13 @@ export class LooseProps {
     }
     for (const s of spots) {
       const T = types[s.type], h = T.half;
-      const y = (s.y ?? physics.getGroundHeight(s.x, s.z, 50)) + h[1] + 0.01;
+      const y = (s.y ?? physics.getGroundHeight(s.x, s.z)) + h[1] + 0.01;
       _q.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, s.yaw || 0);
       const id = this.dyn.addBody({ shape: boxShape(h[0], h[1], h[2]), position: [s.x, y, s.z], quaternion: [_q.x, _q.y, _q.z, _q.w], mass: T.mass, friction: 0.6, restitution: 0.15, angularDamping: 1, kind: 'prop' });
       const pose = { position: new THREE.Vector3(s.x, y, s.z), quaternion: _q.clone() };
       const batch = key(s);
-      this.bodies.push({ id, type: s.type, batch, slot: this.meshes[batch].count++, T, pose, smooth: new PoseInterpolator(pose), start: [s.x, y, s.z, _q.x, _q.y, _q.z, _q.w], awake: true, draw: true });
+      this.bodies.push({ id, type: s.type, batch, slot: this.meshes[batch].count++, T, pose, smooth: new PoseInterpolator(pose), start: [s.x, y, s.z, _q.x, _q.y, _q.z, _q.w], awake: true, draw: true, fresh: settle < Infinity });
+      if (settle < Infinity) { this.dyn.sleep(id); this.bodies[this.bodies.length - 1].awake = false; }
     }
     this.render(1);
     if (cell > 0) for (const mesh of Object.values(this.meshes)) mesh.computeBoundingSphere();
@@ -178,6 +181,7 @@ export class LooseProps {
     const qi = _q.copy(Q).invert(), lp = _p, nrm = _n, w = _w;
     for (const b of this.bodies) { // the poses step() keeps (no query call: its computed arguments would be boxed)
       const bp = b.pose.position, wx = bp.x, wy = bp.y, wz = bp.z, h = b.T.half, id = b.id;
+      if (b.fresh && Math.abs(wx - P.x) < this.settle && Math.abs(wz - P.z) < this.settle) { b.fresh = false; this.dyn.wake(id); }
       if (Math.abs(wx - P.x) > 4 || Math.abs(wz - P.z) > 4 || wy < P.y - 1 || wy > P.y + 3) continue;
       lp.set(wx - P.x, wy - P.y - cy, wz - P.z).applyQuaternion(qi);
       // the prop's box in the car frame: its half extent along each car axis (R = car^-1 * prop)

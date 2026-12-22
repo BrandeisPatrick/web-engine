@@ -3,7 +3,7 @@
 // physics sectors. No baked tiles to fetch, no extra cameras or draw calls.
 // The map moves by whole blocks of 64 pixels so even its widest filter stays
 // locked to the street. Keep a border outside the visible falloff at all times.
-import { DataTexture, LinearFilter, LinearMipmapLinearFilter, Vector2 } from 'three';
+import { DataTexture, LinearFilter, LinearMipmapLinearFilter, Vector2, Vector3 } from 'three';
 
 const SIZE = 512, SCALE = 2, REACH = SIZE / (2 * SCALE);
 const GRID = 32, TRAVEL = 22;
@@ -17,14 +17,16 @@ export function streetField() {
   const data = new Uint8Array(SIZE * SIZE * 4);
   const centre = new Vector2(1e6, 1e6);
   const boxes = [];
-  function update(grid, x, z) {
+  // ground(x, z): heights are kept above it (a hilly city); without it the street is at 0
+  function update(grid, x, z, ground = null) {
     if (Math.abs(x - centre.x) < TRAVEL && Math.abs(z - centre.y) < TRAVEL) return false;
     centre.set(Math.round(x / GRID) * GRID, Math.round(z / GRID) * GRID);
     const ox = centre.x - REACH, oz = centre.y - REACH;
     grid.query(centre.x, centre.y, REACH * Math.SQRT2 + 14, boxes);
     data.fill(0);
     for (const b of boxes) {
-      const { kind, minX, maxX, minZ, maxZ, minY, maxY } = b;
+      const { kind, minX, maxX, minZ, maxZ } = b, g = ground ? ground((minX + maxX) / 2, (minZ + maxZ) / 2) : 0;
+      const minY = b.minY - g, maxY = b.maxY - g;
       if (kind === 1 && maxY > 1 && minY < 3) {
         const h = Math.round(255 * maxY / (maxY + 12));
         const left = Math.max(0, Math.round((minX - ox) * SCALE));
@@ -70,16 +72,47 @@ export function streetField() {
   return { data, centre, update };
 }
 
+// The street's height round the camera as one curved sheet, a + b x + c z + d xx + e xz + f zz (metres, x and z from the
+// field's centre): six numbers in place of a texture, close enough to tell a wall's foot from its first floor. A
+// least-squares fit on a fixed ring of points, nearest first, so the solve is one matrix worked out once.
+const RING = [], BASIS = (x, z) => [1, x, z, x * x, x * z, z * z];
+for (let r = 0; r < 5; r++) for (let k = 0; k < (r ? 12 : 1); k++) RING.push([r * 21 * Math.cos(k * Math.PI / 6 + r), r * 21 * Math.sin(k * Math.PI / 6 + r), Math.exp(-r * r / 9)]);
+const SOLVE = (() => {
+  const n = 6, A = Array.from({ length: n }, (_, i) => Array.from({ length: 2 * n }, (_, j) => (j === n + i ? 1 : 0)));
+  for (const [x, z, w] of RING) { const b = BASIS(x / 60, z / 60); for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) A[i][j] += w * b[i] * b[j]; }
+  for (let i = 0; i < n; i++) {
+    let p = i; for (let k = i + 1; k < n; k++) if (Math.abs(A[k][i]) > Math.abs(A[p][i])) p = k;
+    [A[i], A[p]] = [A[p], A[i]];
+    const d = A[i][i]; for (let j = 0; j < 2 * n; j++) A[i][j] /= d;
+    for (let k = 0; k < n; k++) if (k !== i) { const m = A[k][i]; for (let j = 0; j < 2 * n; j++) A[k][j] -= m * A[i][j]; }
+  }
+  return A.map((r) => r.slice(n));
+})();
+export function sheet(ground, cx, cz, out) {
+  const s = [0, 0, 0, 0, 0, 0], q = [];
+  for (const [x, z, w] of RING) { const b = BASIS(x / 60, z / 60), h = ground(cx + x, cz + z) * w; for (let i = 0; i < 6; i++) s[i] += b[i] * h; }
+  for (let i = 0; i < 6; i++) q.push(SOLVE[i].reduce((a, m, j) => a + m * s[j], 0));
+  out[0].set(q[0], q[1] / 60, q[2] / 60); out[1].set(q[3] / 3600, q[4] / 3600, q[5] / 3600);
+}
+
 const FIELD = /* glsl */ `
 uniform sampler2D uAtlBlock;
 uniform vec2 uAtlCentre;
 uniform vec3 uAtlKey;
+uniform vec3 uAtlSlope;
+uniform vec3 uAtlBend;
 vec2 atlCoord(vec2 p) { return .5 + (p-uAtlCentre)/256.; }
 `;
 
 const AMBIENT = /* glsl */ `
 {
   vec3 pos = cameraPosition - vViewPosition * mat3(viewMatrix);
+#ifdef ATL_FLOOR
+  pos.y = 0.;
+#else
+  vec2 off = pos.xz - uAtlCentre;
+  pos.y -= dot(uAtlSlope, vec3(1., off)) + dot(uAtlBend, vec3(off.x*off.x, off.x*off.y, off.y*off.y));
+#endif
   vec2 dir = (normal * mat3(viewMatrix)).xz;
   vec2 uv = atlCoord(pos.xz);
   float coverage = 1. - smoothstep(62., 92., length(vViewPosition));
@@ -124,7 +157,7 @@ const AMBIENT = /* glsl */ `
 }
 `;
 
-function patch(m, uniforms, treeShade) {
+function patch(m, uniforms, treeShade, floor) {
   if (!m || m.userData.atlBlock) return;
   m.userData.atlBlock = true;
   const prev = m.onBeforeCompile, key = m.customProgramCacheKey.bind(m);
@@ -138,6 +171,7 @@ function patch(m, uniforms, treeShade) {
       .replace(hook, hook + AMBIENT);
   };
   if (treeShade) m.defines.ATL_TREE_SHADE = 1;
+  if (floor) m.defines.ATL_FLOOR = 1; // it lies on the ground, whatever the hill does
   m.customProgramCacheKey = () => key() + '|atl-street';
   m.needsUpdate = true;
 }
@@ -152,16 +186,20 @@ export function streetLight(game) {
   map.minFilter = LinearMipmapLinearFilter;
   const uniforms = {
     uAtlBlock: { value: map }, uAtlCentre: { value: field.centre }, uAtlKey: { value: world.atmo.sunDir },
+    uAtlSlope: { value: new Vector3() }, uAtlBend: { value: new Vector3() },
   };
+  const ground = world.surface?.paged ? (x, z) => world.surface.topAt(x, z) : null;
   for (const key of ['road','ground','grass','walk','concrete','facade','facadeWin']) {
-    patch(world.mat[key], uniforms, !S.atl.treeShadows);
+    patch(world.mat[key], uniforms, !S.atl.treeShadows, ground && /road|ground|grass|walk/.test(key));
   }
   patch(world.mat.facadeSet?.relief, uniforms, !S.atl.treeShadows);
   return {
     uniforms,
     update() {
       const { x, z } = camera.position;
-      if (field.update(world.colliders, x, z)) map.needsUpdate = true;
+      if (!field.update(world.colliders, x, z, ground)) return;
+      map.needsUpdate = true;
+      if (ground) sheet(ground, field.centre.x, field.centre.y, [uniforms.uAtlSlope.value, uniforms.uAtlBend.value]);
     },
     dispose() { map.dispose(); },
   };

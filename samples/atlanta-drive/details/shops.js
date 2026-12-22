@@ -51,14 +51,15 @@ export function storefronts(models, { offset, colliders, world }, lights) {
       const pos = (a, d) => [px + c * a + s * d, pz - s * a + c * d];
       const obstacle = (a, d, hw, hd, h) => {
         const [mx, mz] = pos(a, d), rx = Math.abs(c) * hw + Math.abs(s) * hd, rz = Math.abs(s) * hw + Math.abs(c) * hd;
-        colliders.add(mx - offset.x - rx, 0, mx - offset.x + rx, h, mz - offset.z - rz, mz - offset.z + rz, 1);
+        const g = models.ground(mx, mz);
+        colliders.add(mx - offset.x - rx, g - 0.3, mx - offset.x + rx, g + h, mz - offset.z - rz, mz - offset.z + rz, 1);
       };
       const displayAt = (key, a, d, yaw, build, hw, hd, h) => {
         const [x, z] = pos(a, d);
         models.put(key, x, 0.17, z, angle + yaw, build, [94, 67, 26]);
         obstacle(a, d, hw, hd, h);
       };
-      models.put(id, px, 0.17, pz, angle, b => kind === 'theatre' ? theatre(b, width) : shop(b, width, id, kind, color), [185, 72, 26]);
+      const g = models.put(id, px, 0.17, pz, angle, b => { b.plinth(width); if (kind === 'theatre') theatre(b, width); else shop(b, width, id, kind, color); }, [185, 72, 26], width);
       count++;
       // The back half runs into the real wall. Only the step out from that wall is new.
       obstacle(0, 0.446 - step / 2, width / 2, 0.475 + step / 2, 3.92);
@@ -66,10 +67,10 @@ export function storefronts(models, { offset, colliders, world }, lights) {
         obstacle(0, 1.036, 1.024, 0.459, 3.1);
         if (world.clustered) for (const a of [-2.43, 2.43]) {
           const [x, z] = pos(a, 1.749);
-          lights.push({ x: x - offset.x, z: z - offset.z, y: 2.875, range: 6, power: 19 });
+          lights.push({ x: x - offset.x, z: z - offset.z, y: g + 2.875, range: 6, power: 19 });
         } else {
           const [x, z] = pos(0, 1.795);
-          world.props.lampHeads.push([x - offset.x, 2.87, z - offset.z, 19 / 260]);
+          world.props.lampHeads.push([x - offset.x, g + 2.87, z - offset.z, 19 / 260]);
         }
         continue;
       } else if (id === 'COPPERPOT') {
@@ -85,7 +86,7 @@ export function storefronts(models, { offset, colliders, world }, lights) {
       }
       if (world.clustered) for (const a of width > 20 ? [-width / 4, width / 4] : [0]) {
         const [x, z] = pos(a, 1.376);
-        lights.push({ x: x - offset.x, z: z - offset.z, y: 2.841, range: 5.8, power: kind === 'entry' ? 23 : 15 });
+        lights.push({ x: x - offset.x, z: z - offset.z, y: g + 2.841, range: 5.8, power: kind === 'entry' ? 23 : 15 });
       }
     }
   }

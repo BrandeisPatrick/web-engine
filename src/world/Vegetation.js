@@ -16,6 +16,8 @@
 //          season tints, the leaf's luminance x rgb x 2.4 mixed in by weight (a city's climate or light: Miami's dusk)
 //   reach (optional, default 1): every fade distance (trees, hero level, shrubs, grass) times this (MapWorld `reach`)
 //   max (optional, default 12000): the most trees drawn; the placements past it are left out
+//   thinTo (optional): about as many trees, taken evenly over the map where more are placed (thinned: by a hash of the
+//   place, so a tree stays or goes the same on every load), instead of a list cut off at max
 //   impostorCell (m, optional): batch distant trees by location and size the near buffers by local density
 //   keep(x, z) (optional): omit a tree, its collider and pit without changing the species of its neighbours
 //   view (optional): the main perspective camera. Only trees inside its padded frustum are submitted to
@@ -79,8 +81,9 @@ export function impostorBatches(geometry, species, cell) {
     g.setIndex(geometry.index);
     for (const [name, a] of Object.entries(geometry.attributes)) {
       if (!a.isInstancedBufferAttribute) { g.setAttribute(name, a); continue; }
-      const b = new THREE.InstancedBufferAttribute(new Float32Array(slots.length * a.itemSize), a.itemSize);
-      for (let i = 0; i < slots.length; i++) b.copyAt(i, a, slots[i]);
+      const from = slots[0], together = slots[slots.length - 1] - from === slots.length - 1; // (byCell: a part of the arrays, no copy)
+      const b = new THREE.InstancedBufferAttribute(together ? a.array.subarray(from * a.itemSize, (from + slots.length) * a.itemSize) : new Float32Array(slots.length * a.itemSize), a.itemSize);
+      if (!together) for (let i = 0; i < slots.length; i++) b.copyAt(i, a, slots[i]);
       g.setAttribute(name, b);
     }
     for (const i of slots) {
@@ -100,6 +103,38 @@ export function impostorBatches(geometry, species, cell) {
   return result;
 }
 const _impostorBounds = new THREE.Box3();
+/** The trees' arrays [array, numbers a tree], at places P (x, y, z, w), put cell by cell as impostorBatches takes them (each cell's in their order). */
+function byCell(P, n, cell, arrays) {
+  const cells = new Map(), of = new Uint32Array(n), at = [];
+  for (let i = 0; i < n; i++) {
+    const k = Math.floor(P[i * 4] / cell) + ',' + Math.floor(P[i * 4 + 2] / cell);
+    let c = cells.get(k);
+    if (c === undefined) { cells.set(k, c = at.length); at.push(0); }
+    at[of[i] = c]++;
+  }
+  let sum = 0; for (let c = 0; c < at.length; c++) { const m = at[c]; at[c] = sum; sum += m; }
+  for (let i = 0; i < n; i++) of[i] = at[of[i]]++; // where tree i goes
+  for (const [A, size] of arrays) { const old = A.slice(); for (let i = 0; i < n; i++) for (let k = 0, s = i * size, d = of[i] * size; k < size; k++) A[d + k] = old[s + k]; }
+}
+/** Tree i as matrix k of D: turned by its quaternion in Q, w wide and h high at (x, y, z) (Matrix4.compose). */
+function treeAt(D, k, Q, i, w, h, x, y, z) {
+  const t = k * 16, a = Q[i * 4], b = Q[i * 4 + 1], c = Q[i * 4 + 2], d = Q[i * 4 + 3], a2 = a + a, b2 = b + b, c2 = c + c;
+  const xx = a * a2, xy = a * b2, xz = a * c2, yy = b * b2, yz = b * c2, zz = c * c2, wx = d * a2, wy = d * b2, wz = d * c2;
+  D[t] = (1 - (yy + zz)) * w; D[t + 1] = (xy + wz) * w; D[t + 2] = (xz - wy) * w; D[t + 3] = 0;
+  D[t + 4] = (xy - wz) * h; D[t + 5] = (1 - (xx + zz)) * h; D[t + 6] = (yz + wx) * h; D[t + 7] = 0;
+  D[t + 8] = (xz + wy) * w; D[t + 9] = (yz - wx) * w; D[t + 10] = (1 - (xx + yy)) * w; D[t + 11] = 0;
+  D[t + 12] = x; D[t + 13] = y; D[t + 14] = z; D[t + 15] = 1;
+}
+/** Matrix m's three axes into A as item i. */
+function axes(A, i, m) { const e = m.elements, o = i * 9; for (let c = 0; c < 3; c++) for (let r = 0; r < 3; r++) A[o + c * 3 + r] = e[c * 4 + r]; }
+/** Item i of A (axes) standing at (x, y, z), as matrix k of D. */
+function mat4At(D, k, A, i, x, y, z) {
+  const t = k * 16, s = i * 9;
+  D[t] = A[s]; D[t + 1] = A[s + 1]; D[t + 2] = A[s + 2]; D[t + 3] = 0;
+  D[t + 4] = A[s + 3]; D[t + 5] = A[s + 4]; D[t + 6] = A[s + 5]; D[t + 7] = 0;
+  D[t + 8] = A[s + 6]; D[t + 9] = A[s + 7]; D[t + 10] = A[s + 8]; D[t + 11] = 0;
+  D[t + 12] = x; D[t + 13] = y; D[t + 14] = z; D[t + 15] = 1;
+}
 
 const TREE_F = { start: 150, end: 185 };   // fades (m) at reach 1
 const SHRUB_F = { start: 95, end: 125 };
@@ -140,11 +175,12 @@ const MIX_SE = {
   park: [['willowOak', 0.3], ['waterOak', 0.2], ['magnolia', 0.15], ['dogwood', 0.15], ['loblolly', 0.1], ['crapeMyrtle', 0.1]],
   garden: [['crapeMyrtle', 0.3], ['dogwood', 0.25], ['magnolia', 0.25], ['waterOak', 0.2]],
   open: [['willowOak', 0.3], ['waterOak', 0.3], ['loblolly', 0.25], ['magnolia', 0.15]],
+  bed: [['loblolly', 0.6], ['crapeMyrtle', 0.4]], // (a freeway's planted beds, FreewayBeds.js: two kinds, the lightest near the camera)
 };
 // [season tint, share, first of its colours]: crape myrtles in flower (pink, white), a few oaks turning
 const SEASON_SE = { crapeMyrtle: ['flower', 0.5, 1], willowOak: ['autumn', 0.03, 0], waterOak: ['autumn', 0.03, 0] };
 const STREET_CLASS = { residential: 'residential', living_street: 'residential', tertiary: 'minor', unclassified: 'minor', secondary: 'major', primary: 'major', trunk: 'major' };
-const PARK_CLASS = { forest: 'forest', wood: 'forest', scrub: 'forest', park: 'park', common: 'park', recreation_ground: 'park', village_green: 'park', dog_park: 'park', garden: 'garden' };
+const PARK_CLASS = { forest: 'forest', wood: 'forest', scrub: 'forest', park: 'park', common: 'park', recreation_ground: 'park', village_green: 'park', dog_park: 'park', garden: 'garden', bed: 'bed' };
 
 function pick(list, r) {
   let s = 0; for (const e of list) s += e[1];
@@ -164,6 +200,60 @@ class PtGrid {
       for (let q = 0; q < a.length; q += 3) if ((a[q] - x) ** 2 + (a[q + 1] - z) ** 2 < r * r && ++n >= max) return n;
     }
     return n;
+  }
+}
+
+/**
+ * The placements thinned to about `to`, evenly over the map: each stays by a hash of its place (to the centimetre). The
+ * street trees (ctx.cls: a road's class) and a freeway bed's (ctx.own) all stay, unless they alone are more: they stand
+ * beside the car.
+ */
+export function thinned(placements, to) {
+  if (!(to > 0) || placements.length <= to) return placements;
+  const stays = (p) => !!(p.ctx && (p.ctx.cls || p.ctx.own));
+  let street = 0;
+  for (const p of placements) if (stays(p)) street++;
+  const all = street < to, share = all ? (to - street) / (placements.length - street) : to / placements.length;
+  return placements.filter((p) => {
+    if (all && stays(p)) return true;
+    let h = Math.imul(Math.round(p.x * 100), 0x27d4eb2d) ^ Math.imul(Math.round(p.z * 100), 0x165667b1);
+    h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d); h = Math.imul(h ^ (h >>> 12), 0x297a2d39); h ^= h >>> 15;
+    return (h >>> 0) / 4294967296 < share;
+  });
+}
+
+/**
+ * Points in square cells, for what must look at those round the camera only: near(x, z, r) sets the runs `from` and `to`
+ * (it returns how many) of `ids` that hold every point within r of (x, z), and few others. 4 bytes a point.
+ */
+export class PointCells {
+  /** @param {Float32Array} P  a point's x and z at i * stride and i * stride + 2 */
+  constructor(P, stride, n, cell = 128) {
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (let i = 0; i < n * stride; i += stride) { const x = P[i], z = P[i + 2]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z; }
+    if (!(x1 - x0 + z1 - z0 < Infinity)) x0 = x1 = z0 = z1 = 0; // (none)
+    while ((x1 - x0) / cell * ((z1 - z0) / cell) > 4 * n + 1024) cell *= 2; // few points far apart
+    this.cell = cell; this.x0 = x0; this.z0 = z0;
+    const nx = this.nx = Math.floor((x1 - x0) / cell) + 1, nz = this.nz = Math.floor((z1 - z0) / cell) + 1;
+    const start = this.start = new Uint32Array(nx * nz + 1), ids = this.ids = new Int32Array(n);
+    const at = (i) => Math.floor((P[i * stride + 2] - z0) / cell) * nx + Math.floor((P[i * stride] - x0) / cell);
+    for (let i = 0; i < n; i++) start[at(i) + 1]++;
+    for (let c = 0; c < nx * nz; c++) start[c + 1] += start[c];
+    const fill = start.slice(0, nx * nz);
+    for (let i = 0; i < n; i++) ids[fill[at(i)]++] = i;
+    this.from = new Int32Array(nz); this.to = new Int32Array(nz);
+  }
+  near(x, z, r) {
+    const { cell, nx, nz, start, from, to } = this, cx = x - this.x0, cz = z - this.z0;
+    let m = 0;
+    for (let k = Math.max(0, Math.floor((cz - r) / cell)); k < nz && k * cell <= cz + r; k++) {
+      const dz = Math.max(k * cell - cz, cz - (k + 1) * cell, 0), w = Math.sqrt(Math.max(0, r * r - dz * dz)) + 0.01; // half the circle's width at this row
+      const i0 = Math.max(0, Math.floor((cx - w) / cell)), i1 = Math.min(nx - 1, Math.floor((cx + w) / cell));
+      if (i0 > i1) continue;
+      from[m] = start[k * nx + i0]; to[m] = start[k * nx + i1 + 1];
+      if (to[m] > from[m]) m++;
+    }
+    return m;
   }
 }
 
@@ -203,16 +293,18 @@ function localCapacity(r, totals, visit) {
 /**
  * Plant procedural trees (see the header for the placement fields, rules and mix).
  * @param {Array<{ x: number, z: number, s?: number, hue?: number, kind?: string, ctx?: object }>} placements
- * @param {{ groundAt?: (x: number, z: number) => number, colliders?: any, seed?: number, rules?: any[], mix?: object, foliageLight?: boolean|object, species?: 'default'|'southeast', leaves?: CanvasImageSource|null, hero?: boolean, leafTint?: Object<string, number[]>, reach?: number, max?: number, micro?: { uniforms: object } | null, undergrowth?: boolean, keep?: (x: number, z: number) => boolean, view?: THREE.PerspectiveCamera, impostorCell?: number, smallAtlas?: boolean, shrubs?: Array<[number, number, 'shrub', number?, number?]> }} [opts]
+ * @param {{ groundAt?: (x: number, z: number) => number, colliders?: any, seed?: number, rules?: any[], mix?: object, foliageLight?: boolean|object, species?: 'default'|'southeast', leaves?: CanvasImageSource|null, hero?: boolean, leafTint?: Object<string, number[]>, reach?: number, max?: number, thinTo?: number, micro?: { uniforms: object } | null, undergrowth?: boolean, keep?: (x: number, z: number) => boolean, view?: THREE.PerspectiveCamera, impostorCell?: number, smallAtlas?: boolean, shrubs?: Array<[number, number, 'shrub', number?, number?]> }} [opts]
  *   shrubs: authored beds in world coordinates [x, z, 'shrub', scale, yaw] (yaw in radians).
  *   groundAt(x, z): the ground height under a tree (default 0). foliageLight (default false): applyFoliageLighting
  *   (VegMaterials.js) on the leaves and impostors: true or its options
  * @returns {TreeMeshes}
  */
-export function buildTreeMeshes(placements, { groundAt = () => 0, colliders = null, seed = 1, rules = [], mix = null, foliageLight = false, species = 'default', leaves = null, hero = false, leafTint = {}, reach = 1, max = MAX_TREES, micro = null, undergrowth = false, keep = null, view = null, impostorCell = 0, smallAtlas = false, shrubs = [] } = {}) {
+export function buildTreeMeshes(placements, { groundAt = () => 0, colliders = null, seed = 1, rules = [], mix = null, foliageLight = false, species = 'default', leaves = null, hero = false, leafTint = {}, reach = 1, max = MAX_TREES, micro = null, undergrowth = false, keep = null, view = null, impostorCell = 0, smallAtlas = false, thinTo = 0, shrubs = [] } = {}) {
   let input = placements;
-  const limit = Math.min(input.length, max);
+  const limit = Math.min(input.length, max), past = input.length - limit;
   if (keep) placements = input.filter((p, i) => i < limit && keep(p.x, p.z));
+  if (thinTo) placements = thinned(keep ? placements : input.slice(0, limit), thinTo);
+  const skips = placements !== input; // (some are left out)
   const n = Math.min(placements.length, limit);
   const far = (f) => ({ start: f.start * reach, end: f.end * reach });
   const TREE_FADE = far(TREE_F), SHRUB_FADE = far(SHRUB_F), GRASS_FADE = far(GRASS_F), HERO_FADE = far(HERO_F);
@@ -235,9 +327,10 @@ export function buildTreeMeshes(placements, { groundAt = () => 0, colliders = nu
   }
 
   // ---------------------------------------------------------- species, transforms, colliders
-  const SP = new Uint8Array(n), X = new Float32Array(n), Y = new Float32Array(n), Z = new Float32Array(n);
-  const M = new Float32Array(n * 16), TN = new Float32Array(n * 4);
-  const IP = new Float32Array(n * 4), IS = new Float32Array(n * 4);
+  // Q: a tree's quaternion. With its place, size, tint and species 65 bytes a tree, all there is of it: the near trees'
+  // matrices are made from them (treeAt), the impostors draw them as they lie (byCell)
+  const SP = new Uint8Array(n), Q = new Float32Array(n * 4), TN = new Float32Array(n * 4);
+  const IP = new Float32Array(n * 4), IS = new Float32Array(n * 4); // x, y, z, yaw; width, height, species, 0
   const counts = new Array(SPECIES.length).fill(0);
   const parkTrees = [];
   const parkGrid = new PtGrid(16);
@@ -247,16 +340,16 @@ export function buildTreeMeshes(placements, { groundAt = () => 0, colliders = nu
   let cursor = 0;
   function skipTo(p) {
     while (cursor < limit && input[cursor] !== p) {
-      if (input[cursor++].hue == null) rnd();
-      rnd(); rnd(); rnd();
+      const q = input[cursor++]; if (q.hue == null) rnd();
+      if (!(q.ctx && q.ctx.own)) { rnd(); rnd(); rnd(); }
     }
   }
   for (let i = 0; i < n; i++) {
     const p = placements[i];
-    if (keep) { skipTo(p); cursor++; }
+    if (skips) { skipTo(p); cursor++; }
     const { x, z } = p, s = p.s || 1, hue = p.hue ?? rnd();
     const ctx = p.ctx || {};
-    const r1 = rnd(), r2 = rnd(), r3 = rnd();
+    const [r1, r2, r3] = ctx.own ? ctx.own.slice(2) : [rnd(), rnd(), rnd()]; // (own: Props.js bedded)
     let sp, blockR = r1;
     if (p.kind === 'street') {
       const road = ctx.road || '';
@@ -269,7 +362,7 @@ export function buildTreeMeshes(placements, { groundAt = () => 0, colliders = nu
         sp = pick(mixL, r1 < 0.85 ? blockR : r2); // one species per block, 15% replacements
       }
     } else if (p.kind === 'park') {
-      sp = pick(MIXES[PARK_CLASS[ctx.park] || 'open'], r1);
+      sp = pick(MIXES[PARK_CLASS[ctx.park] || 'open'] || MIXES.park, r1);
     } else {
       let k = 0;
       for (; k < RULES.length; k++) if (zones[k].count(x, z, RULES[k].radius ?? 30, 1) && r1 < (RULES[k].share ?? 1)) break;
@@ -299,19 +392,17 @@ export function buildTreeMeshes(placements, { groundAt = () => 0, colliders = nu
     const yaw = hue * Math.PI * 14 + r3 * 6.28;
     const tilt = sp === 'palm' ? 0.07 : 0.025;
     _q.setFromEuler(_e.set((r2 - 0.5) * tilt, yaw, (r3 - 0.5) * tilt, 'YXZ'));
-    _m.compose(_p.set(x, y0, z), _q, _s.set(sxz, sy, sxz));
-    _m.toArray(M, i * 16);
-    X[i] = x; Y[i] = y0; Z[i] = z;
+    _q.toArray(Q, i * 4);
     IP[i * 4] = x; IP[i * 4 + 1] = y0; IP[i * 4 + 2] = z; IP[i * 4 + 3] = yaw;
     IS[i * 4] = sxz; IS[i * 4 + 1] = sy; IS[i * 4 + 2] = si; IS[i * 4 + 3] = 0;
     if (colliders && mdl.trunkR > 0) {
       const rc = mdl.trunkR * sxz * 1.1;
       colliders.add(x - rc, y0 - 0.25, x + rc, y0 + mdl.colH * sy, z - rc, z + rc, 2);
     }
-    if (p.kind === 'park') { parkTrees.push(i); parkGrid.add(x, z); }
+    if (p.kind === 'park' && !ctx.own) { parkTrees.push(i); parkGrid.add(x, z); }
   }
 
-  if (keep) skipTo(null);
+  if (skips) skipTo(null);
   // skipTo shares a scope with update(). Do not keep every rejected
   // candidate alive for the lifetime of the rendered trees.
   input = null;
@@ -325,7 +416,7 @@ export function buildTreeMeshes(placements, { groundAt = () => 0, colliders = nu
     return g;
   };
   for (const i of parkTrees) {
-    const p = placements[i], x = X[i], z = Z[i], yRef = Y[i];
+    const p = placements[i], x = IP[i * 4], z = IP[i * 4 + 2], yRef = IP[i * 4 + 1];
     const interior = parkGrid.count(x, z, 16, 3) >= 2;
     const pk = p.ctx && p.ctx.park, wild = undergrowth && pk === 'wood'; // undergrowth: a freeway verge's woods in shrub masses and tall grass
     const pShrub = wild ? 0.95 : pk === 'garden' ? 0.7 : 0.45;
@@ -365,12 +456,14 @@ export function buildTreeMeshes(placements, { groundAt = () => 0, colliders = nu
     species: Object.fromEntries(SPECIES.map((s, i) => [s, counts[i]])),
     season, shrubs: nSh, grass: nGr,
     trisPerModel: Object.fromEntries(Object.entries(models).map(([k, v]) => [k, v.hero ? [v.tris, v.hero.tris] : v.tris])),
-    impostors: false, buildMs: 0,
+    impostors: false, buildMs: 0, past, // (past: the placements left out past the cap)
   };
   if (typeof document === 'undefined') { // headless (node sims): colliders only
     stats.buildMs = Math.round((globalThis.performance || Date).now() - t0);
     return { group: null, count: n, stats, placements, update() {} };
   }
+
+  if (impostorCell > 0) byCell(IP, n, impostorCell, [[SP, 1], [Q, 4], [TN, 4], [IS, 4], [IP, 4]]);
 
   // ---------------------------------------------------------- GPU resources
   const atlas = makeVegAtlas(seed + 3, leaves);
@@ -424,7 +517,7 @@ export function buildTreeMeshes(placements, { groundAt = () => 0, colliders = nu
   // Use the rounded positions and distance bounds of repartition. Both
   // levels coexist during the cross-fade and need independent storage.
   const treeCapacity = radius => impostorCell > 0 ? localCapacity(radius, counts, add => {
-    for (let i = 0; i < n; i++) add(SP[i], X[i], Y[i], Z[i]);
+    for (let i = 0; i < n; i++) add(SP[i], IP[i * 4], IP[i * 4 + 1], IP[i * 4 + 2]);
   }) : counts;
   const limits = treeCapacity(treeFadeEnd + margin);
   const heroLimits = heroOn ? treeCapacity(HERO_FADE.end + HERO_MARGIN) : [];
@@ -433,15 +526,15 @@ export function buildTreeMeshes(placements, { groundAt = () => 0, colliders = nu
 
   // shrub / grass instance data (static per instance; partitioned like trees)
   const mkSmall = (arr, cnt) => {
-    const Mx = new Float32Array(cnt * 16), P = new Float32Array(cnt * 3);
+    const Mx = new Float32Array(cnt * 9), P = new Float32Array(cnt * 3);
     for (let k = 0; k < cnt; k++) {
       const [x, y, z, yaw, sc] = [arr[k * 5], arr[k * 5 + 1], arr[k * 5 + 2], arr[k * 5 + 3], arr[k * 5 + 4]];
       _q.setFromAxisAngle(_p.set(0, 1, 0), yaw);
       _m.compose(_p.set(x, y, z), _q, _s.set(sc, sc * (0.85 + 0.3 * ((k * 0.618) % 1)), sc));
-      _m.toArray(Mx, k * 16);
+      axes(Mx, k, _m);
       P[k * 3] = x; P[k * 3 + 1] = y; P[k * 3 + 2] = z;
     }
-    return { M: Mx, P, n: cnt };
+    return { M: Mx, P, n: cnt, cells: new PointCells(P, 3, cnt, 64) };
   };
   const smallCapacity = ({ P, n }, end) => impostorCell > 0 ? localCapacity(end + margin, [n], add => {
     for (let i = 0; i < n * 3; i += 3) add(0, P[i], P[i + 1], P[i + 2]);
@@ -488,6 +581,7 @@ export function buildTreeMeshes(placements, { groundAt = () => 0, colliders = nu
   let sinceRepart = 1e9;
   const cnt = new Int32Array(SPECIES.length), hcnt = new Int32Array(SPECIES.length);
   const viewCount = new Int32Array(SPECIES.length), heroCount = new Int32Array(SPECIES.length);
+  const cells = new PointCells(IP, 4, n);
   const deferred = view && heroOn ? new Int32Array(heroLimits.reduce((a, b) => a + b, 0)) : null;
   // Keep a visible prefix of each tree mesh. All nearby instances stay in the buffer so the shadow
   // cameras see trees outside the main view. Only the colour passes use the shorter count.
@@ -524,9 +618,8 @@ export function buildTreeMeshes(placements, { groundAt = () => 0, colliders = nu
     return lo;
   }));
   const put = (o, k, i) => {
-    const s = i * 16, t = k * 16, dst = o.mat;
-    for (let j = 0; j < 16; j++) dst[t + j] = M[s + j];
     const s4 = i * 4, t4 = k * 4, tn = o.tin;
+    treeAt(o.mat, k, Q, i, IS[s4], IS[s4 + 1], IP[s4], IP[s4 + 1], IP[s4 + 2]);
     tn[t4] = TN[s4]; tn[t4 + 1] = TN[s4 + 1]; tn[t4 + 2] = TN[s4 + 2]; tn[t4 + 3] = TN[s4 + 3];
   };
   const flush = (o, c, cx, cy, cz, rad) => {
@@ -537,28 +630,26 @@ export function buildTreeMeshes(placements, { groundAt = () => 0, colliders = nu
   };
   const partSmall = (o, d, fadeEnd, cx, cy, cz) => {
     if (!o) return;
-    const R2 = (fadeEnd + margin) ** 2, P = d.P, Ms = d.M, dst = o.mat;
+    const R = fadeEnd + margin, R2 = R * R, { P, M: Ms, cells } = d, dst = o.mat, runs = cells.near(cx, cz, R);
     let c = 0;
-    for (let k = 0; k < d.n; k++) {
-      const dx = P[k * 3] - cx, dy = P[k * 3 + 1] - cy, dz = P[k * 3 + 2] - cz;
+    for (let q = 0; q < runs; q++) for (let j = cells.from[q], j1 = cells.to[q]; j < j1; j++) {
+      const k = cells.ids[j], dx = P[k * 3] - cx, dy = P[k * 3 + 1] - cy, dz = P[k * 3 + 2] - cz;
       if (dx * dx + dy * dy + dz * dz > R2) continue;
-      const s = k * 16, t = c * 16;
-      for (let j = 0; j < 16; j++) dst[t + j] = Ms[s + j];
-      c++;
+      mat4At(dst, c++, Ms, k, P[k * 3], P[k * 3 + 1], P[k * 3 + 2]);
     }
     flush(o, c, cx, cy, cz, fadeEnd + margin + 5);
   };
   function repartition(cx, cy, cz) {
-    const R2 = (treeFadeEnd + margin) ** 2;
+    const R = treeFadeEnd + margin, R2 = R * R, runs = cells.near(cx, cz, R);
     cnt.fill(0); hcnt.fill(0); viewCount.fill(0); heroCount.fill(0);
     if (cameraSet) cameraSet.refresh();
     let nDeferred = 0;
     Object.assign(ord, { on: sun.seen, x: sun.x, z: sun.z, cx, cz });
-    for (let i = 0; i < n; i++) {
-      const dx = X[i] - cx, dy = Y[i] - cy, dz = Z[i] - cz, d2 = dx * dx + dy * dy + dz * dz;
+    for (let q = 0; q < runs; q++) for (let j = cells.from[q], j1 = cells.to[q]; j < j1; j++) {
+      const i = cells.ids[j], x = IP[i * 4], y = IP[i * 4 + 1], z = IP[i * 4 + 2], dx = x - cx, dy = y - cy, dz = z - cz, d2 = dx * dx + dy * dy + dz * dz;
       if (d2 > R2) continue;
       const si = SP[i];
-      const outside = cameraSet && !cameraSet.sees(X[i], Y[i], Z[i], si, IS[i * 4], IS[i * 4 + 1], d2);
+      const outside = cameraSet && !cameraSet.sees(x, y, z, si, IS[i * 4], IS[i * 4 + 1], d2);
       if (d2 < heroR2) {
         if (outside) deferred[nDeferred++] = i;
         else put(heroes[si], hcnt[si]++, i);
@@ -576,7 +667,7 @@ export function buildTreeMeshes(placements, { groundAt = () => 0, colliders = nu
     }
     for (let si = 0; si < near.length; si++) {
       const K = KEY[si].subarray(0, cnt[si]);
-      if (ord.on || cameraSet) K.sort(); // by view, then distance across the sun (16ths of a metre), then the tree
+      K.sort(); // by view, then distance across the sun (16ths of a metre), then the tree
       for (let k = 0; k < K.length; k++) {
         const i = K[k] % SHIFT;
         put(near[si], k, i);

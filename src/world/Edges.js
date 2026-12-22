@@ -46,6 +46,7 @@ import { createBlockMaterial } from './Shore.js';
 import { mulberry32, hash2, pnoise, smoothstep, gridAngles, quadOf } from './geom.js';
 import { edt2d } from './Water.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { computeBounds } from '../render/Bounds.js';
 import { releaseArray } from '../render/Memory.js';
 import { newCanvas, shrinkText } from './SignText.js';
 
@@ -429,6 +430,12 @@ export class Edges {
     }
   }
 
+  /** MapWorld.trimMemory: what stands past the outline never moves, so its matrices and colours are read once, by their upload. */
+  trim() {
+    const drop = function () { this.array = new Float32Array(0); };
+    for (const m of this.group.children) if (m.isInstancedMesh) { m.instanceMatrix.onUpload(drop); if (m.instanceColor) m.instanceColor.onUpload(drop); }
+  }
+
   /** Per frame: the blocks' windows at night. */
   update(darkness = 0) { if (this.blockMat) this.blockMat.userData.u.uNight.value = darkness; }
 }
@@ -443,7 +450,7 @@ const FIELD = 10; // m: the distance field's cell
 function field(C, B, far) {
   const G = FIELD, x0 = B.minX - far - 2 * G, z0 = B.minZ - far - 2 * G;
   const nx = Math.ceil((B.maxX - B.minX + 2 * far) / G) + 5, nz = Math.ceil((B.maxZ - B.minZ + 2 * far) / G) + 5, m = new Uint8Array(nx * nz);
-  for (let k = 0; k < nz; k++) for (let i = 0; i < nx; i++) m[k * nx + i] = C.has(x0 + i * G, z0 + k * G) ? 1 : 0;
+  for (let k = 0; k < nz; k++) C.row(x0, G, nx, z0 + k * G, m, k * nx);
   const d = edt2d(m, nx, nz, 1);
   for (let i = 0; i < d.length; i++) d[i] = Math.sqrt(d[i]) * G;
   return (x, z) => {
@@ -699,7 +706,7 @@ class Buf {
     g.setAttribute('position', new THREE.BufferAttribute(this.p.subarray(0, 3 * n), 3)); g.setAttribute('normal', new THREE.BufferAttribute(this.n.subarray(0, 3 * n), 3));
     g.setAttribute('color', new THREE.BufferAttribute(this.c.subarray(0, 3 * n), 3)); g.setAttribute('uv', new THREE.BufferAttribute(this.u.subarray(0, 2 * n), 2));
     g.setAttribute('aGlow', new THREE.BufferAttribute(this.g.subarray(0, n), 1));
-    g.computeBoundingSphere();
+    computeBounds(g);
     const m = new THREE.MeshStandardMaterial({ map: atlas, vertexColors: true, roughness: 0.8, metalness: 0 });
     m.onBeforeCompile = (sh) => { // the arrow board's lamps glow (its black face stays black)
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aGlow;\nvarying float vGlow;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvGlow = aGlow;');

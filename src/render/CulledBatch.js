@@ -49,6 +49,14 @@ export class CulledBatchedMesh extends THREE.BatchedMesh {
     this._sph = sph; this._stale = stale;
   }
 
+  _initializeGeometry(reference) {
+    super._initializeGeometry(reference);
+    // three notes every slot filled as a range to send, and its first upload (the whole array) leaves the notes: the next
+    // change of one slot would send all of them again (Atlanta's ground: 15 MB in one frame, 200 ms)
+    const g = this.geometry;
+    for (const a of [...Object.values(g.attributes), g.index]) if (a) a.onUpload(a.clearUpdateRanges);
+  }
+
   addInstance(geometryId) { const id = super.addInstance(geometryId); this._stale[id] = 1; this._geoVer++; return id; }
 
   setMatrixAt(id, matrix) { super.setMatrixAt(id, matrix); this._stale[id] = 1; return this; }

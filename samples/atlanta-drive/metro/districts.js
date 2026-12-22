@@ -76,6 +76,7 @@ export function dressBlocks(map) {
         for (let i = 0; i < 5; i++) map.trees.push(at((width / 2 - 3.5 - 4.5 * i) * sign, front - 5.5));
       }
       map.plazas.push({ p: box(0, front / 2, campus ? 5 : width - 8, front) });
+      if (!campus) (map.pads ||= []).push({ p: box(0, front / 2 - 1, width, front - 2), blend: 10 }); // (its fountain needs level ground)
     }
   }
 }
@@ -91,19 +92,21 @@ const mixes = {
 
 export function districtFronts(models, { offset, colliders }) {
   for (const { kind, at, yaw, width, front, shops } of rows) {
-    function put(key, u, d, build, y = 0.056) {
+    function put(key, u, d, build, y = 0.056, span = 0) {
       const [x, z] = at(u, d);
-      models.put(key, x, y, z, yaw, build, [195, 72, 32]);
+      models.put(key, x, y, z, yaw, build, [195, 72, 32], span);
     }
     function solid(u, d, radius, h) {
       const [a, b] = at(u, d), x = a - offset.x, z = b - offset.z;
-      colliders.add(x - radius, 0, x + radius, h, z - radius, z + radius, 1);
+      const g = models.ground(a, b);
+      colliders.add(x - radius, g - 0.3, x + radius, g + h, z - radius, z + radius, 1);
     }
     if (shops) {
       const mix = mixes[kind], step = width / mix.length;
       mix.forEach((type, i) => {
         const [id, paint] = tenants[type];
-        put('metro-' + type + '-' + width, (i + 0.5) * step - width / 2, 0.37, b => shop(b, step - 0.12, id, type, paint));
+        put('metro-' + type + '-' + width, (i + 0.5) * step - width / 2, 0.37,
+          b => { b.plinth(step - 0.12); shop(b, step - 0.12, id, type, paint); }, 0.056, step);
       });
       for (let i = 0; i < width; i++) solid(i + 0.5 - width / 2, 0.68, 0.67, 3.75);
       if (width === 45) {

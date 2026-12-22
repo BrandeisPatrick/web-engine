@@ -13,6 +13,7 @@ import { samplePolyline } from '../src/world/RoadNetwork.js';
 import { ALIGN } from '../src/world/standard.js';
 import { alignGroup } from './align-roads.mjs';
 import { roadGeometry } from './road-overlaps.mjs';
+import { hills } from './checks/hills.mjs';
 
 /** Sample spacing along a lane (m), a car's length for the grade change (m), the deck step the physics uses (m), half the track (m). */
 export const SMOOTH = { ds: 0.5, car: 4.5, deckStep: 0.35, track: 0.85 };
@@ -153,7 +154,9 @@ export function roadSmoothness(world, o = {}) {
       const x = a.x + (b.x - a.x) * t, z = a.z + (b.z - a.z) * t, ref = a.h + (b.h - a.h) * t;
       const w = wheelAt(world, x, z, Math.min(y ?? ref, ref), tmp);
       hP[k] = y = w.h; X[k] = x; Z[k] = z; box[k] = w.box ? 1 : 0;
-      const d = drawn(x, z, w.h), road = t < 0.5 ? a.road : b.road;
+      let d = drawn(x, z, w.h); const road = t < 0.5 ? a.road : b.road;
+      // (a lane that runs off the slanted end of a wider deck: a wheel is held a few cm past the drawn edge)
+      if (d !== null && Math.abs(d - w.h) > SMOOTH.deckStep) for (const e of [-0.1, 0.1]) { const q = drawn(x + (b.x - a.x) * e / (S[i + 1] - S[i] || 1), z + (b.z - a.z) * e / (S[i + 1] - S[i] || 1), w.h); if (q !== null && Math.abs(q - w.h) < 0.1) d = q; }
       hD[k] = d === null ? NaN : d;
       if (parts.at(-1) !== road) parts.push(road);
       part[k] = parts.length - 1;
@@ -195,7 +198,13 @@ export function bumps(world, lines, floor = { step: 0.005, grade: 0.005, drawn: 
 /** Samples within `r` m of a worse one dropped, worst first (null, nothing drawn, counts as worst). */
 export function places(list, r = 6) {
   const key = (p) => (p.v === null ? Infinity : Math.abs(p.v)), s = [...list].sort((a, b) => key(b) - key(a)), out = [];
-  for (const p of s) if (!out.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < r)) out.push(p);
+  const cells = new Map(), near = (p, i, k) => cells.get(`${i},${k}`)?.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < r); // (cells r m wide: a kept place within r lies in one of the nine around)
+  next: for (const p of s) {
+    const i = Math.floor(p.x / r), k = Math.floor(p.z / r);
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if (near(p, i + a, k + b)) continue next;
+    out.push(p);
+    const c = `${i},${k}`; if (cells.has(c)) cells.get(c).push(p); else cells.set(c, [p]);
+  }
   return out;
 }
 
@@ -246,7 +255,7 @@ export async function checkMapSmoothness(path, o = {}) {
   const { MapWorld } = await import('@vibe/engine/world');
   let map = JSON.parse(fs.readFileSync(path, 'utf8'));
   if (o.prepare) map = o.prepare(map) || map;
-  const world = new MapWorld({ scene: new THREE.Scene(), renderer: null, terrain: false, data: { map, farlandUrl: false }, traffic: false, streaming: false, physics: false, roads: o.roads, verge: true });
+  const world = new MapWorld({ scene: new THREE.Scene(), renderer: null, ...hills({ map, farlandUrl: false }), traffic: false, streaming: false, physics: false, roads: o.roads, verge: true });
   await world.load(() => {});
   const { lines } = roadSmoothness(world, o);
   return { world, lines, bumps: bumps(world, lines) };

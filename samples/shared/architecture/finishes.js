@@ -6,7 +6,7 @@ float atlPattern = fMode == 3 ? -vInfo.x : fMode == 0 ? -vInfo.y : 0.0;
 if (atlPattern >= 64.0) atlPattern = mod(atlPattern, 32.0);
 if (atlPattern >= 10.0) {
   float kind = atlPattern;
-  vec2 p = kind == 10.0 || kind == 13.0 ? vWuv : vFuv;
+  vec2 p = kind == 10.0 || kind == 13.0 || kind == 19.0 || kind == 21.0 ? vWuv : vFuv;
   vec2 px = max(fwidth(p), vec2(0.0001));
   if (kind == 10.0 || kind == 14.0) {
     // Bevel siding, or the much closer slats in a shutter.
@@ -38,6 +38,41 @@ if (atlPattern >= 10.0) {
     }
     fNxy.y += 0.19*keep*joint.y*sign(0.5-q.y);
     fCol *= mix(rock ? 0.965 : clay ? 0.82 : 0.93,k,keep);
+  } else if (kind == 19.0) {
+    // Fish-scale shingles in a gable. Below the round tip is the course behind.
+    vec2 pitch = vec2(0.19,0.15), uv = p/pitch, footprint = px/pitch;
+    float keep = 1.0 - smoothstep(0.26,0.8,max(footprint.x,footprint.y));
+    uv.x += 0.5*mod(floor(uv.y),2.0);
+    vec2 q = vec2(fract(uv.x)-0.5,fract(uv.y));
+    float tip = q.y - 0.5 + sqrt(max(0.0,0.25-q.x*q.x));
+    float tone = fHash(floor(uv)+vec2(7.0,3.0)) - 0.5;
+    float k = mix(0.60,1.0+0.17*tone,smoothstep(-0.02,0.13+footprint.y,tip));
+    fCol *= mix(0.9,k,keep);
+    fNxy.y -= 0.2*keep*(1.0-smoothstep(0.0,0.2,abs(tip)));
+  } else if (kind == 20.0) {
+    // Standing seams, 0.46 m apart down the slope.
+    float u = p.x/0.46, near = 1.0 - smoothstep(0.12,0.5,px.x/0.46);
+    float s = fract(u)-0.5, rib = 1.0 - smoothstep(0.02,0.075+px.x,abs(s));
+    fCol *= 1.0 + near*(0.13*rib - 0.24*(1.0-smoothstep(0.0,0.05,abs(abs(s)-0.085))));
+    fNxy.x += near*rib*sign(s)*0.42;
+    fRough = 0.46;
+  } else if (kind == 21.0) {
+    // Timber slats. Each board has its own tone and a shadow gap.
+    float v = p.y/0.135, near = 1.0 - smoothstep(0.2,0.75,px.y/0.135);
+    float tone = fHash(vec2(floor(v),floor(p.x/3.1+0.37*floor(v)))) - 0.5;
+    float grain = fVn(vec2(p.x*2.3,p.y*41.0)) - 0.5;
+    float gap = 1.0 - smoothstep(0.03,0.10,min(fract(v),1.0-fract(v)));
+    fCol *= mix(0.93,1.0+0.36*tone+0.2*grain-0.52*gap,near);
+  } else if (kind == 22.0) {
+    // A sectional garage door, four panels to a course.
+    vec2 cell = p/vec2(0.61,0.56), foot = px/vec2(0.61,0.56);
+    float keep = 1.0 - smoothstep(0.1,0.4,max(foot.x,foot.y));
+    vec2 a = abs(fract(cell)-0.5);
+    float seam = 1.0 - smoothstep(0.012,0.03,0.5-a.y);
+    float d = min(0.39-a.x,0.33-a.y);
+    float edge = 1.0 - smoothstep(0.0,0.035,abs(d));
+    fCol *= 1.0 - keep*(0.42*seam+0.22*edge);
+    fNxy.y += keep*edge*0.2*sign(d);
   } else if (kind == 15.0) {
     // Recessed door panels. p is normalised over the entire leaf.
     vec2 a = abs(fract(p*vec2(2.0,3.0))-0.5);
@@ -111,6 +146,6 @@ function enableFinishes(m) {
     }
     s.fragmentShader = s.fragmentShader.replace(start, surfaces + start).replace(end, muntins + end);
   };
-  m.customProgramCacheKey = () => key() + '-atlanta-masonry-2';
+  m.customProgramCacheKey = () => key() + '-atlanta-masonry-3';
   m.needsUpdate = true;
 }

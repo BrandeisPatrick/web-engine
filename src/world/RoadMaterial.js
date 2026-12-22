@@ -47,13 +47,15 @@ const F = (v) => v.toFixed(3); // a figure into GLSL
  * its real-world size, with the procedural texture kept as a large-scale tone layer.
  * @param {THREE.Texture} asphalt
  * @param {{ map: THREE.Texture, normalMap?: THREE.Texture, roughnessMap?: THREE.Texture, size?: number } | null} [pbr]
- * @param {{ detail?: boolean, freeway?: 'asphalt' | 'concrete', wear?: boolean, relief?: { uniforms: object } | null }} [o]  detail: cracks, joints,
+ * @param {{ detail?: boolean, freeway?: 'asphalt' | 'concrete', wear?: boolean, relief?: { uniforms: object } | null, interstate?: boolean }} [o]  detail: cracks, joints,
  *   rumble strips, markers, deck joints and relief (off for the phone tier); freeway: the motorway surface; wear
  *   (detail tier only; the define ROAD_WEAR; MapWorld passes its `roads.wear`): the
  *   driver's-seat wear on freeways and streets (off, it compiles to nothing); relief (RoadRelief.js createRoadRelief's;
- *   the defines ROAD_RELIEF and, with detail, ROAD_RELIEF_FULL): the surface as a shape (off, it compiles to nothing)
+ *   the defines ROAD_RELIEF and, with detail, ROAD_RELIEF_FULL): the surface as a shape (off, it compiles to nothing);
+ *   interstate (the define ROAD_INTERSTATE; MapWorld passes `roadside.interstate`): a cutting's shoulder strips (mode -2)
+ *   and its apron in the carriageway's own frame (mode -1, FreewayBeds.js), the freeway's concrete without the large tone
  */
-export function createRoadMaterial(asphalt, pbr = null, { detail = true, freeway = 'asphalt', wear = false, relief = null } = {}) {
+export function createRoadMaterial(asphalt, pbr = null, { detail = true, freeway = 'asphalt', wear = false, relief = null, interstate = false } = {}) {
   const m = new THREE.MeshStandardMaterial({ map: pbr ? pbr.map : asphalt, roughness: 0.92, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
   const macro = { uMacro: { value: asphalt }, uMacroK: { value: 1 } }, marks = markUniforms();
   m.userData.markBoxes = marks.set; // RoadNetwork.meshes: the junctions hatched (RoadMarkings.js)
@@ -64,7 +66,7 @@ export function createRoadMaterial(asphalt, pbr = null, { detail = true, freeway
     if (pbr.roughnessMap) { m.roughnessMap = pbr.roughnessMap; m.roughness = 1; }
     macro.uMacroK.value = 1 / r;
   }
-  m.defines = { ...(detail ? { ROAD_DETAIL: '' } : {}), ...(freeway === 'concrete' ? { ROAD_CONCRETE: '' } : {}), ...(detail && wear ? { ROAD_WEAR: '' } : {}), ...(relief ? { ROAD_RELIEF: '' } : {}), ...(relief && detail ? { ROAD_RELIEF_FULL: '' } : {}) };
+  m.defines = { ...(detail ? { ROAD_DETAIL: '' } : {}), ...(freeway === 'concrete' ? { ROAD_CONCRETE: '' } : {}), ...(detail && wear ? { ROAD_WEAR: '' } : {}), ...(relief ? { ROAD_RELIEF: '' } : {}), ...(interstate ? { ROAD_INTERSTATE: '' } : {}), ...(relief && detail ? { ROAD_RELIEF_FULL: '' } : {}) };
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, macro, marks.U, relief && relief.uniforms);
     sh.vertexShader = sh.vertexShader
@@ -104,6 +106,9 @@ vec3 rBumpN(vec3 p, vec3 n, vec2 dH, float faceDir) { // three's perturbNormalAr
 ${MARK_FUNCS}
 uniform sampler2D uMacro; uniform float uMacroK;${RELIEF_PARS}`)
       .replace('#include <map_fragment>', `#include <map_fragment>
+#ifdef ROAD_INTERSTATE
+vec3 rGrain = diffuseColor.rgb; // the photo's grain alone, before the large-scale tone
+#endif
 ${pbr ? `{ // the photo's own cracks, tiled every few metres, lined up into one endless crack down a lane: lift every texel
   // much darker than its neighbourhood (a blurred mip) back toward it, so the photo gives grain and tone only
   diffuseColor.rgb = max(diffuseColor.rgb, diffuse * texture2D(map, vMapUv, 4.5).rgb * 0.8);
@@ -131,6 +136,9 @@ float rH = 0.0, rRough = 1.0, rMetal = 0.0; // relief (mm), roughness factor, me
   float fWhite = mod(fl, 2.0), fKerb = step(2.0, mod(fl, 4.0)), fDeck = step(4.0, mod(fl, 8.0)), apW = floor(fl / 8.0) * 0.1;
   float ch = hw - pw - 0.5 * (sL + sR);
   float iL = sL > 0.05 ? 0.075 : 0.3, iR = sR > 0.05 ? 0.075 : 0.3; // edge line inset: on the lane's edge beside a shoulder
+#ifdef ROAD_INTERSTATE
+  iL = mix(0.3, 0.075, min(sL / 0.3, 1.0)); iR = mix(0.3, 0.075, min(sR / 0.3, 1.0)); // (a shoulder eased away beside a joint: no jog in its line)
+#endif
   float aaA = fwidth(ac) * 0.6 + 0.002;
   float aaS = fwidth(s) * 0.6 + 0.002;
   float dP = s - vInt.x, dN = vInt.z - s;
@@ -149,6 +157,10 @@ float rH = 0.0, rRough = 1.0, rMetal = 0.0; // relief (mm), roughness factor, me
   float lane = floor(lx / lw) + (ow < 0.5 ? 40.0 * step(0.0, ac) : 0.0); // a lane's id (two-way: per side)
   float fw = fwidth(s), fwx = fwidth(lx); // metres per pixel along / across the road: detail and relief fade out with it
 ${MARK_DECODE}  float paintWear = 0.0;
+#ifdef ROAD_INTERSTATE
+  // (a freeway is laid by a machine, kilometres in one go: a third of the tone's wide patches)
+  if (mode > 1.5 && mode < 3.5) diffuseColor.rgb = mix(rGrain * 0.94, diffuseColor.rgb, 0.3);
+#endif
   if (hw > 0.5 && mode < 2.5) {
     float mk = texture2D(uMacro, vec2(s * 0.011, ac * 0.04 + hw * 0.1) + 0.37).g / 0.048;
     // freeway shoulders: beyond the edge lines (metres past the line's centre)
@@ -163,6 +175,9 @@ ${MARK_DECODE}  float paintWear = 0.0;
     float shc = max(shR, shL);
 #ifdef ROAD_RELIEF
     shc *= 1.0 - fDeck; // (a deck is one pour from barrier to barrier)
+#endif
+#ifdef ROAD_INTERSTATE
+    shc = 0.0; // (Atlanta's shoulders are concrete like the lanes, paler: no tyre has worn them)
 #endif
     conc = step(1.5, mode) * box * (1.0 - shc);
 #ifdef ROAD_RELIEF
@@ -188,6 +203,9 @@ ${MARK_DECODE}  float paintWear = 0.0;
 #endif
 #endif
       vec3 cc = vec3(0.26, 0.252, 0.236) * tone * clamp(0.55 + 0.45 * diffuseColor.g / 0.06, 0.7, 1.3);
+#ifdef ROAD_INTERSTATE
+      cc *= 1.0 + 0.14 * max(shR, shL);
+#endif
       diffuseColor.rgb = mix(diffuseColor.rgb, cc, conc);
       float dj = (fract(s / 4.5 + 0.5) - 0.5) * 4.5, dl = (fract(lx / lw + 0.5) - 0.5) * lw;
 #if defined(ROAD_WEAR) && defined(ROAD_RELIEF)
@@ -205,6 +223,9 @@ ${MARK_DECODE}  float paintWear = 0.0;
       // Repaired joint shoulders are wider than the dark saw cut itself.
       float joint = min(abs(dj),abs(dl));
       float scuff = (1.0-smoothstep(0.045,0.19,joint)) * nearSlab * conc * (1.0-fDeck);
+#ifdef ROAD_INTERSTATE
+      if (mkHov > 0.5) scuff *= step(0.3, abs(lx - mkHov * lw)); // (between a car pool lane's two lines: the plain slab)
+#endif
       diffuseColor.rgb *= 1.0 - scuff * (0.08+0.18*rHash(slab+31.0));
       rRough *= 1.0 + 0.12*scuff - 0.065*stria;
 #endif
@@ -499,6 +520,16 @@ ${MARK_SURFACE}    // ---- a ragged verge where a freeway meets the ground (not 
     float whole = ow > 0.5 ? step(0.9 * lw, min(2.0 * ch + eR - kk * lw, kk * lw + eL)) : 1.0;
     divider *= whole;
     if (rConc > 0.0 && kk >= 1.0 && kk < nL - 0.5) rim = rLine(lx - kk * lw, dvW + 0.04, aaA) * max(dash, rBand(fract(((d0 < 5e4 ? d0 : s) - 5.0) / 12.0), 0.25, 0.5, aaS / 12.0)) * whole;
+#ifdef ROAD_INTERSTATE
+    if (mkHov > 0.5 && mode > 1.5) { // car pool lanes: two solid 13 cm lines 16 cm apart in place of the dashes on their right, a diamond in each lane
+      if (kk == mkHov) { divider = rThin(abs(lx - kk * lw) - 0.145, 0.065, aaA * 0.8) * whole; rim = 0.0; }
+      float hk = floor(lx / lw);
+      if (hk >= 0.0 && hk < mkHov) { // (3.8 m by 1 m, an outline 15 cm wide)
+        vec2 q = abs(vec2(lx - (hk + 0.5) * lw, (fract(s / 150.0) - 0.5) * 150.0));
+        divider = max(divider, rThin((1.0 - q.x / 0.5 - q.y / 1.9) * 0.4835 - 0.075, 0.075, 0.7 * (aaA + 0.26 * aaS)));
+      }
+    }
+#endif
 ${MARK_LANES}    if (ow < 0.5) {
       // two-way: double yellow centre line (two 10 cm lines, 10 cm apart)
       if (lanes >= 2.0) yellow = rLine(ad - 0.1, 0.05, aaA);
@@ -563,8 +594,45 @@ ${MARK_LANES}    if (ow < 0.5) {
 ${MARK_CROSSING}      paintWear *= 1.0 - rBand(dI, cw0 - 0.5, st1 + 0.5, aaS) * 0.3;   // crosswalks / stop lines: worn where the tyres run
     }
   }
+#ifdef ROAD_INTERSTATE
+  if (mode < -1.5) { // ---- a shoulder strip (FreewayBeds.js): ac m out from the paved edge, pw wide, the carriageway's own shoulder lanes m
+    float g = rGrain.g / 0.06, x = vRoad.x, far = smoothstep(0.05, 0.3, max(fw, aaA));
+    float tone = 0.94 + 0.12 * rN1(s * 0.021, lanes + 3.0), cs = step(0.5, ow); // (ow: concrete beside a main carriageway, asphalt beside a ramp)
+    diffuseColor.rgb = mix(vec3(0.104, 0.101, 0.095) * clamp(0.45 + 0.55 * g, 0.55, 1.5), vec3(0.262, 0.253, 0.235) * clamp(0.6 + 0.4 * g, 0.7, 1.35), cs) * tone;
+    float ds = (fract(s / 4.5 + 0.5) - 0.5) * 4.5;
+    diffuseColor.rgb *= 1.0 - 0.55 * cs * rThin(ds, 0.01, fw * 0.5);
+    // the seam where the two pours meet, sealed; one more down the strip's middle in stretches
+    float seam = rThin(x - 0.03, 0.022, aaA * 0.8) + 0.6 * rThin(x - 1.62 - 0.03 * sin(s * 0.7), 0.014, aaA * 0.8) * step(0.45, rHash(vec2(floor(s / 37.0), 5.0)));
+    // sealed cracks across it, no two alike
+    float tc = floor(s / 13.0), tn = rN1(x * 1.3, tc), tar = rThin(s - (tc + 0.2 + 0.6 * rHash(vec2(tc, 8.1))) * 13.0 - 0.35 * tn - 0.04 * sin(x * 7.0 + tn * 9.0), 0.016, fw * 0.5) * step(rHash(vec2(tc, 2.7)), 0.6) * (1.0 - cs);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.02), 0.75 * min(seam + tar, 1.0));
+    rRough = 1.05 - 0.35 * min(seam + tar, 1.0); rH += 0.5 * (seam + tar);
+    if (lanes < 0.4) { // rumble strip: milled grooves, a hand's width beyond the edge line
+      float band = rBand(x, 0.3, 0.7, aaA), gv = abs(fract(s / 0.3) - 0.5) * 2.0, groove = mix(1.0 - smoothstep(0.35, 0.5, gv), 0.4, smoothstep(0.2, 0.6, fw / 0.3));
+      diffuseColor.rgb *= 1.0 - 0.35 * groove * band; rH -= 1.5 * groove * band;
+    }
+    // what the traffic blows against the barrier: dust and grit in a band at its foot, heavier in stretches
+    float dirt = smoothstep(pw - 1.1, pw - 0.15, x) * (0.35 + 0.65 * rN1(s * 0.16, lanes + 9.0));
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.135, 0.12, 0.096) * (0.75 + 0.35 * g), 0.55 * dirt);
+    rRough *= 1.0 + 0.08 * dirt;
+    rConc = mix(0.35, 1.0, cs); // (kept drier than a street: the rain film reads it)
+  } else if (mode < -0.5) { // ---- the apron: poured concrete, sawn 4.5 m by 3.6 m along the nearest carriageway; pw m off the nearest wall
+    float g = rGrain.g / 0.06, px = max(fw, aaA);
+    vec2 slab = floor(vec2(s / 4.5, vRoad.x / 3.6));
+    float ds = (fract(s / 4.5 + 0.5) - 0.5) * 4.5, da = (fract(vRoad.x / 3.6 + 0.5) - 0.5) * 3.6, jt = max(rThin(ds, 0.008, fw * 0.5), rThin(da, 0.008, aaA * 0.8));
+    vec3 cc = vec3(0.285, 0.276, 0.258) * (0.95 + 0.1 * rHash(slab + 0.5)) * clamp(0.6 + 0.4 * g, 0.7, 1.35);
+    cc *= 1.0 - 0.6 * jt - 0.1 * (1.0 - smoothstep(0.0, 0.14, min(abs(ds), abs(da)))) * (1.0 - smoothstep(0.1, 0.4, px));
+    // the drain: a shallow channel cast a metre out from the wall, a slot down its middle
+    float ch = rBand(pw, 0.72, 1.18, aaA + 0.01), slot = rThin(pw - 0.95, 0.045, aaA * 0.8);
+    cc *= (1.0 - 0.12 * ch) * (1.0 - 0.75 * slot);
+    float dirt = (1.0 - smoothstep(0.1, 1.5, pw)) * (0.3 + 0.7 * rN1(s * 0.22, 6.0));
+    diffuseColor.rgb = mix(cc, vec3(0.115, 0.104, 0.085), 0.6 * dirt);
+    rRough = 0.95; rH -= 1.2 * jt + 2.0 * slot; rConc = 1.0;
+  }
+#else
   // a cutting's floor (mode -1, Cutting.js): a concrete apron, the freeway concrete's tone, 6 m pours (WORLD_STANDARD 6.1)
   if (mode < -0.5) diffuseColor.rgb = vec3(0.26, 0.252, 0.236) * (0.92 + 0.16 * rHash(floor(vMapUv * 8.0 / 6.0))) * clamp(0.55 + 0.45 * diffuseColor.g / 0.06, 0.7, 1.3);
+#endif
   float wear = (0.72 + 0.4 * clamp(diffuseColor.g * 3.0, 0.0, 1.0)) * (1.0 - 0.45 * paintWear);
   if (green > 0.0) {
     float grit = clamp(diffuseColor.g*7.8,0.16,0.82);
@@ -611,7 +679,7 @@ ${RELIEF_NORMAL}#else
 }
 #endif`);
   };
-  m.customProgramCacheKey = () => `roadster-road${pbr ? '-pbr' : ''}-9${detail ? 'd' : ''}${freeway === 'concrete' ? 'c' : ''}${'ROAD_WEAR' in m.defines ? 'w' : ''}${relief ? 'r' : ''}`;
+  m.customProgramCacheKey = () => `roadster-road${pbr ? '-pbr' : ''}-9${detail ? 'd' : ''}${freeway === 'concrete' ? 'c' : ''}${'ROAD_WEAR' in m.defines ? 'w' : ''}${relief ? 'r' : ''}${interstate ? 'i' : ''}`;
   return m;
 }
 

@@ -1,5 +1,5 @@
-// Keep every street available for routing, but limit the 3D scene on iOS
-// or after an interrupted launch. A checkpoint uses the original map frame.
+// Keep every street available for routing, but limit the 3D scene on phones,
+// most on iOS and after an interrupted launch (mobile.js: atl.area). A checkpoint uses the original map frame.
 import { roadStyle } from '@vibe/engine/world';
 
 export function recoveryDrive(game, saved = history.state?.atlantaDrive) {
@@ -25,7 +25,7 @@ export function recoveryDrive(game, saved = history.state?.atlantaDrive) {
     if (moving) return;
     const { world, shell } = game;
     const drive = { at: Date.now(), url: location.href, x: x + world.offset.x, z: z + world.offset.z,
-      heading, y, hours: world.atmo.hours, to, city, start,
+      heading, y, hours: world.atmo.hours, to, city, start, small: (game.S.atl.area?.reach ?? 0) <= 2100,
       surface: shell.rows.querySelector('#ui-shell-pavement')?.value };
     history.replaceState({ ...history.state, atlantaDrive: drive }, '');
     moving = true;
@@ -49,18 +49,18 @@ export function recoveryDrive(game, saved = history.state?.atlantaDrive) {
       // of the car. A failed load gets a smaller region even on an iPad.
       // Downtown packs many more ways into one kilometre than the suburbs.
       // Budget those ways before the road solver allocates its working graph.
-      const retry = game.S.atl.retry;
+      const retry = game.S.atl.retry, area = game.S.atl.area || { reach: retry ? 1250 : 2100, crowd: 2600 };
       const ahead = retry ? 320 : 640;
       const cx = -Math.sin(at.heading) * ahead, cz = -Math.cos(at.heading) * ahead;
       const crowded = radius => {
         let count = 0;
         for (const r of map.roads) {
           if (r.p.some(p => Math.abs(p[0] - x - cx) < radius && Math.abs(p[1] - z - cz) < radius)) count++;
-          if (count > 2600) return true;
+          if (count > area.crowd) return true;
         }
         return false;
       };
-      let reach = retry ? 1250 : 2100;
+      let reach = area.reach;
       while (reach > 1500 && crowded(reach)) reach -= 200;
       const box = map.bounds = { minX: x + cx - reach, maxX: x + cx + reach,
         minZ: z + cz - reach, maxZ: z + cz + reach };
@@ -72,7 +72,7 @@ export function recoveryDrive(game, saved = history.state?.atlantaDrive) {
       // without either endpoint in it. Preserve junction indices and decks.
       const intersects = ({ p }) => p.some(near) || (p.some(v => v[0] >= box.minX) && p.some(v => v[0] <= box.maxX)
         && p.some(v => v[1] >= box.minZ) && p.some(v => v[1] <= box.maxZ));
-      for (const k of ['rail', 'parks', 'parking', 'plazas', 'water', 'buildings', 'roads']) {
+      for (const k of ['rail', 'parks', 'parking', 'plazas', 'pads', 'water', 'buildings', 'roads']) {
         if (map[k]) map[k] = map[k].filter(intersects);
       }
       for (const k of ['trees', 'signals', 'lamps']) if (map[k]) map[k] = map[k].filter(near);
@@ -85,7 +85,7 @@ export function recoveryDrive(game, saved = history.state?.atlantaDrive) {
     jump(dest) {
       const [x, z] = dest.p;
       if (!outside(x, z)) return false;
-      move(x, z, dest.h, 50, null, false, dest.id || dest.name.toLowerCase().replaceAll(' ', '-'));
+      move(x, z, dest.h, 1e4, null, false, dest.id || dest.name.toLowerCase().replaceAll(' ', '-'));
       return true;
     },
     update(p, heading, target, city) {

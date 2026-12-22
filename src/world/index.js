@@ -3,6 +3,7 @@
 export { MapWorld, DEFAULT_WATER_LEVEL, DEFAULT_STREAMING, ROAD_LIFT, SIDEWALK_LIFT, SURFACES } from './MapWorld.js';
 export { TileStreamer } from './TileStreamer.js';
 export { MAP_KEYS, assetBase, validateMapData, loadMapData, prepareMapData, findSpawn, generateProceduralCity, outerBake, Charted } from './MapData.js';
+export { packMap, unpackMap } from './MapPack.js';
 // a large map as an index plus region files, loaded by region as the car comes (docs/bigmaps/regions.md)
 export { MapRegions } from './MapRegions.js';
 export { Terrain, GroundSurface, sampleLevel, drapePolygon, clipConvex, latticeSplit, groundQuery } from './Terrain.js';
@@ -12,7 +13,7 @@ export { isFreeway } from './Cutting.js';
 // the ground where the driver looks: the sidewalks' walk material and its city styles, mown lawns, car parks in bays
 export { createWalkMaterial, walkStyle, WALK_STYLES, LAWN, layoutLot } from './Ground.js';
 export {
-  BuildingBuilder, TileBuildingBuilder, NullBuf, GeoBuf, createFacadeMaterials, enableFacadeDetail, MODE, enc, tintBytes, tintOf, insetRing, offsetRing, longAxis, UNIT_WINDOW_TRIS, DEFAULT_BUILDING_STYLE, buildingStyle,
+  BuildingBuilder, TileBuildingBuilder, NullBuf, GeoBuf, createFacadeMaterials, enableFacadeDetail, MODE, enc, tintBytes, tintOf, insetRing, offsetRing, longAxis, UNIT_WINDOW_TRIS, DEFAULT_BUILDING_STYLE, buildingStyle, footing,
 } from './Buildings.js';
 export { FACADE, WIN_RECTS, makeFacadeTextures, PBR, PBR_SETS, GROUND_SETS, loadPbrTextures } from './FacadeTextures.js';
 export { Props } from './Props.js';

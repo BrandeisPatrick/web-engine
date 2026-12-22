@@ -67,7 +67,8 @@
 // live frame stalls for seconds on a phone with the loading screen already gone (a black canvas under the HUD).
 // warmUp({ frames = 4, systems = true, timeout = 15000, compile = true, states = [] }): one paint first (a label set
 // just before shows), then the precompile, then `frames` warm frames with a task between them, then a GPU fence
-// (fenceSync, polled with clientWaitSync(sync, 0, 0) on a timer, so the main thread stays free while the GPU finishes).
+// (fenceSync, polled with clientWaitSync(sync, 0, 0) on a timer, so the main thread stays free while the GPU finishes;
+// the load's late jobs run then, core/LoadJobs.js).
 // The precompile compiles every program the frame will use, all at once (renderer.compileAsync: with
 // KHR_parallel_shader_compile the driver links them in parallel off the main thread; a program first used before it is
 // linked blocks the main thread, 0.7-1.2 s of the city demos' load before): 12 dry frames (warm frames whose draws are
@@ -96,7 +97,8 @@
 // 'timeout' | 'none' (no fences) | 'lost', lost }; never rejects on a lost context (lost: true; onContextLost has
 // run). An error a frame throws rejects (the game's boot shows it). With adaptive resolution's scales below the current
 // one (`renderScales`, `onRenderScale` set) the LAST warm frame is drawn at the first of them and the scale is set back
-// right after it: TAA's upscaling variants (TAA, final pass, motion blur, DoF) compile under the loading screen and the
+// right after it: TAA's upscaling variants (TAA, final pass, motion blur, DoF; compiled with everything else after the
+// last dry frame, which is at that scale: a quarter of a second of blocking links before) are drawn under it and the
 // materials keep both programs, so a step in play compiles nothing (nyc-night: 4 compiles and 2 links, a missed frame,
 // before). The last frame, because the upscale define is then added after every other define, in the order a step in
 // play adds it (a program's cache key follows the define order: frame 1 compiled a variant play never used). The
@@ -121,7 +123,10 @@ import { Profiler, ProfilerOverlay } from './Profiler.js';
 import { Clock } from './Clock.js';
 import { recordContextLoss, bootHealthy, BOOT_HEALTHY_SECONDS } from './Quality.js';
 import { shadowPixelStore } from './PixelStoreShadow.js';
-import { loadJobsSettled } from './LoadJobs.js';
+import { loadJobsSettled, runLateJobs } from './LoadJobs.js';
+
+/** Every state of warmUp's `states` switched on at once (its undo: the last on first off); undefined for none. */
+const allOn = (states) => (states.length ? () => { const u = states.map((f) => f()); return () => { for (let k = u.length - 1; k >= 0; k--) if (typeof u[k] === 'function') u[k](); }; } : undefined);
 
 const noop = () => {};
 const now = () => performance.now();
@@ -379,7 +384,7 @@ export class Engine {
     this.onResize(width, height, this.pixelRatio);
   }
 
-  start() { if (this._running || this.contextLost) return; this._running = true; this._last = now(); this._rafT = 0; this._calib = 10; this._raf = requestAnimationFrame(this._frame); }
+  start() { if (this._running || this.contextLost) return; runLateJobs(); this._running = true; this._last = now(); this._rafT = 0; this._calib = 10; this._raf = requestAnimationFrame(this._frame); }
   stop() { this._running = false; cancelAnimationFrame(this._raf); }
 
   /**
@@ -418,14 +423,12 @@ export class Engine {
       out.compileMs = Math.round(now() - tc);
       if (lost()) return out;
     }
-    // the last frame at the scale below with every state on: compileAsync compiles a material as it is when it runs
-    // (after the dry frames, at s0), so a state's pass never had its upscaling variant (Miami's motion blur linked it
-    // in play, 52 ms, the first time the car passed 22 m/s after a step down)
-    const all = states.length ? () => { const u = states.map((f) => f()); return () => { for (let k = u.length - 1; k >= 0; k--) if (typeof u[k] === 'function') u[k](); }; } : undefined;
+    // the last frame at the scale below with every state on: a state's pass has its upscaling variant too (Miami's motion
+    // blur linked it in play, 52 ms, the first time the car passed 22 m/s after a step down)
     for (let i = 0; i < frames; i++) {
       const u = i === frames - 1 && up !== undefined;
       if (u) this.setRenderScale(up);
-      try { this._warmFrame(systems, u ? all : undefined); } catch (e) { if (lost()) return out; throw e; } finally { if (u) this.setRenderScale(s0); }
+      try { this._warmFrame(systems, u ? allOn(states) : undefined); } catch (e) { if (lost()) return out; throw e; } finally { if (u) this.setRenderScale(s0); }
       out.frames++;
       await sleep(0);
       if (lost()) return out;
@@ -434,6 +437,7 @@ export class Engine {
     else if (typeof gl.fenceSync === 'function') {
       const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
       gl.flush();
+      runLateJobs(); // (core/LoadJobs.js: the GPU is busy with those frames for a while)
       const tf = now();
       out.fence = sync ? 'timeout' : 'none';
       while (sync && now() - tf < timeout) {
@@ -468,18 +472,24 @@ export class Engine {
     };
     const variants = [() => {}, ...states], scales = up === undefined ? [s0] : [s0, up];
     const n = variants.length * scales.length, dry = 12 * Math.ceil(n / 12); // whole 12s: the schedules stay in phase
+    const cur = R.getRenderTarget(), jobs = [];
+    const compile = (g) => { // its draws' materials as they are now
+      const proxies = [...g.pairs.values()], root = { traverse: (f) => { for (const p of proxies) f(p); }, traverseVisible() {} };
+      R.setRenderTarget(g.rt);
+      jobs.push(R.compileAsync(root, g.cam, g.sc));
+    };
     try {
       for (let i = 0; i < dry; i++) {
-        const s = scales[i % scales.length];
+        const s = scales[i % scales.length], below = i === dry - 1 && s !== s0;
         if (s !== s0) this.setRenderScale(s);
-        try { this._warmFrame(systems, variants[Math.floor(i / scales.length) % variants.length]); } finally { if (s !== s0) this.setRenderScale(s0); }
+        try {
+          this._warmFrame(systems, below ? allOn(states) : variants[Math.floor(i / scales.length) % variants.length]);
+          if (below) { for (const g of groups.values()) if (!g.scene) compile(g); R.setRenderTarget(cur); } // the passes' upscaling variants
+        } finally { if (s !== s0) this.setRenderScale(s0); }
       }
     } finally { R.render = render; R.renderBufferDirect = rbd; }
-    const cur = R.getRenderTarget(), jobs = [];
     for (const g of groups.values()) {
-      R.setRenderTarget(g.rt);
-      const proxies = [...g.pairs.values()], root = { traverse: (f) => { for (const p of proxies) f(p); }, traverseVisible() {} };
-      jobs.push(R.compileAsync(root, g.cam, g.sc));
+      compile(g);
       if (!g.scene) continue;
       g.sc.traverse((o) => { // classify as a draw would (GBuffer's autoSync hook), then compile
         const m = o.material;

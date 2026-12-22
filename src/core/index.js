@@ -4,7 +4,11 @@ export { Profiler, ProfilerOverlay } from './Profiler.js';
 export { shadowPixelStore } from './PixelStoreShadow.js';
 export { Assets } from './Assets.js';
 // off-main-thread load work the first frame needs (Engine.warmUp waits for it)
-export { loadJob, loadJobsSettled } from './LoadJobs.js';
+export { loadJob, loadJobsSettled, lateJob } from './LoadJobs.js';
+// a pause in a long job, without setTimeout's 4 ms
+export { nextTask } from './nextTask.js';
+// a big load's garbage collected behind the loading screen, not in play
+export { clearGarbage } from './clearGarbage.js';
 export { Events } from './Events.js';
 export { Clock } from './Clock.js';
 export { Entity, EntitySystem } from './Entity.js';

@@ -70,6 +70,12 @@ class Sites:
         return True
 
 
+def wooded(road, line):
+    """Outside the city only the three northern freeways are built up. The others run through woods."""
+    built = ('Northeast Expressway', 'Georgia 400', 'Stone Mountain Freeway')
+    return road['c'] == 'motorway' and road.get('n') not in built and math.hypot(*line.centroid.coords[0]) > 5200
+
+
 def corridors(scene):
     for i, road in enumerate(scene['roads']):
         if i < scene['split'] or len(road['p']) < 2 or road['bridge']:
@@ -77,6 +83,8 @@ def corridors(scene):
         if road.get('c') not in ('motorway', 'trunk', 'primary', 'secondary'):
             continue
         line = LineString(road['p'])
+        if wooded(road, line):
+            continue
         if line.length > 15:
             yield i, road, line
 

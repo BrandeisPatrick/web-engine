@@ -31,6 +31,7 @@
 // per-vertex arrays of the shape it instances (a 40 k-triangle vehicle drawn eight times holds its vertices once).
 import * as THREE from 'three';
 import { releaseArray } from '../core/arrays.js';
+import { computeBounds } from './Bounds.js';
 export { releaseArray };
 
 function dropArray() { this.array = new this.array.constructor(0); }
@@ -39,6 +40,7 @@ function dropOwnArray() { const a = this.array; this.array = new a.constructor(0
 /** One geometry's static attributes drop their arrays after their next upload (bounds computed first); bytes. */
 export function releaseGeometry(g) {
   if (!g || g.userData.cpuReleased) return 0;
+  if (!g.boundingSphere && !g.boundingBox) computeBounds(g);
   if (!g.boundingSphere) g.computeBoundingSphere();
   if (!g.boundingBox) g.computeBoundingBox();
   g.userData.cpuReleased = true;

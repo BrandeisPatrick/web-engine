@@ -88,6 +88,8 @@ export class Frame {
     if (faces.includes('t')) this.face([D, C, G, H], mat);
     if (faces.includes('u')) this.face([E, F, B, A], mat, 0.74);
   }
+  // The foundation of a front `w` m wide, for the end of it where the street falls away.
+  plinth(w, d = 0.9, z = 0.44, drop = 1.3, mat = 0x8b867c) { this.box(0, -drop / 2, z, w, drop, d, mat, 'frlt'); }
   // Radius at the bottom and top. The ends are optional so stacked castings can omit buried faces.
   round(x, y, z, r, h, mat, n = 10, top = r, caps = 't') {
     const ring = (r, y) => Array.from({ length: n }, (_, i) => [x + r * Math.sin(i * TAU / n), y, z + r * Math.cos(i * TAU / n)]);
@@ -136,13 +138,28 @@ function finishes(map, clock, flow) {
 }
 
 export class StreetModels {
-  constructor(art, desk, offset) {
-    this.art = art; this.desk = desk; this.offset = offset;
+  /** groundAt(x, z), world frame: the ground a model stands on (flat without it). */
+  constructor(art, desk, offset, groundAt = null) {
+    this.art = art; this.desk = desk; this.offset = offset; this.groundAt = groundAt;
     this.clock = { value: 0 }; this.flow = { value: 0 };
     this.sources = new Map(); this.instances = []; this.draws = [];
   }
-  // A name identifies one reusable local model. Placement in the map's bake frame.
-  put(name, x, y, z, yaw, build, distances = [180, 75, 32]) {
+  /** Height of the ground at a point of the bake frame; along a front `span` m wide, the middle of its two ends. */
+  ground(x, z, yaw = 0, span = 0) {
+    if (!this.groundAt) return 0;
+    const u = x - this.offset.x, v = z - this.offset.z;
+    if (!span) return this.groundAt(u, v);
+    const a = Math.cos(yaw) * span / 2, b = -Math.sin(yaw) * span / 2;
+    return (this.groundAt(u + a, v + b) + this.groundAt(u - a, v - b)) / 2;
+  }
+  // A name identifies one reusable local model. Placement in the map's bake frame, y above the ground there.
+  put(name, x, y, z, yaw, build, distances, span = 0) {
+    const g = this.ground(x, z, yaw, span);
+    this.place(name, x, g + y, z, yaw, build, distances);
+    return g;
+  }
+  // The same at a height of the world (a bridge's parts, a replacement for placed furniture).
+  place(name, x, y, z, yaw, build, distances = [180, 75, 32]) {
     if (!this.sources.has(name)) {
       const model = { layers: Array.from({ length: 6 }, () => new Layer()), desk: this.desk, tiles: this.art.tiles };
       build(new Frame(model));

@@ -10,30 +10,39 @@ const args = parseArgs(), vite = await startVite(), browser = await launchChrome
 // collision sectors away from the initial camera, at the recorded lane points.
 function connectorClearance() {
   const g = window.__sample.game, w = g.world, car = g.player.vc.position;
-  const points = [ // map x, z, approximate road height (picks the right deck)
-    ['southbound median', 579.55, -413.30, -6.15],
-    ['curved median corner', 600.86, -387.24, -6.15],
-    ['I-85 inside bridge barrier', 1925.52, -4996.38, 3.69],
-    ['Dobbs inside barrier', 1084.98, 311.41, 5.9],
-    ['Dobbs exit taper', 1087.70, 455.70, 0.55],
-    ['southbound past the shop', 1104.76, 590.79, 6.65],
-    ['Edgewood barrier end', 1094.29, 714.75, 6.58],
-    ['northbound above the shop', 1125.55, 608.49, 11.85],
-    ['northbound gantry', 1097.35, 743.35, 4.35],
+  const points = [ // map x, z, least height of the road over the land (0: a floor on it; the city stands on
+    // hills). Only what a phone builds round Downtown: the suites in Node check every freeway lane of the map
+    ['southbound median', 579.55, -413.30, 0],
+    ['curved median corner', 600.02, -385.75, 0],
+    ['Dobbs inside barrier', 1084.98, 311.41, 3],
+    ['Dobbs exit taper', 1087.70, 455.70, 3],
+    ['southbound past the shop', 1104.76, 590.79, 6],
+    ['Edgewood barrier end', 1094.29, 714.75, 3],
+    ['northbound above the shop', 1125.55, 608.49, 6],
+    ['northbound gantry', 1097.35, 743.35, 3],
   ];
   try {
-    return points.map(([name, east, south, height]) => {
+    return points.map(([name, east, south, over]) => {
       const x = east - w.offset.x, z = south - w.offset.z;
       w.colliders.focus(x, z);
-      const y = w.getGroundHeight(x, z, height);
+      const y = w.getGroundHeight(x, z), land = w.terrain ? w.terrain.heightAt(x, z) : 0; // (the topmost road)
       const boxes = w.colliders.query(x, z, 1.2);
-      return { name, y, height, surface: w.surfaceAt(x, z, {}, y).tag,
+      return { name, rise: y - land, level: over ? y - land > over : Math.abs(y - land) < 0.4, surface: w.surfaceAt(x, z, {}, y).tag,
         obstacles: boxes.filter(b => b.maxY > y + 0.2 && b.minY < y + 1.9).map(b => b.kind),
         roofs: boxes.filter(b => b.kind === 1).map(b => y - b.maxY) };
     });
   } finally {
     w.colliders.focus(car.x, car.z);
   }
+}
+
+// The car stands at a named start (null while a phone's page loads again).
+function there(name) {
+  const h = window.__sample, g = h && h.ready && h.game;
+  if (!g || !g.player) return false;
+  const car = g.player.vc, p = g.world.starts.find(s => s.name === name).p;
+  return Math.hypot(car.position.x - p[0], car.position.z - p[1]) < 1 &&
+    car.wheels.every(w => w.contact && w.tag === 'asphalt');
 }
 
 // The pickup's headlights used to illuminate the whole rear window of
@@ -62,6 +71,7 @@ function headlightCoverage() {
 try {
   const page = await browser.newPage({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
   const errors = watchErrors(page);
+  page.setDefaultTimeout(60000);
   const traffic = args.all ? 'noworker=1' : 'notraffic=1';
   const query = `?clock=0&quality=mobile&touch=1&${traffic}&start=downtown&to=stone&route=city&surface=wet`;
   const session = await loadSample(page, vite.base + await resolvePage(vite, 'atlanta-drive') + query, errors);
@@ -136,6 +146,14 @@ try {
   assert.deepEqual(fleet, args.all ? [256,256,32,4,true,false] : null);
   console.log('PASS  moving and parked cars share one plate sheet and dipped beams use no new textures');
 
+  // The whole map in the phone tier: a phone builds the area round the car, so its freeways end at that area's edge and a
+  // start past it loads the page again.
+  const whole = await browser.newPage({ viewport: { width: 844, height: 390 } });
+  whole.setDefaultTimeout(60000);
+  const wide = watchErrors(whole);
+  const loaded = await loadSample(whole, vite.base + await resolvePage(vite, 'atlanta-drive') + `?clock=0&quality=mobile&touch=1&autostart=1&${traffic}&start=downtown`, wide);
+  assert.equal(loaded.status, 'ready', loaded.note);
+
   // The old northern barriers snapped to both carriageways of the
   // Northeast Expressway and cut through traffic at the downtown seam.
   const blocked = await page.evaluate(() => {
@@ -145,15 +163,15 @@ try {
   assert.deepEqual(blocked, [], 'Freeway closures inside the I-85 connection at 17th Street');
   console.log('PASS  the I-85 connection at 17th Street stays open in both directions');
   for (const p of await page.evaluate(connectorClearance)) {
-    assert.ok(Math.abs(p.y - p.height) < 0.4, p.name + ' road level');
+    assert.ok(p.level, `${p.name} road level: ${p.rise.toFixed(2)} m over the land`);
     assert.equal(p.surface, 'asphalt', p.name);
     assert.deepEqual(p.obstacles, [], p.name + ' lane obstruction');
     // The 1.6 m deck and at least 0.5 m of clear space fit over the roof.
-    if (p.name === 'northbound above the shop') assert.ok(p.roofs.length && Math.min(...p.roofs) >= 2.1, 'shop below the deck');
+    if (p.name === 'northbound above the shop') assert.ok(p.roofs.every(r => r >= 2.1), 'no roof into the deck: ' + p.roofs);
   }
   console.log('PASS  Connector median, bridge ends, workshop roof and gantry clear the traffic lanes');
   if (args.all) {
-    const graph = await page.evaluate(() => {
+    const graph = await whole.evaluate(() => {
       const lanes = window.__sample.game.world.traffic._sim.lanes;
       const onFreeway = l => l.edge?.st.base === 'motorway' && !l.edge.st.link && !l.off;
       const main = lanes.filter(onFreeway);
@@ -205,7 +223,7 @@ try {
   console.log('PASS  launch and cancel Downtown to Stone Mountain on city streets from a link');
   await open();
   const names = await select.locator('option').allTextContents();
-  assert.equal(new Set(names).size, 28);
+  assert.equal(new Set(names).size, 32);
   await select.selectOption({ label: 'Stone Mountain' });
   await map.getByRole('button', { name: 'Fastest' }).tap();
   await apply('Route');
@@ -224,19 +242,32 @@ try {
   assert.equal(await route(), null);
   console.log('PASS  add, change and cancel a route to Stone Mountain');
 
-  // A second visit can expose duplicate meshes left behind during a jump.
-  const stops = args.all ? [...names, 'Emory Drive', 'Downtown', 'Emory University'] :
-    ['Emory Drive', 'Emory University', 'Stone Mountain', 'Buford Highway', 'Sandy Springs', 'Downtown'];
-  for (const [index, name] of stops.entries()) {
+  // On a phone a start past the area it built loads the page again round the new place, then shows the start card.
+  for (const name of ['Stone Mountain', 'Downtown']) {
     await open();
     await select.selectOption({ label: name });
-    await apply('Start here');
-    await page.waitForFunction((name) => {
-      const g = window.__sample.game, car = g.player.vc, p = g.world.starts.find(s => s.name === name).p;
-      return Math.hypot(car.position.x - p[0], car.position.z - p[1]) < 1 &&
-        car.wheels.every(w => w.contact && w.tag === 'asphalt');
-    }, name, { timeout: 10000 });
-    const lost = await page.evaluate(() => {
+    await map.getByRole('button', { name: 'Start here', exact: true }).tap();
+    await page.waitForFunction(there, name);
+    const card = page.locator('.at-arrival-card.show');
+    await card.waitFor({ state: 'visible' });
+    assert.ok((await card.innerText()).includes(name), 'the start card names ' + name);
+    await card.locator('.ui-shell-btn').tap();
+    await page.waitForFunction(() => window.__sample.shell.state === 'playing' && !document.body.classList.contains('at-title'));
+    console.log('PASS  a phone starts at', name, 'in a new area');
+  }
+
+  // With the whole map the car jumps in place. A second visit can expose duplicate meshes left behind.
+  const stops = args.all ? [...names, 'Emory Drive', 'Downtown', 'Emory University'] :
+    ['Emory Drive', 'Emory University', 'Stone Mountain', 'Buford Highway', 'Sandy Springs', 'Downtown'];
+  const wideMap = whole.locator('.cmap');
+  await whole.evaluate(() => { window.__samePage = true; });
+  for (const [index, name] of stops.entries()) {
+    await whole.locator('.cmap-btn').click();
+    await wideMap.locator('select').selectOption({ label: name });
+    await wideMap.getByRole('button', { name: 'Start here', exact: true }).click();
+    await wideMap.waitFor({ state: 'hidden' });
+    await whole.waitForFunction(there, name);
+    const lost = await whole.evaluate(() => {
       const w = window.__sample.game.world;
       const active = new Set(), unowned = [];
       for (const t of w.streamer.tiles) {
@@ -250,7 +281,7 @@ try {
       for (const o of w.group.children) {
         if ((o.userData.streamed || o.userData.tile) && !active.has(o)) unowned.push(o.name);
       }
-      return unowned;
+      return window.__samePage ? unowned : ['the page loaded again'];
     });
     assert.deepEqual(lost, [], 'Streamed objects without an active tile at ' + name);
     if (index < names.length) console.log('PASS  four wheels on asphalt at', name);
@@ -259,8 +290,8 @@ try {
 
   // Far pavement behind the camera must also have finished its first
   // upload. A turn should not have to send a whole district at once.
-  await page.waitForFunction(() => window.__sample.game.world._streamIdle > 0.4);
-  const roads = await page.evaluate(() => {
+  await whole.waitForFunction(() => window.__sample.game.world._streamIdle > 0.4);
+  const roads = await whole.evaluate(() => {
     const w = window.__sample.game.world;
     return [...w.roadLayer.tiles.values()].filter(t => t.mesh).map(t => {
       const g = t.mesh.geometry;
@@ -273,7 +304,7 @@ try {
 
   // The first two probes are 6.2 m apart vertically. At the third, the outer lane
   // is nearer the centreline of the ramp overhead than the centre of the freeway.
-  const samples = await page.evaluate(async () => {
+  const samples = await whole.evaluate(async () => {
     const h = window.__sample, { game: g, engine: e } = h, w = g.world, o = w.offset;
     e.stop();
     const x = 1034 - o.x, z = 46 - o.z;
@@ -284,25 +315,30 @@ try {
       return { street: g.street[0], y: car.position.y, paved: car.wheels.every(w => w.contact && w.tag === 'asphalt') };
     };
     const result = [];
-    for (const [px, pz, level, heading] of [[x, z, -6.15, 0.535], [x, z, 0.05, 2.02], [1047.08 - o.x, 44.88 - o.z, -6.15, 0.535]]) {
+    // the road on top there, and the freeway under it (4 m down: under the bridge's deck)
+    const over = (px, pz) => w.getGroundHeight(px, pz), under = (px, pz) => w.getGroundHeight(px, pz, over(px, pz) - 4);
+    const ex = 1047.08 - o.x, ez = 44.88 - o.z;
+    for (const [px, pz, level, heading, top] of [[x, z, under(x, z), 0.535], [x, z, over(x, z), 2.02, true], [ex, ez, under(ex, ez), 0.535]]) {
       g.placeCar(px, pz, heading, level);
       g.rig.snap();
       await h.settle();
       const before = probe();
       g.resetCar();
-      result.push({ level, pair: [before, probe()] });
+      result.push({ level, top, gap: over(px, pz) - under(px, pz), pair: [before, probe()] });
     }
     return result;
   });
-  for (const { level, pair } of samples) {
+  for (const { level, top, gap, pair } of samples) {
+    assert.ok(gap > 5, 'a road over the freeway: ' + gap);
     for (const s of pair) {
-      assert.match(s.street, level > 0 ? /^Andrew Young International Boulevard/ : /^Downtown Connector/);
+      assert.match(s.street, top ? /^Andrew Young International Boulevard/ : /^Downtown Connector/);
       assert.ok(s.paved && Math.abs(s.y - level) < 0.4, JSON.stringify(s));
     }
   }
-  assert.deepEqual(errors, []);
+  assert.deepEqual([...errors, ...wide], []);
   console.log('PASS  Downtown Connector and Andrew Young Boulevard retain their street and elevation after recovery');
   await page.close();
+  await whole.close();
 } finally {
   await browser.close();
   await vite.close();

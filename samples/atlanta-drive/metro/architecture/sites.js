@@ -3,14 +3,17 @@
 // A tile can then be evicted and rebuilt with exactly the same plan.
 import { roadStyle } from '@vibe/engine/world';
 import { clamp, hash } from '../../../shared/architecture/layout.js';
+import { TONES } from '../../../shared/architecture/palettes.js';
+import { regionalHome } from './regions.js';
 
 const tile = 72;
 const bin = (x, z) => Math.floor(x / tile) * 65536 + Math.floor(z / tile);
-function streets(roads) {
+// The ways a house can face.
+export const faced = r => !r.b && !r.filler && /^(residential|unclassified|living_street|road|tertiary|secondary|primary|trunk)$/.test(r.c);
+export function streets(roads) {
   const index = new Map();
   for (const r of roads) {
-    if (r.b || r.filler || !/^(residential|unclassified|living_street|road|tertiary|secondary|primary|trunk)$/.test(r.c))
-      continue;
+    if (!faced(r)) continue;
     const st = roadStyle(r);
     for (let i = 1; i < r.p.length; i++) {
       const [x, z] = r.p[i - 1],
@@ -94,7 +97,7 @@ function rectangle(ring) {
     k = Math.sqrt(Math.min(1, coverage));
   return { x: u * dx - v * dz, z: u * dz + v * dx, w: w * k, d: d * k, nx: -dz, nz: dx };
 }
-function faceHome(m, street) {
+export function faceHome(m, street) {
   if (!street) return;
   const u = street.px - m.x,
     v = street.pz - m.z;
@@ -108,19 +111,6 @@ function faceHome(m, street) {
   }
 }
 
-// Streets have a local character, but individual houses keep their own roof,
-// materials, handedness and entrance. A wide ranch never faces along a narrow lot.
-const narrow = [9, 1, 2, 5, 9, 6, 0, 1, 5];
-const compact = [0, 1, 2, 5, 6, 8, 9, 2, 1, 0];
-const traditional = [3, 4, 3, 6, 4, 5, 1, 3, 6, 8];
-const low = [0, 7, 2, 7, 1, 8, 7, 0, 6, 7];
-const broad = [3, 4, 5, 6, 7, 1, 8, 4, 0, 3];
-function houseType(m, h) {
-  const east = m.x > 3450 && m.x < 5570 && m.z < -810 && m.z > -2690;
-  const types =
-    m.w < 8.9 ? narrow : m.w < 11.8 ? compact : east && h >= 7 ? traditional : h <= 6.5 || m.z < -5800 ? low : broad;
-  return types[m.seed % types.length];
-}
 export function prepareArchitecture(map) {
   const nearest = streets(map.roads);
   const sites = [];
@@ -141,7 +131,14 @@ export function prepareArchitecture(map) {
     } else faceHome(m, street);
     m.seed = hash(Math.round(m.x * 10), Math.round(m.z * 10));
     m.campus = !!hall;
-    m.form = hall ? (b.college?.form ?? (m.w < 18 ? 2 : m.seed % 3)) : houseType(m, b.h);
+    if (hall) {
+      m.form = b.college?.form ?? (m.w < 18 ? 2 : m.seed % 3);
+      m.tone = 0;
+    } else {
+      const { form, tone } = regionalHome(m, b.h);
+      m.form = form;
+      m.tone = tone;
+    }
     m.sign = m.seed & 0x400 ? 1 : -1;
     m.setback = 0;
     m.skew = 0;
@@ -163,16 +160,37 @@ export function prepareArchitecture(map) {
 
 // Group oaks behind houses and smaller trees at the garden edges. The tree
 // builder checks these hints against the road, building and water rasters.
+// What grows round a house: [one lot in so many, kind behind the house, the same
+// in front of it]. A wood tree is mostly pine and a garden tree is a crape
+// myrtle, dogwood or magnolia. Few lots get both. Atlanta's houses stand under
+// tall trees, and from the street most of them show over the roofs.
+const yards = {
+  city: [4, 'park', 0, ''],
+  painted: [4, 'park', 9, 'garden'],
+  bungalow: [3, 'park', 9, 'garden'],
+  cottage: [3, 'park', 12, 'park'],
+  garden: [3, 'park', 7, 'garden'],
+  estate: [2, 'wood', 2, 'garden'],
+  suburb: [2, 'wood', 6, 'garden'],
+  postwar: [2, 'wood', 9, 'park'],
+  modern: [12, 'garden', 5, 'garden'],
+};
+
 export function plantGardens(map, sites) {
   for (const m of sites) {
     const { seed, w, d, x, z, nx, nz, setback } = m;
     const east = x > 3450 && x < 5570 && z > -3340 && z < -845;
-    if (!east && (setback < 3 || seed % 4 !== 1)) continue;
     const put = (u, v, kind) => map.trees.push([x + u * nz + v * nx, z - u * nx + v * nz, kind]);
     const side = seed & 128 ? -1 : 1;
     const rear = -d / 2 - 4.3 - (seed % 59) * 0.12;
+    if (!east) {
+      if (setback < 3) continue;
+      const [back, tree, front, flower] = yards[m.campus ? 'city' : TONES[m.tone]];
+      if (seed % back === 1) put(side * (w * 0.41 + 2.3), rear, tree);
+      if (front && setback > 4.6 && (seed >>> 9) % front === 1) put(side * (w / 2 + 2.1), d / 2 + Math.min(4.4, setback * 0.5), flower);
+      continue;
+    }
     put(side * (w * 0.41 + 2.3), rear, 'park');
-    if (!east) continue;
     put(-side * (w * 0.48 + 3.8), rear - 2.4, 'wood');
     if (seed % 3) put(((seed % 19) - 9) * 1.16, rear - 7.6, 'park');
     if (setback > 5.8) {

@@ -5,7 +5,9 @@
 // the picture's error must stay under its bound, the reference must agree with the hardware (the block layout is
 // right), and every mip level must be there with its exact byte length. The material synthesiser (MaterialSynth.js):
 // a brick and a tintable concrete layer drawn on the GPU, sized, not blank (albedo and normal map vary), the concrete
-// at the neutral mean (sRGB 200). Prints a table. Needs Chrome and the GPU.
+// at the neutral mean (sRGB 200). compressTextures' worker (BC): the same blocks as in the page, for an array and for
+// pictures from files; with a worker that dies, the page's own, but for an array that went with it: reported. Prints a table. Needs
+// Chrome and the GPU.
 //   node test/browser/texture-compress.mjs [--family=bc|etc]
 import { startVite, launchChrome, watchErrors, parseArgs, formatTable } from './playwright.config.mjs';
 import { clamp } from '../../src/core/mathDet.js';
@@ -146,6 +148,20 @@ try {
     : l.nsd < 1 ? `layer ${i} flat (normal spread ${l.nsd})` : i === 1 && l.mean.some((m) => Math.abs(m - 200) > 10) ? `tinted layer's mean ${l.mean.join('/')} (want 200)` : '')).filter(Boolean).join(', ');
   console.log(`\nsynthesised layers: ${sy.layers.map((l) => `mean ${l.mean.join('/')} spread ${l.sd}, normal spread ${l.nsd}`).join('; ')}`);
   if (bad) { console.log(`FAIL: synthesiser: ${bad}`); failed++; }
+  const says = (what, ok, detail = '') => { console.log(`${ok ? 'ok  ' : 'FAIL'}  ${what}${detail && ` (${detail})`}`); if (!ok) failed++; };
+  if (tc.worker) {
+    const { here, there, none, sent, late } = tc.worker, names = Object.keys(here.blocks);
+    says('the worker gives the same blocks as the page', names.length === 4 && names.every((k) => here.blocks[k] === there.blocks[k]) && !here.left.length && !there.left.length, JSON.stringify([here, there]));
+    says('it was asked for them, and only when it should be', none === 0 && sent === 2, `${none}, then ${sent} messages`);
+    says('early: false leaves all of it to the last call', here.first === 2 && late.first === 0 && names.every((k) => here.blocks[k] === late.blocks[k]), `${here.first}, then ${late.first} at the early call`);
+    for (const dies of [1, 2]) { // at the pictures, at the array
+      await page.goto(`${vite.base}/dev/texture-compress.html?dies=${dies}`, { timeout: 90000 });
+      await page.waitForFunction(() => window.__tc && window.__tc.ready, null, { timeout: 120000 });
+      const { worker: w, fatal } = await page.evaluate(() => window.__tc), lost = dies === 2 ? ['array'] : [];
+      says(`a worker that dies at message ${dies}: ${lost.length ? 'the array it took is reported, the rest' : 'all of it'} done in the page`, !fatal && w.there.left.join() === lost.map((k) => `${k}: its pixels were lost with the worker`).join()
+        && names.every((k) => (lost.includes(k) ? !w.there.blocks[k] : w.there.blocks[k] === here.blocks[k])), fatal || JSON.stringify(w.there));
+    }
+  }
   if (errors.length) { console.log(`FAIL: page errors: ${errors.join(' | ')}`); failed++; }
 } catch (e) {
   console.log(`FAIL: ${e.message}`); failed++;

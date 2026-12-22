@@ -14,6 +14,9 @@ export { bookCart } from './street/displays.js';
 export { patio, sandwichBoard } from './street/cafe.js';
 export { lampPier, nameplate, notice, rail } from './street/park.js';
 export { fountain } from './street/fountain.js';
+export { roadside } from './street/stores/index.js';
+import { storeArt } from './street/stores/art.js';
+import { LAYOUTS, bays } from './street/stores/layouts.js';
 
 // The city already supplies walls, slabs, doors and columns. Include those supports when
 // making an independent storefront. These short sections never go into the map's batches.
@@ -78,6 +81,28 @@ export function gatehouse(b) {
   garageDetails(b);
   b.box(3.63, 4.391, -0.056, 0.259, 3.385, 0.228, enamel);
   b.close.beam([3.63, 3.625, 1.735], [3.63, 3.031, 0.258], 0.082, trim);
+}
+
+// The paving of a roadside store. In the city it belongs to the ground.
+export function forecourt(b, name) {
+  const L = LAYOUTS[name];
+  b.box(0, -0.06, -L.d / 2 + 1, L.w + 2, 0.12, L.d + 4, 0x5f7041, 'frblt');
+  for (const { rects, aisles } of L.lots) {
+    for (const [x, z, w, d] of rects) b.box(x, 0.02, z, w, 0.04, d, 0x4b4d4d, 't');
+    const inside = (u, v) => rects.some(([x, z, w, d]) => Math.abs(u - x) < w / 2 && Math.abs(v - z) < d / 2);
+    for (const aisle of aisles) for (const [x, z, fx, fz] of bays(aisle)) {
+      if (!inside(x, z)) continue;
+      const c = b.at(x, 0.045, z, Math.atan2(fx, fz));
+      for (const s of [-1, 1]) c.box(s * 1.35, 0, 0, 0.1, 0.01, 5.4, 0xdedbd0, 't');
+    }
+  }
+  for (const [x, z, w, d] of L.walks) b.box(x, 0.07, z, w, 0.14, d, 0xc3bcae, 'frblt');
+  for (const [x, w] of L.drives) b.box(x, 0.022, 0, w, 0.044, 5, 0x4b4d4d, 't');
+}
+
+/** The roadside stores share a sign atlas of their own. The use is the same as makeStreetKit. */
+export function makeStoreKit({ desktop = true } = {}) {
+  return new StreetModels(storeArt(desktop), desktop, { x: 0, z: 0 });
 }
 
 /**

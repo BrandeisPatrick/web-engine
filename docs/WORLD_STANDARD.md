@@ -7,11 +7,11 @@ against it.
 
 **Status, 8 December 2026:** the roads of all four cities follow section 1 (`roadStyle()` reads the table,
 `tools/fit-roads.mjs` fits them between buildings, `test/world-standard.mjs` checks them), and their bridges
-follow section 2 (the deck solver in `RoadNetwork.js`, checked by `test/world-bridges.mjs`). Every city is built
-on flat ground. No city has real ground heights yet, so "ground that is really lower" (rule 2.1) and rule 3.4
-apply to none of them; a trial for Atlanta is parked on the branch `wip/atlanta-terrain`. Because the ground is
-flat, rule 2.1b raises a freeway over the streets where the real one runs in a cutting below them; Atlanta opts in
-to rule 2.1c instead and lowers its Downtown Connector into a cutting under its street bridges; its interchanges are
+follow section 2 (the deck solver in `RoadNetwork.js`, checked by `test/world-bridges.mjs`). Atlanta stands on its
+real ground since 22 December 2026 (`map/terrain.bin.gz`, baked by `tools/atlanta-metro/terrain.mjs`; ATLANTA_METRO.md,
+"Hills"), so "ground that is really lower" (rule 2.1) and rule 3.4 apply to it; the other three cities are built on
+flat ground. Where the ground is flat, rule 2.1b raises a freeway over the streets where the real one runs in a
+cutting below them; Atlanta opts in to rule 2.1c instead and lowers its Downtown Connector into a cutting under its street bridges; its interchanges are
 designed by rule 0 (an edit list, 14 ramps of the map's 29), so no deck or ramp in Atlanta is steeper than this
 standard, and `test/world-bridges.mjs` holds it to that. **Stages:** all four cities are on the full bridge rules
 (section 2: which bridges are built, rule 2.1b, what lifts a deck, no sag; `roads.cut` or `roads.bridgeRules`), each
@@ -607,6 +607,44 @@ What stands on and beside a freeway, placed by `src/world/Roadside.js` from the 
     within 0.5 m. A guardrail's boxes sit back from the road to keep their corners behind the face of the rail.
     A median has traffic on both sides. Its boxes stay centered on the barrier and carry the face normal so
     a sliding car follows the rail. Each light pole and each of the two feet of a gantry tower has its own box.
+12. **An interstate in a cutting** (`roadside: { interstate: true }`; Atlanta, switched off by `?nobeds`): what lies
+    between and beside the carriageways on the cutting's floor (`src/world/FreewayBeds.js`), figures in `INTERSTATE` in
+    `standard.js`, checked by `test/freeway-beds.mjs`:
+    - **shoulders:** a 3.05 m strip outside every paved edge, concrete beside a main carriageway (paler than the worn
+      lanes), asphalt beside a ramp, with a sealed seam, a rumble strip where the road has no shoulder of its own, and
+      dirt at the barrier's foot;
+    - **narrow medians,** up to 19 m between opposite carriageways: paved, one barrier on the middle line (rule 4 with
+      this gap), a glare screen on it. Where the two carriageways lie more than 0.2 m apart in height the barrier
+      stands level with the upper one, on a concrete footing down to the lower. Planted medians are the exception;
+    - **beds** where a median is wider, and between a carriageway, a ramp and a wall where at least 3.9 m is left after
+      the shoulders: a kerbed bed of grass, ground cover and gravel, 3.35 m off the paving, a barrier (medians) or a
+      guardrail (elsewhere) 2.7 m off it, a tree (loblolly pine or crape myrtle) every 16 to 24 m, groups of shrubs
+      (desktop tier only). None under a deck, round a column or in a gore. No way leads from a lane into a bed; a
+      barrier's line on a bank steeper than 2 in 3 (concrete: 1 in 3) keeps its collider and shows no piece;
+    - **walls between levels** (`src/world/FreewaySteps.js`): where the floor climbs more steeply than 8 in 10 beside a
+      carriageway, by 1.2 m or more over at least 16 m, and is no planted bank, a retaining wall of the wall kit stands
+      at the toe with level ground behind it, a collider all along, and a barrier along the upper road's side that
+      meets the beds' barriers or turns back to the wall. No bare grey bank;
+    - **viaduct medians:** the gap of 1 to 19 m between the two decks of a viaduct at least 150 m long is paved, each
+      half level with its own deck, a barrier on the middle line that also takes up a step between them. The decks keep
+      their own barriers, so no car drives there: it has no collider. A building of the map whose outline lies under
+      that floor and whose roof (with 3.6 m for what stands on it) would reach it is left out;
+    - **high masts:** 30 m poles with a ring of lamps where 11 or more lanes lie within 75 m, 165 m apart at least, in
+      a bed or on a median's barrier, off every paved edge, deck, wall and steep bank, each with a collider. No
+      ordinary pole stands beside one. They and the freeway's ordinary lamps carry their own reach and cone in the lamp
+      list (`INTERSTATE.gear.lamp`, `flood`), since a street lamp's 24 m leaves a road under 14 m poles black;
+    - **ramps over a road** carry the wall kit's chain link on their parapets, 4 m past the road on either side (not on
+      phones); their decks have the finger joints of every deck;
+    - **small furniture** (`src/world/FreewayFurniture.js`): mile markers, call box signs, message signs with
+      travel-time text, inlets and reflectors along the barriers, and the car pool lanes of the map's `hov` (two solid
+      lines 13 cm wide, 16 cm of paving between them, in the dashes' worn paint and in place of the dashes; diamonds
+      every 150 m; signs). An inlet lies only where its whole plate rests on the floor (5 cm). Phones get no shrubs,
+      reflectors or inlets;
+    - **what stays in memory:** the plan (chains, distance fields, regions) is let go at the first update. Play keeps
+      about 5 MB of typed arrays: the beds' height, the distance to a wall and the nearest edge over the floor, and the
+      shoulders' rows. What draws a tile of the road holds numbers only, never a road or the planning's scope, and a
+      tile streamed in later is the one the load would have drawn: it reads the beds by the cutting (`cut.beds`), as
+      the network lets go of its own, and the plan rounds its distances to the steps play keeps them in.
 
 ## 6. Exits, entrances and the verge
 
@@ -659,6 +697,10 @@ marked, protected and fenced where a car could leave the road.
    of the ramp edges (outside their junctions with streets) have nothing guiding a car within 3 m of the paving and no
    post within 14 m, or a stretch of that is over 30 m, or an exit's nose has no barrels, or a delineator stands within
    1.6 m of a guardrail. New York's guidance is printed, not judged (no kit).
+
+7. **The floor of an interstate's cutting** (5.12's option): poured concrete with sawn joints 4.5 by 3.6 m along the nearest
+   carriageway, a drain line 0.95 m off a wall, dirt only near walls and barriers, no wide blotches; puddles on freeway
+   paving and floor are much weaker than on streets. Its pieces follow the floor within 3.5 cm and meet the wall's foot.
 
 ## 7. The ground where the driver looks
 

@@ -10,7 +10,8 @@
 //               line, tools/fit-roads.mjs walkWidths }],
 //     water / land / piers / parks (k: kind) / parking / plazas: [{ p: ring, hl?: holes }] (parking: a?: its aisles,
 //               polylines a row of bays lines either side of, tools/bake-map.mjs lotAisles,
-//               cars?: occupied stalls [x, z, forwardX, forwardZ] with a unit direction),
+//               cars?: occupied stalls [x, z, forwardX, forwardZ] with a unit direction, open?: true for no
+//               fence or hedge along the street),
 //     rail: [{ p, k, b?, e? }], trees / signals / lamps: [[x, z]],
 //     trees also accept [x, z, park kind] or [x, z, 'shrub', scale, yaw in radians],
 //     el?: [{ p: polyline, m? }] an elevated railway the game builds (one polyline per track; Props keeps trees and
@@ -85,6 +86,7 @@ export function prepareMapData(data, spawnOpts = {}) {
   data.parks.forEach(shPoly);
   data.parking.forEach((o) => { shPoly(o); shRing(o?.cars); if (Array.isArray(o?.a)) o.a.forEach(shRing); });
   data.plazas.forEach(shPoly);
+  if (Array.isArray(data.pads)) data.pads.forEach(shPoly); // (level sites on a hilly map: TerrainPages.js)
   if (Array.isArray(data.uses)) data.uses.forEach(shPoly); // (kept absent in a map baked before its land use: Verge.js)
   data.roads.forEach((r) => shRing(r && r.p)); data.rail.forEach((r) => shRing(r && r.p)); data.el.forEach((r) => shRing(r && r.p));
   data.trees.forEach(sh); data.signals.forEach(sh); data.lamps.forEach(sh);
@@ -140,6 +142,21 @@ export class Charted {
       if (x >= b.minX && x <= b.maxX && z >= b.minZ && z <= b.maxZ && this.index[j].contains(x, z)) return j < this.outerCount;
     }
     return false;
+  }
+  /** has() of n points x0 + i * step at one z, as 1 or 0 into out from `at`: a grid's row, each ring's crossings found once. */
+  row(x0, step, n, z, out, at = 0) {
+    out.fill(0, at, at + n);
+    for (let j = 0; j < this.rings.length; j++) { // (the last ring round a point decides, as in has)
+      const b = this.bb[j], xs = z >= b.minZ && z <= b.maxZ ? this.index[j].crossings(z) : [];
+      if (!xs.length) continue;
+      const v = j < this.outerCount ? 1 : 0;
+      for (let i = 0, k = 0; i < n; i++) {
+        const x = x0 + i * step;
+        while (k < xs.length && xs[k] <= x) k++;
+        if (k === xs.length) break;
+        if ((xs.length - k) % 2 && x >= b.minX && x <= b.maxX) out[at + i] = v;
+      }
+    }
   }
   edge(x, z, max = Infinity) {
     let d2 = max * max;
@@ -269,13 +286,13 @@ export function fitSideBySide(roads) {
   const all = roads.filter((r) => r && Array.isArray(r.p) && r.p.length > 1 && !r.filler);
   const st = new Map(), rank = (r) => RANK[st.get(r).base] || 0;
   for (const r of all) st.set(r, roadStyle(r));
-  const C = 32, grid = new Map(), ck = (i, k) => `${i},${k}`;
+  const C = 32, grid = new Map(), ck = (i, k) => (i + 32768) * 65536 + k + 32768; // the pieces near each square: road, piece, road, ...
   for (const r of all) {
     if (st.get(r).minor) continue;
     for (let i = 0; i + 1 < r.p.length; i++) {
       const a = r.p[i], b = r.p[i + 1];
       for (let x = Math.floor(Math.min(a[0], b[0]) / C) - 1; x <= Math.floor(Math.max(a[0], b[0]) / C) + 1; x++)
-        for (let z = Math.floor(Math.min(a[1], b[1]) / C) - 1; z <= Math.floor(Math.max(a[1], b[1]) / C) + 1; z++) { const k = ck(x, z); (grid.get(k) || grid.set(k, []).get(k)).push([r, i]); }
+        for (let z = Math.floor(Math.min(a[1], b[1]) / C) - 1; z <= Math.floor(Math.max(a[1], b[1]) / C) + 1; z++) { const k = ck(x, z); (grid.get(k) || grid.set(k, []).get(k)).push(r, i); }
     }
   }
   const narrowed = [];
@@ -292,7 +309,9 @@ export function fitSideBySide(roads) {
         const x = a[0] + dx * t, z = a[1] + dz * t;
         if (ends.some((e) => Math.hypot(e[0] - x, e[1] - z) < SIDE.ends)) { run = 0; continue; }
         let need = Infinity;
-        for (const [B, j] of grid.get(ck(Math.floor(x / C), Math.floor(z / C))) || []) {
+        const near = grid.get(ck(Math.floor(x / C), Math.floor(z / C)));
+        if (near) for (let n = 0; n < near.length; n += 2) {
+          const B = near[n], j = near[n + 1];
           if (B === A || (B.ly || 0) !== (A.ly || 0) || !B.b !== !A.b) continue;
           const sB = st.get(B), p = B.p[j], q = B.p[j + 1], l = Math.hypot(q[0] - p[0], q[1] - p[1]);
           if (l < 0.1 || rank(B) < rank(A)) continue;

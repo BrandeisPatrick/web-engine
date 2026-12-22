@@ -14,7 +14,7 @@
 //              the crosswalk style (continental bars, New York's ladder, two transverse lines).
 // The codes (RoadBuf aRoad4, the ribbon: the next junction's `a`, the previous one's `b`, the road's use):
 //   junction = turns (1 left, 2 straight, 4 right) + 8 x control (1 stop bar, 2 yield line) + 32 x (box index + 1)
-//   street   = bus lane (1) + 2 x crosswalk (0 continental, 1 ladder, 2 lines)
+//   street   = bus lane (1) + 2 x crosswalk (0 continental, 1 ladder, 2 lines); a freeway: 8 x its car pool lanes, from the left
 import * as THREE from 'three';
 import { RANK, MARKING, SURFACE } from './standard.js';
 
@@ -22,7 +22,7 @@ import { RANK, MARKING, SURFACE } from './standard.js';
 export const MARKING_STYLES = {
   default: { crosswalk: 'continental', minor: 'continental', bus: false, box: false },
   nyc: { crosswalk: 'ladder', minor: 'ladder', bus: true, box: true },
-  atlanta: { crosswalk: 'continental', minor: 'lines', bus: false, box: false },
+  atlanta: { crosswalk: 'continental', minor: 'lines', bus: false, box: false, hov: true }, // hov: the freeways' car pool lanes (a way's `hov`)
 };
 const XW = { continental: 0, ladder: 1, lines: 2 };
 const MAIN = /^(trunk|primary|secondary)$/;
@@ -113,6 +113,7 @@ export function laneUse(roads, style) {
   for (const R of roads) {
     const st = R.st;
     R.use = 0;
+    if (style.hov && R.r.hov > 0 && st.markings === 2 && st.oneway && !st.link && st.lanes >= R.r.hov + 2) { R.use = 8 * R.r.hov; continue; }
     if (st.markings !== 1 || R.bridge) continue;
     R.use = 2 * (XW[MAIN.test(st.base) ? style.crosswalk : style.minor] || 0);
     const g = style.bus && /^(primary|secondary)$/.test(st.base) && by.get(R.r.n);
@@ -182,7 +183,8 @@ float rCrossing(float dI, float ac, float lat, float hw, float xw, vec4 L, float
  * from world-space terms only, so every ribbon sharing the junction box draws the same).
  */
 export const MARK_DECODE = /* glsl */`
-  float mkC = floor((sideN > 0.0 ? vRoad4.x : vRoad4.y) + 0.5), mkU = floor(vRoad4.z + 0.5);
+  float mkC = floor((sideN > 0.0 ? vRoad4.x : vRoad4.y) + 0.5), mkU = floor(vRoad4.z + 0.5), mkHov = floor(mkU / 8.0);
+  mkU -= 8.0 * mkHov;
   float mkIn = ow > 0.5 ? step(0.0, sideN) : step(0.0, ac * sideN);       // this side of the road arrives at it
   float mkCtl = mod(floor(mkC / 8.0), 4.0), mkXw = floor(mkU / 2.0), mkBus = mod(mkU, 2.0);
   vec4 mkL = rLayout(rA, mkXw, mkCtl);

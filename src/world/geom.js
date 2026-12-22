@@ -63,6 +63,17 @@ export class RingIndex {
     }
     return inside;
   }
+  /** Where the line at z crosses the ring's edges, ascending: contains(x, z) = an odd number of them past x. */
+  crossings(z) {
+    const xs = [];
+    if (!(z >= this.z0 && z <= this.z1)) return xs;
+    const r = Math.floor((z - this.z0) / this.h), E = this.e;
+    for (let k = this.start[r] * 4, e = this.start[r + 1] * 4; k < e; k += 4) {
+      const xi = E[k], zi = E[k + 1], xj = E[k + 2], zj = E[k + 3];
+      if ((zi > z) !== (zj > z)) xs.push(((xj - xi) * (z - zi)) / (zj - zi) + xi);
+    }
+    return xs.sort((a, b) => a - b);
+  }
 }
 
 export function pointInPoly(x, z, outer, holes) {

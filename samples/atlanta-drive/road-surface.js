@@ -117,6 +117,10 @@ const ROAD = /* glsl */`
   float level = atlPatch+.116*gutter+.037*tracks-.031*rConc-.016*rPaint
     +.036*chips+.036*(drag-.5)*tracks
     +.030*rTrack-.027*rPatchK+clamp(-.016*rH,-.025,.056);
+  // A freeway drains: it is laid to a fall with inlets at its barriers, and its traffic throws the
+  // water off. The wide low patches stay on the streets, its own surface keeps to one tone.
+  float drained = vRoad2.z<-.5 || (vRoad2.z>1.5 && vRoad2.z<3.5) ? 1. : 0.;
+  level -= .78*(atlPatch-.45)*drained;
   float feather = .021+min(.107,fwidth(level)*.63);
   float bank = .561+.41*atlDry;
   atlPool = smoothstep(bank-feather,bank+feather,level)*smoothstep(.44,.76,uAtlFilm);

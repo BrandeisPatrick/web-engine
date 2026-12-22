@@ -48,6 +48,14 @@ export class Builder {
     return new Builder(this.buf, x + u * nz + v * nx, z - u * nx + v * nz, a, b, this.seed);
   }
 
+  // Any other angle, for the facets of a turret and round columns.
+  spin(u, v, a) {
+    const { x, z, nx, nz } = this,
+      c = Math.cos(a),
+      s = Math.sin(a);
+    return new Builder(this.buf, x + u * nz + v * nx, z - u * nx + v * nz, c * nx + s * nz, c * nz - s * nx, this.seed);
+  }
+
   poly(points, n, paint, uv) {
     const { buf, x, z, nx, nz } = this;
     const ax = n[0] * nz + n[2] * nx,

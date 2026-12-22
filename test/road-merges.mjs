@@ -1,7 +1,8 @@
 // Freeway merges, exits and lane tapers (world/RoadMerges.js) on the synthetic freeway of test/fixtures/road-merges.json
 // (three lanes northbound, an on-ramp at z = 400, an off-ramp at z = -100, a lane drop 3 -> 2 at z = -500), built by
 // RoadNetwork in Node on the ground and on decks: the extra lanes and tapers, the gores, no junction box, continuous
-// edges, deck heights and barriers, and traffic on the new geometry (TrafficSim).
+// edges, deck heights and barriers, and traffic on the new geometry (TrafficSim); and ways of other widths in line
+// (joints).
 import fs from 'node:fs';
 import { Vector3 } from 'three';
 import { PhysicsWorld, VehicleController } from '@vibe/engine/physics';
@@ -250,6 +251,40 @@ for (const [label, N] of [['ground', G], ['deck', D]]) {
   }
   check(`${label}: no vehicle jumps in 90 s`, worst < 0.3, `largest jump beyond its speed ${worst.toFixed(3)} m`);
   check(`${label}: vehicles drive through the merge`, used > 0, `${used} vehicle-steps on the merge connector`);
+}
+
+// ---- where one way ends and the next begins (option joints: a city whose freeways run in cuttings): the lanes, the edge
+// lines and the edges run on. Northbound: 3 lanes on a narrow map width, 3 with full shoulders, 20 m of 4 lanes, 3 again,
+// then a fork-free way of 5; then the same ways without the option, which keep their steps.
+{
+  const Z = [900, 600, 300, 280, 0, -400], ways = [[3, 11.1], [3, 15.3], [4, 19], [3, 11.1], [5, 22.7]];
+  const lay = (cut) => {
+    const roads = ways.map(([l, w], i) => ({ c: 'motorway', o: 1, l, w, n: 'North', p: [[0, Z[i]], [0, Z[i + 1]]], f: [0, 0] }));
+    const net = new RoadNetwork({ roads, raster: null, isWater: () => false, surface: null, ...(cut && { cut: {} }) });
+    net.prepare(); net.build();
+    return { net, R: ways.map((_, i) => net.roads.find((R) => R.r.p[0][1] === Z[i])) };
+  };
+  const J = lay(true), O = lay(false), steps = ({ R }) => R.slice(1).map((B, i) => { const A = R[i], a = edges(A, arcOf(A.pts).at(-1), -1), b = edges(B, 0, 1); return Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1])); });
+  check('joints: no edge steps between two ways', Math.max(...steps(J)) < 0.02, `${steps(J).map((v) => v.toFixed(3))} m; ${steps(O).map((v) => v.toFixed(2))} without the option`);
+  check('joints: only with the option', Math.max(...steps(O)) > 1.5 && !O.net.merges.joints && J.net.merges.joints > 0, JSON.stringify(J.net.merges));
+  // the paint, from the drawn vertices: x of the lanes' left edge (the yellow line's) and of the white line, by z
+  const rows = new Map(), B = J.net.paving.drain(-Infinity, -Infinity, Infinity, Infinity);
+  for (let v = 0; v < B.n; v++) {
+    const [ac, , hw] = B.r.subarray(4 * v), eR = B.r2[4 * v + 3], [, , sL, sR] = B.r3.subarray(4 * v), ch = hw - (sL + sR) / 2;
+    const left = B.pos[3 * v] - (ac - (sL - sR) / 2 + ch), z = B.pos[3 * v + 2].toFixed(2); // (left: the lane frame's edge)
+    (rows.get(z) || rows.set(z, []).get(z)).push([left, left + 2 * ch + eR, B.pos[3 * v]]);
+  }
+  let paint = 0, slope = 0, last = null;
+  for (const [z, L] of [...rows].map(([z, l]) => [+z, l]).sort((a, b) => b[0] - a[0])) {
+    for (const k of [0, 1]) paint = Math.max(paint, Math.max(...L.map((q) => q[k])) - Math.min(...L.map((q) => q[k])));
+    const at = [Math.min(...L.map((q) => q[2])), Math.max(...L.map((q) => q[2]))];
+    if (last && last.z - z > 2) for (const k of [0, 1]) slope = Math.max(slope, Math.abs(at[k] - last.at[k]) / (last.z - z));
+    last = { z, at };
+  }
+  check('joints: the lane frame and the white line run on through every joint', rows.size > 20 && paint < 0.02, `largest step ${paint.toFixed(3)} m over ${rows.size} rows`);
+  check('joints: no edge turns off faster than 1 in 8', slope < 1 / 8, `1 in ${(1 / slope).toFixed(1)}`);
+  const short = J.R[2], shut = [0.1, 10, 19.9].map((s) => { const [, , eR, , sR] = profileAt(short, s); return eR - sR; });
+  check('joints: a lane that would open and close again within 20 m stays shut', shut.every((v) => v < -3.5), shut.map((v) => v.toFixed(2)).join(' '));
 }
 
 console.log(failures ? `\n${failures} road-merges check(s) FAILED` : '\nAll road-merges checks passed.');

@@ -140,6 +140,8 @@ assert.ok(garageSpace(415.68, 278.313, 0.4) && !garageSpace(413.71, 277.32, 0.42
   assert.deepEqual(local.stats.species, full.stats.species);
   const renderer = { getRenderTarget: () => null, info: { render: { frame: 0 } } };
   const sun = new THREE.OrthographicCamera(-60, 60, 60, -60);
+  // every instance's matrix and tint, the equals (the same distance across the sun) in any order: the local trees lie cell by cell
+  const rows = (o, count) => Array.from({ length: count }, (_, i) => [...o.instanceMatrix.array.subarray(i * 16, i * 16 + 16), ...o.geometry.attributes.aTint.array.subarray(i * 4, i * 4 + 4)].join()).sort();
   for (const t of [...bases, 0]) for (const dx of [0, -1, 52, 440, -440, 0]) {
     camera.position.set(t + dx, 0, t);
     camera.rotation.y += Math.PI / 2;
@@ -149,11 +151,8 @@ assert.ok(garageSpace(415.68, 278.313, 0.4) && !garageSpace(413.71, 277.32, 0.42
     for (const a of instances(full)) {
       const b = local.group.getObjectByName(a.name);
       assert.equal(b.count, a.count, a.name);
-      for (const [m, n] of [[a.instanceMatrix, b.instanceMatrix], [a.geometry.attributes.aTint, b.geometry.attributes.aTint]]) {
-        assert.ok(n.count >= a.count);
-        const length = a.count * m.itemSize;
-        assert.deepEqual(n.array.subarray(0, length), m.array.subarray(0, length));
-      }
+      assert.ok(b.instanceMatrix.count >= a.count && b.geometry.attributes.aTint.count >= a.count);
+      assert.deepEqual(rows(b, a.count), rows(a, a.count));
       for (const mesh of [a, b]) mesh.onBeforeRender(renderer, null, camera);
       assert.equal(b.count, a.count);
       for (const mesh of [a, b]) { mesh.onAfterRender(); mesh.onBeforeShadow(renderer, null, camera, sun); }
@@ -225,15 +224,16 @@ for (const desk of [false, true]) {
     spot(i, ...args) { assert.ok(i < this.max && args.every(Number.isFinite)); active.add(i); },
     off(i) { active.delete(i); },
   } });
+  const hill = (x, z) => 70 + .012 * (x + offset.x) + .009 * (z + offset.z); // the ground, the same from either start
   const world = {
-    clustered: desk, net: { barriers: [], deckHash: { segs: [] }, piers: [] },
+    clustered: desk, net: { barriers: [], deckHash: { segs: [] }, piers: [], gh: hill }, data: { buildings: [] },
     props: { lampHeads: [], kit: desk, trees: { placements: [] }, hideFurniture: i => hidden.push(i),
       F: { types: new Map([['meter', [{ x: 265 - offset.x, z: 120 - offset.z, y: 0.17, yaw: 1 },
         { x: -offset.x, z: -offset.z, y: 0.17, yaw: 1 }]],
         ['bikeRack', [{ x: 274.58 - offset.x, z: 119.454 - offset.z, y: 0.17, yaw: 1.554 }]],
         ['shelter', [{ x: 179.294 - offset.x, z: 467.823 - offset.z, y: 0.17, yaw: 2.26 }]]]) } },
   };
-  const group = plugin.afterProps({ world, offset, colliders: { add: (...box) => staticBoxes.push(box) } });
+  const group = plugin.afterProps({ world, offset, groundAt: hill, colliders: { add: (...box) => staticBoxes.push(box) } });
   assert.equal(group.children.length, 2);
   assert.deepEqual(hidden, [0, 2]);
   assert.equal(plugin.stats.shops, 8);
@@ -254,6 +254,7 @@ for (const desk of [false, true]) {
   }
   for (const [minX, minY, maxX, maxY, minZ, maxZ] of staticBoxes) {
     assert.ok(minX < maxX && minY < maxY && minZ < maxZ);
+    assert.ok(Math.abs(minY - hill((minX + maxX) / 2, (minZ + maxZ) / 2)) < 1.2, 'Furniture off the ground');
     if (minZ + offset.z < 230) assert.ok(minX + offset.x > 272 || maxX + offset.x < 262, 'Furniture in a travel lane');
   }
   const pos = { x: 265.6 - offset.x, y: 2, z: 118 - offset.z };

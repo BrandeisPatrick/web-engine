@@ -2,7 +2,8 @@
 // one folder per set id, e.g. Poly Haven CC0 downloads; optional GPU-compressed .ktx2 twins written by
 // tools/compress-textures.mjs) with procedural canvas fallbacks for every map, so a
 // missing file (offline, assets not fetched) never breaks a game. Also the generic tileable canvas painters
-// (asphalt, concrete paving, grass, ground, water normals) and DataArrayTexture helpers.
+// (asphalt, concrete paving, grass, ground, water normals; the texels of those a city paints at load in painters.js, which
+// a worker can run) and DataArrayTexture helpers.
 //
 //   manifest.json: { sets: { <role>: { id, size: [w, h] (metres), maps: { ... }, ktx2?, ktx2Maps? } } }   (optional)
 //
@@ -37,7 +38,8 @@
 //   proceduralPbr(kind, size, seed)               -> { alb, hgt, rgh } float maps (fallback painter; lives in
 //                                                  proceduralPbr.js with the layer packing, re-exported here)
 //   makeAsphaltTexture / makePavingTexture (= makeConcreteTexture) / makeGroundTexture / makeGrassTexture /
-//   makeWaterNormalTexture (renderer)             -> tileable CanvasTexture
+//   makeWaterNormalTexture (renderer)             -> tileable CanvasTexture (asphalt, ground: a second argument, their
+//                                                  texels painted already)
 //   makeCanvas, paintCanvas, finishTexture, makeDataArrayTexture        low-level helpers
 //
 // Procedural layers off the main thread. An array layer without photo maps (id-less sets, roles the manifest does not
@@ -54,6 +56,9 @@
 // load / errored / did not answer within 10 s (one console warning, then in-thread for the rest of the page).
 // stats: packMs of a procedural layer = its main-thread cost (whole generation in-thread, or dispatch + tiling),
 // procIn = 'worker' | 'main', workerMs = generation time in the worker; totals.procMs / workerMs / procWorker.
+// Photo layers too: a layer whose maps are all JPGs goes, once they are decoded, to a pool of TextureSets.options
+// .packWorkers (pbrPack.worker.js), which reads them back through a canvas and packs them with the main thread's own code
+// (pbrPack.js). A failing worker: decoded again, packed here.
 // With TextureSets.options.synth (Chicago's default) no worker runs: such a layer is drawn on the GPU at the array's
 // size instead (MaterialSynth.js; procIn 'gpu', packMs = its draw and readback).
 import * as THREE from 'three';
@@ -61,6 +66,9 @@ import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { mulberry32, pfbm, hash2 } from './noise.js';
 import { releaseArray } from './Memory.js';
 import { proceduralPbr, proceduralTexels, tileTexels } from './proceduralPbr.js';
+import { packLayer, pixelsOf } from './pbrPack.js';
+import { PAINT, paintTexels } from './painters.js';
+import { workerPool } from '../core/WorkerPool.js';
 import { synthLayer, disposeSynth } from './MaterialSynth.js';
 import { markCompressible } from './TextureCompress.js';
 
@@ -90,19 +98,13 @@ export function finishTexture(tex, renderer, srgb = true, repeat = true, maxAnis
 }
 
 /**
- * Fill a canvas with fn(x, y, out) -> [r, g, b] (0..255); returns its 2D context for further drawing. `out` is a
- * reusable 3-array the painter may fill and return instead of allocating one per texel (a megapixel of short-lived
- * arrays otherwise, most of a painter's time in the GC).
+ * Fill a canvas with fn(x, y, out) -> [r, g, b] (0..255), or with its texels painted already (painters.js paintTexels);
+ * returns its 2D context for further drawing. `out` is a reusable 3-array the painter may fill and return instead of
+ * allocating one per texel (a megapixel of short-lived arrays otherwise, most of a painter's time in the GC).
  */
 export function paintCanvas(c, fn) {
-  const g = ctx2d(c);
-  const img = g.createImageData(c.width, c.height);
-  const d = img.data, out = [0, 0, 0], W = c.width, H = c.height;
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    const o = (y * W + x) * 4;
-    const v = fn(x, y, out) || out;
-    d[o] = v[0]; d[o + 1] = v[1]; d[o + 2] = v[2]; d[o + 3] = 255;
-  }
+  const g = ctx2d(c), img = g.createImageData(c.width, c.height);
+  img.data.set(typeof fn === 'function' ? paintTexels(c.width, c.height, fn) : fn);
   g.putImageData(img, 0, 0);
   return g;
 }
@@ -110,9 +112,9 @@ export function paintCanvas(c, fn) {
 /**
  * Release the CPU copy of a DataTexture / DataArrayTexture once it is on the GPU. own: nothing else holds its pixels,
  * so their memory is handed back at once (the buffer detached) instead of at the next full collection, which may come
- * a minute into the drive (a desktop's two PBR arrays: about 440 MB).
+ * a minute into the drive (a desktop's two PBR arrays: about 440 MB). userData.ownPixels says so (TextureCompress.js).
  */
-export function freeAfterUpload(t, own = false) { t.onUpdate = () => { const d = t.image.data; t.image.data = null; t.onUpdate = null; if (own) releaseArray(d); }; return t; }
+export function freeAfterUpload(t, own = false) { if (own) t.userData.ownPixels = true; t.onUpdate = () => { const d = t.image.data; t.image.data = null; t.onUpdate = null; if (own) releaseArray(d); }; return t; }
 
 /**
  * Anisotropy of the PBR families (texture arrays, loadTextureSet maps): the GPU maximum, capped by
@@ -139,19 +141,11 @@ export function makeDataArrayTexture(data, size, layers, srgb, renderer, { free 
 }
 
 // ------------------------------------------------------------------ procedural tileable painters
-/** Asphalt with aggregate, patch repairs and cracks (1024 px; ~8 m world tile). */
-export function makeAsphaltTexture(renderer) {
+/** Asphalt with aggregate, patch repairs and cracks (1024 px; ~8 m world tile); texels: painters.js PAINT.asphalt's, painted already. */
+export function makeAsphaltTexture(renderer, texels = PAINT.asphalt()) {
   const S = 1024, c = makeCanvas(S);
   const rnd = mulberry32(11);
-  const g = paintCanvas(c, (x, y, o) => {
-    const u = x / S, v = y / S;
-    const big = pfbm(u, v, 4, 4, 1);
-    const fine = hash2(x * 3 + 1, y * 7 + 3);
-    const grain = pfbm(u, v, 64, 2, 5);
-    let l = 46 + big * 22 + (fine - 0.5) * 26 + (grain - 0.5) * 14;
-    if (fine > 0.985) l += 40; // light aggregate stones
-    o[0] = l; o[1] = l * 1.0; o[2] = l * 1.02; return o;
-  });
+  const g = paintCanvas(c, texels);
   // patch repairs and cracks
   g.globalAlpha = 0.25;
   for (let i = 0; i < 7; i++) {
@@ -190,17 +184,10 @@ export function makePavingTexture(renderer) {
 }
 export const makeConcreteTexture = makePavingTexture;
 
-/** Generic weathered ground with faint large slabs (1024 px; ~6 m tile). */
-export function makeGroundTexture(renderer) {
-  const S = 1024, c = makeCanvas(S);
-  paintCanvas(c, (x, y, o) => {
-    const u = x / S, v = y / S;
-    const n = pfbm(u, v, 3, 5, 31);
-    const f = hash2(x * 5, y * 11 + 1);
-    const slabs = (x % 256 < 2 || y % 256 < 2) ? -30 : 0;
-    const l = 118 + n * 40 + (f - 0.5) * 18 + slabs;
-    o[0] = l * 1.0; o[1] = l * 0.98; o[2] = l * 0.93; return o;
-  });
+/** Generic weathered ground with faint large slabs (1024 px; ~6 m tile); texels: painters.js PAINT.ground's, painted already. */
+export function makeGroundTexture(renderer, texels = PAINT.ground()) {
+  const c = makeCanvas(1024);
+  paintCanvas(c, texels);
   return finishTexture(new THREE.CanvasTexture(c), renderer);
 }
 
@@ -344,11 +331,6 @@ async function loadBitmap(url) {
   const bmp = await createImageBitmap(blob, { colorSpaceConversion: 'none', premultiplyAlpha: 'none', imageOrientation: 'none' });
   return { bmp, bytes: shared ? 0 : blob.size, ms: performance.now() - t };
 }
-function pixelsOf(bmp, S, scratch) {
-  scratch.g.clearRect(0, 0, S, S);
-  scratch.g.drawImage(bmp, 0, 0, S, S);
-  return scratch.g.getImageData(0, 0, S, S).data;
-}
 
 // map slot -> [jpg file, sRGB, manifest key]
 const MAP_FILES = { map: ['diff.jpg', true, 'Diffuse'], normalMap: ['nor_gl.jpg', false, 'nor_gl'], roughnessMap: ['rough.jpg', false, 'Rough'], aoMap: ['ao.jpg', false, 'AO'] };
@@ -387,6 +369,8 @@ export const TextureSets = {
                            // runs changes: same module code and packing, byte-identical layers (content hash); no
                            // Worker (Node / tests) or a failing worker = the previous in-thread path. URL
                            // ?procworkers=0 / =N overrides it (A/B in the browser without code changes)
+    packWorkers: 2,        // texture arrays: photo layers read back and packed in this many module workers (pbrPack.js,
+                           // the same bytes); 0, no Worker or a failing one = on the main thread
     log: true,             // one summary console line per load wave
     /** @type {number|null} */
     maxAnisotropy: null,   // cap on the anisotropy of the texture arrays and loadTextureSet maps (min with the GPU
@@ -906,7 +890,7 @@ export async function makeTextureArray(renderer, sets, { size = 1024, base = tex
   });
   const S = size;
   const A = new Uint8Array(S * S * 4 * L), N = new Uint8Array(S * S * 4 * L);
-  const c = makeCanvas(S), scratch = { g: ctx2d(c) };
+  let scratch = null;
   let loaded = 0, done = 0;
   const want = sets.filter((s) => s.id).length;
   const useKx = ktx2Wanted(ktx2), mode = TextureSets.options.arrayKtx2;
@@ -916,7 +900,7 @@ export async function makeTextureArray(renderer, sets, { size = 1024, base = tex
   const stats = [];
   const fetchSet = (s, l) => {
     if (!s.id || (manifest && !s.maps)) return Promise.resolve(null);
-    const st = stats[l] = beginStat('array', s.id);
+    const st = stats[l] ||= beginStat('array', s.id);
     const get = async (slot) => {
       const [jpg, , key] = MAP_FILES[slot];
       const info = useKx && s.kx ? s.kx[key] : null;
@@ -937,45 +921,34 @@ export async function makeTextureArray(renderer, sets, { size = 1024, base = tex
     if (!s.id || (manifest && !s.maps)) dispatch(l);
     else jobs[l].then((imgs) => { if (!isPhoto(imgs)) dispatch(l); }, () => dispatch(l));
   });
+  // a photo layer whose maps are all JPGs is read back and packed in a worker as soon as they are decoded, and placed
+  // when it comes back: packed[l] -> true, or false where the main thread has to do it (from maps decoded again)
+  const pool = workerPool(() => new Worker(new URL('./pbrPack.worker.js', import.meta.url), { type: 'module' }), typeof OffscreenCanvas === 'undefined' ? 0 : TextureSets.options.packWorkers);
+  const packed = jobs.map((job, l) => (!pool ? null : job.then(async (imgs) => {
+    if (!isPhoto(imgs) || imgs.some((r) => r && !r.bmp)) return null;
+    const maps = imgs.map((r) => r && r.bmp);
+    try {
+      const r = await pool.run({ maps, S, tint: !!sets[l].tint }, maps.filter(Boolean)), t = performance.now(), o = l * S * S * 4;
+      A.set(r.A, o); N.set(r.N, o);
+      releaseArray(r.A); releaseArray(r.N);
+      if (stats[l]) stats[l].packMs += performance.now() - t;
+      return true;
+    } catch (e) { warnTex('packworkers', `[TextureSets] packing workers unavailable (${e.message}); packing on the main thread`); return false; }
+  }, () => null)));
   // a decoded map as { d: RGBA8 S x S, up: rows bottom-up (KTX2) or top-down (canvas readback of a JPG) }
-  const pix = (r) => (!r ? null : r.data ? { d: r.data, up: true } : { d: pixelsOf(r.bmp, S, scratch), up: false });
+  const pix = (r) => (!r ? null : r.data ? { d: r.data, up: true } : { d: pixelsOf(r.bmp, S, (scratch ||= ctx2d(makeCanvas(S)))), up: false });
   for (let l = 0; l < L; l++) {
     const s = sets[l];
     let imgs = null;
     try { imgs = await jobs[l]; } catch { imgs = null; }
-    const o = l * S * S * 4, row = S * 4;
-    if (isPhoto(imgs)) {
-      const t = performance.now();
-      const dif = pix(imgs[0]);
-      // albedo (+ optional neutralisation for tintable sets)
-      let mr = 1, mg = 1, mb = 1;
-      if (s.tint) {
-        let sr = 0, sg = 0, sb = 0; const step = 7, dd = dif.d;
-        for (let i = 0; i < S * S; i += step) { sr += dd[i * 4]; sg += dd[i * 4 + 1]; sb += dd[i * 4 + 2]; }
-        const cnt = Math.ceil((S * S) / step);
-        const target = 200; // neutral mean ~0.58 linear -> lets tints (<=1) reach real paint albedos
-        mr = target / Math.max(8, sr / cnt); mg = target / Math.max(8, sg / cnt); mb = target / Math.max(8, sb / cnt);
-      }
-      const ao = pix(imgs[3]);
-      // texture row y (0 = bottom, v = 0) <- source row: bottom-up sources copy straight, canvas rows flip
-      const srow = (p, y) => (p.up ? y : S - 1 - y) * row;
-      for (let y = 0; y < S; y++) {
-        const dst = o + y * row, sd = srow(dif, y), sa = ao ? srow(ao, y) : 0, D = dif.d, Ad = ao ? ao.d : null;
-        for (let x = 0; x < row; x += 4) {
-          A[dst + x] = Math.min(255, D[sd + x] * mr); A[dst + x + 1] = Math.min(255, D[sd + x + 1] * mg); A[dst + x + 2] = Math.min(255, D[sd + x + 2] * mb);
-          A[dst + x + 3] = Ad ? Ad[sa + x] : 255;
-        }
-      }
-      const nor = pix(imgs[1]);
-      const rough = pix(imgs[2]);
-      for (let y = 0; y < S; y++) {
-        const dst = o + y * row, sn = srow(nor, y), sr = rough ? srow(rough, y) : 0, Nd = nor.d, Rd = rough ? rough.d : null;
-        for (let x = 0; x < row; x += 4) {
-          N[dst + x] = Nd[sn + x]; N[dst + x + 1] = Nd[sn + x + 1]; N[dst + x + 2] = Rd ? Rd[sr + x] : 200; N[dst + x + 3] = 255;
-        }
-      }
+    const o = l * S * S * 4, there = await packed[l];
+    if (there === false) imgs = await fetchSet(s, l).catch(() => null);
+    if (there) loaded++;
+    else if (isPhoto(imgs)) {
+      const t = performance.now(), px = imgs.map(pix);
+      packLayer(px, S, !!s.tint, A, N, o);
       for (const b of imgs) if (b && b.bmp && b.bmp.close) b.bmp.close();
-      for (const p of [dif, ao, nor, rough]) if (p) releaseArray(p.d); // each map's decoded pixels (16 MB at 2048): back now, not at a full collection
+      for (const p of px) if (p) releaseArray(p.d); // each map's decoded pixels (16 MB at 2048): back now, not at a full collection
       if (stats[l]) stats[l].packMs += performance.now() - t; // canvas readback + packing
       loaded++;
     } else if (synth) { // drawn on the GPU at S (MaterialSynth.js)
@@ -998,6 +971,7 @@ export async function makeTextureArray(renderer, sets, { size = 1024, base = tex
     }
     endStat(stats[l], isPhoto(imgs) ? undefined : 'procedural');
   }
+  pool?.close();
   if (synth) disposeSynth(renderer);
   // block-compressed at load where the game turns it on (TextureCompress): albedo + AO 'rgba', normal xy + roughness 'rgb'
   const albedo = markCompressible(makeDataArrayTexture(A, S, L, true, renderer, { free, own: true }), 'rgba'), normal = markCompressible(makeDataArrayTexture(N, S, L, false, renderer, { free, own: true }), 'rgb');

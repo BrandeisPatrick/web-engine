@@ -121,7 +121,7 @@ class Network:
                 if a != b:
                     self.graph.add_edge(a, b, d=math.dist(a,b), n=name, k=kind, ref=tag.get('ref',''), wid=i)
                     if kind.startswith('motorway'):
-                        self.freeway.add_edge(a,b,d=math.dist(a,b),n=name,wid=i)
+                        self.freeway.add_edge(a,b,d=math.dist(a,b),n=name,k=kind,ref=tag.get('ref',''),wid=i)
         self.ways = set()
         self.uses = Counter()
 

@@ -53,7 +53,7 @@ import { LevelClock } from '../render/LODGroup.js';
 import { CulledBatchedMesh } from '../render/CulledBatch.js';
 
 const PANEL = 6, LIFT = 3, POUR = 0.813;  // the face tile (m); POUR: the foot barrier's top, the tile's v = 0
-const SECTION = 30, NEAR = 60, MID = 200, DECK_NEAR = 35; // section length, near level within (a deck's: DECK_NEAR, its girders flicker farther off), far levels of the small pieces within (m)
+const SECTION = 30, NEAR = 60, MID = 200, GONE = 1500, DECK_NEAR = 35; // section length, near level within (a deck's: DECK_NEAR, its girders flicker farther off), far levels of the small pieces within, drawn at all within (m)
 const SLOTS = 28, NOSHADOW = 8; // aKit + NOSHADOW: a far level's vertex, left out of the shadow map // sections at their near level at once (each built when the camera comes near, into a reserved slot)
 const DECK = BRIDGE.depth.other, SLAB = 0.45, EDGE = 0.4; // a street deck's depth, its slab on the girders, the fascia's line outside the paved edge (the parapet's back on the barrier collider's)
 const GEND = 0.9, BEAR = 0.08; // a girder's end piece (deck-girder-end): its length out of the abutment, the bearing between it and the seat
@@ -66,9 +66,14 @@ const hash = (x, z, k = 0) => { const h = Math.sin(x * 12.9898 + z * 78.233 + k 
  * Fetch the kit: every piece's near and far level ({ geo, mat } per material) and its extras (meta).
  * @param {string} base  folder URL with a trailing slash
  */
-export async function loadWallKit(base) {
+/**
+ * @param {string} base the folder of wall-kit.glb and its textures
+ * @param {{ half?: boolean }} [o] half: the face's and the trim's colour at half size (a phone: 0.5 MB less to download)
+ */
+export async function loadWallKit(base, { half = false } = {}) {
   const { MeshoptDecoder } = await import('three/addons/libs/meshopt_decoder.module.js');
-  const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(`${base}wall-kit.glb`);
+  const gltf = await new GLTFLoader(half ? new THREE.LoadingManager().setURLModifier((u) => u.replace(/(wall-(?:face|trim)_diff)\.jpg$/, '$1-half.jpg')) : undefined)
+    .setMeshoptDecoder(MeshoptDecoder).loadAsync(`${base}wall-kit.glb`);
   const pieces = {}, mats = {};
   for (const node of gltf.scene.children) {
     const [name, far] = node.userData.name.split('.'), level = [];
@@ -238,8 +243,22 @@ function planWall(legs, at, put, face) {
   endFence();
 }
 
+/** A convex quad of `within` with its box (a centimetre out), which most stretches never reach; any other as it is. */
+function boxed(Q) {
+  let s = 0;
+  for (let i = 0; i < 4; i++) {
+    const a = Q[i], b = Q[(i + 1) % 4], c = Q[(i + 2) % 4], t = Math.sign((b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]));
+    if (!t || (s && t !== s)) return Q;
+    s = t;
+  }
+  const xs = Q.map((p) => p[0]), zs = Q.map((p) => p[1]);
+  Q.box = [Math.min(...xs) - 0.01, Math.min(...zs) - 0.01, Math.max(...xs) + 0.01, Math.max(...zs) + 0.01];
+  return Q;
+}
 /** The stretch [t0, t1] of a -> b inside the convex polygon Q ([x, z] points, either way round), or null. */
 function within(a, b, Q) {
+  const B = Q.box;
+  if (B && ((a[0] < B[0] && b[0] < B[0]) || (a[0] > B[2] && b[0] > B[2]) || (a[1] < B[1] && b[1] < B[1]) || (a[1] > B[3] && b[1] > B[3]))) return null;
   let t0 = 0, t1 = 1, area = 0;
   Q.forEach((p, i) => { const q = Q[(i + 1) % Q.length]; area += p[0] * q[1] - q[0] * p[1]; });
   for (let i = 0; i < Q.length; i++) {
@@ -278,7 +297,7 @@ function planDeck(decks, i, at, put, under, near) {
   const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], lat = (C, Lp, h, u) => [C[0] + ((Lp[0] - C[0]) * u) / h, C[1] + ((Lp[1] - C[1]) * u) / h];
   // a piece's plan out to u each side of its middle: [left, right] at its start, [right, left] at its end
   const plan = ([L0, R0, L1, R1, , , h], u) => { const C0 = mid(L0, R0), C1 = mid(L1, R1); return [lat(C0, L0, h, u), lat(C0, L0, h, -u), lat(C1, L1, h, -u), lat(C1, L1, h, u)]; };
-  const others = decks.flatMap((d, j) => (j === i ? [] : d.map((p) => [plan(p, p[6] + EDGE - 0.5), p[6] > hw + 0.01 || (p[6] > hw - 0.01 && j < i)]))); // [to its edge girders' faces, its girders go through this deck's]
+  const others = decks.flatMap((d, j) => (j === i ? [] : d.map((p) => [boxed(plan(p, p[6] + EDGE - 0.5)), p[6] > hw + 0.01 || (p[6] > hw - 0.01 && j < i)]))); // [to its edge girders' faces, its girders go through this deck's]
   const stops = others.filter((o) => o[1]).map((o) => o[0]), covered = (x, z) => others.some((o) => within([x, z], [x, z], o[0]));
   const rails = deck.flatMap((p) => p[7]).map(([a, b, ya, yb, [nx, nz]]) => { // run so the kit's X looks out (u = (nz, -nx)); on the fascia's line
     if ((b[0] - a[0]) * nz - (b[1] - a[1]) * nx < 0) [a, b, ya, yb] = [b, a, yb, ya];
@@ -428,10 +447,11 @@ function deckShade(decks) {
   });
   const inQuad = (q, x, z) => { let sg = 0; for (let i = 0; i < 4; i++) { const p = q[i], r = q[(i + 1) % 4], c = (r[0] - p[0]) * (z - p[1]) - (r[1] - p[1]) * (x - p[0]); if (c && sg && Math.sign(c) !== sg) return false; sg = sg || Math.sign(c); } return true; };
   for (const q of quads) for (const g of grids) {
-    const xs = q.map((p) => p[0]), zs = q.map((p) => p[1]);
-    if (Math.min(...xs) > g.b.x1 || Math.max(...xs) < g.b.x0 || Math.min(...zs) > g.b.z1 || Math.max(...zs) < g.b.z0) continue;
-    for (let k = Math.max(0, Math.floor((Math.min(...zs) - g.b.z0) / RES)); k <= Math.min(g.nz - 1, Math.floor((Math.max(...zs) - g.b.z0) / RES)); k++)
-      for (let i = Math.max(0, Math.floor((Math.min(...xs) - g.b.x0) / RES)); i <= Math.min(g.nx - 1, Math.floor((Math.max(...xs) - g.b.x0) / RES)); i++)
+    const xs = q.map((p) => p[0]), zs = q.map((p) => p[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs);
+    if (x0 > g.b.x1 || x1 < g.b.x0 || z0 > g.b.z1 || z1 < g.b.z0) continue;
+    const i0 = Math.max(0, Math.floor((x0 - g.b.x0) / RES)), i1 = Math.min(g.nx - 1, Math.floor((x1 - g.b.x0) / RES)), k1 = Math.min(g.nz - 1, Math.floor((z1 - g.b.z0) / RES));
+    for (let k = Math.max(0, Math.floor((z0 - g.b.z0) / RES)); k <= k1; k++)
+      for (let i = i0; i <= i1; i++)
         if (inQuad(q, g.b.x0 + (i + 0.5) * RES, g.b.z0 + (k + 0.5) * RES)) g.a[k * g.nx + i] = 1;
   }
   const r = Math.round(PEN / RES);
@@ -466,6 +486,19 @@ function planPier(p, put) {
   put('deck-pier-cap', 0, kf(p.a[0], p.y, p.a[1], L, 6, 1), 0, true);
   put('deck-pier-wall', 0, kf(c[0] - ux * w, p.floor - 0.05, c[1] - uz * w, 2 * w, 6, p.wall + 0.05), 0, true);
   for (const [x, z] of p.cols) put('deck-pier-column', 0, kf(x, base - 0.05, z, 1, 1, top - base + 0.1), 0, true);
+}
+
+/** Chain link along run [[x, z, y]] (about 3 m apart, y the top it stands on), the kit's X to the walk's right. */
+function planFence(run, put) {
+  const m = new THREE.Matrix4(), X = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3();
+  const kf = (A, ux, uz, len, rise) => m.makeBasis(X.set(-uz, 0, ux), Y, Z.set(-ux * len, -rise, -uz * len)).setPosition(A[0], A[2], A[1]).clone();
+  let S = 0;
+  for (let k = 0; k + 1 < run.length; k++) {
+    const A = run[k], B = run[k + 1], L = Math.hypot(B[0] - A[0], B[1] - A[1]); if (L < 0.05) continue;
+    const u = [(B[0] - A[0]) / L, (B[1] - A[1]) / L];
+    put('wall-fence', S, kf(A, u[0], u[1], L / 3, (B[2] - A[2]) / 3)); S += L;
+    if (k + 2 === run.length) put('wall-fence-post', S, kf(B, u[0], u[1], 1, 0));
+  }
 }
 
 /**
@@ -556,26 +589,30 @@ if (vKit > 0.5 && vKit < 1.5) { if (diffuseColor.a < 0.5) discard; diffuseColor.
 const TIERS = ['base', 'far', 'mid'];
 const FAR = new Set(['wall-barrier', 'wall-grime', 'wall-pilaster-far']); // far levels drawn at every distance; light: none (its lens is too small)
 
+/** A section's near pieces [level, matrix, du, tint] in arrays of all of them (M: a matrix without its last row, 0, 0, 0, 1): an array and a matrix object each held 28 MB on a long map. */
+const packPlan = (L) => ({ levels: L.map((p) => p[0]), M: Float32Array.from({ length: 12 * L.length }, (_, k) => L[Math.floor(k / 12)][1][Math.floor(k % 12 / 3) * 4 + k % 3]), U: Float64Array.from(L.flatMap((p) => [p[2], p[3]])) });
+
 export class Walls {
   /**
-   * @param {{ kit: any, runs: number[][][], at: { barrier: Function, street: Function, deck: Function, mouth: Function }, decks?: any[], concrete?: any, near?: boolean, piers?: any[], cut?: any }} o
+   * @param {{ kit: any, runs: number[][][], at: { barrier: Function, street: Function, deck: Function, mouth: Function }, decks?: any[], concrete?: any, near?: boolean, piers?: any[], cut?: any, fences?: any[] }} o
    *   kit: loadWallKit's; runs: wallRuns; at: the site's answers (wallSite); decks: Cutting.js net.cutDecks (planDeck);
    *   concrete: Cutting.js net.cutConcrete; near: false never builds the near level (phones); piers: DeckPiers.js
-   *   cutPiers' piers (planPier); cut: the CutSurface (the floor's shade under the decks)
+   *   cutPiers' piers (planPier); cut: the CutSurface (the floor's shade under the decks); fences: runs of chain link
    */
-  constructor({ kit, runs, at, decks = [], concrete = null, near = true, piers = [], cut = null }) {
+  constructor({ kit, runs, at, decks = [], concrete = null, near = true, piers = [], cut = null, fences = [] }) {
     const K = kit.pieces, sections = [], counts = { wallM: 0, sections: 0, pieces: {} };
     this.group = new THREE.Group(); this.group.name = 'wall-kit';
     this.barriers = new Map(); // 16 m cells -> [[ax, az, bx, bz]] foot barrier lines (barrierAt)
     this.boxes = [];           // the foot barriers' colliders [minX, minY, maxX, maxY, minZ, maxZ] (the walls' are Cutting.js's)
-    let sec = null, cap = Infinity; // cap: a deck's section ends at this many near-level vertices (no bigger slot than a wall's)
+    let sec = null, low = false, cap = Infinity; // low: a wall between two levels of the floor (run.low): its few cards stay in the batch, at their far level, however near (a near section's cards are two more draws)
+    // cap: a deck's section ends at this many near-level vertices (no bigger slot than a wall's)
     // the decks' shade (deckShade): the light a surface keeps under or beside a deck; the wall's face takes a column
     // every metre through the penumbra (planWall), so its edge is where the deck's is
     const cover = deckShade(decks), lit = (x, z) => 1 - SHADE * cover(x, z);
     this.shadeAt = lit;
     at.shadeCols = (pt, a0, a1) => { const out = []; for (let s = Math.ceil(a0) + 0.5; s < a1 - 0.3; s += 1) { const c = cover(...pt(s)); if (c > 0.002 && c < 0.998) out.push(s); } return out; };
     const section = (S) => {
-      if (!sec || S - sec.s0 >= SECTION || sec.nv[0] > cap) { sec = { s0: S, box: new THREE.Box3(), bufs: [TIERS.map(() => new Buf()), TIERS.map(() => new Buf())], plan: [], nv: [0, 0], ni: [0, 0] }; sections.push(sec); }
+      if (!sec || S - sec.s0 >= SECTION || sec.nv[0] > cap) { sec = { s0: S, low, box: new THREE.Box3(), bufs: [TIERS.map(() => new Buf()), TIERS.map(() => new Buf())], plan: [], nv: [0, 0], ni: [0, 0] }; sections.push(sec); }
       return sec;
     };
     const nm = new THREE.Matrix3(), o = new THREE.Vector3();
@@ -592,8 +629,9 @@ export class Walls {
       sc.box.expandByPoint(o);
       const tint = p.startsWith('deck-') ? 1 : lit(o.x, o.z); // (what stands under a deck is in its shade already)
       if (near && !far && piece.near) {
-        sc.plan.push([piece.near, Float32Array.from(m.elements), du, tint]);
-        for (const { geo, mat } of piece.near) { const k = SLOT[mat][0]; sc.nv[k] += geo.attributes.position.count; sc.ni[k] += geo.index.count; }
+        const level = low ? piece.near.filter((q) => !SLOT[q.mat][0]) : piece.near;
+        if (level.length) sc.plan.push([level, Float32Array.from(m.elements), du, tint]);
+        for (const { geo, mat } of level) { const k = SLOT[mat][0]; sc.nv[k] += geo.attributes.position.count; sc.ni[k] += geo.index.count; }
       }
       if ((far || p !== 'wall-pilaster') && p !== 'wall-light') for (const { geo, mat } of piece.far || []) sc.bufs[SLOT[mat][0]][all || FAR.has(p) ? 1 : 2].geo(geo, m, nm, SLOT[mat][1] + NOSHADOW, du, tint);
     };
@@ -614,15 +652,19 @@ export class Walls {
     };
     for (const run of runs) {
       for (let k = 0; k + 1 < run.length; k++) counts.wallM += Math.hypot(run[k + 1][0] - run[k][0], run[k + 1][1] - run[k][1]);
-      sec = null;
-      planWall(wallLegs(run), at, put, face);
+      sec = null; low = !!run.low;
+      planWall(wallLegs(run), run.low ? { ...at, deck: () => null } : at, put, face); // (low: between two levels of the cutting's floor, no street's deck on it)
     }
+    sec = null; low = false;
     cap = 0.92 * Math.max(...sections.map((s) => s.nv[0])) || Infinity;
     decks.forEach((_, i) => { sec = null; const n = sections.length; planDeck(decks, i, at, put, under, near); for (const s of sections.slice(n)) s.near = DECK_NEAR; });
     counts.decks = decks.length;
     // the piers under the decks (planPier), each its own section, near as a deck's
     piers.forEach((p) => { sec = null; const n = sections.length; planPier(p, put); for (const s of sections.slice(n)) s.near = DECK_NEAR; });
     counts.piers = piers.length;
+    // chain link on a parapet's top (FreewayFurniture.js rampFences): 3 m modules, a post at the end (blended: none on phones, as over the cutting)
+    if (near) for (const run of fences) { sec = null; planFence(run, put); }
+    counts.fences = fences.length;
     // the floor in the decks' shade: blended over it, a dark cards quad that keeps lit(x, z) of what is under it (aKit 3:
     // no light of its own, its alpha the shade), in the cutting's floor cells (Cutting.js tiles), a section per group of
     // decks drawn at every distance
@@ -698,7 +740,7 @@ export class Walls {
       this.group.add(m);
       return m;
     }));
-    for (const s of sections) { s.box.expandByScalar(1); if (!planned || !s.plan.length) delete s.base; delete s.bufs; delete s.map; s.state = -1; s.slot = null; }
+    for (const s of sections) { s.box.expandByScalar(1); if (!planned || !s.plan.length) delete s.base; else s.plan = packPlan(s.plan); delete s.bufs; delete s.map; s.state = -1; s.slot = null; }
     counts.wallM = Math.round(counts.wallM); counts.sections = sections.length;
     this.sections = sections; this.near = near; this.counts = counts;
     this._clock = new LevelClock(); this._fill = []; // sections waiting for their near level
@@ -732,8 +774,9 @@ export class Walls {
     if (!sl) return false;
     if (on) {
       const B = [new Buf(), new Buf()], m = new THREE.Matrix4(), nm = new THREE.Matrix3();
-      for (const [level, e, du, tint] of s.plan) { m.fromArray(e); nm.getNormalMatrix(m); for (const { geo, mat } of level) B[SLOT[mat][0]].geo(geo, m, nm, SLOT[mat][1], du, tint); }
-      sl.forEach((x, k) => { if (x) { x.geometry.dispose(); x.geometry = join([s.base[k], B[k]]) || EMPTY(); x.visible = true; } });
+      const { levels, M, U } = s.plan;
+      for (let i = 0; i < levels.length; i++) { const level = levels[i], du = U[2 * i], tint = U[2 * i + 1]; for (let k = 0; k < 12; k++) m.elements[Math.floor(k / 3) * 4 + k % 3] = M[12 * i + k]; nm.getNormalMatrix(m); for (const { geo, mat } of level) B[SLOT[mat][0]].geo(geo, m, nm, SLOT[mat][1], du, tint); }
+      sl.forEach((x, k) => { if (!x) return; const g = s.low && k ? null : join([s.base[k], B[k]]); x.geometry.dispose(); x.geometry = g || EMPTY(); x.visible = !!g; });
       s.slot = sl;
     } else {
       for (const x of sl) if (x) x.visible = false;
@@ -752,7 +795,7 @@ export class Walls {
     for (let s; (s = this._fill.shift());) if (s.want === 0 && s.state === 1) { if (this._toSlot(s, true)) this._show(s, 0); break; }
     if (!this._clock.due(dt, cam)) return;
     // leaving the near level first, so its slots are free for the sections coming near
-    for (const s of this.sections) { const d = s.box.distanceToPoint(cam); s.want = this.near && d < (s.near || NEAR) && s.plan.length ? 0 : d < MID ? 1 : 2; }
+    for (const s of this.sections) { const d = s.box.distanceToPoint(cam); s.want = this.near && d < (s.near || NEAR) && s.base ? 0 : d < MID ? 1 : d < GONE ? 2 : 3; }
     for (const pass of [0, 1]) for (const s of this.sections) {
       if (s.want === s.state || (pass === 0) !== (s.state === 0)) continue;
       if (s.state === 0) this._toSlot(s, false);
@@ -766,7 +809,7 @@ export class Walls {
   _show(s, st) {
     if (st === s.state) return;
     s.state = st;
-    this.meshes.forEach((bm, k) => { if (!bm) return; const [F, D] = s.ids[k], far = D >= 0 ? D : F; if (F >= 0) bm.setVisibleAt(F, st === 1 || (st === 2 && far === F)); if (D >= 0) bm.setVisibleAt(D, st === 2); });
+    this.meshes.forEach((bm, k) => { if (!bm) return; const [F, D] = s.ids[k], far = D >= 0 ? D : F; if (F >= 0) bm.setVisibleAt(F, st === 1 || (st === 0 && s.low && k === 1) || (st === 2 && far === F)); if (D >= 0) bm.setVisibleAt(D, st === 2); });
   }
 }
 

@@ -53,6 +53,9 @@ const { scene, camera, renderer } = engine;
 const atmosphere = new Atmosphere({ scene, renderer, camera, timeOfDay: 'dusk', shadows: S.shadows, cloudStyle: 'lit' });
 ```
 
+`cloudStyle: 'cumulus'` gives clouds with depth instead: flat bases and lit, domed tops, marched into a map of the sky a
+few columns a frame, so a frame pays for one texture read a pixel (`cloudMap` sets its size, `setClouds` the layer).
+
 Post-processing, the `passes` group (nothing applies it for you) and resize handling. Without `onResize`, PostFX keeps
 its first size when the window changes:
 

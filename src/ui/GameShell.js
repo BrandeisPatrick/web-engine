@@ -193,6 +193,7 @@ const PAUSE_ICON = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="tr
  * @property {any} [audio]
  * @property {Array<{ enabled: boolean }>} [inputs]  added to the inputs already known
  * @property {Array<() => (void | (() => void))>} [states]  engine.warmUp's `states`: game states compiled under the bar too
+ * @property {() => Promise<any>} [last]  awaited under the bar after the warm-up, before the loop starts (core clearGarbage)
  */
 
 const isTyping = (t) => !!t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName || '') && t.type !== 'range');
@@ -257,6 +258,7 @@ export class GameShell {
     if (parts.audio) { this.audio = parts.audio; this._applyVolume(); }
     if (parts.inputs) for (const i of parts.inputs) if (i && !this.inputs.includes(i)) this.inputs.push(i);
     if (parts.states) this.states = parts.states;
+    if (parts.last) this.last = parts.last;
     if (this.state !== 'playing') this._setInputs(false);
     return this;
   }
@@ -307,6 +309,7 @@ export class GameShell {
       } else if (r && typeof r.compileAsync === 'function' && e.scene && e.camera) {
         try { await r.compileAsync(e.scene, e.camera); } catch { /* compile on first draw instead */ }
       }
+      if (this.last) await this.last();
       if (e && typeof e.start === 'function') e.start(); // does nothing once running, or after a lost context
       // the card over a frame the loop drew: two paints at least, then until the loop has drawn twice (1.5 s at most:
       // a hidden tab runs no rAF). Not on a bench run: the page holds the loop until its poses (no card either)

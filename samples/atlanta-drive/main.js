@@ -48,7 +48,8 @@ startCity({
     storageKey: 'vibe.quality.atlanta',
     adjust(q) {
       atlantaQuality(q, this.overrides, { userAgent: navigator.userAgent, maxTouchPoints: navigator.maxTouchPoints,
-        coarse: matchMedia('(pointer: coarse)').matches, continuing: !!history.state?.atlantaDrive });
+        coarse: matchMedia('(pointer: coarse)').matches, continuing: history.state?.atlantaDrive,
+        phone: new URLSearchParams(location.search).has('phone') });
     },
     overrides: {
       desktop: {
@@ -69,7 +70,8 @@ startCity({
             blend: 0.81, intensity: 0.84, g: 0.74, density: 1.85 } },
         lights: { clustered: false }, // the lamps are off at this hour: the headlights' one spot light
         // occlusion off: measured, it saves nothing here (open streets and a freeway hide little) and costs main-thread time
-        world: { streamRadius: 900, streamSpawn: 600, trafficHd: { count: 10, radius: 50, tris: 450000, midCount: 32, midRadius: 120, midTris: 440000, parked }, occlusion: false },
+        world: { streamRadius: 900, streamSpawn: 600, trafficHd: { count: 10, radius: 50, tris: 450000, midCount: 32, midRadius: 120, midTris: 440000, parked }, occlusion: false,
+          farCull: { rails: 1200, lenses: 1200, decals: 450 } }, // what is under half a pixel past these (m)
         // trees: the most drawn (the vegetation's default 12,000 left the parks' last and the bare ground's woods out)
         atl: { textures: 'textures', pbrSize: 2048, treeShadows: true, treeHero: true, casterHeight: 320, trees: 16000 },
       },
@@ -80,10 +82,11 @@ startCity({
         // 400 m building tiles independent of city extent, their towers seen as far as
         // before, no shadow from the window units and the loose props (the shells' and the ground's cover them at 1024),
         // 350 m detail cells (the near level switches nearer its real distance), no railings past 800 m, signal lenses
-        // past 700 m or sidewalks and structures past 1.5 km (under a pixel), no edge past 1 km
-        world: { streamRadius: 450, streamSpawn: 400, buildingTile: 400, heightReach: 4, windowShadows: false, looseShadows: false, buildingCell: 350, farCull: { rails: 800, structures: 1500, edges: 1000, lenses: 700 }, trafficHd: { count: 0, midCount: 12, midRadius: 45, parked } },
-        // phones: trees without shadows, a shorter shadow reach (the triangle budget)
-        atl: { textures: 'textures-512', pbrSize: 512, treeShadows: false, treeHero: true, casterHeight: 160 },
+        // past 700 m, painted decals and kerb pads past 260 m or sidewalks and structures past 1.5 km (under a pixel), no edge past 1 km
+        world: { streamRadius: 450, streamSpawn: 400, buildingTile: 400, heightReach: 4, windowShadows: false, looseShadows: false, buildingCell: 350, farCull: { rails: 800, structures: 1500, edges: 1000, lenses: 700, decals: 260 }, trafficHd: { count: 0, midCount: 12, midRadius: 45, parked } },
+        // phones: trees without shadows, a shorter shadow reach (the triangle budget), the hills in coarser steps
+        // (GroundLod.js: larger cells nearer, less far) and the exact banks of a cutting only close by
+        atl: { textures: 'textures-512', pbrSize: 512, treeShadows: false, treeHero: true, casterHeight: 160, ground: { reach: 0.7, far: 2400, cutReach: 450 } },
       },
     },
   },
@@ -95,7 +98,8 @@ startCity({
   // The full city has tens of thousands of tree and edge placements. Only the finished
   // meshes and colliders are needed during a drive. ?keepcpu retains the editing data.
   trimMemory: { dropPlacement: true },
-  landmarks: `${ATL}landmarks/`, // the six hand-built buildings (samples/shared/city-landmarks.js)
+  clearLoad: true, // (some 2 GB of the load's garbage, cleared before the start card)
+  landmarks: `${ATL}landmarks/`, // the fourteen hand-built landmarks (samples/shared/city-landmarks.js)
   signs: `${ATL}signs/`, // its brands and places (names.json; world/Signs.js): the shop fronts, the towers' names
   time: ATL_TIME,
   clock: atlantaClock,

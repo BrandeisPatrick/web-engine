@@ -18,6 +18,10 @@
 // A triangle's trim reads only the triangles over it, drawn for every box the same way and cut in one global order
 // (part, then triangle), so a box's triangles are exactly what one build of the whole map makes there: tiles of any
 // size meet without a seam, and a box that holds the whole map is the whole map's surface.
+// buildAhead(box, pool, cell) draws a tile now and has it trimmed, and split for its TileBatch, in a worker: the tiles
+// round the start, where only the drawing (it reads the roads, the ground, the car parks) has to be done in the page.
+// keepDrawn(cells): while a load builds the tiles round the start one after another, what a part lying in several of
+// them drew is kept and copied (a plaza or a car park across their edges was draped again for each); keepDrawn(0) ends it.
 // One surface on each spot of road (docs/WORLD_STANDARD.md 1.7): where two road surfaces lie on each other at the
 // same height, the one that keeps the ground draws there and the other is cut away under it (exactly, along the
 // keeper's triangles), so the two never fight for the pixels: a side street stops at the main road's edge, a ramp at
@@ -31,7 +35,8 @@
 // at its height; what is left of a cut triangle is welded into its outline and ear-clipped (as few triangles as the
 // outline needs, TrimScratch); then the triangles and the corners still used are written into the typed arrays the
 // mesh is built from, the new corners mixed from their triangle's.
-import { releaseArray } from '../render/Memory.js';
+import { buffersOf, releaseArray } from '../core/arrays.js';
+import { splitTiles } from './tileSplit.js';
 
 const TRIM_DY = 0.04; // m: two road surfaces closer than this are at one height
 const EPS_P = 1e-6;   // m: two points closer than this are one, a point closer than this to an edge lies on it
@@ -54,6 +59,8 @@ export class RoadPaving {
     this.trimmed = 0;      // triangles cut away by the builds so far
     this._pool = [];       // TrimScratch, one per build in flight
     this._seen = new Int32Array(0); this._stamp = 0;
+    /** @type {{ several: Uint8Array, of: Map<number, any> } | null} keepDrawn's: the parts in several tiles, and what those drew */
+    this._drawn = null;
   }
 
   /** A piece: who keeps the ground (tier, class rank, half width) -> its index. */
@@ -89,6 +96,18 @@ export class RoadPaving {
     return out;
   }
 
+  /** Keep the drawn parts that lie in several tiles of `cells` x `cells` of the index's cells (the header); 0: let them go. */
+  keepDrawn(cells) {
+    this._drawn = null;
+    if (!cells) return;
+    const tileOf = new Float64Array(this.parts.length).fill(NaN), several = new Uint8Array(this.parts.length);
+    for (const [k, L] of this.cells) {
+      const t = cellKey(Math.floor((Math.floor(k / 65536) - 32768) / cells), Math.floor(((k % 65536) - 32768) / cells));
+      for (let h = 0; h < L.length; h += 5) { const g = L[h]; if (tileOf[g] !== tileOf[g]) tileOf[g] = t; else if (tileOf[g] !== t) several[g] = 1; }
+    }
+    this._drawn = { several, of: new Map() };
+  }
+
   /** The parts covering box (x0..x1, z0..z1, edges included) not stamped yet, into out (stamped). */
   _gather(x0, z0, x1, z1, out) {
     const C = this.cell, b = this.box, seen = this._seen, s = this._stamp;
@@ -108,13 +127,42 @@ export class RoadPaving {
    * return value is the RoadBuf (Float32 arrays, exactly the corners used) or null when the box has none.
    */
   * build(x0, z0, x1, z1) {
-    const B = this.newBuf(), runs = [];
     let t0 = performance.now();
     const due = () => { const t = performance.now(); if (t - t0 < SLICE_MS) return false; t0 = t; return true; }; // time to yield
+    const D = yield* this.draw(x0, z0, x1, z1, due);
+    if (!D) return null;
+    const K = this._pool.pop() || new TrimScratch();
+    try {
+      this.trimmed += yield* trim(D.B, D.runs, D.own, K, due);
+    } finally { K.nn = 0; this._pool.push(K); }
+    return D.B;
+  }
+
+  /**
+   * build() at once, but for the drawing in a worker of `pool` (core/WorkerPool.js over load.worker.js): a promise of
+   * { B, split }, the RoadBuf and its triangles in tiles of `cell` m (tileSplit.js splitTiles), or of null.
+   */
+  async buildAhead({ minX, minZ, maxX, maxZ }, pool, cell) {
+    const D = finish(this.draw(minX, minZ, maxX, maxZ, () => false));
+    if (!D) return null;
+    const { B, runs, own } = D, message = { job: 'pave', n: B.n, idx: Int32Array.from(B.idx), runs, own, cell, attrs: B.attrs.map(([k, d, , name]) => [k, d, name]), arrays: Object.fromEntries(B.attrs.map(([k]) => [k, B[k]])) };
+    const { idx, n, arrays, split, trimmed } = await pool.run(message, buffersOf(message));
+    this.trimmed += trimmed;
+    return { B: Object.assign(B, arrays, { idx, n, cap: n }), split };
+  }
+
+  /**
+   * build()'s first half: { B, runs, own } or null when the box has no triangle: every part over the box drawn into the
+   * RoadBuf B, those that only cover it after; runs: the parts in the order drawn ({ t0, t1, g, tier, cls }: triangles
+   * t0 .. t1 - 1 of B), own[t]: whether triangle t is the box's.
+   */
+  * draw(x0, z0, x1, z1, due) {
+    const B = this.newBuf(), runs = [];
     if (this._seen.length < this.parts.length) this._seen = new Int32Array(this.parts.length + 1024);
     const draw = (g) => {
-      const t0 = B.idx.length / 3, P = this.pieces[this.parts[g].p];
-      this.parts[g].emit(B);
+      const t0 = B.idx.length / 3, P = this.pieces[this.parts[g].p], D = this._drawn, was = D && D.of.get(g);
+      if (was) B.put(was);
+      else { const n0 = B.n; this.parts[g].emit(B); if (D && D.several[g]) D.of.set(g, B.take(n0, 3 * t0)); }
       runs.push({ t0, t1: B.idx.length / 3, g, tier: P.tier, cls: P.cls });
     };
     // the parts over the box, in the global order (each whole: a ribbon's quads pair as in one buffer of the map)
@@ -139,193 +187,199 @@ export class RoadPaving {
     this._gather(ux0, uz0, ux1, uz1, more);
     more.sort((a, b) => a - b);
     for (const g of more) { draw(g); if (due()) yield; }
-    const K = this._pool.pop() || new TrimScratch();
-    try {
-      yield* this.trim(B, runs, own, K, due);
-    } finally { K.nn = 0; this._pool.push(K); }
-    return B;
+    return { B, runs, own };
   }
 
   /** Run build(...) at once (load without streaming, tools, tests) -> its RoadBuf or null. */
-  drain(x0, z0, x1, z1) {
-    const it = this.build(x0, z0, x1, z1);
-    for (;;) { const r = it.next(); if (r.done) return r.value; }
-  }
+  drain(x0, z0, x1, z1) { return finish(this.build(x0, z0, x1, z1)); }
+}
 
-  /**
-   * Cut B's own triangles (own[t]) where a keeper lies over them (see the header), keep only those (whole or cut) and
-   * the corners they use: B's arrays become Float32, exactly that long. runs: B's parts in the order drawn
-   * ({ t0, t1, g, tier, cls }). A generator: it yields when due() says its slice is spent.
-   */
-  * trim(B, runs, own, K, due) {
-    const I = B.idx, P = B.pos, N = I.length / 3;
-    const cls = new Float64Array(N), key = new Float64Array(N);
-    for (const S of runs) for (let t = S.t0; t < S.t1; t++) { cls[t] = S.cls; key[t] = S.g * KEY_T + (t - S.t0); }
-    // (helpers return booleans or write into typed arrays: a double returned from a call V8 does not inline is a new
-    // heap object, millions of them here)
-    const PL = new Float64Array(6); // triangle planes y = PL[o] + PL[o + 1] x + PL[o + 2] z
-    const plane = (t, o) => {
-      const a = I[3 * t], b = I[3 * t + 1], c = I[3 * t + 2], ax = P[3 * a], az = P[3 * a + 2], bx = P[3 * b] - ax, bz = P[3 * b + 2] - az, cx = P[3 * c] - ax, cz = P[3 * c + 2] - az;
-      const d = bx * cz - bz * cx, ya = P[3 * a + 1];
-      if (Math.abs(d) < 1e-9) { PL[o] = ya; PL[o + 1] = PL[o + 2] = 0; return; }
-      const dyb = P[3 * b + 1] - ya, dyc = P[3 * c + 1] - ya, gx = (cz * dyb - bz * dyc) / d, gz = (bx * dyc - cx * dyb) / d;
-      PL[o] = ya - gx * ax - gz * az; PL[o + 1] = gx; PL[o + 2] = gz;
-    };
-    // two triangles at one height: within TRIM_DY at a corner of either, or crossing between them (a cutting's floor
-    // 6 cm under its road is not)
-    const near = (t, u) => {
-      plane(t, 0); plane(u, 3);
-      let lo = Infinity, hi = -Infinity;
-      for (let j = 0; j < 3; j++) {
-        let v = I[3 * t + j], d = P[3 * v + 1] - (PL[3] + PL[4] * P[3 * v] + PL[5] * P[3 * v + 2]); if (d < lo) lo = d; if (d > hi) hi = d;
-        v = I[3 * u + j]; d = PL[0] + PL[1] * P[3 * v] + PL[2] * P[3 * v + 2] - P[3 * v + 1]; if (d < lo) lo = d; if (d > hi) hi = d;
-      }
-      return lo < TRIM_DY && hi > -TRIM_DY;
-    };
-    // cutters: a ribbon's two triangles of one segment as one convex quad where they make one (fewer pieces), else
-    // each triangle; quad[t] = 1 + 3 * (A's shared edge) + (t + 1's other corner)
-    const same = (v, w) => v === w || Math.abs(P[3 * v] - P[3 * w]) < 1e-6 && Math.abs(P[3 * v + 2] - P[3 * w + 2]) < 1e-6;
-    const quadCode = (t) => {
-      let oi = -1, n = 0;
-      for (let j = 0; j < 3; j++) { const v = I[3 * t + 3 + j]; if (!same(v, I[3 * t]) && !same(v, I[3 * t + 1]) && !same(v, I[3 * t + 2])) { oi = j; n++; } }
-      if (n !== 1) return 0;
-      for (let e = 0; e < 3; e++) {
-        let m = 0; for (let j = 0; j < 3; j++) if (j !== oi && (same(I[3 * t + 3 + j], I[3 * t + e]) || same(I[3 * t + 3 + j], I[3 * t + (e + 1) % 3]))) m++;
-        if (m < 2) continue;
-        const q = [I[3 * t + e], I[3 * t + 3 + oi], I[3 * t + (e + 1) % 3], I[3 * t + (e + 2) % 3]];
-        let sg = 0;
-        for (let i = 0; i < 4; i++) {
-          const a = q[i], b = q[(i + 1) % 4], c = q[(i + 2) % 4];
-          const x = (P[3 * b] - P[3 * a]) * (P[3 * c + 2] - P[3 * b + 2]) - (P[3 * b + 2] - P[3 * a + 2]) * (P[3 * c] - P[3 * b]);
-          if (Math.abs(x) < 1e-9) continue; if (sg && Math.sign(x) !== sg) return 0; sg = Math.sign(x);
-        }
-        return 1 + 3 * e + oi;
-      }
-      return 0;
-    };
-    const quad = new Uint8Array(N), cut0 = new Int32Array(N); let nc = 0;
-    let gx0 = Infinity, gz0 = Infinity, gx1 = -Infinity, gz1 = -Infinity;
-    // (each loop's body is a function: V8 optimises a function called often, not the inner loop of a long one)
-    const addCutter = (S, t) => {
-      if (S.tier && t + 1 < S.t1) quad[t] = quadCode(t);
-      cut0[nc++] = t;
-      for (let j = 0; j < 3 + (quad[t] ? 3 : 0); j++) { const v = I[3 * t + j]; const x = P[3 * v], z = P[3 * v + 2]; if (x < gx0) gx0 = x; if (x > gx1) gx1 = x; if (z < gz0) gz0 = z; if (z > gz1) gz1 = z; }
-      return quad[t] ? t + 1 : t;
-    };
-    for (const S of runs) { for (let t = S.t0; t < S.t1; t++) t = addCutter(S, t); if (due()) yield; }
-    // the cutters' boxes in a grid of C m cells (counted, then filled); per cell the highest class in it
-    const C = 8, NX = Math.floor((gx1 - gx0) / C) + 1, NZ = Math.floor((gz1 - gz0) / C) + 1;
-    const box = new Float64Array(4 * nc), start = new Int32Array(NX * NZ + 1), top = new Float64Array(NX * NZ).fill(-Infinity);
-    const count = (k) => {
-      const t = cut0[k]; let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
-      for (let j = 0; j < 3 + (quad[t] ? 3 : 0); j++) { const v = I[3 * t + j]; const x = P[3 * v], z = P[3 * v + 2]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z; }
-      box[4 * k] = x0; box[4 * k + 1] = z0; box[4 * k + 2] = x1; box[4 * k + 3] = z1;
-      for (let i = Math.floor((x0 - gx0) / C); i <= Math.floor((x1 - gx0) / C); i++) for (let j = Math.floor((z0 - gz0) / C); j <= Math.floor((z1 - gz0) / C); j++) { const g = i * NZ + j; start[g + 1]++; if (cls[t] > top[g]) top[g] = cls[t]; }
-    };
-    for (let k = 0; k < nc; k++) { count(k); if ((k & 1023) === 1023 && due()) yield; }
-    for (let g = 0; g < NX * NZ; g++) start[g + 1] += start[g];
-    const cell = new Int32Array(start[NX * NZ]), fill = start.slice(0, NX * NZ);
-    const place = (k) => { for (let i = Math.floor((box[4 * k] - gx0) / C); i <= Math.floor((box[4 * k + 2] - gx0) / C); i++) for (let j = Math.floor((box[4 * k + 1] - gz0) / C); j <= Math.floor((box[4 * k + 3] - gz0) / C); j++) cell[fill[i * NZ + j]++] = k; };
-    for (let k = 0; k < nc; k++) { place(k); if ((k & 1023) === 1023 && due()) yield; }
-    const above = (u, t) => cls[u] > cls[t] || (cls[u] === cls[t] && key[u] < key[t]); // u keeps the ground over t
-    const sortCell = (g) => { // the keepers first (insertion: a cell holds few)
-      for (let h = start[g] + 1; h < start[g + 1]; h++) { const k = cell[h], u = cut0[k]; let m = h; while (m > start[g] && above(u, cut0[cell[m - 1]])) { cell[m] = cell[m - 1]; m--; } cell[m] = k; }
-    };
-    for (let g = 0; g < NX * NZ; g++) { if (start[g + 1] - start[g] > 1) sortCell(g); if ((g & 1023) === 1023 && due()) yield; }
-    const cq = new Float64Array(8); // a cutter's corners (x, z), up to four
-    const cutterPoly = (k) => {
-      const t = cut0[k], q = quad[t];
-      if (!q) { for (let j = 0; j < 3; j++) { const v = I[3 * t + j]; cq[2 * j] = P[3 * v]; cq[2 * j + 1] = P[3 * v + 2]; } return 3; }
-      const e = ((q - 1) / 3) | 0, oi = (q - 1) % 3;
-      for (let j = 0; j < 4; j++) { const v = j === 1 ? I[3 * t + 3 + oi] : I[3 * t + (e + (j ? j - 1 : 0)) % 3]; cq[2 * j] = P[3 * v]; cq[2 * j + 1] = P[3 * v + 2]; }
-      return 4;
-    };
-    // triangle (a, b, c) and the polygon in cq do not overlap: a line along an edge of one has the other on its far
-    // side (within EPS_P: a neighbour sharing an edge is apart)
-    const apart = (a, b, c, qn) => {
-      const xa = P[3 * a], za = P[3 * a + 2], xb = P[3 * b], zb = P[3 * b + 2], xc = P[3 * c], zc = P[3 * c + 2];
-      let o = 0; for (let i = 0; i < qn; i++) { const j = (i + 1) % qn; o += cq[2 * i] * cq[2 * j + 1] - cq[2 * j] * cq[2 * i + 1]; }
-      o = Math.sign(o) || 1;
-      for (let i = 0; i < qn; i++) { // the triangle outside an edge of the polygon
-        const j = (i + 1) % qn, ax = cq[2 * i], az = cq[2 * i + 1], ex = cq[2 * j] - ax, ez = cq[2 * j + 1] - az, lim = EPS_P * Math.sqrt(ex * ex + ez * ez);
-        if (o * (ex * (za - az) - ez * (xa - ax)) <= lim && o * (ex * (zb - az) - ez * (xb - ax)) <= lim && o * (ex * (zc - az) - ez * (xc - ax)) <= lim) return true;
-      }
-      const ot = Math.sign((xb - xa) * (zc - za) - (zb - za) * (xc - xa)) || 1;
-      for (let e = 0; e < 3; e++) { // the polygon outside an edge of the triangle
-        const ax = e === 0 ? xa : e === 1 ? xb : xc, az = e === 0 ? za : e === 1 ? zb : zc, ex = (e === 0 ? xb : e === 1 ? xc : xa) - ax, ez = (e === 0 ? zb : e === 1 ? zc : za) - az, lim = EPS_P * Math.sqrt(ex * ex + ez * ez);
-        let all = true; for (let i = 0; i < qn && all; i++) all = ot * (ex * (cq[2 * i + 1] - az) - ez * (cq[2 * i] - ax)) <= lim;
-        if (all) return true;
-      }
-      return false;
-    };
-    const stamp = new Int32Array(nc).fill(-1), drop = new Uint8Array(N);
-    let cand = new Int32Array(64), trimmed = 0;
-    const n0 = B.n;
-    const trimOne = (t) => {
-      const p = cls[t], a = I[3 * t], b = I[3 * t + 1], c = I[3 * t + 2];
-      const x0 = Math.min(P[3 * a], P[3 * b], P[3 * c]), x1 = Math.max(P[3 * a], P[3 * b], P[3 * c]), z0 = Math.min(P[3 * a + 2], P[3 * b + 2], P[3 * c + 2]), z1 = Math.max(P[3 * a + 2], P[3 * b + 2], P[3 * c + 2]);
-      const i0 = Math.floor((x0 - gx0) / C), i1 = Math.floor((x1 - gx0) / C), j0 = Math.floor((z0 - gz0) / C), j1 = Math.floor((z1 - gz0) / C);
-      let any = false;
-      for (let i = i0; i <= i1 && !any; i++) for (let j = j0; j <= j1; j++) if (top[i * NZ + j] >= p) { any = true; break; }
-      if (!any) return; // nothing that could keep this ground lies near
-      let n = 0;
-      for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) for (let h = start[i * NZ + j], e = start[i * NZ + j + 1]; h < e; h++) {
-        const k = cell[h]; if (stamp[k] === t) continue; stamp[k] = t;
-        const u = cut0[k];
-        if (cls[u] < p) break; // the rest of the cell is lower
-        // a keeper; on one ribbon over itself (a tight bend) the earlier piece keeps the ground
-        if (!above(u, t) || (quad[u] && u + 1 === t)) continue;
-        if (!(box[4 * k] < x1 && box[4 * k + 2] > x0 && box[4 * k + 1] < z1 && box[4 * k + 3] > z0)) continue;
-        if (apart(a, b, c, cutterPoly(k)) || (!near(t, u) && !(quad[u] && near(t, u + 1)))) continue;
-        if (n === cand.length) { const m = new Int32Array(2 * n); m.set(cand); cand = m; }
-        cand[n++] = k;
-      }
-      if (!n) return;
-      for (let h = 1; h < n; h++) { const k = cand[h], q = key[cut0[k]]; let m = h; while (m > 0 && key[cut0[cand[m - 1]]] > q) { cand[m] = cand[m - 1]; m--; } cand[m] = k; } // in the global order
-      K.begin(P, a, b, c);
-      for (let h = 0; h < n && K.alive(); h++) K.subtract(cq, cutterPoly(cand[h]));
-      if (!K.hit) return;
-      drop[t] = 1; trimmed++;
-      K.emit(I, a, b, c, n0);
-    };
-    let done = 0;
-    for (const S of runs) for (let t = S.t0; t < S.t1; t++) {
-      if (!own[t]) { drop[t] = 1; continue; }
-      trimOne(t);
-      if ((++done & 7) === 0 && due()) yield;
-    }
-    this.trimmed += trimmed;
-    // the triangles left, then only the corners they use, and the new corners mixed from their triangle's: straight
-    // into Float32 arrays of exactly that length
-    let w = 0; const n3 = I.length;
-    for (let k = 0; k < n3; k += 3) if (k >= 3 * N || !drop[k / 3]) { I[w] = I[k]; I[w + 1] = I[k + 1]; I[w + 2] = I[k + 2]; w += 3; }
-    I.length = w;
-    const NV = K.nv, map = new Int32Array(n0 + K.nn / 6).fill(-1); let nv = 0;
-    for (let k = 0; k < w; k++) map[I[k]] = 0;
-    for (let v = 0; v < map.length; v++) if (map[v] === 0) map[v] = nv++;
-    for (const [name, d] of B.attrs) {
-      const A = B[name], F = new Float32Array(nv * d);
-      for (let v = 0; v < n0;) { // kept corners in a row: one block
-        if (map[v] < 0) { v++; continue; }
-        let e = v + 1; while (e < n0 && map[e] === map[e - 1] + 1) e++;
-        F.set(A.subarray(v * d, e * d), map[v] * d); v = e;
-      }
-      for (let v = n0; v < map.length; v++) {
-        if (map[v] < 0) continue;
-        const m = map[v], r = 6 * (v - n0), a = NV[r], b = NV[r + 1], c = NV[r + 2], w0 = NV[r + 3], w1 = NV[r + 4], w2 = NV[r + 5];
-        for (let j = 0; j < d; j++) F[m * d + j] = w0 * A[a * d + j] + w1 * A[b * d + j] + w2 * A[c * d + j];
-      }
-      B[name] = F;
-      releaseArray(A); // the grown buffer's array: handed back at once
-      if (due()) yield;
-    }
-    for (let k = 0; k < w; k++) I[k] = map[I[k]];
-    B.n = B.cap = nv;
-  }
+/** A generator's return value, run at once. */
+function finish(it) { for (;;) { const r = it.next(); if (r.done) return r.value; } }
+
+/** buildAhead's part for the worker: a drawn tile trimmed and split. */
+export function pave({ n, idx, runs, own, cell, attrs, arrays }) {
+  const B = { attrs, n, cap: n, idx: Array.from(idx), ...arrays };
+  const trimmed = finish(trim(B, runs, own, new TrimScratch(), () => false)), index = Uint32Array.from(B.idx);
+  const src = { attributes: Object.fromEntries(attrs.map(([k, d, name]) => [name, { array: B[k], itemSize: d }])), index, triClass: null };
+  const split = cell ? splitTiles(src, { cell }) : null;
+  return { n: B.n, idx: index, arrays: Object.fromEntries(attrs.map(([k]) => [k, B[k]])), split, trimmed };
 }
 
 /**
- * Working memory of RoadPaving.trim, reused for every triangle (typed arrays, no garbage per cut): one triangle
+ * Cut B's own triangles (own[t]) where a keeper lies over them (see the header), keep only those (whole or cut) and
+ * the corners they use: B's arrays become Float32, exactly that long. runs: B's parts in the order drawn
+ * ({ t0, t1, g, tier, cls }). A generator: it yields when due() says its slice is
+ * spent, and returns how many triangles it cut.
+ */
+function* trim(B, runs, own, K, due) {
+  const I = B.idx, P = B.pos, N = I.length / 3;
+  const cls = new Float64Array(N), key = new Float64Array(N);
+  for (const S of runs) for (let t = S.t0; t < S.t1; t++) { cls[t] = S.cls; key[t] = S.g * KEY_T + (t - S.t0); }
+  // (helpers return booleans or write into typed arrays: a double returned from a call V8 does not inline is a new
+  // heap object, millions of them here)
+  const PL = new Float64Array(6); // triangle planes y = PL[o] + PL[o + 1] x + PL[o + 2] z
+  const plane = (t, o) => {
+    const a = I[3 * t], b = I[3 * t + 1], c = I[3 * t + 2], ax = P[3 * a], az = P[3 * a + 2], bx = P[3 * b] - ax, bz = P[3 * b + 2] - az, cx = P[3 * c] - ax, cz = P[3 * c + 2] - az;
+    const d = bx * cz - bz * cx, ya = P[3 * a + 1];
+    if (Math.abs(d) < 1e-9) { PL[o] = ya; PL[o + 1] = PL[o + 2] = 0; return; }
+    const dyb = P[3 * b + 1] - ya, dyc = P[3 * c + 1] - ya, gx = (cz * dyb - bz * dyc) / d, gz = (bx * dyc - cx * dyb) / d;
+    PL[o] = ya - gx * ax - gz * az; PL[o + 1] = gx; PL[o + 2] = gz;
+  };
+  // two triangles at one height: within TRIM_DY at a corner of either, or crossing between them (a cutting's floor
+  // 6 cm under its road is not)
+  const near = (t, u) => {
+    plane(t, 0); plane(u, 3);
+    let lo = Infinity, hi = -Infinity;
+    for (let j = 0; j < 3; j++) {
+      let v = I[3 * t + j], d = P[3 * v + 1] - (PL[3] + PL[4] * P[3 * v] + PL[5] * P[3 * v + 2]); if (d < lo) lo = d; if (d > hi) hi = d;
+      v = I[3 * u + j]; d = PL[0] + PL[1] * P[3 * v] + PL[2] * P[3 * v + 2] - P[3 * v + 1]; if (d < lo) lo = d; if (d > hi) hi = d;
+    }
+    return lo < TRIM_DY && hi > -TRIM_DY;
+  };
+  // cutters: a ribbon's two triangles of one segment as one convex quad where they make one (fewer pieces), else
+  // each triangle; quad[t] = 1 + 3 * (A's shared edge) + (t + 1's other corner)
+  const same = (v, w) => v === w || Math.abs(P[3 * v] - P[3 * w]) < 1e-6 && Math.abs(P[3 * v + 2] - P[3 * w + 2]) < 1e-6;
+  const quadCode = (t) => {
+    let oi = -1, n = 0;
+    for (let j = 0; j < 3; j++) { const v = I[3 * t + 3 + j]; if (!same(v, I[3 * t]) && !same(v, I[3 * t + 1]) && !same(v, I[3 * t + 2])) { oi = j; n++; } }
+    if (n !== 1) return 0;
+    for (let e = 0; e < 3; e++) {
+      let m = 0; for (let j = 0; j < 3; j++) if (j !== oi && (same(I[3 * t + 3 + j], I[3 * t + e]) || same(I[3 * t + 3 + j], I[3 * t + (e + 1) % 3]))) m++;
+      if (m < 2) continue;
+      const q = [I[3 * t + e], I[3 * t + 3 + oi], I[3 * t + (e + 1) % 3], I[3 * t + (e + 2) % 3]];
+      let sg = 0;
+      for (let i = 0; i < 4; i++) {
+        const a = q[i], b = q[(i + 1) % 4], c = q[(i + 2) % 4];
+        const x = (P[3 * b] - P[3 * a]) * (P[3 * c + 2] - P[3 * b + 2]) - (P[3 * b + 2] - P[3 * a + 2]) * (P[3 * c] - P[3 * b]);
+        if (Math.abs(x) < 1e-9) continue; if (sg && Math.sign(x) !== sg) return 0; sg = Math.sign(x);
+      }
+      return 1 + 3 * e + oi;
+    }
+    return 0;
+  };
+  const quad = new Uint8Array(N), cut0 = new Int32Array(N); let nc = 0;
+  let gx0 = Infinity, gz0 = Infinity, gx1 = -Infinity, gz1 = -Infinity;
+  // (each loop's body is a function: V8 optimises a function called often, not the inner loop of a long one)
+  const addCutter = (S, t) => {
+    if (S.tier && t + 1 < S.t1) quad[t] = quadCode(t);
+    cut0[nc++] = t;
+    for (let j = 0; j < 3 + (quad[t] ? 3 : 0); j++) { const v = I[3 * t + j]; const x = P[3 * v], z = P[3 * v + 2]; if (x < gx0) gx0 = x; if (x > gx1) gx1 = x; if (z < gz0) gz0 = z; if (z > gz1) gz1 = z; }
+    return quad[t] ? t + 1 : t;
+  };
+  for (const S of runs) { for (let t = S.t0; t < S.t1; t++) t = addCutter(S, t); if (due()) yield; }
+  // the cutters' boxes in a grid of C m cells (counted, then filled); per cell the highest class in it
+  const C = 8, NX = Math.floor((gx1 - gx0) / C) + 1, NZ = Math.floor((gz1 - gz0) / C) + 1;
+  const box = new Float64Array(4 * nc), start = new Int32Array(NX * NZ + 1), top = new Float64Array(NX * NZ).fill(-Infinity);
+  const count = (k) => {
+    const t = cut0[k]; let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+    for (let j = 0; j < 3 + (quad[t] ? 3 : 0); j++) { const v = I[3 * t + j]; const x = P[3 * v], z = P[3 * v + 2]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z; }
+    box[4 * k] = x0; box[4 * k + 1] = z0; box[4 * k + 2] = x1; box[4 * k + 3] = z1;
+    for (let i = Math.floor((x0 - gx0) / C); i <= Math.floor((x1 - gx0) / C); i++) for (let j = Math.floor((z0 - gz0) / C); j <= Math.floor((z1 - gz0) / C); j++) { const g = i * NZ + j; start[g + 1]++; if (cls[t] > top[g]) top[g] = cls[t]; }
+  };
+  for (let k = 0; k < nc; k++) { count(k); if ((k & 1023) === 1023 && due()) yield; }
+  for (let g = 0; g < NX * NZ; g++) start[g + 1] += start[g];
+  const cell = new Int32Array(start[NX * NZ]), fill = start.slice(0, NX * NZ);
+  const place = (k) => { for (let i = Math.floor((box[4 * k] - gx0) / C); i <= Math.floor((box[4 * k + 2] - gx0) / C); i++) for (let j = Math.floor((box[4 * k + 1] - gz0) / C); j <= Math.floor((box[4 * k + 3] - gz0) / C); j++) cell[fill[i * NZ + j]++] = k; };
+  for (let k = 0; k < nc; k++) { place(k); if ((k & 1023) === 1023 && due()) yield; }
+  const above = (u, t) => cls[u] > cls[t] || (cls[u] === cls[t] && key[u] < key[t]); // u keeps the ground over t
+  const sortCell = (g) => { // the keepers first (insertion: a cell holds few)
+    for (let h = start[g] + 1; h < start[g + 1]; h++) { const k = cell[h], u = cut0[k]; let m = h; while (m > start[g] && above(u, cut0[cell[m - 1]])) { cell[m] = cell[m - 1]; m--; } cell[m] = k; }
+  };
+  for (let g = 0; g < NX * NZ; g++) { if (start[g + 1] - start[g] > 1) sortCell(g); if ((g & 1023) === 1023 && due()) yield; }
+  const cq = new Float64Array(8); // a cutter's corners (x, z), up to four
+  const cutterPoly = (k) => {
+    const t = cut0[k], q = quad[t];
+    if (!q) { for (let j = 0; j < 3; j++) { const v = I[3 * t + j]; cq[2 * j] = P[3 * v]; cq[2 * j + 1] = P[3 * v + 2]; } return 3; }
+    const e = ((q - 1) / 3) | 0, oi = (q - 1) % 3;
+    for (let j = 0; j < 4; j++) { const v = j === 1 ? I[3 * t + 3 + oi] : I[3 * t + (e + (j ? j - 1 : 0)) % 3]; cq[2 * j] = P[3 * v]; cq[2 * j + 1] = P[3 * v + 2]; }
+    return 4;
+  };
+  // triangle (a, b, c) and the polygon in cq do not overlap: a line along an edge of one has the other on its far
+  // side (within EPS_P: a neighbour sharing an edge is apart)
+  const apart = (a, b, c, qn) => {
+    const xa = P[3 * a], za = P[3 * a + 2], xb = P[3 * b], zb = P[3 * b + 2], xc = P[3 * c], zc = P[3 * c + 2];
+    let o = 0; for (let i = 0; i < qn; i++) { const j = (i + 1) % qn; o += cq[2 * i] * cq[2 * j + 1] - cq[2 * j] * cq[2 * i + 1]; }
+    o = Math.sign(o) || 1;
+    for (let i = 0; i < qn; i++) { // the triangle outside an edge of the polygon
+      const j = (i + 1) % qn, ax = cq[2 * i], az = cq[2 * i + 1], ex = cq[2 * j] - ax, ez = cq[2 * j + 1] - az, lim = EPS_P * Math.sqrt(ex * ex + ez * ez);
+      if (o * (ex * (za - az) - ez * (xa - ax)) <= lim && o * (ex * (zb - az) - ez * (xb - ax)) <= lim && o * (ex * (zc - az) - ez * (xc - ax)) <= lim) return true;
+    }
+    const ot = Math.sign((xb - xa) * (zc - za) - (zb - za) * (xc - xa)) || 1;
+    for (let e = 0; e < 3; e++) { // the polygon outside an edge of the triangle
+      const ax = e === 0 ? xa : e === 1 ? xb : xc, az = e === 0 ? za : e === 1 ? zb : zc, ex = (e === 0 ? xb : e === 1 ? xc : xa) - ax, ez = (e === 0 ? zb : e === 1 ? zc : za) - az, lim = EPS_P * Math.sqrt(ex * ex + ez * ez);
+      let all = true; for (let i = 0; i < qn && all; i++) all = ot * (ex * (cq[2 * i + 1] - az) - ez * (cq[2 * i] - ax)) <= lim;
+      if (all) return true;
+    }
+    return false;
+  };
+  const stamp = new Int32Array(nc).fill(-1), drop = new Uint8Array(N);
+  let cand = new Int32Array(64), trimmed = 0;
+  const n0 = B.n;
+  const trimOne = (t) => {
+    const p = cls[t], a = I[3 * t], b = I[3 * t + 1], c = I[3 * t + 2];
+    const x0 = Math.min(P[3 * a], P[3 * b], P[3 * c]), x1 = Math.max(P[3 * a], P[3 * b], P[3 * c]), z0 = Math.min(P[3 * a + 2], P[3 * b + 2], P[3 * c + 2]), z1 = Math.max(P[3 * a + 2], P[3 * b + 2], P[3 * c + 2]);
+    const i0 = Math.floor((x0 - gx0) / C), i1 = Math.floor((x1 - gx0) / C), j0 = Math.floor((z0 - gz0) / C), j1 = Math.floor((z1 - gz0) / C);
+    let any = false;
+    for (let i = i0; i <= i1 && !any; i++) for (let j = j0; j <= j1; j++) if (top[i * NZ + j] >= p) { any = true; break; }
+    if (!any) return; // nothing that could keep this ground lies near
+    let n = 0;
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) for (let h = start[i * NZ + j], e = start[i * NZ + j + 1]; h < e; h++) {
+      const k = cell[h]; if (stamp[k] === t) continue; stamp[k] = t;
+      const u = cut0[k];
+      if (cls[u] < p) break; // the rest of the cell is lower
+      // a keeper; on one ribbon over itself (a tight bend) the earlier piece keeps the ground
+      if (!above(u, t) || (quad[u] && u + 1 === t)) continue;
+      if (!(box[4 * k] < x1 && box[4 * k + 2] > x0 && box[4 * k + 1] < z1 && box[4 * k + 3] > z0)) continue;
+      if (apart(a, b, c, cutterPoly(k)) || (!near(t, u) && !(quad[u] && near(t, u + 1)))) continue;
+      if (n === cand.length) { const m = new Int32Array(2 * n); m.set(cand); cand = m; }
+      cand[n++] = k;
+    }
+    if (!n) return;
+    for (let h = 1; h < n; h++) { const k = cand[h], q = key[cut0[k]]; let m = h; while (m > 0 && key[cut0[cand[m - 1]]] > q) { cand[m] = cand[m - 1]; m--; } cand[m] = k; } // in the global order
+    K.begin(P, a, b, c);
+    for (let h = 0; h < n && K.alive(); h++) K.subtract(cq, cutterPoly(cand[h]));
+    if (!K.hit) return;
+    drop[t] = 1; trimmed++;
+    K.emit(I, a, b, c, n0);
+  };
+  let done = 0;
+  for (const S of runs) for (let t = S.t0; t < S.t1; t++) {
+    if (!own[t]) { drop[t] = 1; continue; }
+    trimOne(t);
+    if ((++done & 7) === 0 && due()) yield;
+  }
+  // the triangles left, then only the corners they use, and the new corners mixed from their triangle's: straight
+  // into Float32 arrays of exactly that length
+  let w = 0; const n3 = I.length;
+  for (let k = 0; k < n3; k += 3) if (k >= 3 * N || !drop[k / 3]) { I[w] = I[k]; I[w + 1] = I[k + 1]; I[w + 2] = I[k + 2]; w += 3; }
+  I.length = w;
+  const NV = K.nv, map = new Int32Array(n0 + K.nn / 6).fill(-1); let nv = 0;
+  for (let k = 0; k < w; k++) map[I[k]] = 0;
+  for (let v = 0; v < map.length; v++) if (map[v] === 0) map[v] = nv++;
+  for (const [name, d] of B.attrs) {
+    const A = B[name], F = new Float32Array(nv * d);
+    for (let v = 0; v < n0;) { // kept corners in a row: one block
+      if (map[v] < 0) { v++; continue; }
+      let e = v + 1; while (e < n0 && map[e] === map[e - 1] + 1) e++;
+      F.set(A.subarray(v * d, e * d), map[v] * d); v = e;
+    }
+    for (let v = n0; v < map.length; v++) {
+      if (map[v] < 0) continue;
+      const m = map[v], r = 6 * (v - n0), a = NV[r], b = NV[r + 1], c = NV[r + 2], w0 = NV[r + 3], w1 = NV[r + 4], w2 = NV[r + 5];
+      for (let j = 0; j < d; j++) F[m * d + j] = w0 * A[a * d + j] + w1 * A[b * d + j] + w2 * A[c * d + j];
+    }
+    B[name] = F;
+    releaseArray(A); // the grown buffer's array: handed back at once
+    if (due()) yield;
+  }
+  for (let k = 0; k < w; k++) I[k] = map[I[k]];
+  B.n = B.cap = nv;
+  return trimmed;
+}
+
+/**
+ * Working memory of trim, reused for every triangle (typed arrays, no garbage per cut): one triangle
  * (points x, z and their weights of its three corners) cut by convex polygons into convex pieces (Sutherland-Hodgman
  * half-planes), then the pieces welded into outlines (the edges two pieces share cancel) and triangulated again, so a
  * cut triangle becomes as few triangles as its outline needs. Falls back to the convex pieces where an outline is

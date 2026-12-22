@@ -3,6 +3,7 @@
 import './helpers/dom-shim.mjs';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
+import { unpackMap } from '../src/world/MapPack.js';
 import assert from 'node:assert/strict';
 import { SegmentHash } from '../src/physics/spatial.js';
 import { signedArea } from '../src/world/geom.js';
@@ -11,7 +12,7 @@ import { addCorridors } from '../samples/atlanta-drive/metro/index.js';
 import { wayfinding } from '../samples/atlanta-drive/metro/places.js';
 
 const file = (name) => readFileSync(new URL('../samples/public/atlanta/map/' + name, import.meta.url));
-const delta = JSON.parse(gunzipSync(file('metro.json.gz')));
+const delta = unpackMap(JSON.parse(gunzipSync(file('metro.json.gz'))));
 const city = JSON.parse(file('city.json'));
 addCorridors(city, delta, wayfinding(delta, true));
 
@@ -118,11 +119,27 @@ for (const side of [1, 2]) {
 // Each divided motorway has its own line in the direction of travel.
 // Sample the right of both carriageways, never the median. The old
 // surface-street test missed the I-85 drive beside Buford Highway.
+// Past 5.2 km from downtown the other freeways run through woods
+// (tools/atlanta-metro/roadside.py wooded) and are left out. So is the
+// shoulder beside a ramp: an interchange has no room for a building.
+const built = /^(Northeast Expressway|Georgia 400|Stone Mountain Freeway)$/;
+const ramps = new SegmentHash(32);
+for (const { c, p } of delta.roads) {
+  if (!c.endsWith('_link')) continue;
+  for (let i = 0; i + 1 < p.length; i++) ramps.add({ ax: p[i][0], az: p[i][1], bx: p[i + 1][0], bz: p[i + 1][1], hw: 0, ext: Infinity });
+}
+function atRamp(p, path, s) {
+  let near = false;
+  ramps.forEachNear(...samplePolyline(p, path, s).slice(0, 2), 60, () => { near = true; });
+  return near;
+}
 const freeway = [], northeast = [];
 for (const r of delta.roads) {
   if (r.b || r.c !== 'motorway' || !r.o || r.p.length < 2) continue;
+  const [x, z] = r.p[r.p.length >> 1];
+  if (!built.test(r.n) && Math.hypot(x, z) > 5200) continue;
   const path = prep(r.p), row = [];
-  for (let s = 2.5; s < path.L; s += 5) row.push(section(r, path, s));
+  for (let s = 2.5; s < path.L; s += 5) if (!atRamp(r.p, path, s)) row.push(section(r, path, s));
   if (!row.length) continue;
   freeway.push(row);
   if (r.n === 'Northeast Expressway') northeast.push(row);
@@ -130,7 +147,7 @@ for (const r of delta.roads) {
 for (const [key, rows] of [['Freeways', freeway], ['Northeast Expressway', northeast]]) {
   const before = measure(2, 'previous', rows), after = measure(2, 'complete', rows);
   console.log(key, 'outside shoulder', before, 'now', after);
-  assert.ok(after.km > (rows === northeast ? 12 : 35));
+  assert.ok(after.km > (rows === northeast ? 8 : 25));
   assert.ok(after.coverage > .65 && after.coverage > before.coverage);
   assert.ok(after.empty < before.empty * .2);
   assert.ok(after.empty < after.km * (rows === northeast ? .06 : .12));

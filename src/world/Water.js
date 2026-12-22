@@ -46,7 +46,8 @@
 //   frame, e.g. on the MSAA path) renders the opaque 0.7.0 look without a recompile.
 // Per frame: uTime / uNight uniforms only (World.update -> Water.update).
 import * as THREE from 'three';
-import { pfbm, mulberry32, clamp, smoothstep } from './geom.js';
+import { pfbm, clamp, smoothstep } from './geom.js';
+import { waterNormals } from '../render/painters.js';
 import { Raster } from '../physics/spatial.js';
 import { GBUFFER_CHUNK_TAILS } from '../render/GBuffer.js'; // G-buffer captures for the chunks this material replaces
 
@@ -130,44 +131,8 @@ vec3 gerstner(vec2 p, float dist, float t, out vec3 n) {
 `;
 
 // ====================================================================== textures
-/** Tileable water normal map: sum of integer-wavenumber waves biased to the +u direction (wind), 512 px. */
-export function makeWaterNormalMap(renderer, S = 512) {
-  const rnd = mulberry32(9071);
-  const waves = [];
-  for (let i = 0; i < 46; i++) {
-    const mag = 2 + Math.floor(Math.pow(rnd(), 1.6) * 44);            // cycles per tile
-    let ang = (rnd() - 0.5) * 2.2;                                     // +-63 deg around the wind
-    if (rnd() < 0.18) ang += Math.PI;                                  // a little back-scatter
-    let kx = Math.round(Math.cos(ang) * mag), ky = Math.round(Math.sin(ang) * mag);
-    if (!kx && !ky) kx = 2;
-    const km = Math.hypot(kx, ky);
-    waves.push({ kx, ky, a: Math.pow(km, -1.18) * (0.75 + rnd() * 0.5), ph: rnd() * Math.PI * 2 });
-  }
-  const gx = new Float32Array(S * S), gy = new Float32Array(S * S);
-  const TWO_PI = Math.PI * 2;
-  for (const w of waves) {
-    const ax = w.a * TWO_PI * w.kx, ay = w.a * TWO_PI * w.ky;
-    // separable phase: sin(a+b) via row / column tables
-    const cu = new Float32Array(S), su = new Float32Array(S), cv = new Float32Array(S), sv = new Float32Array(S);
-    for (let i = 0; i < S; i++) { const t = (TWO_PI * w.kx * i) / S + w.ph; cu[i] = Math.cos(t); su[i] = Math.sin(t); }
-    for (let j = 0; j < S; j++) { const t = (TWO_PI * w.ky * j) / S; cv[j] = Math.cos(t); sv[j] = Math.sin(t); }
-    for (let j = 0; j < S; j++) {
-      const c2 = cv[j], s2 = sv[j], row = j * S;
-      for (let i = 0; i < S; i++) {
-        const s = su[i] * c2 + cu[i] * s2; // sin(t1 + t2)
-        gx[row + i] -= ax * s; gy[row + i] -= ay * s;
-      }
-    }
-  }
-  // normalise slope magnitude
-  let m2 = 0;
-  for (let i = 0; i < S * S; i++) m2 += gx[i] * gx[i] + gy[i] * gy[i];
-  const k = 0.38 / Math.sqrt(m2 / (S * S));
-  const data = new Uint8Array(S * S * 4);
-  for (let i = 0; i < S * S; i++) {
-    const x = gx[i] * k, y = gy[i] * k, l = Math.hypot(x, y, 1);
-    data[i * 4] = (-x / l * 0.5 + 0.5) * 255; data[i * 4 + 1] = (-y / l * 0.5 + 0.5) * 255; data[i * 4 + 2] = (1 / l * 0.5 + 0.5) * 255; data[i * 4 + 3] = 255;
-  }
+/** Tileable water normal map (render/painters.js waterNormals), 512 px; data: its texels, painted already. */
+export function makeWaterNormalMap(renderer, S = 512, data = waterNormals(S)) {
   const t = new THREE.DataTexture(data, S, S, THREE.RGBAFormat);
   return finishTex(t, renderer, false);
 }

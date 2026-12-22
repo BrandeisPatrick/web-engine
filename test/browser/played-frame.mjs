@@ -58,7 +58,8 @@
 // --highway[=m/s] (a route mode, judged: the highway drive): the page's freeway at highway speed, both ways. The route
 // is the map's longest freeway carriageway (oneway motorway ways joined end to start, the straightest on) and the
 // longest one running the other way, each from past the last closure or work-zone drum at its start to short of the
-// first one ahead (world.edges); the autopilot drives each leg at up to 30 m/s (or the speed given), changing to the
+// first one ahead (world.edges), at most 7 km: of a longer one the stretch nearest the map's centre (Atlanta: the
+// Connector); the autopilot drives each leg at up to 30 m/s (or the speed given), changing to the
 // lane beside with the most room past slower traffic. The two legs are timed apart (the car is put at the second
 // leg's start and the tiles round it built first) and the same numbers are reported per leg, and also: what streamed
 // in and how far ahead (building tiles from nothing, their near level, and the near level that came after the LOD had
@@ -77,7 +78,7 @@
 // --dist=<dir> serves another build as it is (a copy of dist/ made before a change), never rebuilt: the before run.
 // --query=<k=v&...> adds to the page's URL (an A/B on one build: --query=nofar=1, the city without its far city).
 //   node test/browser/played-frame.mjs --highway [page ...] [--quality=mobile] [--size=WxH] [--shots=dir] [--dist=dir]
-//     [--query=k=v] [--probe] [--out=f.json]
+//     [--query=k=v] [--probe] [--legs=1] [--out=f.json]  (--legs=1: one way only, for an A/B; not the judged run)
 import fs from 'node:fs';
 import path from 'node:path';
 import { freewayForDrive } from './freeway.mjs';
@@ -255,7 +256,7 @@ function routeSetup({ sec, scale, highway, probe }) {
     // the freeway: oneway motorway (else trunk) ways joined end to start, the straightest on (a ramp only where the main
     // line ends). Start a chain where no other main carriageway leads in.
     // A ramp can feed the first section at either edge of a connected map.
-    const { cls, segments: FW } = highway;
+    const { cls, segments: FW } = highway, LEG = 7000; // m: a leg at most (Atlanta's joined freeways run on for 80 km)
     const from = new Map();
     FW.forEach((r, i) => { const k = K(...r.p[0]); if (!from.has(k)) from.set(k, []); from.get(k).push(i); });
     const near = (p) => { const o = []; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const j of from.get(K(p[0] + a, p[1] + b)) || []) if (Math.hypot(FW[j].p[0][0] - p[0], FW[j].p[0][1] - p[1]) < 1.5) o.push(j); return o; };
@@ -285,12 +286,17 @@ function routeSetup({ sec, scale, highway, probe }) {
       cut.sort((a, b) => a - b);
       let a = 0, b = 0;
       for (let k = 1; k < cut.length; k++) if (cut[k] - cut[k - 1] > b - a) { a = cut[k - 1]; b = cut[k]; }
-      const s0 = a > 0 ? a + 40 : a, s1 = b < L.S[n - 1] ? b - 60 : b, keep = (j) => L.S[j] >= s0 && L.S[j] <= s1;
-      const T = { X: [], Z: [], S: [], NL: [], LW: [], LO: [], name: seq[0].n || cls };
+      let s0 = a > 0 ? a + 40 : a, s1 = b < L.S[n - 1] ? b - 60 : b, mid = 0, off = Infinity;
+      // of a carriageway longer than a leg, the stretch round its point nearest the map's centre (the bake's origin)
+      for (let j = 0; j < n; j++) { const d = Math.hypot(L.X[j] + W.offset.x, L.Z[j] + W.offset.z); if (L.S[j] >= s0 && L.S[j] <= s1 && d < off) { off = d; mid = L.S[j]; } }
+      if (s1 - s0 > LEG) { s0 = Math.max(s0, Math.min(mid - LEG / 2, s1 - LEG)); s1 = s0 + LEG; }
+      const keep = (j) => L.S[j] >= s0 && L.S[j] <= s1;
+      const T = { X: [], Z: [], S: [], NL: [], LW: [], LO: [], name: seq[0].n || cls, off };
       for (let j = 0; j < n; j++) if (keep(j)) { T.X.push(L.X[j]); T.Z.push(L.Z[j]); T.S.push(L.S[j] - s0); T.NL.push(L.NL[j]); T.LW.push(L.LW[j]); T.LO.push(L.LO[j]); }
       if (T.X.length > 50) cand.push(T);
     });
-    cand.sort((x, y) => y.S.at(-1) - x.S.at(-1));
+    const full = (T) => Math.min(T.S.at(-1), LEG - 100);
+    cand.sort((x, y) => full(y) - full(x) || x.off - y.off); // the longest; of those as long as a leg, the nearest the centre
     const way = (T) => unit([T.X[0], T.Z[0]], [T.X.at(-1), T.Z.at(-1)]);
     if (cand.length) {
       legs.push(cand[0]);
@@ -759,7 +765,7 @@ try {
         for (let i = 0; i < 2; i++) await cdp.send('HeapProfiler.collectGarbage');
         return page.evaluate(pageTotals);
       };
-      for (let k = 0; k < (HWY ? info.legs.length : 1); k++) {
+      for (let k = 0; k < (HWY ? Math.min(info.legs.length, +args.legs || Infinity) : 1); k++) {
         if (k) await page.evaluate((j) => window.__route.leg(j), k);
         await page.waitForTimeout(3000); // the tiles round the route's start
         if (!HWY) await shot('stand'); // --shots=<dir>: the view standing at the start and 20 s into the drive

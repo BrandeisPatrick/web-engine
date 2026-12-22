@@ -119,10 +119,12 @@ export class NearestLights {
     return this.mode;
   }
 
-  /** Candidate positions: Float32Array [x,y,z,...] or an array of [x,y,z,gain?].
-   * The optional multiplier lets a low fixture share the pool with tall streetlights. */
+  /** Candidate positions: Float32Array [x,y,z,...] or an array of [x,y,z,gain?,optics?].
+   * The optional multiplier lets a low fixture share the pool with tall streetlights. optics: a fixture of its own kind
+   * (a 30 m freeway mast): { power (times the intensity), reach (m), decay, cosInner, cosOuter, near (its cone, as `spot`),
+   * range (m from the camera it is lit within, clustered) }. In the pool it competes by its distance over its reach. */
   setPositions(p) {
-    this.gain = null;
+    this.gain = null; this.own = null;
     if (p instanceof Float32Array) this.P = p;
     else {
       this.P = new Float32Array(p.length * 3);
@@ -132,6 +134,7 @@ export class NearestLights {
           if (!this.gain) this.gain = new Float32Array(p.length).fill(1);
           this.gain[i] = Math.max(0, q[3]);
         }
+        if (q[4]) (this.own || (this.own = new Array(p.length).fill(null)))[i] = q[4];
       });
     }
     this.n = this.P.length / 3;
@@ -162,7 +165,7 @@ export class NearestLights {
       const l = this.lights[i];
       if (this.slot[i] < 0) { l.intensity = 0; continue; }
       this.k[i] = this.fade > 0 ? Math.min(1, this.k[i] + dt / this.fade) : 1;
-      l.intensity = intensity * this.k[i] * (this.gain ? this.gain[this.slot[i]] : 1);
+      l.intensity = intensity * this.k[i] * (this.gain ? this.gain[this.slot[i]] : 1) * (this.own && this.own[this.slot[i]] ? this.own[this.slot[i]].power : 1);
     }
   }
 
@@ -170,16 +173,16 @@ export class NearestLights {
   _select(cam, frustum, dir, snap = false) {
     this._timer = 0.3; this._last.copy(cam); if (dir) this._lastDir.copy(dir);
     this.selections++;
-    const P = this.P, n = this.n, N = this.count, hw = this.hw;
+    const P = this.P, n = this.n, N = this.count, hw = this.hw, own = this.own;
     let ax = cam.x, az = cam.z;
     if (dir) { const l = Math.hypot(dir.x, dir.z); if (l > 1e-3) { ax += (dir.x / l) * this.lead; az += (dir.z / l) * this.lead; } }
     const best = this._best; best.length = 0; // [d, i] sorted ascending, at most N
     let worst = Infinity;
     for (let i = 0; i < n; i++) {
       const x = P[i * 3], y = P[i * 3 + 1] + this.yOffset, z = P[i * 3 + 2];
-      const d = (x - ax) ** 2 + (z - az) ** 2 + (y - cam.y) ** 2 * hw;
+      const f = own && own[i], d = ((x - ax) ** 2 + (z - az) ** 2 + (y - cam.y) ** 2 * hw) * (f ? (this.reach / f.reach) ** 2 : 1);
       if (best.length === N && d >= worst) continue;
-      if (frustum && !frustum.intersectsSphere(_sph.set(_sph.center.set(x, y, z), this.reach))) continue;
+      if (frustum && !frustum.intersectsSphere(_sph.set(_sph.center.set(x, y, z), f ? f.reach : this.reach))) continue;
       if (best.length < N) { best.push([d, i]); if (best.length === N) { best.sort((a, b) => a[0] - b[0]); worst = best[N - 1][0]; } }
       else { best[N - 1] = [d, i]; best.sort((a, b) => a[0] - b[0]); worst = best[N - 1][0]; }
     }
@@ -191,8 +194,16 @@ export class NearestLights {
       const s = this.slot.indexOf(-1); if (s < 0) break;
       this.slot[s] = i; this.k[s] = snap ? 1 : 0;
       this.lights[s].position.set(P[i * 3], P[i * 3 + 1] + this.yOffset, P[i * 3 + 2]);
+      if (own) this._fit(this.lights[s], own[i]);
       this.lights[s].updateMatrixWorld();
     }
+  }
+
+  /** A pool light set to a fixture's own optics, or back to the pool's. */
+  _fit(l, f) {
+    l.distance = f ? f.reach : this.reach; l.decay = f ? f.decay : this.decay;
+    const c = f || this.poolSpot; if (!l.isSpotLight || !c) return;
+    l.angle = Math.acos(c.cosOuter); l.penumbra = 1 - Math.acos(c.cosInner) / l.angle;
   }
 
   /** Mode 'clustered': (re)fill the cluster list when the camera moved 4 m, the intensity or the positions changed. */
@@ -210,17 +221,19 @@ export class NearestLights {
   _push(cam, intensity) {
     this._last.copy(cam); this._ci = intensity;
     this.selections++;
-    const C = this.clustered, P = this.P, yo = this.yOffset, R = this.clusteredRange, F = this.clusteredFade;
-    const r2 = R * R, max = C.maxLights ?? Infinity, reach = this.reach, decay = this.decay;
+    const C = this.clustered, P = this.P, yo = this.yOffset, F = this.clusteredFade, own = this.own;
+    const max = C.maxLights ?? Infinity, reach = this.reach, decay = this.decay;
     const cr = this.color.r * intensity, cg = this.color.g * intensity, cb = this.color.b * intensity, sp = this.spot;
     let m = 0;
     for (let i = 0; i < this.n; i++) {
       const x = P[i * 3], y = P[i * 3 + 1] + yo, z = P[i * 3 + 2];
       const d2 = (x - cam.x) ** 2 + (y - cam.y) ** 2 + (z - cam.z) ** 2;
-      if (d2 > r2) continue;
+      const f = own && own[i], R = (f && f.range) || this.clusteredRange;
+      if (d2 > R * R) continue;
       if (m >= max) { if (!this._warned) { this._warned = true; console.warn(`[NearestLights] more than ${max} lights within ${R} m: the rest are skipped`); } break; }
       const k = (F > 0 ? Math.min(1, (R - Math.sqrt(d2)) / F) : 1) * (this.gain ? this.gain[i] : 1);
-      if (sp) C.setSpot(m++, x, y, z, reach, cr * k, cg * k, cb * k, decay, 0, -1, 0, sp.cosInner, sp.cosOuter, sp.near || 0);
+      if (f) { const q = k * f.power; C.setSpot(m++, x, y, z, f.reach, cr * q, cg * q, cb * q, f.decay, 0, -1, 0, f.cosInner, f.cosOuter, f.near || 0); }
+      else if (sp) C.setSpot(m++, x, y, z, reach, cr * k, cg * k, cb * k, decay, 0, -1, 0, sp.cosInner, sp.cosOuter, sp.near || 0);
       else C.setLight(m++, x, y, z, reach, cr * k, cg * k, cb * k, decay);
     }
     C.count = m; this.pushed = m;

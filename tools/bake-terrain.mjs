@@ -70,7 +70,7 @@ const unprojLat = (z) => CENTER.lat - z / (DEG * R);
 const unprojLon = (x) => CENTER.lon + x / (DEG * R * COS0);
 
 // ---------------------------------------------------------------- minimal PNG decoder
-function decodePNG(buf) {
+export function decodePNG(buf) {
   const sig = [137, 80, 78, 71, 13, 10, 26, 10];
   for (let i = 0; i < 8; i++) if (buf[i] !== sig[i]) throw new Error('not a PNG');
   let off = 8, width = 0, height = 0, depth = 0, ctype = 0, interlace = 0, palette = null;

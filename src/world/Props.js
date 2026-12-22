@@ -38,6 +38,7 @@
 //   lots                            car parks laid out in bays (MapWorld world.lots): the kit's lot lights stand on their
 //                                   head lines, its dumpsters and bins off their bays and aisles
 //   plant                           [[x, z, park kind]]: trees for the bare ground (Verge.js, standard section 8)
+//   bedded                          { trees, shrubs } of a freeway's beds (FreewayBeds.js), placed before every other tree
 //   covers                          false: no manhole or storm-drain decals (RoadPieces.js places covers and inlets)
 import * as THREE from 'three';
 import { RBIT, samplePolyline } from './RoadNetwork.js';
@@ -94,11 +95,12 @@ function distToInt(ints, s) {
   for (const it of ints) { const d = Math.abs(it.s - s); if (d < best) { best = d; r = it.r; } }
   return [best, r];
 }
-/** Distance from (x, z) to polyline P. */
-function lineDist(P, x, z) {
-  let best = Infinity;
+/** Distance from (x, z) to polyline P, which passes within `best` m of it. */
+function lineDist(P, x, z, best) {
   for (let i = 0; i + 1 < P.length; i++) {
-    const A = P[i], B = P[i + 1], ax = A[0], az = A[1], dx = B[0] - ax, dz = B[1] - az;
+    const A = P[i], B = P[i + 1], ax = A[0], az = A[1], far = best + 1e-6; // (a hair more than best: no rounding matters)
+    if ((ax - x > far && B[0] - x > far) || (x - ax > far && x - B[0] > far) || (az - z > far && B[1] - z > far) || (z - az > far && z - B[1] > far)) continue; // both ends on one side, too far
+    const dx = B[0] - ax, dz = B[1] - az;
     const t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1), 0, 1);
     const rx = ax + dx * t - x, rz = az + dz * t - z;
     if (Math.abs(rx) >= best || Math.abs(rz) >= best) continue;
@@ -211,7 +213,7 @@ class FurnitureSet {
 const roadRule = (v, dflt) => (typeof v === 'function' ? v : v instanceof RegExp ? (name) => v.test(name) : () => dflt);
 
 export class Props {
-  constructor({ net, raster, colliders, data, isLand, groundAt, seed = 7, streets = null, signStyle = null, trees = null, lights = null, skipLamps = null, reach = 1, lensReach = 0, kit = null, city = null, lots = null, plant = null, covers = true, reserve = null }) {
+  constructor({ net, raster, colliders, data, isLand, groundAt, seed = 7, streets = null, signStyle = null, trees = null, lights = null, skipLamps = null, reach = 1, lensReach = 0, kit = null, city = null, lots = null, plant = null, bedded = null, covers = true, reserve = null }) {
     this.reserve = reserve;
     this.covers = covers; // false: no manhole or storm-drain decals (MapWorld: RoadPieces.js places covers and inlets)
     this.kit = kit; this.city = city; this.look = kit ? streetLook(city) : {}; // the city's look with the kit (StreetKit.js LOOKS)
@@ -227,7 +229,7 @@ export class Props {
       parkingMeters: roadRule(S.parkingMeters, true),
       startClearance: Math.max(0, S.startClearance || 0),
     };
-    this.signStyle = signStyle; this.treeOpts = { ...trees, reach }; this.plant = plant || [];
+    this.signStyle = signStyle; this.treeOpts = { ...trees, reach }; this.plant = plant || []; this.bedded = bedded;
     this.reach = reach; // furniture, sign, decal and parked-car near distances times this (MapWorld `reach`)
     this.lensReach = lensReach;
     this.lightOpts = lights;
@@ -259,11 +261,11 @@ export class Props {
     }
     this.buildStreetLights();
     this.buildSignals();
-    const c0 = this.colliders.boxes ? this.colliders.boxes.length : 0;
+    const c0 = this.colliders.count || 0;
     this.buildTrees();
     // tree trunks (trees.js registers kind-2 colliders): signs / meters keep clear of them
     this.treeGrid = new PointGrid(8);
-    if (this.colliders.boxes) for (let i = c0; i < this.colliders.boxes.length; i++) { const b = this.colliders.boxes[i]; if (b.kind === 2) this.treeGrid.add((b.minX + b.maxX) / 2, (b.minZ + b.maxZ) / 2); }
+    if (this.colliders.scan) this.colliders.scan(c0, (x0, _, x1, __, z0, z1, kind) => { if (kind === 2) this.treeGrid.add((x0 + x1) / 2, (z0 + z1) / 2); });
     this.poleGrid = new PointGrid(8);
     for (const p of this._sigPolePts || []) { this.grid.add(p[0], p[1]); this.poleGrid.add(p[0], p[1]); }
     this.buildParkedCars();
@@ -285,7 +287,7 @@ export class Props {
    */
   dropPlacement() {
     this.grid = this.treeGrid = this.poleGrid = this.kerbHash = this.elHash = this.keep = this.F = this._sigPolePts = null;
-    this.panels = this.decals = this.plant = null;
+    this.panels = this.decals = this.plant = this.bedded = this.lots = null;
   }
 
   rasterFree(x, z, r, bits) { return !this.raster || !this.raster.any(x, z, r, bits); }
@@ -600,20 +602,26 @@ export class Props {
     const T = []; // [x, z, scale, hue]
     const rnd = this.rnd;
     const blocked = RBIT.BUILDING | RBIT.ROAD | RBIT.WATER | RBIT.SERVICE;
-    const tryAdd = (x, z, s, minGap = 4, kind = 'osm', ctx = null) => {
+    const tryAdd = (x, z, s, minGap = 4, kind = 'osm', ctx = null, own = null) => {
       if (!isFinite(x) || !isFinite(z)) return false;
-      if (!this.rasterFree(x, z, 0.8, blocked)) return false;
+      if (!this.rasterFree(x, z, 0.8, own ? RBIT.BUILDING | RBIT.WATER : blocked)) return false;
       if (this.raster && this.raster.any(x, z, 1.6, RBIT.BUILDING)) return false;
       if (this.grid.near(x, z, minGap)) return false;
       if (this.isLand && !this.isLand(x, z)) return false;
       if (this.underDeck(x, z, 3, 22)) return false; // no crown through a deck (trees up to ~20 m), no trunk on a deck's carriageway
       this.grid.add(x, z);
-      T.push([x, z, s, rnd(), kind, ctx]);
+      T.push([x, z, s, own ? own[1] : rnd(), kind, ctx]);
       return true;
     };
     // Authored beds use the same map coordinates as trees. Leave them
     // out of the tree spacing and species draws so nearby trees keep their identity.
     const shrubs = [];
+    // a freeway's beds: first (past the cap the last are left out), on ground the raster counts as road (their plan keeps
+    // them off the paving), each tree with its own five draws: no other tree of the city changes for them
+    if (this.bedded) {
+      for (const [x, z, k, own] of this.bedded.trees) tryAdd(x, z, 0.75 + own[0] * 0.6, 5, 'park', { park: k, own }, own);
+      for (const p of this.bedded.shrubs) if (this.rasterFree(p[0], p[1], 0.7, RBIT.BUILDING | RBIT.WATER)) shrubs.push(p);
+    }
     for (const p of this.data.trees || []) if (p) {
       if (p[2] === 'shrub') {
         if (this.rasterFree(p[0], p[1], .7, blocked | RBIT.SIDEWALK)) shrubs.push(p);
@@ -684,7 +692,7 @@ export class Props {
           const px = x - dz * off * side, pz = z + dx * off * side;
           // inside its parking lane: its middle and both ends 1 m or more from the lane's inner edge and from the kerb
           // (on the inside of a bend the next segment comes nearer; on the outside its ends run out to the kerb)
-          if ([-2.2, 0, 2.2].some((e) => { const d = lineDist(R.pts, px + dx * e, pz + dz * e); return d < st.hw - st.parkW + 1 || d > st.hw - 0.9; })) continue;
+          if ([-2.2, 0, 2.2].some((e) => { const d = lineDist(R.pts, px + dx * e, pz + dz * e, off + 4); return d < st.hw - st.parkW + 1 || d > st.hw - 0.9; })) continue;
           // and off every other way's driving lanes (where two ways meet with no junction between them)
           let cross = false;
           for (const e of [-2.2, 0, 2.2]) this.net.segHash.forEachNear(px + dx * e, pz + dz * e, 1, (sg, t, lat) => { const Q = sg.road; if (Q && Q !== R && !sg.zone && Math.abs(lat) < sg.hw - (Q.st.parkW || 0) + 1) cross = true; });
@@ -1416,7 +1424,8 @@ export class Props {
         N.instanceMatrix.array.set(M.subarray(i * 16, i * 16 + 16), k * 16); N.instanceColor.array.set(C.subarray(i * 3, i * 3 + 3), k * 3);
         at[i] = k++;
       }
-      N.count = k; N.instanceMatrix.needsUpdate = true; N.instanceColor.needsUpdate = true;
+      N.count = k;
+      for (const [a, w] of [[N.instanceMatrix, 16], [N.instanceColor, 3]]) { a.clearUpdateRanges(); a.addUpdateRange(0, k * w); a.needsUpdate = true; } // (the drawn ones, not a megabyte)
     }
     const P = this.parked, near2 = (42 * this.reach) ** 2;
     if (P) {

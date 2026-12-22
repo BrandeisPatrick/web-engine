@@ -68,6 +68,8 @@
 //   dress(game)      the city's look after the world loaded (async). Returns { update(dt), beforeRender(), info(),
 //                    memTrim } or nothing; the kit keeps it as game.dress and sweeps memTrim (createMemoryTrim) once
 //                    the car and props exist, before the warm-up (their CPU arrays go after their upload)
+//   clearLoad        true: the load's garbage collected before the start card on the desktop tier (a city whose load
+//                    leaves gigabytes: else V8 does it in play, a quarter of a second in one frame)
 //   cars*            car defs (city-car.js), or ({ desk, Q, S, params }) => defs (a tier's own list); the first the
 //                    default; with more than one the kit's car cards choose (start and pause card, a saved setting)
 //   car              the default car id
@@ -90,7 +92,7 @@
 // placeCar, hideCar, setCar, input, rig, hud, sound, audio, sfx, loose, shell, harness, dress, Q, S, desk, lookName,
 // params, flag, held, street).
 import { Vector3 } from 'three';
-import { Engine, createBenchHarness, readBenchParams, resolveQuality, defineTier, loadJobsSettled } from '@vibe/engine/core';
+import { Engine, createBenchHarness, readBenchParams, resolveQuality, defineTier, loadJobsSettled, clearGarbage } from '@vibe/engine/core';
 import { DEFAULT_SUN, PostFX, TextureSets, TextureCompress, compressTextures } from '@vibe/engine/render';
 import { VehicleInput, VEHICLE_ACTIONS, PAD_BUTTONS as B } from '@vibe/engine/input';
 import { ChaseRig } from '@vibe/engine/camera';
@@ -310,7 +312,7 @@ async function boot(game, tag) {
   // the textures painted at load into GPU blocks before the first frame (?set=textures.compress:false for the A/B; 'etc' or
   // 'bc' forces a family where exposed)
   const cz = S.textures.compress;
-  TextureCompress.configure({ enabled: !!cz, family: cz === 'etc' || cz === 'bc' ? cz : 'auto' });
+  TextureCompress.configure({ enabled: !!cz, family: cz === 'etc' || cz === 'bc' ? cz : 'auto', early: S.textures.compressEarly !== false, worker: game.desk && !params.has('noencoder') });
   game.sound = city.sound ? city.sound(game) : driveSound(game);
   game.audio = game.sound.bus;
   game.lights = S.lights.clustered ? new CityLights({ slots: city.lightSlots || 0 }) : null;
@@ -328,14 +330,14 @@ async function boot(game, tag) {
   const bLooks = params.get('buildings') ? await import('./building-looks.js') : null;
   const [map, [look, walls, bkit], , kit, street] = await Promise.all([
     prepareMap ? fetchCityData(city.map.url).then((m) => ({ map: prepareMap(m) })) : { mapUrl: city.map.url },
-    Promise.resolve(city.world(game)).then((l) => Promise.all([l, l.roads && l.roads.cut && !flag('nowalls') ? loadWallKit(`${import.meta.env.BASE_URL}roadside/`) : null,
+    Promise.resolve(city.world(game)).then((l) => Promise.all([l, l.roads && l.roads.cut && !flag('nowalls') ? loadWallKit(`${import.meta.env.BASE_URL}roadside/`, { half: !game.desk }) : null,
       game.desk && (((l.buildings || {}).style || {}).massing !== false || ((l.buildings || {}).style || {}).kit) && !flag('nobuildingkit') ? loadBuildingKit(`${import.meta.env.BASE_URL}buildings/`) : null])),
     loadCarModels(city.models && city.models(game), carDef(shell.settings.get('car')).type, game.desk), // phones: the others' hero levels when picked; the desktop: a car's player level
     city.roadside === false || flag('noroadside') ? null : loadRoadsideKit(`${import.meta.env.BASE_URL}roadside/`),
     streetCity ? loadStreetKit(`${import.meta.env.BASE_URL}street/`, streetCity) : null,
   ]);
   // Optional corridors load alongside the city's assets, after its local map edits and landmark claims.
-  if (look.extendMap) { look.extendMap(map.map); delete look.extendMap; }
+  if (look.extendMap) { look.extendMap(map.map); delete look.extendMap; if (marks) marks.claim(map.map); } // and the plots under a landmark
   const CT = (CITY_TRAFFIC[city.name] || {})[game.Q.tier]; // the city's area and far cars on this tier
   const EDGE = 6; // a wall just inside the charted outline (beyond it there are no streets to drive): runs of boxes along each edge
   const presets = solarHours(look.atmosphere?.sun);
@@ -373,6 +375,8 @@ async function boot(game, tag) {
   });
   engine.addSystem(world.system({ camera, loadWeight: 6 }), 'world');
   if (city.load) city.load(game);
+  // the brands' signs (world/Signs.js), fetched while the world is built
+  const signsP = city.signs && !flag('nosigns') ? loadSigns(city.signs, { renderer, tier: game.desk ? 'desktop' : 'phone', anisotropy: game.desk ? 8 : 4 }).catch((e) => console.warn(`${tag} no signs`, e)) : null;
   try {
     await engine.load((p, label) => shell.setProgress(p, label));
   } catch (e) {
@@ -384,13 +388,15 @@ async function boot(game, tag) {
   await nextFrame();
   const physics = game.physics = world.physics, atmo = game.atmo = world.atmo;
   if (marks) game.landmarks = await marks.place(game);
-  // the brands' signs (world/Signs.js): the shop fronts on the facade kit (the desktop's), the places' names on their towers
-  const SG = city.signs && !flag('nosigns') ? await loadSigns(city.signs, { renderer, tier: game.desk ? 'desktop' : 'phone', anisotropy: game.desk ? 8 : 4 }).catch((e) => console.warn(`${tag} no signs`, e)) : null;
+  // the brands' signs: the shop fronts on the facade kit (the desktop's), the places' names on their towers
+  const SG = await signsP;
   if (SG) {
     const signs = game.signs = world.signs = new Signs({ ...SG, kit: world.buildingKit, range: 260 });
     signs.crowns(world);
     scene.add(signs.group); world.plugins.push(signs);
   }
+  // the world's textures into GPU blocks, while the GPU has nothing else to do and the rest is set up here
+  const encoded = TextureCompress.options.enabled && compressTextures(renderer, { more: true });
   // the road network's build buffers go, and the static world meshes drop their CPU arrays (?keepcpu: an A/B)
   const trim = params.has('keepcpu') ? null : world.trimMemory(renderer, city.trimMemory);
   if (game.lights && world.clustered) game.lights.attach(world, city.lights && city.lights(game)); else game.lights = null;
@@ -445,7 +451,8 @@ async function boot(game, tag) {
   game.start = city.start ? city.start(game) : { x: sp.position.x, z: sp.position.z, h: sp.headingRad };
   const D = game.dress = (city.dress && await city.dress(game)) || {};
   if (bLooks && world.mat.facadeSet) game.buildingLook = bLooks.applyBuildingLook(game, params.get('buildings'));
-  game.placeCar = (x, z, h, y = 50) => game.player.reset(x, physics.getGroundHeight(x, z, y), z, h);
+  // (y: the decks above it are not stood on, a car going back under a bridge; none: the highest surface)
+  game.placeCar = (x, z, h, y) => game.player.reset(x, physics.getGroundHeight(x, z, y), z, h);
   game.hideCar = () => { if (game.player.hide) game.player.hide(); else game.player.root.visible = false; };
   const canvas = renderer.domElement;
   const ia = city.input || {};
@@ -534,10 +541,11 @@ async function boot(game, tag) {
   // ---------------------------------------------------------------- loose props, the map's edge, the streets
   const RS = world.roadside; // the gore barrels of the freeway kit (and the drums of the edge's work zones, world.edges)
   const spots = [...(city.props ? city.props(game) : []), ...(city.roadWorks ? roadWorksAhead(game, city.roadWorks) : []), ...(RS ? RS.spots : []), ...(world.edges ? world.edges.spots : [])];
-  const loose = game.loose = spots.length ? new LooseProps({ scene, physics, spots, types: { ...(city.propTypes || LOOSE_TYPES), ...(RS && RS.looseTypes) }, castShadow: S.world.looseShadows !== false, cell: look.props?.looseCell }) : null;
+  const loose = game.loose = spots.length ? new LooseProps({ scene, physics, spots, types: { ...(city.propTypes || LOOSE_TYPES), ...(RS && RS.looseTypes) }, castShadow: S.world.looseShadows !== false, cell: look.props?.looseCell, settle: 90 }) : null;
   const msg = { reset: 'BACK ON THE STREET', ...city.messages };
-  if (msg.edge && world.streamOpts?.streamColliders) world.charted.streamWalls(physics.grid, EDGE);
-  else if (msg.edge) for (const b of world.charted.walls(EDGE)) physics.grid.add(b[0], b[1], b[2], b[3], b[4], b[5], 'edge', b[6], b[7]);
+  const top = world.terrain.ready ? 160 : 40; // (over the highest ground of a hilly map)
+  if (msg.edge && world.streamOpts?.streamColliders) world.charted.streamWalls(physics.grid, EDGE, -20, top);
+  else if (msg.edge) for (const b of world.charted.walls(EDGE, -20, top)) physics.grid.add(b[0], b[1], b[2], b[3], b[4], b[5], 'edge', b[6], b[7]);
   const sc = city.streets || {}, cut = sc.decks && world.surface?.cut;
   const streets = streetIndex(world.data.roads, sc.keep || ((r, st) => !r.b && !st.minor), cut);
   const resetCar = game.resetCar = () => {
@@ -646,7 +654,7 @@ async function boot(game, tag) {
       const St = world.streamer; if (!St) return;
       const t = world.time;
       let idle = 0;
-      for (let k = 0; k < 200 && idle < 3; k++) {
+      for (let k = 0; k < 800 && idle < 3; k++) {
         holdTraffic(() => world.update(0.016, camera.position));
         await new Promise((r) => setTimeout(r, 25));
         idle = St.stats.pending || St.stats.building ? 0 : idle + 1;
@@ -720,7 +728,8 @@ async function boot(game, tag) {
   // the programs, pipelines and uploads of the first frames, drawn under the loading bar (shell.ready: Engine warmUp,
   // dt 0, nothing moves) and finished on the GPU, so the first live frame does not stall; then the loop starts and the
   // start card shows. Bench: renderFn only, 12 frames, and the loop held until the poses (the city as loaded)
-  if (TextureCompress.options.enabled) { await loadJobsSettled(); game.textureCompress = await compressTextures(renderer); }
+  // (the textures made or marked since, by the setup or a job, after the world's)
+  if (encoded) { await loadJobsSettled(); await encoded; game.textureCompress = await compressTextures(renderer); }
   if (D && D.memTrim) D.memTrim.sweep();
   if (bp.enabled) engine.start = () => engine;
   const wallStates = world.walls?.near ? [() => world.walls.warmCaster()] : [];
@@ -741,7 +750,9 @@ async function boot(game, tag) {
   const states = [...wallStates, ...((D && D.warm) || [])];
   if (blur) states.push(() => { blurOn(true); return () => blurOn(false); });
   if (atmo.flare) states.push(() => { const f = atmo.flare, p = f.position.clone(), v = f.visible; f.position.copy(camera.position).addScaledVector(camera.getWorldDirection(new Vector3()), 1000); f.visible = true; f.updateMatrixWorld(); return () => { f.position.copy(p); f.visible = v; f.updateMatrixWorld(); }; });
-  await shell.ready(states.length ? { states } : undefined);
+  // a big city's load garbage collected under the loading bar (core/clearGarbage.js), where there is the memory for it
+  const last = city.clearLoad && game.desk && !bp.enabled && (navigator.deviceMemory ?? 8) >= 8 ? () => clearGarbage().then((r) => { game.cleared = r; }) : undefined;
+  await shell.ready({ ...(states.length && { states }), last });
   if (bp.enabled) { delete engine.start; harness.freeze(); }
   const warm = shell.warm || {};
   game.loadMs = Math.round(performance.now() - t0);
@@ -767,29 +778,31 @@ function recoverDeck(world, p, heading) {
 
 /** Named roads as segments: the street and cross street at a point (HUD) and the nearest street to stand on (R). */
 function streetIndex(roads, keep, cut) {
-  const SEGS = []; // [ax, az, bx, bz, name, one way]
+  // the pieces as numbers: 4 a piece in A (ax, az, bx, bz), its name's place in `names`, one way or not (a big map has
+  // tens of thousands, and at() walks them all as the car drives)
+  const kept = roads.filter((r) => r && r.n && r.p && r.p.length > 1 && keep(r, roadStyle(r))), n = kept.reduce((t, r) => t + r.p.length - 1, 0);
+  const A = new Float64Array(4 * n), name = new Uint32Array(n), oneWay = new Uint8Array(n), names = [], nameAt = new Map();
+  let m = 0;
   // Under a downtown overpass the nearest line on the map can be the street above.
   // Share the freeway entries for the lower level. Recovery must use the same list.
-  const lower = [];
-  const segments = (x, z, y) => lower.length && y < cut.top(x, z) - 1 && cut.inside(x, z) ? lower : SEGS;
-  for (const r of roads) {
-    if (!r || !r.n || !r.p || r.p.length < 2 || !keep(r, roadStyle(r))) continue;
-    const freeway = cut && isFreeway(r);
-    for (let i = 0; i < r.p.length - 1; i++) {
-      const seg = [r.p[i][0], r.p[i][1], r.p[i + 1][0], r.p[i + 1][1], r.n, !!r.o];
-      SEGS.push(seg);
-      if (freeway) lower.push(seg);
-    }
+  const lower = [], all = []; // runs [from, to) of pieces
+  const segments = (x, z, y) => lower.length && y < cut.top(x, z) - 1 && cut.inside(x, z) ? lower : all;
+  for (const r of kept) {
+    const from = m;
+    if (!nameAt.has(r.n)) { nameAt.set(r.n, names.length); names.push(r.n); }
+    for (let i = 0; i < r.p.length - 1; i++, m++) { [A[4 * m], A[4 * m + 1]] = r.p[i]; [A[4 * m + 2], A[4 * m + 3]] = r.p[i + 1]; name[m] = nameAt.get(r.n); oneWay[m] = r.o ? 1 : 0; }
+    if (cut && isFreeway(r)) lower.push([from, m]);
   }
-  const segT = (s, x, z) => { const dx = s[2] - s[0], dz = s[3] - s[1], L2 = dx * dx + dz * dz || 1; return Math.max(0, Math.min(1, ((x - s[0]) * dx + (z - s[1]) * dz) / L2)); };
-  const segD = (s, x, z) => { const t = segT(s, x, z); return Math.hypot(s[0] + (s[2] - s[0]) * t - x, s[1] + (s[3] - s[1]) * t - z); };
+  all.push([0, m]);
+  const segT = (o, x, z) => { const dx = A[o + 2] - A[o], dz = A[o + 3] - A[o + 1], L2 = dx * dx + dz * dz || 1; return Math.max(0, Math.min(1, ((x - A[o]) * dx + (z - A[o + 1]) * dz) / L2)); };
+  const segD = (o, x, z) => { const t = segT(o, x, z); return Math.hypot(A[o] + (A[o + 2] - A[o]) * t - x, A[o + 1] + (A[o + 3] - A[o + 1]) * t - z); };
   return {
     /** [street within 40 m, the nearest other street within 80 m] */
     at(x, z, y) {
       let a = null, ad = 40, b = null, bd = 80;
-      for (const s of segments(x, z, y)) { const d = segD(s, x, z); if (d < ad) { ad = d; a = s[4]; } }
-      if (a) for (const s of SEGS) { if (s[4] === a) continue; const d = segD(s, x, z); if (d < bd) { bd = d; b = s[4]; } }
-      return [a, b];
+      for (const [i0, i1] of segments(x, z, y)) for (let i = i0; i < i1; i++) { const d = segD(4 * i, x, z); if (d < ad) { ad = d; a = name[i]; } }
+      if (a !== null) for (let i = 0; i < m; i++) { if (name[i] === a) continue; const d = segD(4 * i, x, z); if (d < bd) { bd = d; b = name[i]; } }
+      return [a === null ? null : names[a], b === null ? null : names[b]];
     },
     /** Move along the nearest street with traffic on one-way roads, otherwise in the driver's direction.
      *  Leave the junction by 8 m on surface streets or follow a shorter section in the cutting. */
@@ -797,13 +810,13 @@ function streetIndex(roads, keep, cut) {
       const near = segments(x, z, y);
       // A curve in the cutting can consist entirely of short, closely spaced segments.
       const step = near === lower ? 2 : 8;
-      let best = null, bd = Infinity;
-      for (const s of near) { const d = segD(s, x, z); if (d < bd && Math.hypot(s[2] - s[0], s[3] - s[1]) > 2.5 * step) { bd = d; best = s; } }
-      if (!best) return null;
-      const L = Math.hypot(best[2] - best[0], best[3] - best[1]);
+      let at = -1, bd = Infinity;
+      for (const [i0, i1] of near) for (let i = i0; i < i1; i++) { const o = 4 * i, d = segD(o, x, z); if (d < bd && Math.hypot(A[o + 2] - A[o], A[o + 3] - A[o + 1]) > 2.5 * step) { bd = d; at = i; } }
+      if (at < 0) return null;
+      const best = A.subarray(4 * at, 4 * at + 4), L = Math.hypot(best[2] - best[0], best[3] - best[1]);
       let dx = (best[2] - best[0]) / L, dz = (best[3] - best[1]) / L;
-      if (!best[5] && dx * -Math.sin(heading) + dz * -Math.cos(heading) < 0) { dx = -dx; dz = -dz; }
-      const t = Math.max(step, Math.min(L - step, segT(best, x, z) * L + step * Math.sign(dx * (best[2] - best[0]) + dz * (best[3] - best[1]))));
+      if (!oneWay[at] && dx * -Math.sin(heading) + dz * -Math.cos(heading) < 0) { dx = -dx; dz = -dz; }
+      const t = Math.max(step, Math.min(L - step, segT(4 * at, x, z) * L + step * Math.sign(dx * (best[2] - best[0]) + dz * (best[3] - best[1]))));
       return { x: best[0] + (best[2] - best[0]) * t / L, z: best[1] + (best[3] - best[1]) * t / L, h: Math.atan2(-dx, -dz) };
     },
   };
@@ -829,7 +842,7 @@ function roadWorksAhead({ world, physics, start }, name) {
     const dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
     return Math.hypot(ax + dx * t - x, az + dz * t - z) < w;
   });
-  const standing = (x, z) => physics.queryStatic(x, z, 1.4, []).some((b) => b.maxY > physics.getGroundHeight(x, z, 50) + 0.3);
+  const standing = (x, z) => physics.queryStatic(x, z, 1.4, []).some((b) => b.maxY > physics.getGroundHeight(x, z) + 0.3);
   for (let ahead = 90; ahead < 200; ahead += 5) {
     const spots = roadworks({ x: start.x + fx * ahead + fz * -off, z: start.z + fz * ahead + fx * off, heading: h, width: lane });
     if (!spots.some((p) => near(p.x, p.z) || standing(p.x, p.z))) return spots;

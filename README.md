@@ -20,7 +20,8 @@ Drive in your browser with **WASD** or the on-screen controls.
 
 ## Metro Atlanta
 
-Choose from **28 destinations** across **83.1 km²**. The highlighted route follows **14.4 km** of city streets
+Choose from **32 destinations** across **130.9 km²**, with all of I-285 and the
+freeways inside it. The highlighted route follows **14.4 km** of city streets
 from Downtown through Druid Hills to Stone Mountain. Select the map to drive it.
 
 [![Atlanta Drive map showing the route to Stone Mountain in teal, with Emory University, Buford Highway and Sandy Springs along the northern roads.](docs/atlanta/metro-map.jpg)](https://brandeispatrick.github.io/web-engine/atlanta-full/?start=downtown&to=stone&route=city)
@@ -193,7 +194,7 @@ changed in each.
 
 ## Documentation
 
-- [Atlanta Drive](docs/ATLANTA_METRO.md) covers the 28 destinations, route links, map sources and mobile graphics.
+- [Atlanta Drive](docs/ATLANTA_METRO.md) covers the 32 destinations, route links, map sources and mobile graphics.
 - [AGENTS.md](AGENTS.md): the short guide for building a game, for people and coding agents.
 - [docs/HOWTO.md](docs/HOWTO.md): one recipe per task, each a checked copy of code that runs.
 - [ENGINE.md](ENGINE.md): the reference: what the engine provides today, layer by layer.

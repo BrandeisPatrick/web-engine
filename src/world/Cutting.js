@@ -22,6 +22,7 @@
 import { MinHeap, PagedRaster } from '../physics/spatial.js';
 import { RBIT, prep } from './RoadNetwork.js';
 import { profileAt } from './RoadMerges.js';
+import { MedianFloor } from './MedianFloor.js';
 import { clipConvex, sampleLevel } from './Terrain.js';
 import { pointInPoly } from './geom.js';
 import { BRIDGE, CUT } from './standard.js';
@@ -29,8 +30,14 @@ import { BRIDGE, CUT } from './standard.js';
 /** A freeway way of the map: motorway, its ramps, a trunk ramp, a one-way trunk the map calls an expressway (`ex`). */
 export const isFreeway = (r) => /^motorway/.test(r.c) || r.c === 'trunk_link' || (r.c === 'trunk' && !!r.o && !!r.ex);
 
+/** [minX, minZ, maxX, maxZ] of a line's points, and whether (x, z) lies in such a box or within r of it. */
+const boxOf = (P) => { const b = [Infinity, Infinity, -Infinity, -Infinity]; for (const [x, z] of P) { if (x < b[0]) b[0] = x; if (z < b[1]) b[1] = z; if (x > b[2]) b[2] = x; if (z > b[3]) b[3] = z; } return b; };
+const inBox = (x, z, b, r) => x >= b[0] - r && x <= b[2] + r && z >= b[1] - r && z <= b[3] + r;
+
 const STEP = 5;      // profile samples (m)
+const MOUTH = 11;    // a way's own floor is written this far past where it comes up to the ground (m: STEP and a cell and a half each way)
 const LOW = 0.02;    // a way is lowered where it runs this far below the ground
+const GRADED = 0.6;  // on hills: a dip shallower than this is no cutting, the ground is graded down to the road (m)
 const TILE = 100;    // the floor lattice's box is a whole number of these (m)
 const PAGE = 128;    // the floor lattice's and the outline's pages (m): a quarter of the world raster's, on its grid
 const BLOCK = 512;   // the outline's distances are worked out over blocks of pages this size (m), with a margin round each
@@ -53,10 +60,10 @@ function subdiv(pts) {
  * -> { lowered: Map(way -> { R, pts, s, h }), short: [[x, z, metres]] (crossings left short of CUT.depth) }
  */
 export function planCut(net) {
-  const top = (x, z) => (net.surface ? net.surface.topAt(x, z) : 0), g = BRIDGE.grade, D = CUT.depth;
+  const top = (x, z) => (net.surface ? net.surface.baseAt(x, z) : 0), g = BRIDGE.grade, D = CUT.depth;
   // the main line's own bridges stay up (also one the deck solve put on the ground, with nothing it saw under it)
   const F = net.roads.filter((R) => !R.bridge && !R.st.minor && isFreeway(R.src) && !(R.src.b && !R.st.link));
-  const idx = new Map(), N = [];
+  const inF = new Set(F), idx = new Map(), N = [];
   const node = (p) => {
     const k = net.nodeKey(p);
     let i = idx.get(k);
@@ -76,16 +83,22 @@ export function planCut(net) {
       if (j) { const L = s[j] - s[j - 1]; N[i].adj.push([R.cn[j - 1], L]); N[R.cn[j - 1]].adj.push([i, L]); }
     });
   }
+  // how much deeper than CUT.depth the freeway lies under a street that slopes over it: the street's deck is a straight
+  // line across, lower at one edge of the freeway than over its middle ((ux, uz) along the street; ext along the freeway)
+  const sag = (q, ux, uz, ext) => {
+    const run = (dx, dz) => Math.abs(top(q.x + dx * 20, q.z + dz * 20) - top(q.x - dx * 20, q.z - dz * 20)) / 40;
+    q.under = Math.min(1.6, Math.max(q.under || 0, run(ux, uz) * (q.hw + 2) + run(-uz, ux) * ext * 0.7));
+  };
   // the freeway stays on the ground where it meets a street (a footpath aside) or its own bridge (a ramp's bridge may
   // come down into the cutting)
   for (const Q of net.roads) {
-    if (F.includes(Q) || Q.st.minor || (Q.bridge && Q.st.link)) continue;
+    if (inF.has(Q) || Q.st.minor || (Q.bridge && Q.st.link)) continue;
     for (const p of Q.bridge && Q.dpts ? Q.dpts : Q.pts) { const i = idx.get(net.nodeKey(p)); if (i !== undefined) N[i].pin = true; }
   }
   // a street over it on the ground: one that crosses it with no junction near is a crossing like a deck's (the street
   // is carried over the cutting on a deck, bridgeOver); one it joins or runs along holds it up
   const joins = [];
-  for (const Q of net.roads) if (!F.includes(Q)) for (const p of Q.pts) { const i = idx.get(net.nodeKey(p)); if (i !== undefined) joins.push([p[0], p[1], Q.src, i]); }
+  for (const Q of net.roads) if (!inF.has(Q)) for (const p of Q.pts) { const i = idx.get(net.nodeKey(p)); if (i !== undefined) joins.push([p[0], p[1], Q.src, i]); }
   // the freeway runs on past both sides of the street (within 40 m along it from node i)
   const through = (i0, sg) => {
     const dx = sg.bx - sg.ax, dz = sg.bz - sg.az, M = Math.hypot(dx, dz) || 1, seen = new Map([[i0, 0]]), st = [i0];
@@ -99,8 +112,8 @@ export function planCut(net) {
   };
   // (a street the main line's own bridge crosses beside the node is under that viaduct, not over a cutting)
   const segDist = (x, z, a, b) => { const dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(a[0] + dx * t - x, a[1] + dz * t - z); };
-  const viaduct = net.roads.filter((R) => R.src.b && !R.st.link && isFreeway(R.src));
-  const under = (q, sg) => viaduct.some((V) => V.pts.some((p, k) => k && segDist(q.x, q.z, V.pts[k - 1], p) < V.st.hw + sg.hw && segDist(p[0], p[1], [sg.ax, sg.az], [sg.bx, sg.bz]) < V.st.hw + sg.hw + 20));
+  const viaduct = net.roads.filter((R) => R.src.b && !R.st.link && isFreeway(R.src)).map((R) => ({ pts: R.pts, st: R.st, box: boxOf(R.pts) }));
+  const under = (q, sg) => viaduct.some((V) => inBox(q.x, q.z, V.box, V.st.hw + sg.hw) && V.pts.some((p, k) => k && segDist(q.x, q.z, V.pts[k - 1], p) < V.st.hw + sg.hw && segDist(p[0], p[1], [sg.ax, sg.az], [sg.bx, sg.bz]) < V.st.hw + sg.hw + 20));
   if (net.footStreets) for (const R of F) { const own = new Set(R.cn); R.cn.forEach((i, j) => {
     const q = N[i], a = R.cpts[Math.max(0, j - 1)], b = R.cpts[Math.min(R.cpts.length - 1, j + 1)], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
     // (a ramp beside a street it runs along or joins, and a main line a street joins, stays up until its cutting would
@@ -111,7 +124,7 @@ export function planCut(net) {
       const dx = sg.bx - sg.ax, dz = sg.bz - sg.az, sin = Math.abs((b[0] - a[0]) * dz - (b[1] - a[1]) * dx) / (L * (Math.hypot(dx, dz) || 1));
       const near = joins.some(([x, z, w, k]) => w === sg.road.src && own.has(k) && Math.hypot(x - q.x, z - q.z) < sg.hw + 20);
       if (Math.abs(lat) > sg.hw + ((sin < 0.5 && R.st.link) || near ? side : 0)) return;
-      if (sin < 0.5 || near || !through(i, sg)) q.pin = true; else q.floor = Math.min(q.floor, q.top - D);
+      if (sin < 0.5 || near || !through(i, sg)) q.pin = true; else { const M = Math.hypot(dx, dz) || 1; sag(q, dx / M, dz / M, sg.hw); }
     });
   }); }
   // floors: a street's deck over the way (its width and a little more), a building standing over it
@@ -122,10 +135,10 @@ export function planCut(net) {
       const t = Math.max(0, Math.min(1, ((q.x - a[0]) * dx + (q.z - a[1]) * dz) / L2)), d = Math.hypot(a[0] + dx * t - q.x, a[1] + dz * t - q.z);
       if (d < best) { best = d; sq = R.cs[j] + t * (R.cs[j + 1] - R.cs[j]); }
     }
-    R.cn.forEach((i, j) => { if (Math.abs(R.cs[j] - sq) <= q.ext) N[i].floor = N[i].top - D; });
+    R.cn.forEach((i, j) => { if (Math.abs(R.cs[j] - sq) <= q.ext) sag(N[i], q.ux, q.uz, q.ext); });
   }
-  const spans = net.buildingsIn.filter((b) => b && b.mh > 0 && Array.isArray(b.p) && b.p.length > 2);
-  for (const R of F) R.cn.forEach((i) => { const n = N[i]; if (spans.some((b) => pointInPoly(n.x, n.z, b.p))) n.floor = n.top - D; });
+  const spans = net.buildingsIn.filter((b) => b && b.mh > 0 && Array.isArray(b.p) && b.p.length > 2).map((b) => ({ p: b.p, box: boxOf(b.p) }));
+  for (const n of N) if (spans.some((b) => inBox(n.x, n.z, b.box, 0) && pointInPoly(n.x, n.z, b.p))) n.under ||= 0;
   const n = N.length;
   // two ramps that meet, where their pavings overlap (one joining the other at a shallow angle), are one floor: an edge
   // between their samples as long as the way between them along the ramp, so neither runs deeper beside the other than
@@ -160,6 +173,12 @@ export function planCut(net) {
       for (const [j, L] of N[i].adj) { const c = h[i] + sign * gr(i, j) * L; if (sign * c < sign * h[j] - 1e-6 && !fixed(j)) { h[j] = c; heap.push(sign * c, j); } }
     }
   };
+  const hilly = net.hilly;
+  // on hills: the main line's paving a ramp's sample lies on or beside -> [the share of the ramp's paving on it, the two
+  // main samples it is between, the place between them]
+  const by = hilly ? N.map((q) => (q.main ? null : beside(N, q))) : null;
+  if (hilly) layOut(N, by, gr, relax);
+  for (const q of N) if (q.under !== undefined) q.floor = q.top - D - (hilly ? q.under : 0);
   const Fh = Float64Array.from(N, (q) => Math.min(q.top, q.floor));
   relax(Fh, (j) => N[j].pin);
   // a main line or a ramp with a floor on it stays down along its whole length, and comes up at its grade only where
@@ -182,7 +201,12 @@ export function planCut(net) {
   // the ramps: level with the main line at full depth while their pavings overlap (the gore: no step and no floor
   // between two heights) and their grade allows it, then down from it at their grade to their street ends
   const deep = N.flatMap((q, i) => (q.main && H[i] <= q.top - D + 0.05 ? [i] : []));
-  N.forEach((q, i) => { if (!q.main && !q.pin) for (const m of deep) if (H[m] >= lo[i] - 0.05 && Math.hypot(N[m].x - q.x, N[m].z - q.z) < q.hw + N[m].hw) H[i] = Math.min(H[i], H[m]); });
+  if (hilly) N.forEach((q, i) => { // (the height of the paving beside it, not of the lowest within reach: the two slope together)
+    if (q.pin || !by[i]) return;
+    const [w, a, b, t] = by[i], v = H[a] + (H[b] - H[a]) * t;
+    if (Math.max(H[a], H[b]) <= Math.max(N[a].top, N[b].top) - 0.5 && v >= lo[i] - 0.05) H[i] = H[i] > v ? v : H[i] + (v - H[i]) * w;
+  });
+  else N.forEach((q, i) => { if (!q.main && !q.pin) for (const m of deep) if (H[m] >= lo[i] - 0.05 && Math.hypot(N[m].x - q.x, N[m].z - q.z) < q.hw + N[m].hw) H[i] = Math.min(H[i], H[m]); });
   relax(H, (j) => N[j].pin || N[j].main);
   // the envelope from the pins wins; a crossing it leaves short of its depth lifts the street's deck over it by the rest (the deck solve)
   const short = [];
@@ -270,12 +294,61 @@ export function planCut(net) {
     }
     for (const i of idx) done[i] = 1;
   }
-  const lowered = new Map();
-  for (const R of F) {
-    const h = R.cn.map((i) => Math.min(H[i], N[i].top));
-    if (h.some((v, j) => v < N[R.cn[j]].top - LOW)) lowered.set(R.src, { R, pts: R.cpts, s: R.cs, h });
+  if (hilly) { // a stretch that dips less than this needs no walls: the ground is graded down to it
+    const seen = new Uint8Array(n);
+    for (let i0 = 0; i0 < n; i0++) {
+      if (seen[i0] || H[i0] >= N[i0].top - 1e-6) continue;
+      const run = [i0]; let deep = 0;
+      seen[i0] = 1;
+      for (let k = 0; k < run.length; k++) { const i = run[k]; deep = Math.max(deep, N[i].top - H[i]); for (const [j] of N[i].adj) if (!seen[j] && H[j] < N[j].top - 1e-6) { seen[j] = 1; run.push(j); } }
+      if (deep < GRADED) for (const i of run) N[i].top = H[i];
+    }
   }
-  return { lowered, short };
+  const lowered = new Map(), laid = new Map();
+  for (const R of F) {
+    const h = R.cn.map((i) => Math.min(H[i], N[i].top)), t = R.cn.map((i) => N[i].top);
+    if (hilly) laid.set(R.src, { s: R.cs, h: t });
+    if (h.some((v, j) => v < t[j] - LOW)) lowered.set(R.src, { R, pts: R.cpts, s: R.cs, h, top: t });
+  }
+  return { lowered, short, laid };
+}
+
+/** Where a ramp's sample q lies against the main line: see planCut; null when their pavings are more than 4 m apart. */
+function beside(N, q) {
+  let best = null, d0 = Infinity;
+  N.grid ||= (() => { const G = new Map(); N.forEach((m, i) => { if (m.main) { const k = `${Math.floor(m.x / 32)},${Math.floor(m.z / 32)}`, l = G.get(k); if (l) l.push(i); else G.set(k, [i]); } }); return G; })();
+  for (let a = Math.floor(q.x / 32) - 1, e = a + 2; a <= e; a++) for (let b = Math.floor(q.z / 32) - 1, f = b + 2; b <= f; b++) for (const m of N.grid.get(`${a},${b}`) || []) for (const [j] of N[m].adj) {
+    const A = N[m], B = N[j];
+    if (!B.main) continue;
+    const dx = B.x - A.x, dz = B.z - A.z, t = Math.max(0, Math.min(1, ((q.x - A.x) * dx + (q.z - A.z) * dz) / (dx * dx + dz * dz || 1))), d = Math.hypot(A.x + dx * t - q.x, A.z + dz * t - q.z) - A.hw;
+    if (d < d0) { d0 = d; best = [m, j, t]; }
+  }
+  if (!best || d0 > q.hw + 4) return null;
+  return [Math.max(0, Math.min(1, (q.hw + 4 - d0) / (q.hw + 4))), ...best]; // (its centre on the main line's paving: 1)
+}
+
+/**
+ * The ground along the freeways as they are laid out on hills (N[i].top): evened out along the road and nowhere steeper
+ * than its grade, but for the places that meet a street (pins), which keep the ground's height, and those under one; a
+ * ramp beside the main line (by) lies level with it. The ground is graded to it (RoadNetwork.groundProfiles), so a road
+ * out of its cutting is level with the ground beside it to the millimetre.
+ */
+function layOut(N, by, gr, relax) {
+  const n = N.length;
+  const h = Float64Array.from(N, (q) => q.top), t = new Float64Array(n);
+  for (let pass = 0; pass < 24; pass++) {
+    for (let i = 0; i < n; i++) {
+      const q = N[i]; let s = 0, w = 0;
+      if (!q.pin && q.under === undefined) for (const [j, L] of q.adj) if (!q.main || N[j].main) { const v = 1 / Math.max(1, L); s += v * h[j]; w += v; }
+      t[i] = w > 0 && q.adj.length > 1 ? (h[i] + s / w) / 2 : h[i];
+    }
+    h.set(t);
+    if (pass % 4 === 3) N.forEach((q, i) => { if (by[i] && !q.pin) { const [w, a, b, u] = by[i]; h[i] += (h[a] + (h[b] - h[a]) * u - h[i]) * w; } });
+  }
+  const free = () => false, held = (sign) => { const e = Float64Array.from(N, (q) => (q.pin ? q.top : sign * Infinity)); relax(e, free, sign); return e; };
+  const most = held(1), least = held(-1), under = h.slice(), over = h.slice(); // (what the pins allow; the grade's two envelopes)
+  relax(under, free, 1); relax(over, free, -1);
+  N.forEach((q, i) => { if (!q.pin) q.top = Math.min(most[i], Math.max(least[i], (under[i] + over[i]) / 2)); });
 }
 
 /**
@@ -296,22 +369,49 @@ function vertical(s, P, T) {
   return s.map((x) => (at(x + T / 2) - at(x - T / 2)) / T);
 }
 
-/** Chamfer distance (3-4) in cells from every cell where `src` is set (into `d`, nx * nz long). */
-function distance(src, nx, nz, d = new Float32Array(nx * nz)) {
-  for (let j = 0; j < d.length; j++) d[j] = src[j] ? 0 : 1e9;
-  for (let k = 0; k < nz; k++) for (let i = 0; i < nx; i++) {
-    const j = k * nx + i; let v = d[j];
-    if (i) v = Math.min(v, d[j - 1] + 1);
-    if (k) { v = Math.min(v, d[j - nx] + 1); if (i) v = Math.min(v, d[j - nx - 1] + 1.414); if (i < nx - 1) v = Math.min(v, d[j - nx + 1] + 1.414); }
-    d[j] = v;
+/**
+ * Chamfer distance (3-4) in cells from every cell where `src` is set (into `d`, nx * nz long), row k worked out over its
+ * cells lo[k] .. hi[k] only; the cells outside those hold `far`. Exact up to a distance whose every path from a set cell
+ * stays inside the rows' ranges.
+ */
+function distance(src, nx, nz, d, lo, hi, far) {
+  d.fill(far);
+  for (let k = 0; k < nz; k++) for (let j = k * nx + lo[k], e = k * nx + hi[k]; j <= e; j++) d[j] = src[j] ? 0 : 1e9;
+  const f = Math.fround; // (l: the cell just written, as d holds it)
+  for (let k = 0; k < nz; k++) for (let i = lo[k], e = hi[k], j = k * nx + i, l = i ? d[j - 1] : 1e9; i <= e; i++, j++) {
+    let v = d[j];
+    if (v) {
+      if (i && l + 1 < v) v = l + 1;
+      if (k) { const u = j - nx; if (d[u] + 1 < v) v = d[u] + 1; if (i && d[u - 1] + 1.414 < v) v = d[u - 1] + 1.414; if (i < nx - 1 && d[u + 1] + 1.414 < v) v = d[u + 1] + 1.414; }
+      d[j] = v;
+    }
+    l = f(v);
   }
-  for (let k = nz - 1; k >= 0; k--) for (let i = nx - 1; i >= 0; i--) {
-    const j = k * nx + i; let v = d[j];
-    if (i < nx - 1) v = Math.min(v, d[j + 1] + 1);
-    if (k < nz - 1) { v = Math.min(v, d[j + nx] + 1); if (i < nx - 1) v = Math.min(v, d[j + nx + 1] + 1.414); if (i) v = Math.min(v, d[j + nx - 1] + 1.414); }
-    d[j] = v;
+  for (let k = nz - 1; k >= 0; k--) for (let i = hi[k], e = lo[k], j = k * nx + i, l = i < nx - 1 ? d[j + 1] : 1e9; i >= e; i--, j--) {
+    let v = d[j];
+    if (v) {
+      if (i < nx - 1 && l + 1 < v) v = l + 1;
+      if (k < nz - 1) { const u = j + nx; if (d[u] + 1 < v) v = d[u] + 1; if (i < nx - 1 && d[u + 1] + 1.414 < v) v = d[u + 1] + 1.414; if (i && d[u - 1] + 1.414 < v) v = d[u - 1] + 1.414; }
+      d[j] = v;
+    }
+    l = f(v);
   }
-  return d;
+}
+
+/** The cells of a block within `reach` rows and columns of a set one of `src`, as a range lo[k] .. hi[k] per row (empty: lo > hi). -> false when none is set. */
+function nearRows(src, nx, nz, reach, lo, hi) {
+  let any = false;
+  lo.fill(nx, 0, nz); hi.fill(-1, 0, nz);
+  for (let k = 0; k < nz; k++) {
+    let a = k * nx, b = a + nx - 1;
+    while (a <= b && !src[a]) a++;
+    if (a > b) continue;
+    while (!src[b]) b--;
+    any = true;
+    a = Math.max(0, a - k * nx - reach); b = Math.min(nx - 1, b - k * nx + reach);
+    for (let q = Math.max(0, k - reach), e = Math.min(nz - 1, k + reach); q <= e; q++) { if (a < lo[q]) lo[q] = a; if (b > hi[q]) hi[q] = b; }
+  }
+  return any;
 }
 
 /**
@@ -391,12 +491,20 @@ export function cutSurface(net, plan) {
   // where something is written), so their memory follows the lowered ways, not their box (a freeway at 45 degrees)
   const R = net.raster, paged = (res, o) => new PagedRaster(x0, z0, x1 + (res > 1 ? res : 0), z1 + (res > 1 ? res : 0), res, { page: PAGE / res, keep: () => false, ...o,
     pi: R ? Math.round((x0 - R.minX + R.pi) / res) : 0, pk: R ? Math.round((z0 - R.minZ + R.pk) / res) : 0 });
-  const h = paged(C, { type: Float32Array }), key = paged(C, { type: Float32Array, init: Infinity }), nx = h.w, nz = h.h; // (cell i, k: point x0 + i C, z0 + k C)
+  const h = paged(C, { type: Float32Array }), street = paged(C, { type: Float32Array }), key = paged(C, { type: Float32Array, init: Infinity }), nx = h.w, nz = h.h; // (cell i, k: point x0 + i C, z0 + k C)
   // the outline, 1 m cells: the paved width and CUT.margin of every lowered way where it runs below the ground
-  const A = paged(1), V = paged(1), mx = A.w, mz = A.h; // V: a lowered way's paving, down or not
-  const each = (cx0, cz0, cx1, cz1, step, ox, oz, n1, n2, fn) => {
-    for (let k = Math.max(0, Math.floor((cz0 - oz) / step)); k <= Math.min(n2 - 1, Math.ceil((cz1 - oz) / step)); k++)
-      for (let i = Math.max(0, Math.floor((cx0 - ox) / step)); i <= Math.min(n1 - 1, Math.ceil((cx1 - ox) / step)); i++) fn(i, k);
+  const A = paged(1), V = paged(1), mx = A.w, mz = A.h; // V: a lowered way's paving, down or not (2: down, or near enough to be its mouth)
+  // the cells of a box; with half planes [[ex, ez, least], ...] from point p, only those where e . (cell - p) >= least (and a cell more)
+  const each = (cx0, cz0, cx1, cz1, step, ox, oz, n1, n2, fn, p = null, planes = []) => {
+    for (let k = Math.max(0, Math.floor((cz0 - oz) / step)); k <= Math.min(n2 - 1, Math.ceil((cz1 - oz) / step)); k++) {
+      let xa = cx0, xb = cx1;
+      for (const [ex, ez, least] of planes) {
+        const v = least - (oz + k * step - p[1]) * ez;
+        if (ex > 1e-9) xa = Math.max(xa, p[0] + v / ex); else if (ex < -1e-9) xb = Math.min(xb, p[0] + v / ex); else if (v > 1e-6) xb = -Infinity;
+      }
+      if (xb < xa - step) continue;
+      for (let i = Math.max(0, Math.floor((xa - ox) / step)); i <= Math.min(n1 - 1, Math.ceil((xb - ox) / step)); i++) fn(i, k);
+    }
   };
   // a lowered way's end no other road goes on from (the map's edge, a ramp cut short) stays open past it; one the
   // carriageway goes on from at the ground (out of the cutting) ends there
@@ -407,40 +515,51 @@ export function cutSurface(net, plan) {
     const R = l.R, hw = R.st.hw, P = prep(l.pts).m, M = P.map(([p, q]) => { const k = Math.hypot(p, q); return [q / k, -p / k]; }); // along the road, square to each mitre
     // (only where the way is below the ground and a segment on, a mouth: a ramp's piece at street level beside the main
     // line is not its floor)
-    const deep = l.pts.slice(1).map((b, j) => Math.min(l.h[j] - top(l.pts[j][0], l.pts[j][1]), l.h[j + 1] - top(b[0], b[1])) < -LOW);
+    const deep = l.pts.slice(1).map((b, j) => Math.min(l.h[j] - l.top[j], l.h[j + 1] - l.top[j + 1]) < -LOW);
+    // (a mouth's cells reach STEP past the last deep one, over any number of short segments: its own paving there is
+    // written too, or the floor would be the next way's, a storey below)
+    const near = deep.map((d, j) => d || deep.some((e, k) => e && Math.max(l.s[k] - l.s[j + 1], l.s[j] - l.s[k + 1]) < MOUTH));
     for (let j = 0; j + 1 < l.pts.length; j++) {
-      const a = l.pts[j], b = l.pts[j + 1], ha = l.h[j], hb = l.h[j + 1], dx = b[0] - a[0], dz = b[1] - a[1], len = Math.hypot(dx, dz);
+      const a = l.pts[j], b = l.pts[j + 1], ha = l.h[j], hb = l.h[j + 1], ta = l.top[j], tb = l.top[j + 1], dx = b[0] - a[0], dz = b[1] - a[1], len = Math.hypot(dx, dz);
       if (len < 1e-3) continue;
       const [fa, la, ra] = R.prof ? profileAt(R, l.s[j]) : [0, 0, 0], [fb, lb, rb] = R.prof ? profileAt(R, l.s[j + 1]) : [0, 0, 0];
       // a point's place on the segment: u across it, sa and sb along it from the mitre at each end (the segment's slab is
       // where both are positive: its neighbours' slabs meet it on the mitre, no gap on a bend's outside), t between them
-      const at = (x, z) => {
-        const sa = (x - a[0]) * M[j][0] + (z - a[1]) * M[j][1], sb = (b[0] - x) * M[j + 1][0] + (b[1] - z) * M[j + 1][1];
-        return { u: ((x - a[0]) * -dz + (z - a[1]) * dx) / len, sa, sb, t: sa <= 0 ? 0 : sb <= 0 ? 1 : sa / (sa + sb) };
+      let u = 0, sa = 0, sb = 0, t = 0; // (set by at: no object a cell)
+      const [ma, na] = M[j], [mb, nb] = M[j + 1], at = (x, z) => {
+        sa = (x - a[0]) * ma + (z - a[1]) * na; sb = (b[0] - x) * mb + (b[1] - z) * nb;
+        t = sa <= 0 ? 0 : sb <= 0 ? 1 : sa / (sa + sb);
       };
       const m = R.st.link ? CUT.shoulder : CUT.margin, w = hw + Math.max(la, ra, lb, rb, 0) + Math.max(Math.abs(fa), Math.abs(fb)) + m;
-      if (deep[j] || deep[j - 1] || deep[j + 1]) each(Math.min(a[0], b[0]) - reach, Math.min(a[1], b[1]) - reach, Math.max(a[0], b[0]) + reach, Math.max(a[1], b[1]) + reach, C, x0, z0, nx, nz, (i, k) => {
-        const { u, sa, sb, t } = at(x0 + i * C, z0 + k * C), f = fa + (fb - fa) * t, lo = f - hw - (la + (lb - la) * t), hi = f + hw + (ra + (rb - ra) * t);
-        const e = Math.hypot(Math.max(lo - u, u - hi, 0), Math.max(0, -sa, -sb)), v = e > 0 ? e : (R.st.link ? -1e3 : -2e3) + Math.abs(u - f);
-        if (v < key.cell(i, k, Infinity)) { key.set(i, k, v); h.set(i, k, ha + (hb - ha) * t); }
+      const wide = deep[j] || deep[j - 1] || deep[j + 1];
+      if (near[j]) each(Math.min(a[0], b[0]) - reach, Math.min(a[1], b[1]) - reach, Math.max(a[0], b[0]) + reach, Math.max(a[1], b[1]) + reach, C, x0, z0, nx, nz, (i, k) => {
+        const x = x0 + i * C, z = z0 + k * C;
+        u = ((x - a[0]) * -dz + (z - a[1]) * dx) / len; at(x, z);
+        const f = fa + (fb - fa) * t, lo = f - hw - (la + (lb - la) * t), hi = f + hw + (ra + (rb - ra) * t);
+        const side = Math.max(lo - u, u - hi, 0), past = Math.max(0, -sa, -sb), e = side && past ? Math.hypot(side, past) : side + past, v = e > 0 ? e : (R.st.link ? -1e3 : -2e3) + Math.abs(u - f);
+        if (!wide && e > C * 1.5) return;
+        if (v < key.cell(i, k, Infinity)) { key.set(i, k, v); h.set(i, k, ha + (hb - ha) * t); street.set(i, k, ta + (tb - ta) * t); }
       });
       const cx = [a[0] + P[j][0] * w, a[0] - P[j][0] * w, b[0] + P[j + 1][0] * w, b[0] - P[j + 1][0] * w], cz = [a[1] + P[j][1] * w, a[1] - P[j][1] * w, b[1] + P[j + 1][1] * w, b[1] - P[j + 1][1] * w];
+      const strip = [[-dz / len, dx / len, -w - 1], [dz / len, -dx / len, -w - 1], [ma, na, -w - m - 2], [-mb, -nb, -w - m - 2 - (b[0] - a[0]) * mb - (b[1] - a[1]) * nb]]; // (where a cell can count: across the paving and along it)
       each(Math.min(...cx) - w, Math.min(...cz) - w, Math.max(...cx) + w, Math.max(...cz) + w, 1, x0 + 0.5, z0 + 0.5, mx, mz, (i, k) => {
-        const x = x0 + i + 0.5, z = z0 + k + 0.5, { u, sa, sb, t } = at(x, z);
+        const x = x0 + i + 0.5, z = z0 + k + 0.5;
+        u = ((x - a[0]) * -dz + (z - a[1]) * dx) / len; at(x, z);
         const off = sa < -1 - (j === 0 && open(a)) * w || sb < -1 - (j === l.pts.length - 2 && open(b)) * w; // (a cell on: a narrower way going on)
         // (past an end a road goes on from, its paving for the margin: the carriageway going on at the ground, the mouth's
         // corner no wall is moved in across)
         if (off && (sa < -1 - (j === 0) * m || sb < -1 - (j === l.pts.length - 2) * m)) return;
         const f = fa + (fb - fa) * t, lo = f - hw - (la + (lb - la) * t) - m, hi = f + hw + (ra + (rb - ra) * t) + m;
-        if (!off && u >= lo && u <= hi && ha + (hb - ha) * t < top(x, z) - LOW) A.set(i, k, 1);
-        if (u >= lo + m - 1 && u <= hi - m + 1) V.set(i, k, 1); // (and a cell beside it: no wall moved in onto its edge)
-      });
+        if (!off && u >= lo && u <= hi && ha + (hb - ha) * t < ta + (tb - ta) * t - LOW) A.set(i, k, 1);
+        if (u >= lo + m - 1 && u <= hi - m + 1 && (near[j] || !V.cell(i, k))) V.set(i, k, near[j] ? 2 : 1); // (and a cell beside it: no wall moved in onto its edge)
+      }, a, strip);
     }
   }
   // the lattice's other points: the ground's height (on a page, and as sampleLevel reads a point on no page)
   const page = (P, j, fn) => { const p = j % P.pw, q = (j - p) / P.pw; return fn(P.cx[p], P.cz[q], P.sw[p], P.rows(q), p, q); };
-  h.pages.forEach((pg, j) => pg && page(h, j, (i0, k0, w) => { const K = key.pages[j]; for (let n = 0; n < pg.length; n++) if (K[n] === Infinity) pg[n] = top(x0 + (i0 + n % w) * C, z0 + (k0 + Math.floor(n / w)) * C); }));
-  const level = { x0, z0, cell: C, nx, nz, h, x1, z1 }, floorAt = (x, z) => sampleLevel(level, x, z, top);
+  h.pages.forEach((pg, j) => pg && page(h, j, (i0, k0, w) => { const K = key.pages[j], S = street.pages[j]; for (let n = 0; n < pg.length; n++) if (K[n] === Infinity) S[n] = pg[n] = top(x0 + (i0 + n % w) * C, z0 + (k0 + Math.floor(n / w)) * C); }));
+  const level = { x0, z0, cell: C, nx, nz, h, x1, z1 }, over = { ...level, h: street }; // (street: the ground the road beside is laid out on)
+  const below = (x, z) => sampleLevel(level, x, z, top) < sampleLevel(over, x, z, top) - LOW;
   // one floor between carriageways closer than CUT.gap (a closing of the outline), not over a street, a sidewalk or a
   // building beside them; nowhere the floor would not be below the ground. Block by block (B by B pages, the blocks with
   // a page with a way on it or beside it), the distances (distance()) over the block and H cells round it: exact up to
@@ -452,17 +571,22 @@ export function cutSurface(net, plan) {
   // a mouth: a lowered way's own paving is open for a profile step (STEP) past where it goes below the ground, its floor
   // there the ground's height, so the road's straight pieces over the edge stay over the floor, never under the open
   // ground (bridgeOver carries no street over it: nothing is below the ground there)
+  // (the distances matter up to r, and STEP: worked out within that of the block's paved cells)
   const N = (BLOCK + 2 * H) ** 2, buf = [new Uint8Array(N), new Uint8Array(N), new Uint8Array(N), new Float32Array(N), new Float32Array(N)]; // (one set for every block)
+  const near = Math.ceil(Math.max(r, STEP)) + 1, lo = new Int32Array(BLOCK + 2 * H), hi = new Int32Array(BLOCK + 2 * H);
   for (const j of blocks) {
     const c = (j % A.pw) * B, b = Math.floor(j / A.pw) * B, i0 = A.cx[c], k0 = A.cz[b], i1 = c + B < A.pw ? A.cx[c + B] : mx, k1 = b + B < A.ph ? A.cz[b + B] : mz;
     const wi = Math.max(0, i0 - H), wk = Math.max(0, k0 - H), ww = Math.min(mx, i1 + H) - wi, wh = Math.min(mz, k1 + H) - wk, n = ww * wh;
     const [a, pave, out, d1, d2] = buf.map((t) => t.subarray(0, n)); // out: not within r of a way's cell (the closing's outside)
-    A.rect(wi, wk, ww, wh, a); V.rect(wi, wk, ww, wh, pave); distance(a, ww, wh, d1);
-    for (let q = 0; q < n; q++) out[q] = d1[q] > r ? 1 : 0;
-    distance(out, ww, wh, d2);
-    for (let k = k0; k < k1; k++) for (let i = i0; i < i1; i++) {
-      const q = (k - wk) * ww + i - wi, x = x0 + i + 0.5, z = z0 + k + 0.5, mouth = !a[q] && pave[q] && d1[q] <= STEP;
-      if ((a[q] || mouth || (d2[q] > r && !(R && R.get(x, z) & block))) && (mouth || floorAt(x, z) < top(x, z) - LOW)) M.set(i, k, 1);
+    A.rect(wi, wk, ww, wh, a);
+    if (!nearRows(a, ww, wh, near, lo, hi)) continue;
+    V.rect(wi, wk, ww, wh, pave); distance(a, ww, wh, d1, lo, hi, 1e9);
+    out.fill(1);
+    for (let k = 0; k < wh; k++) for (let q = k * ww + lo[k], e = k * ww + hi[k]; q <= e; q++) out[q] = d1[q] > r ? 1 : 0;
+    distance(out, ww, wh, d2, lo, hi, 0);
+    for (let k = k0; k < k1; k++) for (let i = Math.max(i0, wi + lo[k - wk]), e = Math.min(i1 - 1, wi + hi[k - wk]); i <= e; i++) {
+      const q = (k - wk) * ww + i - wi, x = x0 + i + 0.5, z = z0 + k + 0.5, mouth = !a[q] && pave[q] > 1 && d1[q] <= STEP;
+      if ((a[q] || mouth || (d2[q] > r && !(R && R.get(x, z) & block))) && (mouth || below(x, z))) M.set(i, k, 1);
     }
   }
   // no specks of either kind (a cell or two of floor, a pillar of ground): a part of fewer than `min` cells changes kind,
@@ -472,8 +596,10 @@ export function cutSurface(net, plan) {
     const seen = paged(1), comp = [];
     M.pages.forEach((pg, j) => pg && page(M, j, (i0, k0, w) => {
       for (let n0 = 0; n0 < pg.length; n0++) {
-        if (pg[n0] !== v || (seen.pages[j] && seen.pages[j][n0])) continue; // (seen: M's pages)
+        const S = seen.pages[j]; // (seen: M's pages)
+        if (pg[n0] !== v || (S && S[n0])) continue;
         const i = i0 + n0 % w, k = k0 + Math.floor(n0 / w);
+        if (S && ((i > i0 && pg[n0 - 1] === v && S[n0 - 1] === 1) || (k > k0 && pg[n0 - w] === v && S[n0 - w] === 1))) { S[n0] = 1; continue; } // (beside a cell of a large part)
         comp.length = 0; comp.push(i, k); seen.set(i, k, 2);
         let big = false, edge = false;
         for (let c = 0; c < comp.length && !big; c += 2) {
@@ -500,12 +626,14 @@ export function cutSurface(net, plan) {
   const edge = (a, b) => { const l = out.get(a); if (l) l.push(b); else out.set(a, [b]); };
   for (let k = 0; k < mz; k++) for (let p = 0, q = ((k + M.pk) / M.page) | 0; p < M.pw; p++) {
     const pg = M.pages[q * M.pw + p], c = M.cx[p], o = (k - M.cz[q]) * M.sw[p] - c;
-    if (pg) for (let i = c; i < c + M.sw[p]; i++) {
-      if (!pg[o + i]) continue;
-      if (!at(i, k - 1)) edge(vk(i + 1, k), vk(i, k));
-      if (!at(i, k + 1)) edge(vk(i, k + 1), vk(i + 1, k + 1));
-      if (!at(i - 1, k)) edge(vk(i, k), vk(i, k + 1));
-      if (!at(i + 1, k)) edge(vk(i + 1, k + 1), vk(i + 1, k));
+    if (!pg) continue;
+    const w = M.sw[p], up = k > M.cz[q], down = k + 1 < M.cz[q] + M.rows(q); // (a neighbour on the page read from it)
+    for (let i = c, j = o + c; i < c + w; i++, j++) {
+      if (!pg[j]) continue;
+      if (!(up ? pg[j - w] : at(i, k - 1))) edge(vk(i + 1, k), vk(i, k));
+      if (!(down ? pg[j + w] : at(i, k + 1))) edge(vk(i, k + 1), vk(i + 1, k + 1));
+      if (!(i > c ? pg[j - 1] : at(i - 1, k))) edge(vk(i, k), vk(i, k + 1));
+      if (!(i + 1 < c + w ? pg[j + 1] : at(i + 1, k))) edge(vk(i + 1, k + 1), vk(i + 1, k));
     }
   }
   const xy = (v) => [v % (mx + 1), Math.floor(v / (mx + 1))], rings = [];
@@ -549,7 +677,68 @@ export function cutSurface(net, plan) {
     for (const [p, q] of row) { xa.push(p); xb.push(q); }
     start.push(xa.length);
   }
+  plan.below = below; plan.street = street;
   return { level, z: Float64Array.from(zs), at: Int32Array.from(start), xa: Float64Array.from(xa), xb: Float64Array.from(xb), rings };
+}
+
+/**
+ * On hills the ground beside a road coming up out of its cutting is graded only once every road is known (after
+ * GroundSurface.applyCorridors): bring the floor to it there, all the way at the mouth and less with depth down to
+ * GRADED, so no step is left where the two meet.
+ */
+export function settleFloor(net) {
+  const { surface, cutPlan } = net, S = cutPlan?.street;
+  if (!S) return;
+  cutPlan.street = cutPlan.below = null;
+  if (!surface.cut || !cutPlan.laid.size) return;
+  const { x0, z0, cell, h } = surface.cut.level;
+  h.pages.forEach((pg, j) => {
+    if (!pg) return;
+    const p = j % h.pw, q = (j - p) / h.pw, i0 = h.cx[p], k0 = h.cz[q], w = h.sw[p], T = S.pages[j];
+    for (let n = 0; n < pg.length; n++) {
+      const t = 1 - (T[n] - pg[n]) / GRADED;
+      if (t > 0) pg[n] += (surface.topAt(x0 + (i0 + n % w) * cell, z0 + (k0 + Math.floor(n / w)) * cell) - T[n]) * Math.min(1, t);
+    }
+  });
+}
+
+/**
+ * The lattice's bank between two carriageways over a metre apart in height starts up to a cell inside the paving where they
+ * run closer than two cells: there the paving keeps its own height to its edge (CutSurface.lines), the bank rising past it.
+ */
+export function evenPaving(net) {
+  const { surface, cutPlan: plan } = net, cut = surface.cut, M = new MedianFloor(), IN = 1.5, D = 2, G = 16, near = new Map(), ways = [];
+  if (!cut) return;
+  for (const { R, pts, s } of plan.lowered.values()) { // every D m of a way: its place, direction and paved edges
+    const S = [], hw = R.st.hw, L = s[s.length - 1], n = Math.max(1, Math.round(L / D));
+    for (let i = 0, j = 0; i <= n; i++) {
+      const c = (L * i) / n; while (j + 2 < s.length && s[j + 1] < c) j++;
+      const a = pts[j], b = pts[j + 1], l = s[j + 1] - s[j] || 1, t = (c - s[j]) / l, [f, eL, eR] = R.prof ? profileAt(R, c, i ? -1 : 1) : [0, 0, 0];
+      const q = { S, x: a[0] + (b[0] - a[0]) * t, z: a[1] + (b[1] - a[1]) * t, dx: (b[0] - a[0]) / l, dz: (b[1] - a[1]) / l, lo: f - hw - eL, hi: f + hw + eR }, k = `${Math.floor(q.x / G)},${Math.floor(q.z / G)}`, g = near.get(k);
+      S.push(q); if (g) g.push(q); else near.set(k, [q]);
+    }
+    ways.push(S);
+  }
+  const other = (S, x, z) => { // on another way's paving
+    const i = Math.floor(x / G), k = Math.floor(z / G);
+    for (let a = i - 2; a <= i + 2; a++) for (let b = k - 2; b <= k + 2; b++) for (const q of near.get(`${a},${b}`) || []) {
+      const u = (z - q.z) * q.dx - (x - q.x) * q.dz;
+      if (q.S !== S && Math.abs((x - q.x) * q.dx + (z - q.z) * q.dz) <= D && u > q.lo && u < q.hi) return true;
+    }
+    return false;
+  };
+  for (const S of ways) for (const side of [-1, 1]) {
+    const n = S.length - 1, at = (q, u) => { const v = side > 0 ? q.hi + u : q.lo - u; return [q.x - q.dz * v, q.z + q.dx * v]; };
+    const y = S.map((q) => cut.floorAt(...at(q, -2 * IN)));
+    const off = S.map((q, i) => cut.inside(...at(q, -IN)) && Math.abs(cut.floorAt(...at(q, 3)) - y[i]) > 1 && Math.max(Math.abs(cut.floorAt(...at(q, -0.5)) - y[i]), Math.abs(cut.floorAt(...at(q, -1)) - y[i])) > LOW && ![-2 * IN, -IN, 0, 1.5].some((u) => other(S, ...at(q, u)))); // (not where another's paving begins at once: a gore)
+    const use = S.map((q, i) => (off[i - 2] || off[i - 1] || off[i] || off[i + 1] || off[i + 2]) && cut.inside(...at(q, -IN)) && !other(S, ...at(q, 0)));
+    for (let i = 0; i <= n; i++) if (use[i]) {
+      const i0 = i; while (i < n && use[i + 1]) i++;
+      const F = []; for (let k = i0; k <= i; k++) { const q = S[k]; F.push([...at(q, -IN), q.dz * side, -q.dx * side, y[k], y[k], IN, (k === i0 && i0) || (k === i && i < n) ? 0 : 1]); } // (at a way's end the next one goes on)
+      M.add(F, 0.05);
+    }
+  }
+  if (M.n) (cut.lines ||= []).push(M);
 }
 
 /**
@@ -558,11 +747,12 @@ export function cutSurface(net, plan) {
  * ground height and lifts them where a crossing is short). -> the new input list, or null when nothing crosses.
  */
 export function bridgeOver(net, cut, plan) {
-  const pieces = new Map(), open = (x, z) => cut.inside(x, z) && cut.floorAt(x, z) < net.top(x, z) - LOW; // (not a mouth at the ground's height)
+  const pieces = new Map(), open = (x, z) => cut.inside(x, z) && plan.below(x, z); // (not a mouth at the ground's height)
   for (const R of net.roads) {
     const r = R.src;
     if (R.bridge || R.st.minor || R.filler || isFreeway(r) || pieces.has(r)) continue;
     const P = r.p, hw = R.st.hw, over = [];
+    if (P.every((b, i) => !i || cut.clear(Math.min(P[i - 1][0], b[0]) - hw, Math.min(P[i - 1][1], b[1]) - hw, Math.max(P[i - 1][0], b[0]) + hw, Math.max(P[i - 1][1], b[1]) + hw))) continue; // (nowhere near it: most roads)
     let s0 = 0, lift = 0;
     for (let i = 0; i + 1 < P.length; i++) {
       const a = P[i], b = P[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]), nx = -(b[1] - a[1]) / (L || 1), nz = (b[0] - a[0]) / (L || 1);
@@ -655,6 +845,97 @@ export function deckAt(net, top, x, z) {
 }
 
 /**
+ * A piece of an interstate's apron (FreewayBeds.js): its joints run along the nearest carriageway, it dips under a bed and
+ * is left out well inside one, it meets a wall's foot, and where the floor bends (the bank between a carriageway and a ramp at another height) it is cut finer,
+ * so no gap opens to the shoulder beside it. An edge gets its points by its own two ends alone: neighbours meet. A median
+ * on a footing (beds.median) cuts it in two halves, each at its own height up to that line.
+ */
+function bentPiece(RB, cut, beds, n, X, Z) {
+  const J = beds.apron(X(0), Z(0), X(n >> 1), Z(n >> 1)), at = new Map(), M = beds.median;
+  let half = 0; // (the side of the median's line: +1, -1; 0 no line here)
+  const y = (x, z) => beds.level(x, z, half); // (the floor, level up to the foot of a wall on it)
+  const vert = (p, small) => { // (small: only a small triangle dips, a large one would tilt under the paving beside the bed)
+    const k = `${p[0]},${p[1]},${small},${half}`; let id = at.get(k);
+    if (id === undefined) { const [ac, s, wall] = J(p[0], p[1]); at.set(k, (id = RB.v(p[0], p[2] + beds.sink(p[0], p[1], wall, small), p[1], ac, s, 0, wall, 0, 0, -1, -1e5, 0, 1e5, 0, [0, 1, 0]))); }
+    return id;
+  };
+  const OFF = 0.035;
+  const between = (p, q, out) => { // the points an edge gets between its ends, in order
+    if (p[0] > q[0] || (p[0] === q[0] && p[1] > q[1])) { const r = []; between(q, p, r); for (let i = r.length; i-- > 0;) out.push(r[i]); return; }
+    if (Math.hypot(q[0] - p[0], q[1] - p[1]) < 1.2) return;
+    const on = (t) => y(p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t), off = (t) => Math.abs(on(t) - p[2] - (q[2] - p[2]) * t);
+    if (!(off(0.5) > OFF || off(0.25) > OFF || off(0.75) > OFF)) return;
+    const m = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2, on(0.5)]; between(p, m, out); out.push(m); between(m, q, out);
+  };
+  const rim = (p, q) => { // on the cutting's outline: straight, as the wall's foot over it is
+    const l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1, nx = -(q[1] - p[1]) / l * 0.06, nz = (q[0] - p[0]) / l * 0.06, x = (p[0] + q[0]) / 2, z = (p[1] + q[1]) / 2;
+    return !cut.inside(x + nx, z + nz) || !cut.inside(x - nx, z - nz);
+  };
+  const tri = (a, b, c) => {
+    const w = Math.max(a[0], b[0], c[0]) - Math.min(a[0], b[0], c[0]) < 2.5 && Math.max(a[1], b[1], c[1]) - Math.min(a[1], b[1], c[1]) < 2.5;
+    const d = (b[1] - a[1]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[1] - a[1]);
+    if (Math.abs(d) < 1e-7 || beds.covers(a, b, c)) return;
+    if (d > 0) RB.idx.push(vert(a, w), vert(b, w), vert(c, w)); else RB.idx.push(vert(a, w), vert(c, w), vert(b, w));
+  };
+  const fill = (P) => { // a convex piece with its outline's points
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity, cx = 0, cz = 0;
+    for (const q of P) { x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); z0 = Math.min(z0, q[1]); z1 = Math.max(z1, q[1]); cx += q[0] / P.length; cz += q[1] / P.length; }
+    const c = [cx, cz, y(cx, cz)], ax = x1 - x0 > z1 - z0 ? 0 : 1, at0 = ax ? (z0 + z1) / 2 : (x0 + x1) / 2;
+    let bent = false; for (const q of P) if (Math.abs(y((q[0] + cx) / 2, (q[1] + cz) / 2) - (q[2] + c[2]) / 2) > OFF) { bent = true; break; }
+    if (!bent || Math.max(x1 - x0, z1 - z0) < 1.6) {
+      if (P.length === 3) { tri(P[0], P[1], P[2]); return; }
+      let k = -1; // a corner every other point can be reached from (flat pieces only: no middle point needed)
+      if (!bent) for (let i = 0; i < P.length && k < 0; i++) {
+        k = i; for (let j = 1; j + 1 < P.length; j++) { const a = P[i], b = P[(i + j) % P.length], e = P[(i + j + 1) % P.length], d = (b[1] - a[1]) * (e[0] - a[0]) - (b[0] - a[0]) * (e[1] - a[1]); if (Math.abs(d) < 0.02 || Math.abs(y((b[0] + a[0]) / 2, (b[1] + a[1]) / 2) - (a[2] + b[2]) / 2) > OFF) { k = -1; break; } }
+      }
+      if (k >= 0) for (let j = 1; j + 1 < P.length; j++) tri(P[k], P[(k + j) % P.length], P[(k + j + 1) % P.length]);
+      else for (let i = 0; i < P.length; i++) tri(c, P[i], P[(i + 1) % P.length]);
+      return;
+    }
+    const A = [], B = [], cutAt = []; // the halves on either side of the middle, each closed by the cut
+    for (let i = 0; i < P.length; i++) {
+      const p = P[i], q = P[(i + 1) % P.length], u = p[ax] - at0, w = q[ax] - at0;
+      if (u <= 0) A.push(p); if (u >= 0) B.push(p);
+      if (u === 0) cutAt.push(p);
+      if (u * w < 0) { const t = u / (u - w), m = [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, p[2] + (q[2] - p[2]) * t]; m[ax] = at0; A.push(m); B.push(m); cutAt.push(m); }
+    }
+    if (cutAt.length !== 2 || A.length < 3 || B.length < 3) { for (let i = 0; i < P.length; i++) tri(c, P[i], P[(i + 1) % P.length]); return; }
+    const mid = []; between(cutAt[0], cutAt[1], mid);
+    for (const H of [A, B]) { // (the cut's points go in between its two ends)
+      const i = H.indexOf(cutAt[0]), j = H.indexOf(cutAt[1]);
+      if ((i + 1) % H.length === j) H.splice(i + 1, 0, ...mid); else H.splice(j + 1, 0, ...mid.slice().reverse());
+      fill(H);
+    }
+  };
+  const outline = Array.from({ length: n }, (_, i) => [X(i), Z(i)]), cutBy = M && medianCut(M, outline);
+  for (const [side, P] of cutBy || [[0, outline]]) { half = side; draw(P.map(([x, z]) => [x, z, y(x, z)])); }
+  function draw(V) {
+  const n = V.length, E = V.map((p, i) => { const q = V[(i + 1) % n], r = []; if (!rim(p, q)) between(p, q, r); return r; });
+  let turn = 0, convex = true; // (a tile clipped by a corner of the outline may not be)
+  for (let i = 0; i < n; i++) { const a = V[i], b = V[(i + 1) % n], c = V[(i + 2) % n], t = (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]); if (Math.abs(t) > 1e-6) { if (t * turn < 0) convex = false; turn = t; } }
+  if (convex) { fill(V.flatMap((p, i) => [p, ...E[i]])); return; }
+  const across = (i) => { const r = []; between(V[0], V[i], r); return r; }; // the fan's own edges, from the first corner
+  for (let i = 1; i + 1 < n; i++) fill([V[0], ...(i === 1 ? E[0] : across(i)), V[i], ...E[i], V[i + 1], ...(i + 2 === n ? E[n - 1] : across(i + 1).reverse())]);
+  }
+}
+
+/** A convex floor piece ([x, z] corners) cut in two along the median's line M across it: [[side, corners], ...], or null. */
+function medianCut(M, P) {
+  const v = P.map(([x, z]) => M.side(x, z));
+  if (v.some((q) => !(q === q)) || !v.some((q) => q > 0) || !v.some((q) => q < 0)) return null;
+  const A = [], B = []; let n = 0;
+  for (let i = 0; i < P.length; i++) {
+    const j = (i + 1) % P.length, p = P[i], q = P[j];
+    if (v[i] >= 0) A.push(p); if (v[i] <= 0) B.push(p);
+    if (!(v[i] * v[j] < 0)) continue;
+    let [a, b] = p[0] < q[0] || (p[0] === q[0] && p[1] < q[1]) ? [p, q] : [q, p]; const up = M.side(a[0], a[1]) > 0; // (the same point from the piece next to it)
+    for (let k = 0; k < 14; k++) { const m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; if (M.side(m[0], m[1]) > 0 === up) a = m; else b = m; }
+    A.push(a); B.push(a); n++;
+  }
+  return n === 2 && A.length > 2 && B.length > 2 ? [[1, A], [-1, B]] : null;
+}
+
+/**
  * Floor (a piece of the road surface: net.paving), walls and parapets into net.solid; wall colliders [minX, minY, maxX, maxY, minZ, maxZ, nx, nz] (lineBoxes) -> returned.
  * cut: the CutSurface; top(x, z): the ground's height outside it.
  */
@@ -671,11 +952,12 @@ export function cutMeshes(net, cut, top) {
     const k = `${Math.floor(poly[0][0] / V.cell)},${Math.floor(poly[0][1] / V.cell)}`;
     let b = blocks.get(k); if (!b) blocks.set(k, (b = []));
     b.push(poly.length); for (const [x, z] of poly) b.push(x, z);
-  }, PIECE);
+  }, PIECE, PIECE, true);
   for (const b of blocks.values()) {
     const F = Float64Array.from(b), g = V.part(pc, (RB) => {
       for (let o = 0; o < F.length; o += 1 + 2 * F[o]) {
         const n = F[o], X = (i) => F[o + 1 + 2 * i], Z = (i) => F[o + 2 + 2 * i], ids = [];
+        if (cut.beds) { bentPiece(RB, cut, cut.beds, n, X, Z); continue; } // (not by the network: a tile streamed in later is drawn after RoadNetwork.dropPlan)
         for (let i = 0; i < n; i++) ids.push(RB.v(X(i), cut.floorAt(X(i), Z(i)) - 0.06, Z(i), 0, 0, 1, 0, 0, 0, -1, -1e5, 0, 1e5, 0, [0, 1, 0]));
         for (let i = 1; i + 1 < n; i++) {
           if ((Z(i) - Z(0)) * (X(i + 1) - X(0)) - (X(i) - X(0)) * (Z(i + 1) - Z(0)) > 0) RB.idx.push(ids[0], ids[i], ids[i + 1]); else RB.idx.push(ids[0], ids[i + 1], ids[i]);
@@ -688,6 +970,7 @@ export function cutMeshes(net, cut, top) {
       V.cover(g, x0, z0, x1, z1);
     }
   }
+  blocks.clear(); // (the parts' closures share this scope: they keep F)
   const [pw, ph] = CUT.parapet;
   const decked = (x, z) => deckAt(net, top, x, z);
   // a street's deck over the cutting: a collider behind each barrier; one at its ground height has no structure from
@@ -780,10 +1063,20 @@ export function cutMeshes(net, cut, top) {
   // up to the deck)
   for (const ring of cut.data.rings) for (let i = 0; i < ring.length; i++) {
     const a = ring[i], b = ring[(i + 1) % ring.length];
-    lineBoxes(a, b, inward(cut, a, b), (x, z) => {
-      const f = cut.floorAt(x, z), t = top(x, z);
-      return t - f < 0.4 ? null : [f - 0.5, decked(x, z) ? t - CUT.depth + BRIDGE.clear.road : t + (t - f > 1 ? ph : 0.3)];
-    }, boxes);
+    // (split where a deck's margin begins or ends: a box half under it would leave a gap in the wall beside the deck)
+    const at = (t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], m = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1])), N = inward(cut, a, b);
+    let from = a, was = decked(a[0], a[1]);
+    for (let k = 1; k <= m; k++) {
+      const on = decked(...at(k / m)), under = was;
+      let to = k === m ? b : null;
+      if (on !== was) { let u = (k - 1) / m, v = k / m; for (let q = 0; q < 6; q++) { const w = (u + v) / 2; if (decked(...at(w)) === was) u = w; else v = w; } to = at(v); was = on; k -= k === m ? 1 : 0; }
+      if (!to) continue;
+      lineBoxes(from, to, N, (x, z) => {
+        const f = cut.floorAt(x, z), t = top(x, z);
+        return t - f < 0.4 ? null : [f - 0.5, under ? t - CUT.depth + BRIDGE.clear.road : t + (t - f > 1 ? ph : 0.3)];
+      }, boxes);
+      from = to;
+    }
   }
   return boxes;
 }
@@ -838,20 +1131,41 @@ export function pastEnd(sg, x, z) {
   return Math.max(0, -u, u - L);
 }
 
+/** The outline's edges [a, b] that may touch a box, in the rings' order: from a grid of 64 m squares kept with the cut (a map's box takes them all). */
+function edgesNear(cut, box) {
+  const S = 64, G = cut.edgeGrid ||= (() => {
+    const all = [], at = new Map();
+    for (const ring of cut.data.rings) for (let i = 0; i < ring.length; i++) {
+      const a = ring[i], b = ring[(i + 1) % ring.length], n = all.push([a, b]) - 1;
+      for (let k = Math.floor(Math.min(a[1], b[1]) / S); k <= Math.floor(Math.max(a[1], b[1]) / S); k++)
+        for (let j = Math.floor(Math.min(a[0], b[0]) / S); j <= Math.floor(Math.max(a[0], b[0]) / S); j++) { const q = k * 65536 + j; (at.get(q) || at.set(q, []).get(q)).push(n); }
+    }
+    return { all, at };
+  })();
+  // (a square more all round: a box may reach a cell of its own past x1 and z1)
+  const w = Math.max(box.x1 - box.x0, box.z1 - box.z0), j0 = Math.floor((box.x0 - 1) / S), j1 = Math.floor((box.x0 + 2 * w + 1) / S), k0 = Math.floor((box.z0 - 1) / S), k1 = Math.floor((box.z0 + 2 * w + 1) / S);
+  if ((j1 - j0 + 1) * (k1 - k0 + 1) > 256) return G.all;
+  const ids = new Set();
+  for (let k = k0; k <= k1; k++) for (let j = j0; j <= j1; j++) for (const n of G.at.get(k * 65536 + j) || []) ids.add(n);
+  return [...ids].sort((p, q) => p - q).map((n) => G.all[n]);
+}
+
 /**
  * The plane split along the outline, cell by cell over box (size m cells; inside the outline, the bands of each
- * cell's own vertices cut at `piece` m across): fn(convex polygon [[x, z]...], inside).
+ * cell's own vertices cut at `piece` m across): fn(convex polygon [[x, z]...], inside). floor: the caller wants the
+ * pieces inside only (a cell wholly outside is passed over).
  */
-export function tiles(cut, box, fn, size, piece = size) {
+export function tiles(cut, box, fn, size, piece = size, floor = false) {
   // the outline's edges bucketed by the cells their boxes touch
   const nx = Math.max(1, Math.ceil((box.x1 - box.x0 - 1e-6) / size)), B = new Map();
-  for (const ring of cut.data.rings) for (let i = 0; i < ring.length; i++) {
-    const a = ring[i], b = ring[(i + 1) % ring.length];
+  for (const e of edgesNear(cut, box)) {
+    const [a, b] = e;
     const i0 = Math.floor((Math.min(a[0], b[0]) - box.x0) / size), i1 = Math.floor((Math.max(a[0], b[0]) - box.x0) / size);
     const k0 = Math.floor((Math.min(a[1], b[1]) - box.z0) / size), k1 = Math.floor((Math.max(a[1], b[1]) - box.z0) / size);
-    for (let k = Math.max(0, k0); k <= k1; k++) for (let j = Math.max(0, i0); j <= Math.min(nx - 1, i1); j++) { const q = k * nx + j; (B.get(q) || B.set(q, []).get(q)).push([a, b]); }
+    for (let k = Math.max(0, k0); k <= k1; k++) for (let j = Math.max(0, i0); j <= Math.min(nx - 1, i1); j++) { const q = k * nx + j; (B.get(q) || B.set(q, []).get(q)).push(e); }
   }
   for (let tz = box.z0, k = 0; tz < box.z1 - 1e-6; tz += size, k++) for (let tx = box.x0, j = 0; tx < box.x1 - 1e-6; tx += size, j++) {
+    if (floor && !B.has(k * nx + j) && !cut.inside(tx + size / 2, tz + size / 2)) continue;
     const X0 = tx, X1 = tx + size, Z0 = tz, Z1 = tz + size;
     // ring edges clipped to the cell
     const E = [], zs = new Set([Z0, Z1]);
