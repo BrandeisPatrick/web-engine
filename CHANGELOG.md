@@ -29,6 +29,12 @@
 - The road surface on hills takes about half the triangles: a road's ribbon leaves out the rows on an even grade and has
   points across only where the ground bends (`RoadNetwork.ribbon`), and car parks and plazas are laid in blocks where
   the ground is even (`DrapeFlat.js`); within 2 cm of what every row and cell gave, without gaps.
+- The ground and the roads are drawn after what stands on them (`world/drawOrder.js`), in every city: Atlanta at 3440x1440
+  takes 1.5 ms a frame less. The sky's cloud map is marched in half as many columns a frame, faster while a clock runs.
+- `CulledBatchedMesh.settle()`: a batch whose instances never move again keeps their matrices and colours on the GPU only,
+  and every batch's draw lists are as long as what is drawn. Used for street furniture, the freeway kit and road pieces.
+- The nearby cars' shapes go to the GPU while the game loads (`Traffic`), not when a car of that type first comes near,
+  and leave the JS heap then; so do the landmarks' vertices.
 - `loadWallKit(base, { half })`: the wall kit's largest pictures at half size; the city kit asks for them on phones.
 - Map files can be packed (`packMap` / `unpackMap`, `tools/pack-map.mjs`): number tables and road points by column, as
   steps; Atlanta's metro map is 40 % smaller to download with the same content.
@@ -39,7 +45,7 @@
   the whole metro: under half the load time and heap of the full map (`samples/atlanta-drive/mobile.js`).
 - Atlanta's sky has cumulus clouds with real depth: flat bases, domed tops, billows lit by the sun and shading each
   other (`Atmosphere` `cloudStyle: 'cumulus'`, `src/render/CloudMap.js`). They are marched into a map of the sky over
-  128 frames, so a frame reads one texel. The drive starts at 17:33 with the sun 13 degrees up instead of at dusk.
+  256 frames, so a frame reads one texel. The drive starts at 17:33 with the sun 13 degrees up instead of at dusk.
 - Atlanta's bridges are smooth cast concrete with soft weathering (`roads.concrete: 'cast'`) in place of a scan of
   patched, corrugated panels that repeated every 2.7 m on girders, piers and walls. Undersides are concrete too, not paving.
   Its garages, workshops and concrete offices got the same (`enableFacadeDetail` `cast`).

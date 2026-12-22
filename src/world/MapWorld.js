@@ -1819,7 +1819,7 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
       // footprint from its original map polygon only while streaming its district.
       this._footprints = null;
       if (this.props?.trees) this.props.trees.placements = [];
-      this.pieces?.trim(); this.edges?.trim();
+      this.pieces?.trim(); this.edges?.trim(); this.props?.trim(); this.roadside?.trim();
       if (this.edges) for (const k of ['pieces', 'houses', 'shops', 'lots', 'clumps']) this.edges[k] = [];
       this.data.trees = [];
       if (this._played) this.colliders.compact();

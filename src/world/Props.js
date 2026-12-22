@@ -290,6 +290,17 @@ export class Props {
     this.panels = this.decals = this.plant = this.bedded = this.lots = null;
   }
 
+  /** MapWorld.trimMemory: the furniture stands where it is: its matrices and colours leave the heap at their upload (CulledBatch.js settle). */
+  trim() {
+    const F = this.furniture;
+    if (!F) return;
+    const of = new Int32Array(F.n), pane = new Int32Array(F.n);
+    for (let i = 0; i < F.n; i++) { of[F.ids[i]] = F.ty[i]; if (F.cid[i] >= 0) pane[F.cid[i]] = F.ty[i]; }
+    F.mesh.settle((id) => F.lv[of[id]].g);
+    if (F.glass) F.glass.settle((id) => F.lv[pane[id]].c);
+    for (let i = 0; i < F.n; i++) { F.mesh.setVisibleAt(F.ids[i], false); if (F.cid[i] >= 0) F.glass.setVisibleAt(F.cid[i], false); } // (updateCulling shows the near ones; every piece on once would size the draw lists for the whole map)
+  }
+
   rasterFree(x, z, r, bits) { return !this.raster || !this.raster.any(x, z, r, bits); }
 
   /**

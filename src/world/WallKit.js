@@ -117,6 +117,11 @@ function join(B) {
   for (const b of B) { for (let i = 0; i < b.idx.length; i++) idx[o++] = b.idx[i] + v; v += b.pos.length / 3; }
   return g.setIndex(new THREE.BufferAttribute(idx, 1));
 }
+// a section's face strip while it waits for its near level: its normals and colours in 16 bits (exact to 1 in 16,000), its
+// indices as small as they go (Atlanta: 4,300 of them, 8 MB in place of 13)
+const lean = (b) => ({ pos: Float32Array.from(b.pos), nor: Int16Array.from(b.nor, (v) => Math.round(v * 32767)), uv: Float32Array.from(b.uv), col: Uint16Array.from(b.col, (v) => Math.round(v * 16384)),
+  kit: Uint8Array.from(b.kit), idx: b.pos.length > 3 * 65535 ? Uint32Array.from(b.idx) : Uint16Array.from(b.idx) });
+const full = (b) => ({ ...b, nor: Float32Array.from(b.nor, (v) => v / 32767), col: Float32Array.from(b.col, (v) => v / 16384) });
 const EMPTY = () => { const b = new Buf(); b.v(0, 0, 0, 0, 1, 0, 0, 0, WHITE, 0); b.idx.push(0, 0, 0); return b.build(); }; // a slot's placeholder
 
 // ------------------------------------------------------------------ the rules
@@ -705,7 +710,7 @@ export class Walls {
     // was drawing from, the reserved size each time (Atlanta at 3440x1440: 86 ms)
     const mats = [opaqueMaterial(kit.mats), cardsMaterial(kit.mats)];
     this.material = mats[0];
-    for (const s of sections) s.base = s.bufs.map(([b]) => ({ pos: Float32Array.from(b.pos), nor: Float32Array.from(b.nor), uv: Float32Array.from(b.uv), col: Float32Array.from(b.col), kit: Float32Array.from(b.kit), idx: Uint32Array.from(b.idx) }));
+    for (const s of sections) s.base = s.bufs.map(([b]) => lean(b));
     this.meshes = mats.map((mat, k) => {
       const geos = sections.map((s) => { const [b, f, m] = s.bufs[k]; return [join([b, f, m]), m.idx.length ? join([b, f]) : null]; });
       let V = 0, I = 0, n = 0;
@@ -776,7 +781,7 @@ export class Walls {
       const B = [new Buf(), new Buf()], m = new THREE.Matrix4(), nm = new THREE.Matrix3();
       const { levels, M, U } = s.plan;
       for (let i = 0; i < levels.length; i++) { const level = levels[i], du = U[2 * i], tint = U[2 * i + 1]; for (let k = 0; k < 12; k++) m.elements[Math.floor(k / 3) * 4 + k % 3] = M[12 * i + k]; nm.getNormalMatrix(m); for (const { geo, mat } of level) B[SLOT[mat][0]].geo(geo, m, nm, SLOT[mat][1], du, tint); }
-      sl.forEach((x, k) => { if (!x) return; const g = s.low && k ? null : join([s.base[k], B[k]]); x.geometry.dispose(); x.geometry = g || EMPTY(); x.visible = !!g; });
+      sl.forEach((x, k) => { if (!x) return; const g = s.low && k ? null : join([full(s.base[k]), B[k]]); x.geometry.dispose(); x.geometry = g || EMPTY(); x.visible = !!g; });
       s.slot = sl;
     } else {
       for (const x of sl) if (x) x.visible = false;

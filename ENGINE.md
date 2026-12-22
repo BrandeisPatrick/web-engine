@@ -1000,7 +1000,11 @@ rebuilt only after a visibility change, each sphere until its matrix or geometry
 camera whose texture is uploaded only when that camera's list changed, as many rows as it uses (against three's one
 texture re-uploaded at each camera switch: phones' New York views up to 0.5 ms a frame faster, Atlanta's desktop view
 0.35 ms while the desktop walls were culled, New York's desktop views 0.5 ms slower; the header has the measurement). The draws are three's
-(same instances, same order: `test/culled-batch.mjs`). Users: Props (street furniture, its glass, parked cars),
+(same instances, same order: `test/culled-batch.mjs`). A batch's lists are as long as what is drawn, not as what it
+holds. `settle(levels)`, for a batch whose instances never move again: their matrices and colours (80 bytes each) leave
+the JS heap at their upload, their spheres are kept in 32 bits round every level an instance may take, and `setMatrixAt`
+throws from then on. `MapWorld.trimMemory({ dropPlacement: true })` settles the street furniture, the freeway kit and
+the road pieces (Atlanta's 200 k pieces of furniture and 190 k of the freeway kit). Users: Props (street furniture, its glass, parked cars),
 Roadside, WallKit (culled per pass on phones only), NYC's street kit, and `TileBatch`
 (`world/MeshChunker.js`): a tiled static mesh as one multi-draw, its tiles ordered in the view as three orders
 separate opaque meshes (clip-space depth of each tile's sphere centre) and in tile order in shadow passes, the view's
@@ -1008,6 +1012,14 @@ tiles hidden behind building walls dropped (`TileBatch.occlusion`: `OcclusionCul
 meshes; MapWorld sets it with `occlusion`). On Chrome
 over Metal a multi-draw is a loop of draws in the GPU process, cheap there; the saving is the main thread's: three's
 submission costs 4-7 us per draw call (program, uniforms, buffers) and 0.7-0.9 us per object in the scene walk.
+
+### What is drawn last (`src/world/drawOrder.js`)
+
+The ground and the roads carry a `renderOrder` (`DRAW_LATE`: roads 0.3, ground 0.5), so they are drawn after everything
+that stands on them and the GPU skips the pixels already covered. three.js sorts opaque meshes by material before depth,
+so on its own it drew Atlanta's hills first and then most of the city over them: at 3440x1440 the order is worth 1.5 ms a
+frame (mean of seven places). Both stay under 1, the order of water, which reads a copy of the finished opaque scene. A
+mesh of your own that lies flat under other things can take the same value.
 
 ## Animation, input and camera
 

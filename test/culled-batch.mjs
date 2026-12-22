@@ -73,6 +73,32 @@ for (const culled of [true, false]) {
 const L = ours._lists.get(null);
 assert.equal(L.tex.image.width, ours._ownIndirect.image.width);
 assert.ok(L.tex.image.height <= ours._ownIndirect.image.height);
+// settled (nothing moves again): every instance three draws is drawn, at the level it has, and next to none besides (a
+// sphere goes round every level the instance may take), with the matrices and colours gone from the heap once uploaded
+ref.perObjectFrustumCulled = ours.perObjectFrustumCulled = true;
+ours.setColorAt(ref._instanceInfo.findIndex((x) => x.active), new THREE.Color(0.5, 0.4, 0.3));
+const twin = new CulledBatchedMesh(N, V, I), pair = [gours[0], gours[3]];
+ours.settle((id) => (id % 2 ? pair : gours), twin);
+assert.ok(twin._sph === ours._sph && twin._stale === ours._stale);
+for (const t of [ours._matricesTexture, ours._colorsTexture]) { assert.ok(t.image.data.length > 0); t.onUpdate(); assert.equal(t.image.data.length, 0); }
+assert.throws(() => ours.setMatrixAt(0, m), /settle/); assert.throws(() => ours.setColorAt(0, new THREE.Color()), /settle/); assert.throws(() => twin.setMatrixAt(0, m), /settle/);
+let drawn = 0, spare = 0;
+for (let step = 0; step < 120; step++) {
+  view.position.set((rnd() - 0.5) * 300, 2 + rnd() * 30, (rnd() - 0.5) * 300); view.lookAt((rnd() - 0.5) * 300, 0, (rnd() - 0.5) * 300); view.updateMatrixWorld();
+  for (let c = 0; c < 20; c++) {
+    const id = Math.floor(rnd() * ref._instanceInfo.length);
+    if (!ref._instanceInfo[id].active) continue;
+    if (step % 2) { const on = rnd() < 0.7; both((x) => x.setVisibleAt(id, on)); } else { const g = id % 2 ? pair[c % 2] : c % geos.length; both((x) => x.setGeometryIdAt(id, g)); }
+  }
+  for (const cam of [view, sun]) {
+    ref.onBeforeRender(null, null, cam, geo, ref.material); ours.onBeforeRender(null, null, cam, ours.geometry, ours.material);
+    const at = new Map();
+    for (let k = 0; k < ours._multiDrawCount; k++) at.set(ours._indirectTexture.image.data[k], [ours._multiDrawStarts[k], ours._multiDrawCounts[k]]);
+    for (let k = 0; k < ref._multiDrawCount; k++) assert.deepEqual(at.get(ref._indirectTexture.image.data[k]), [ref._multiDrawStarts[k], ref._multiDrawCounts[k]], `settled, step ${step}`);
+    drawn += ref._multiDrawCount; spare += at.size - ref._multiDrawCount;
+  }
+}
+assert.ok(drawn > 1000 && spare < drawn * 0.05, `${spare} spare of ${drawn}`);
 ours.dispose(); ref.dispose();
 console.log(`culled-batch: ok (${phases * 120 * 4} passes against three's BatchedMesh, ${still} repeated passes uploaded nothing)`);
 

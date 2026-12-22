@@ -507,20 +507,11 @@ export class RoadPieces {
     this._clock = new LevelClock(0.25, 4);
   }
 
-  /**
-   * MapWorld.trimMemory: no piece moves or changes its shape, so once each one's culling sphere is worked out (as
-   * CulledBatch.js does on first sight) the batch reads neither its vertices nor its matrices again after their upload.
-   */
+  /** MapWorld.trimMemory: no piece moves or changes its shape: its vertices and its place leave the heap at their upload. */
   trim() {
-    const bm = this.mesh, m = new THREE.Matrix4(), s = new THREE.Sphere(), box = new THREE.Box3(), S = bm && bm._sph;
-    if (!bm) return;
-    for (let i = 0; i < this.n; i++) {
-      const id = this.ids[i], g = bm.getGeometryIdAt(id);
-      bm.getMatrixAt(id, m); bm.getBoundingBoxAt(g, box); bm.getBoundingSphereAt(g, s).applyMatrix4(m);
-      S[4 * id] = s.center.x; S[4 * id + 1] = s.center.y; S[4 * id + 2] = s.center.z; S[4 * id + 3] = s.radius; bm._stale[id] = 0;
-    }
-    bm.geometry.userData.ownArrays = true; // (releaseStaticGeometry)
-    bm._matricesTexture.onUpdate = (t) => { t.image.data = new Float32Array(0); t.onUpdate = null; };
+    if (!this.mesh) return;
+    this.mesh.settle();
+    this.mesh.geometry.userData.ownArrays = true; // (releaseStaticGeometry)
   }
 
   /** Show the pieces within their distances of the camera (now and then: every quarter second or 4 m). */

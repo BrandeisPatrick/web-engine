@@ -45,7 +45,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { polygonToBoxes } from '@vibe/engine/physics';
-import { ClusterLODBatch, markMaterialMaps, readClusterLOD } from '@vibe/engine/render';
+import { ClusterLODBatch, markMaterialMaps, readClusterLOD, releaseStaticGeometry } from '@vibe/engine/render';
 import { pointInRing } from '@vibe/engine/world';
 
 const LODS = ['near', 'mid', 'far'];
@@ -279,6 +279,7 @@ export async function cityLandmarks(base, game) {
         marks.forEach((m, i) => batch.add(m.lod, new THREE.Matrix4().makeTranslation(m.x - o.x, ground[i], m.z - o.z)));
         const group = batch.build(), size = new THREE.Vector2();
         group.name = 'landmarks';
+        if (!q.has('keepcpu')) releaseStaticGeometry(group); // (the index buffers are rewritten and stay)
         scene.add(group);
         addColliders(world, marks, ground, low);
         set.marks = null;
