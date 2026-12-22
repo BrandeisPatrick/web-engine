@@ -32,7 +32,9 @@ export function addCorridors(map, delta, places = null, select = null) {
   // Put Downtown in the right lane of one-way Fort Street, clear of its dashed divider.
   const downtown = map.starts.find(p => p.name === 'Downtown');
   if (downtown) Object.assign(downtown, { p: [1156.82, 650.07], h: -0.0524 });
-  for (const key of ['roads', 'parks', 'trees', 'buildings', 'parking', 'water', 'signals', 'starts', 'parts']) {
+  // Speed limits, HOV lanes and turn arrows of the downtown freeways, by their place in city.json (tools/atlanta-metro/details.py).
+  for (const { i, ...values } of delta.core || []) Object.assign(map.roads[i], values);
+  for (const key of ['roads', 'parks', 'trees', 'buildings', 'parking', 'water', 'signals', 'starts', 'parts', 'exits', 'walls']) {
     if (delta[key]) map[key] = (map[key] || []).concat(delta[key]);
   }
   map.ends = map.ends.filter(({ p }) => !delta.joins.some(([x, z]) => p[0] === x && p[1] === z));
@@ -42,6 +44,8 @@ export function addCorridors(map, delta, places = null, select = null) {
     for (const key of ['plots', 'infill', 'edgeLots', 'shopfronts', 'vergeBeds']) {
       if (delta[key]) delta[key] = delta[key].filter(near);
     }
+    map.exits = map.exits?.filter(e => near(e.p));
+    map.walls = map.walls?.filter(w => w.p.some(near));
   }
   for (const plot of delta.plots) {
     const [x, z, w, d] = plot, r = Math.hypot(w, d) * 0.5;
@@ -102,7 +106,7 @@ export async function metroWorld(game) {
     const oldStyle = look.buildings.style;
     const spawn = { ...look.spawn };
     function chooseSpawn(map) {
-      const start = findPlace(map.starts, id);
+      const start = findPlace(map.starts, id) || findPlace(delta.entries || [], id);
       if (start) spawn.at = { x: start.p[0], z: start.p[1], heading: start.h, name: start.name };
       // A southbound freeway entry by the Buford Highway shops.
       else if (id === 'northeast') spawn.at = { x: 2946.38, z: -5341.98, heading: 1.8884 };

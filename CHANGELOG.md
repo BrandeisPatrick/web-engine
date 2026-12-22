@@ -1,6 +1,16 @@
 # Changelog
 
 ## Unreleased
+- Atlanta Drive has all of I-285 and every freeway inside it: I-75, I-85, I-20, GA 400, US 78 and
+  Langford Parkway, with ramps between them and at 47 street interchanges. New main streets include Cobb Parkway,
+  Northside Drive, Howell Mill Road, Donald Lee Hollowell Parkway, Moreland Avenue, Metropolitan Parkway,
+  Memorial Drive, Candler Road and Covington Highway. The map grows from 83.1 to 130.9 km² and from 28 to 32
+  destinations. The new ones are Cobb Parkway, Spaghetti Junction, Cascade Heights and Hapeville. The links
+  `?start=top-end` and `?start=brookwood` begin on I-285 and I-75.
+- The Atlanta map carries speed limits, car pool lanes, turn arrows, exit numbers and sign texts, walls and
+  guard rails for its freeways. Nothing draws them yet. docs/ATLANTA_METRO.md has the format.
+- A bridge keeps its height past the point where a ramp joins it. The deck could step by 4 m there
+  (`RoadNetwork.js`). No bridge in the four cities changed.
 - On touchscreens Atlanta places MAP beside the minimap and wraps long street names. Short
   screens use the minimap's compass and leave room between the accelerator and reset buttons.
 - City start cards keep the time selector outside the car choices. On narrow phones all four

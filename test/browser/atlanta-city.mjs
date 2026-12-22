@@ -205,7 +205,7 @@ try {
   console.log('PASS  launch and cancel Downtown to Stone Mountain on city streets from a link');
   await open();
   const names = await select.locator('option').allTextContents();
-  assert.equal(new Set(names).size, 28);
+  assert.equal(new Set(names).size, 32);
   await select.selectOption({ label: 'Stone Mountain' });
   await map.getByRole('button', { name: 'Fastest' }).tap();
   await apply('Route');

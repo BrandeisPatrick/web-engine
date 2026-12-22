@@ -64,7 +64,7 @@ async function exercise(retry) {
     assert.equal(initial.surface, 'wet');
     assert.ok(Math.abs(initial.time - 17.99) < .001);
     assert.deepEqual([initial.x, initial.z], [2946.38, -5341.98]);
-    assert.equal(initial.places, 28);
+    assert.equal(initial.places, 32);
     assert.ok(initial.overview > 9000 && initial.roads < 1500);
     assert.ok(initial.buildings > 10 && initial.buildings < 13000);
     assert.ok(initial.traffic > 0 && initial.colliders < 175000);
@@ -75,7 +75,7 @@ async function exercise(retry) {
     const open = async () => {
       await page.locator('.cmap-btn').tap();
       await map.waitFor();
-      assert.equal(await select.locator('option').count(), 28);
+      assert.equal(await select.locator('option').count(), 32);
     };
     await open();
     const choose = async label => {
@@ -106,7 +106,7 @@ async function exercise(retry) {
     assert.equal(emory.car, initial.car);
     assert.equal(emory.surface, initial.surface);
     assert.equal(emory.route, retry ? 'stone' : null);
-    assert.ok(emory.traffic > 0 && emory.places === 28);
+    assert.ok(emory.traffic > 0 && emory.places === 32);
     await play();
     assert.equal(loads.length, 2);
     assert.deepEqual(errors, []);
