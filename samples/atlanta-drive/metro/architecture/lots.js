@@ -57,11 +57,13 @@ export class BoxIndex {
   }
 }
 
-export function widenLots(map, delta) {
+// blocked: boxes of other things that a house must not grow into.
+export function widenLots(map, delta, blocked = []) {
   const house = delta.types.indexOf('house');
   const lists = ['plots', 'infill'],
     index = new BoxIndex(),
     todo = [];
+  for (const b of blocked) index.add({ ...b });
   for (const key of [...lists, 'edgeLots'])
     for (const [i, row] of (delta[key] || []).entries()) {
       const b = index.add(boxOf(row));
@@ -102,7 +104,7 @@ export function widenLots(map, delta) {
       const next = place(w, long) || (long > m.d && place(w, m.d));
       if (!next) continue;
       const box = boxOf(next.row);
-      box.house = true;
+      box.house = false; // so that the next one cannot take it in
       b.gone = true;
       changed[key].set(i, next.row);
       if (next.eaten) next.eaten.gone = true;

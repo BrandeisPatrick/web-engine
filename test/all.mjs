@@ -53,6 +53,8 @@ const SUITES = [
   { file: 'atlanta-graphics.mjs' },
   { file: 'atlanta-architecture.mjs' },
   { file: 'atlanta-spacing.mjs' },
+  // gas stations, drive-throughs and large stores: map/sites.json against the maps, the models at both levels
+  { file: 'atlanta-sites.mjs' },
   { file: 'atlanta-traffic.mjs', shim: true },
   { file: 'verge.mjs', shim: true },
   // a map that is not a square (city.json v2): the paged raster, the charted area and its edge wall, the v2 fields, a fixture built

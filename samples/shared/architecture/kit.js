@@ -7,6 +7,8 @@ import { hash } from './layout.js';
 import { toneIndex } from './palettes.js';
 import { residence } from './residences.js';
 import { college } from './campus.js';
+import { storeShell } from './stores.js';
+import { LAYOUTS } from '../street/stores/layouts.js';
 import { residenceFinishes } from './finishes.js';
 
 export async function makeAtlantaKit(
@@ -56,5 +58,17 @@ export async function makeAtlantaKit(
     mesh.matrixAutoUpdate = true;
     return mesh;
   }
-  return { model, materials: mats };
+  // The walls and roofs of a roadside site. Its signs and canopies are drawn by
+  // roadside() of the street kit, in the same frame.
+  function site(name, { light = false, seed = 7 } = {}) {
+    const buffer = new GeoBuf();
+    for (const [i, s] of LAYOUTS[name].shells.entries()) {
+      const store = { ...s, nx: 0, nz: 1, seed: hash(seed, i) };
+      storeShell({ building: { store }, offset: { x: 0, z: 0 }, base: buffer, near: buffer }, light);
+    }
+    const mesh = buffer.build(mats, name);
+    mesh.matrixAutoUpdate = true;
+    return mesh;
+  }
+  return { model, site, materials: mats };
 }

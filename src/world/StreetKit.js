@@ -617,7 +617,7 @@ export function dressStreets(P) {
     const p = lot && lot.p; if (!p || p.length < 3 || !r) continue;
     const Ls = (P.lots || []).filter((o) => o.stalls.some((q) => q.ok && pointInPoly(q.x, q.z, p)));
     const h = Math.abs(signedArea(p)), kind = fence || ['lowWall', 'fenceChainlink', 'hedge'][Math.floor(rnd() * 3)];
-    if (rnd() < 0.5) for (let i = 0; i < p.length; i++) { // half the lots open to the street
+    if (rnd() < 0.5 && !lot.open) for (let i = 0; i < p.length; i++) { // half the lots open to the street, and any marked so
       const a = p[i], b = p[(i + 1) % p.length], ex = b[0] - a[0], ez = b[1] - a[1], l = Math.hypot(ex, ez);
       if (l < 4) continue;
       const ux = ex / l, uz = ez / l; let nx = uz, nz = -ux;

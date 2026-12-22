@@ -61,11 +61,11 @@ export function streetDetails({ desk, flag, lights }) {
       // Distant fixtures can share slots. Clear the tail even after a jump between starts.
       let slot = 0;
       for (let i = 0; i < this.lights.length && slot < lights.max; i++) {
-        const { x, y, z, range, power } = this.lights[i];
+        const { x, y, z, range, power, cool } = this.lights[i];
         const gain = Math.min(1, (darkness - 0.17) * 1.75, (76 - Math.hypot(p.x - x, p.z - z)) / 20);
         if (gain <= 0) continue;
         const v = gain * power;
-        lights.spot(slot++, x, y, z, range, v, v * 0.64, v * 0.35, 0, -1, 0, 0.84, 0.32);
+        lights.spot(slot++, x, y, z, range, v, v * (cool ? 0.9 : 0.64), v * (cool ? 0.76 : 0.35), 0, -1, 0, 0.84, 0.32);
       }
       for (let i = slot; i < this.active; i++) lights.off(i);
       this.active = slot;

@@ -6,8 +6,9 @@
 // node test/names.mjs
 import fs from 'node:fs';
 import path from 'node:path';
-import { checkNames, clashes, denyList, denyLooks, denyTargets, hues, lookClashes } from '../tools/checks/names.mjs';
+import { LOOKS, checkNames, clashes, denyList, denyLooks, denyTargets, hues, lookClashes } from '../tools/checks/names.mjs';
 import { manifests } from '../tools/map/cities.mjs';
+import { STORES, SERVICES } from '../samples/shared/street/stores/brands.js';
 
 let failures = 0;
 const check = (name, ok, got = '') => { if (!ok) failures++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${got !== '' ? `  (${got})` : ''}`); };
@@ -64,6 +65,16 @@ lettered.push(...[...nyc.matchAll(/\(g, w, h\) => \{ \/\/ ([A-Z][A-Z0-9+ ]*[A-Z0
   ...[...listed(nyc, 'const FASCIAS').matchAll(/\[["']([^"']+)["'], '/g)].map((m) => m[1]));
 const lettClash = lettered.filter((n) => clashes(n, targets).length);
 check("the names lettered in game code (Miami's neon, New York's screen ads, marquees and fascias) pass the name check", lettered.length >= 52 && !lettClash.length, `${lettered.length} names${lettClash.length ? `; ${lettClash.join(', ')}` : ''}`);
+
+// Atlanta's roadside stores paint their signs at load (samples/shared/street/stores): their names and marks, and the
+// words on their boards
+const stores = Object.entries(STORES), storeClash = [...stores.map(([, b]) => b.name), ...SERVICES].filter((n) => clashes(n, targets).length);
+const storeLooks = stores.filter(([, b]) => b.look.some((w) => !LOOKS.includes(w)) || lookClashes(b.kind, b.colours, new Set(b.look), looks).length).map(([id]) => id);
+const national = JSON.parse(code('shared/brands/names.json')), atlanta = JSON.parse(code('atlanta-drive/names.json'));
+const letters = (n) => n.toLowerCase().replace(/[^a-z]/g, ''), known = new Set([...national.brands, ...atlanta.brands].map((b) => letters([b.word || b.name || b.id].flat().join(""))));
+check("the roadside stores' names and marks pass the name check, those the atlas has too spelt the same",
+  stores.length >= 9 && !storeClash.length && !storeLooks.length && ['lodestar', 'amberway', 'trailhead', 'stopwell', 'smashline', 'sagebrook', 'sweetgum'].every((id) => known.has(letters(STORES[id].name))),
+  [`${stores.length} names`, ...storeClash, ...storeLooks].join(', '));
 
 const shipped = [];
 const walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) { if (e.name !== 'public' && e.name !== 'node_modules') walk(p); } else if (/\.(m?js|json|html)$/.test(e.name) && fs.readFileSync(p, 'utf8').includes('deny-names')) shipped.push(p); } };
