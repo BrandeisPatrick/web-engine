@@ -14,7 +14,7 @@ export function board(b, x, y, z, w, h, tile, frame = dark, night = 1.3, depth =
   b.box(x, y, z, w + 0.12, h + 0.12, depth, frame);
   for (const side of [0, Math.PI]) {
     const a = b.at(x, y, z, side);
-    a.panel(0, 0, depth / 2 + 0.012, w, h, a.print(tile, night, 0.14));
+    a.panel(0, 0, depth / 2 + 0.03, w, h, a.print(tile, night, 0.14));
   }
 }
 

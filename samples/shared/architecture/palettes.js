@@ -119,7 +119,7 @@ const charts = {
   },
   // West Midtown and the infill lots: white, charcoal, cedar and black steel.
   modern: {
-    boards: [slats(0xb57a48), slats(0x8c5c36), siding(0x3a4044), slats(0xc79a66), siding(0xe9e8e3), siding(0x59636a)],
+    boards: [slats(0xb57a48), slats(0x8c5c36), siding(0x4c5357), slats(0xc79a66), siding(0xe9e8e3), siding(0x8a9296), siding(0xd8d3c6)],
     brick: [render(0xffffff), render(0x7a8084), red(0xd9b7a0), render(0xe9e4da), painted(0xc9c4b8), render(0x565c60), painted(0x8f8a82)],
     scales: [0x44494c].map(c => finish(c, PBR.PLAIN, -19)),
     roof: [seam(0x3a3f43), seam(0x55595c), slate(0x3f4143)],

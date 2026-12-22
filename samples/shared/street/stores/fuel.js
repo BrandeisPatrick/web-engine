@@ -18,7 +18,7 @@ export function station(b, id, plan) {
   b.box(C.x, top - 0.03, C.z, C.w + 0.08, 0.09, C.d + 0.08, id === 'lodestar' ? white : strip, 'frbltu');
   for (const [side, across, out] of [[0, C.w, C.d / 2], [Math.PI, C.w, C.d / 2], [Math.PI / 2, C.d, C.w / 2], [-Math.PI / 2, C.d, C.w / 2]]) {
     const f = b.at(C.x, C.y + 0.6, C.z, side), w = Math.min(7.2, across * 0.5);
-    f.panel(side ? 0 : -across / 2 + w / 2 + 0.7, 0, out + 0.045, w, w / 8, f.print(id, 2.1, 0.02));
+    f.panel(side ? 0 : -across / 2 + w / 2 + 0.7, 0, out + 0.07, w, w / 8, f.print(id, 2.1, 0.02));
   }
   const rows = C.d > 11 ? [-4.1, 0, 4.1] : [-2.6, 2.6];
   for (const x of islands) for (const s of [-1, 1]) for (const z of rows) b.box(C.x + x + s * 2.35, C.y - 0.012, C.z + z, 0.62, 0.035, 0.62, glow, 'u');
@@ -54,7 +54,7 @@ export function station(b, id, plan) {
   // Shop front. Walls, glass and roof are in the building batch.
   const front = store.z + store.d / 2, s = b.at(store.x, 0, front);
   s.box(0, 4.28, 0.14, store.w + 0.16, 0.92, 0.26, surface(0x7b1e22, 0.5, 0.08), 'frltu');
-  s.panel(0, 4.28, 0.285, 4.6, 0.767, s.print('stopwell', 1.9, 0.02));
+  s.panel(0, 4.28, 0.32, 4.6, 0.767, s.print('stopwell', 1.9, 0.02));
   s.box(0, 3.62, 0.75, store.w * 0.56, 0.12, 1.5, dark, 'frltu');
   s.close.box(0, 3.55, 0.75, store.w * 0.5, 0.03, 0.18, glow, 'u');
   const n = s.close, wide = store.w / 2;

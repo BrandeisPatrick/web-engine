@@ -48,14 +48,15 @@ export function coffeeHouse(b) {
   for (const x of [-1, 1]) { f.box(x * 3.05, 1.72, 1.05, 0.26, 3.44, 0.26, wood, 'frbl'); f.box(x * 3.05, 3.3, 0.5, 0.2, 0.24, 1.3, wood); }
   f.box(0, 3.52, 0.62, 6.7, 0.2, 1.7, paint, 'frbltu');
   f.close.box(0, 3.4, 0.62, 6.2, 0.03, 1.3, b.print('slats'), 'u');
-  f.panel(0, 3.98, 0.06, 4.4, 0.69, f.print('pinekettle', 1.9, 0.16));
-  f.box(0, 5.72, 0.09, 1.66, 1.66, 0.12, copper, 'frltu'); f.panel(0, 5.72, 0.16, 1.5, 1.5, f.print('kettle', 1.7, 0.18));
+  // The name stands on the front edge of the canopy, where a driver close by still sees it.
+  f.box(0, 3.98, 1.36, 4.5, 0.76, 0.1, paint); f.panel(0, 3.98, 1.43, 4.3, 0.674, f.print('pinekettle', 1.9, 0.16));
+  f.box(0, 5.72, 0.09, 1.66, 1.66, 0.12, copper, 'frltu'); f.panel(0, 5.72, 0.19, 1.5, 1.5, f.print('kettle', 1.7, 0.18));
   for (const x of [-0.55, 0.55]) { f.close.box(x, 1.18, 0.07, 1.02, 2.32, 0.06, paint, 'flrt'); f.close.panel(x, 1.32, 0.105, 0.78, 1.8, pane); f.close.box(x * 0.3, 1.12, 0.14, 0.04, 0.5, 0.06, copper); }
   for (const x of [-2.05, 2.05]) { f.close.box(x, 2.88, 0.2, 0.16, 0.34, 0.24, dark); f.close.box(x, 2.72, 0.2, 0.12, 0.04, 0.18, glow, 'fu'); }
   if (b.desk) for (const x of [-2.5, 2.5]) { b.fine.at(s.x + x, 0, front + 0.62).box(0, 0.26, 0, 1.1, 0.5, 0.42, wood); for (let i = 0; i < 4; i++) b.fine.round(s.x + x - 0.36 + i * 0.24, 0.66, front + 0.62, 0.17, 0.36, i % 2 ? 0x58793f : 0x6f9148, 6, 0.06); }
   // Side wall on the car park.
   const r = b.at(s.x + s.w / 2, 0, s.z, Math.PI / 2);
-  r.panel(-2.6, 3.72, 0.06, 3.6, 0.5625, r.print('pinekettle', 1.6, 0.14));
+  r.panel(-2.6, 3.72, 0.1, 3.6, 0.5625, r.print('pinekettle', 1.6, 0.14));
   for (const x of [-4.4, -0.4, 3.6]) r.box(x, 3.02, 0.55, 3.1, 0.1, 1.1, paint);
   monument(b, L.sign[0], L.sign[1], 2.7, 2.5 * 0.92, 'kettle', surface(0x6f665b, 0.85), 3.3);
 }
@@ -68,13 +69,13 @@ export function burgerStand(b) {
   // An amber blade rises through the corner and an eyebrow runs round three sides.
   const f = b.at(s.x, 0, front);
   f.box(-s.w / 2 + 1.5, 3.7, 0.05, 2.5, 7.4, 1.1, surface(amber, 0.5, 0.05), 'frblt');
-  f.panel(-s.w / 2 + 1.5, 6.25, 0.615, 2.1, 1.785, f.print('smash', 1.9, 0.03));
+  f.panel(-s.w / 2 + 1.5, 6.25, 0.65, 2.1, 1.785, f.print('smash', 1.9, 0.03));
   f.box(1.1, 3.16, 0.5, s.w - 2.2 + 0.4, 0.22, 1.3, surface(red, 0.45, 0.1));
   f.box(1.1, 3.03, 0.5, s.w - 2.2 + 0.2, 0.05, 1.12, bright, 'fu');
-  f.panel(1.5, 4.12, 0.06, 5.2, 0.975, f.print('smashline', 2, 0.03));
+  f.panel(1.5, 4.12, 0.11, 5.2, 0.975, f.print('smashline', 2, 0.03));
   const r = b.at(s.x + s.w / 2, 0, s.z, Math.PI / 2);
   r.box(0, 3.16, 0.45, s.d, 0.22, 1, surface(red, 0.45, 0.1)); r.box(0, 3.03, 0.45, s.d - 0.2, 0.05, 0.86, bright, 'fu');
-  r.panel(3.6, 4.1, 0.06, 4.8, 0.9, r.print('smashline', 1.8, 0.03));
+  r.panel(3.6, 4.1, 0.11, 4.8, 0.9, r.print('smashline', 1.8, 0.03));
   for (const x of [0.45, 1.55]) { f.close.box(x, 1.18, 0.07, 1.02, 2.32, 0.06, dark, 'flrt'); f.close.panel(x, 1.2, 0.105, 0.86, 2.08, pane); f.close.box(x + (x > 1 ? -0.34 : 0.34), 1.12, 0.14, 0.04, 0.6, 0.06, steel); }
   if (b.desk) f.fine.panel(3.6, 1.7, 0.09, 0.8, 1.2, f.fine.print('poster-b', 0.7));
   const [px, pz] = L.sign;

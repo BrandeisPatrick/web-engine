@@ -23,16 +23,16 @@ export function discount(b, plan) {
   f.box(0, h - 1.75, 1.05, w, 3.5, 2.2, paint, 'frbltu');
   f.box(0, 4.05, 0.06, w - 3, 8.1, 0.1, white, 'f');
   // Daylight over the doors, in a white grid.
-  f.panel(0, 6.15, 0.125, w - 3.6, 2.5, pane);
-  for (let i = 1; i < 8; i++) f.close.box((i / 8 - 0.5) * (w - 3.6), 6.15, 0.14, 0.1, 2.5, 0.07, white, 'flr');
+  f.panel(0, 6.15, 0.17, w - 3.6, 2.5, pane);
+  for (let i = 1; i < 8; i++) f.close.box((i / 8 - 0.5) * (w - 3.6), 6.15, 0.19, 0.1, 2.5, 0.07, white, 'flr');
   f.box(0, 3.3, 1.2, w - 3.1, 0.2, 2.2, white, 'ftu');
   f.close.box(0, 3.18, 1.2, w - 4, 0.04, 0.3, glow, 'u');
-  f.panel(0, h - 1.75, 2.17, 11.2 * k, 2.8 * k, f.print('merriday', 2.1, 0.03));
-  f.panel(0, 4.2, 0.13, w * 0.62, (w * 0.62) / 12.8, f.print('departments', 1, 0.1));
+  f.panel(0, h - 1.75, 2.21, 11.2 * k, 2.8 * k, f.print('merriday', 2.1, 0.03));
+  f.panel(0, 4.2, 0.18, w * 0.62, (w * 0.62) / 12.8, f.print('departments', 1, 0.1));
   doors(f.close, 0, 4, surface(0xe8e6df, 0.4, 0.2));
   // The mark again at the far end, and a red band along the top of the wall.
   const wall = b.at(s.x, 0, front);
-  wall.panel(-s.w / 2 + 8 * k, s.h - 2.7 * k, 0.07, 3.7 * k, 3.7 * k, wall.print('pinwheel', 1.8, 0.18));
+  wall.panel(-s.w / 2 + 8 * k, s.h - 2.7 * k, 0.12, 3.7 * k, 3.7 * k, wall.print('pinwheel', 1.8, 0.18));
   wall.box(L.door / 2 - s.w / 4 - w / 4, s.h - 0.32, 0.05, s.w / 2 + L.door - w / 2, 0.5, 0.12, paint, 'fu');
   const right = s.w / 2 - L.door - w / 2;
   if (right > 1) wall.box(s.w / 2 - right / 2, s.h - 0.32, 0.05, right, 0.5, 0.12, paint, 'fu');
@@ -54,11 +54,11 @@ export function grocery(b) {
   f.face([[-8.6, 6.6, 3.02], [8.6, 6.6, 3.02], [8.6, 6.85, 3.02], [0, 10, 3.02], [-8.6, 6.85, 3.02]], surface(0xe9dfc6, 0.85));
   f.face([[-9, 6.75, 3.3], [0, 10.05, 3.3], [0, 10.05, -4], [-9, 6.75, -4]].reverse(), 0x5c5a52);
   f.face([[0, 10.05, 3.3], [9, 6.75, 3.3], [9, 6.75, -4], [0, 10.05, -4]].reverse(), 0x5c5a52);
-  f.panel(0, 5.9, 3.04, 10.4, 2.11, f.print('sweetgum', 2, 0.18));
+  f.panel(0, 5.9, 3.1, 10.4, 2.11, f.print('sweetgum', 2, 0.18));
   f.close.box(0, 4.1, 1.45, 16.6, 0.04, 0.35, glow, 'u');
   doors(f.close, 0, 3, surface(plum, 0.5, 0.2));
   for (const x of [-1, 1]) {
-    f.panel(x * 17, 5, 0.07, 7, 1.42, f.print('market', 1.4, 0.12));
+    f.panel(x * 17, 5, 0.12, 7, 1.42, f.print('market', 1.4, 0.12));
     f.box(x * 17, 3.6, 0.8, 13, 0.9, 1.6, b.print('awning'), 'f'); f.box(x * 17, 4.02, 0.8, 13, 0.06, 1.6, paint, 'frltu');
     f.close.box(x * 13.6, 0.55, 1.05, 4.2, 0.5, 1.3, 0x7d6047, 'frblt'); f.close.at(x * 13.6, 0, 1.2).face([[-2.1, 0.8, 0.5], [2.1, 0.8, 0.5], [2.1, 1.28, -0.55], [-2.1, 1.28, -0.55]], b.print('produce', 0.4));
   }
@@ -68,7 +68,7 @@ export function grocery(b) {
   for (let i = 0; i <= SERVICES.length; i++) row.box((i / SERVICES.length - 0.5) * (r.w - 0.6), 1.65, 2.6, 0.46, 3.3, 0.46, brick, 'frbl');
   SERVICES.forEach((name, i) => {
     const x = (i + 0.5) * step - r.w / 2;
-    row.panel(x, 4.25, 0.08, 4.8, 0.9, row.print(name, 1.6, 0.14));
+    row.panel(x, 4.25, 0.12, 4.8, 0.9, row.print(name, 1.6, 0.14));
     row.close.box(x + 2.2, 1.2, 0.07, 1.06, 2.36, 0.07, dark, 'flrt'); row.close.panel(x + 2.2, 1.24, 0.11, 0.86, 2.1, pane);
     if (b.desk) row.fine.panel(x - 2.2, 1.9, 0.09, 0.7, 1.05, row.fine.print(['poster-c', 'poster-b'][i % 2], 0.5));
   });
@@ -87,14 +87,14 @@ export function pharmacy(b) {
   t.box(0, 8.75, 0, 9.4, 0.34, 9.2, paint); t.box(0, 0.45, 0, 8.72, 0.9, 8.52, 0x8c6a55, 'frblt');
   for (const side of [0, Math.PI / 2]) {
     const f = t.at(0, 0, 0, side), z = side ? 4.32 : 4.22;
-    f.panel(0, 6.9, z + 0.02, 7.2, 1.473, f.print('sagebrook', 1.9, 0.16));
+    f.panel(0, 6.9, z + 0.08, 7.2, 1.473, f.print('sagebrook', 1.9, 0.16));
     f.box(0, 3.35, z + 0.6, 6.6, 0.2, 1.3, paint); f.close.box(0, 3.23, z + 0.6, 6, 0.03, 0.2, glow, 'u');
-    f.panel(0, 4.55, z + 0.02, 5.4, 1.5, pane);
-    for (const x of [-1.8, 0, 1.8]) f.close.box(x, 4.55, z + 0.04, 0.09, 1.5, 0.06, dark, 'flr');
+    f.panel(0, 4.55, z + 0.07, 5.4, 1.5, pane);
+    for (const x of [-1.8, 0, 1.8]) f.close.box(x, 4.55, z + 0.08, 0.09, 1.5, 0.06, dark, 'flr');
     doors(f.close.at(0, 0, z), 0, side ? 1 : 2, white);
   }
   const wall = b.at(s.x, 0, front);
-  wall.panel(-5.5, 4.55, 0.07, 6.6, 1.2, wall.print('pharmacy', 1.7, 0.14));
+  wall.panel(-5.5, 4.55, 0.11, 6.6, 1.2, wall.print('pharmacy', 1.7, 0.14));
   wall.box(-4.2, 3.2, 0.6, 21, 0.16, 1.2, paint);
   // Two lanes under a flat canopy for prescriptions.
   const left = s.x - s.w / 2;

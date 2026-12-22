@@ -1,6 +1,13 @@
 # Changelog
 
 ## Unreleased
+- Atlanta's houses differ by neighborhood. Nine new forms join the ten there were: shotgun house, Queen Anne, folk
+  cottage, split-level, two-storey suburban, estate, modern infill, townhouse row and fourplex. Twenty regions set
+  their own mix, colours, fences and trees, and blend at the edges.
+- Atlanta has 154 roadside stores near where such businesses are mapped: gas stations under three invented brands,
+  drive-through coffee and burgers, pharmacies, grocery strips and a red discount store, each with its car park.
+  `node tools/atlanta-metro/sites.mjs` places them again after a map change. A car park in the map data can set
+  `open` to stay unfenced along the street.
 - On touchscreens Atlanta places MAP beside the minimap and wraps long street names. Short
   screens use the minimap's compass and leave room between the accelerator and reset buttons.
 - City start cards keep the time selector outside the car choices. On narrow phones all four

@@ -124,7 +124,7 @@ and the game makes no calls to an online map provider.
 
 ## Residential streets and Emory
 
-Open `/assets/?q=atlanta+architecture` to rotate each of the ten house and three
+Open `/assets/?q=atlanta+architecture` to rotate each of the 19 house and three
 campus designs. Each card has a working example. The viewer loads its own
 thumbnails. Driving only needs the map, the procedural code and the texture
 arrays Atlanta already uses. No building model is fetched per address.
@@ -133,9 +133,68 @@ The side of the house facing the nearest street gets the entrance. Roof
 pitch, front gables, chimneys, dormers, porch depth, window proportions,
 cladding and planting vary with the lot. The plan and colors use the original
 map coordinates, so a different start or a return drive gives the same house.
-The 28,144 residential and 107 campus models share the normal streamed batches.
+The 27,280 residential and 107 campus models share the normal streamed batches.
 Irregular outlines, courtyards and raised buildings retain their original
 footprints. The close level adds steps, trim, garden paths and shrubs.
+
+### Which house stands where
+
+`samples/atlanta-drive/metro/architecture/regions.js` lists 20 regions as circles in
+the map's coordinates. Each has a mix of house forms, a palette and a way of planting
+the front yard. Lots outside every circle fall back on their distance from Downtown.
+
+| Region | Most common houses |
+| --- | --- |
+| Inman Park, Grant Park | Queen Anne and gabled-ell cottages in painted boards, picket fences |
+| Virginia-Highland, East Atlanta, Decatur | Craftsman and brick bungalows |
+| Old Fourth Ward, Summerhill, Atlanta University | Shotgun houses and folk cottages, with modern infill between |
+| Druid Hills, Ansley Park | Tudor, Georgian and colonial brick |
+| Buckhead | Estates with a portico and a deep front lawn |
+| Sandy Springs, Dunwoody | Two-storey brick or siding with a front garage |
+| Doraville, Chamblee | Ranches and split-levels |
+| West Midtown | Rows of townhouses and flat-roofed modern houses |
+| Stone Mountain Village | Small-town cottages with metal roofs |
+
+A region's pull fades over a band of 260 to 900 m outside its circle, and the hash
+of the lot decides between regions that overlap, so a border has no visible line. A form
+is only drawn from those that fit the lot. Suburban lots grow sideways into empty
+ground, or take in a generic plot next door, before the choice is made
+(`metro/architecture/lots.js`). That is why there are fewer homes than plots.
+
+To add a form, draw it in `samples/shared/architecture/`, list it in `plans.json`
+and in `FORMS` of `layout.js`, and give it a share in `regions.js`. The architecture
+test compares both levels of detail and checks each region's leading forms.
+
+### Gas stations, drive-throughs and large stores
+
+`samples/public/atlanta/map/sites.json` places 154 roadside stores: 71 gas stations
+under three brands, 19 coffee houses, 19 burger stands, 16 pharmacies, 22 grocery
+strips and 7 discount stores. All the names are invented. Each row holds a plan, a
+brand, a position and a heading. Where a store stands comes from where that kind
+of business is mapped in OpenStreetMap, moved to the frontage of the nearest
+main road with room for the whole site.
+
+The tool that writes the file reads the current maps, so run it again whenever
+`metro.json.gz` or `city.json` changes. It takes a few seconds:
+
+```sh
+node tools/atlanta-metro/sites.mjs
+node test/atlanta-sites.mjs
+```
+
+A site must be clear of roads, sidewalks, water, parks, named buildings, landmarks and
+the other stores. Generic plots underneath are left out at load. `--dry` prints
+the counts without writing, `--explain` says why places were turned down, and
+`--import=<file>` replaces the mapped locations in `tools/atlanta-metro/pois.json`.
+
+The plans are in `samples/shared/street/stores/layouts.js`. The walls join the
+streamed building batches and the canopies, signs and fittings are street models with
+three levels of detail. The phone version leaves out the finest one. The paving,
+stalls, parked cars and driveways go through the map's own car parks and roads.
+Each site adds its outline to `map.pads`, so that terrain can be levelled under it,
+and takes the height of its lights and colliders from `ctx.groundAt`.
+
+### Materials and sources
 
 The sill and shutters use physical geometry. The glass shader draws the narrow
 window dividers after it computes room lighting. Each divider covers a
@@ -150,15 +209,16 @@ are original interpretations. No photos from those sources ship with the game.
 The bake places 25,099 supplemental lots alongside the projected street
 network, respecting mapped buildings, parks, water, railways, sidewalks,
 entrances and the Stone Mountain outcrop. At load time the district and sign
-checks leave 25,087 of those lots. The use of each building follows the street
+checks, the roadside stores and the wider suburban lots leave 24,180 of those lots. The use of each building follows the street
 class and nearby mapped uses. These added buildings have no real addresses.
 The desktop and phone versions use the same positions.
 
 The second placement pass adds 10,674 offices, apartments and shops along
-major roads and behind the first row, for 35,761 extra buildings in play.
+major roads and behind the first row, for 34,662 extra buildings in play
+once the roadside stores have cleared their sites.
 It uses the game's merge profiles to keep lots out of exit tapers. Only
 walls that survive the landmark and sign checks can receive shop windows.
-The street kit supplies 1,037 shopfronts. The 234 cars outside use the same
+The street kit supplies 1,034 shopfronts. The cars outside use the same
 vehicle models as curbside parking. Low shrubs behind the guardrails use
 the existing park vegetation. The compressed map extension is 604,422 bytes.
 
@@ -230,11 +290,13 @@ python3 -m venv ../atlanta-map
 python -m pip install osmium==4.4.0 networkx==3.7 shapely==2.2.0
 python tools/atlanta-metro/extract.py ../georgia.osm.pbf ../atlanta.ndjson
 python tools/atlanta-metro/bake.py ../atlanta.ndjson samples/public/atlanta/map/metro.json.gz
+node tools/atlanta-metro/sites.mjs
 npm run catalog
 node test/atlanta-metro.mjs
 node test/atlanta-architecture.mjs
 node test/atlanta-frontages.mjs
 node test/atlanta-spacing.mjs
+node test/atlanta-sites.mjs
 ```
 
 The extractor excludes private access ways, driveways and addresses. The bake

@@ -10,7 +10,8 @@
 //               line, tools/fit-roads.mjs walkWidths }],
 //     water / land / piers / parks (k: kind) / parking / plazas: [{ p: ring, hl?: holes }] (parking: a?: its aisles,
 //               polylines a row of bays lines either side of, tools/bake-map.mjs lotAisles,
-//               cars?: occupied stalls [x, z, forwardX, forwardZ] with a unit direction),
+//               cars?: occupied stalls [x, z, forwardX, forwardZ] with a unit direction, open?: true for no
+//               fence or hedge along the street),
 //     rail: [{ p, k, b?, e? }], trees / signals / lamps: [[x, z]],
 //     trees also accept [x, z, park kind] or [x, z, 'shrub', scale, yaw in radians],
 //     el?: [{ p: polyline, m? }] an elevated railway the game builds (one polyline per track; Props keeps trees and

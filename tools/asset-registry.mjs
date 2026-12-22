@@ -318,11 +318,11 @@ const map = await loadMapData(${B} + 'chicago/map/city.json');`,
     preview: { mode: 'card', result: 'map', label: 'Map data', note: 'OpenStreetMap, ODbL' },
   },
   {
-    id: 'atlanta-map', name: 'Atlanta map and metro routes', category: 'map', usedBy: ['atlanta-drive'], files: ['samples/public/atlanta/map/city.json', 'samples/public/atlanta/map/designs.json', 'samples/public/atlanta/map/metro.json.gz'],
+    id: 'atlanta-map', name: 'Atlanta map and metro routes', category: 'map', usedBy: ['atlanta-drive'], files: ['samples/public/atlanta/map/city.json', 'samples/public/atlanta/map/designs.json', 'samples/public/atlanta/map/metro.json.gz', 'samples/public/atlanta/map/sites.json'],
     credit: { file: 'samples/public/atlanta/CREDITS.md', row: '`map/city.json`', author: 'OpenStreetMap contributors', licence: 'ODbL 1.0 (attribution required: "© OpenStreetMap contributors")', source: 'OpenStreetMap (Overpass and Geofabrik Georgia), baked by tools/bake-map.mjs and tools/atlanta-metro/', url: 'https://www.openstreetmap.org/copyright' },
     tags: ['openstreetmap', 'osm', 'city', 'roads', 'buildings', 'atlanta', 'freeway', 'downtown connector'],
     facts: { area: 'Atlanta and connected neighborhoods, with outlying distances compressed for play', bakedWith: 'tools/bake-map.mjs --lat 33.7606 --lon -84.3905 --size 2800 --outer 9000 --bridge-ext 0,0 --keep-outlines 0.6' },
-    description: 'Atlanta Drive uses baked OpenStreetMap streets, footprints, and the Downtown Connector. The metro.json.gz extension connects city streets with Emory, Stone Mountain, Buford Highway, and Sandy Springs. designs.json beside it, written in this repository and keyed by the map\'s names and positions, gives 70 real buildings of Peachtree Street and the Fairlie-Poplar district their own design (era, wall and colour, windows, ground floor, top), read by BuildingBuilder style.designs (ENGINE.md "Building designs").',
+    description: 'Atlanta Drive uses baked OpenStreetMap streets, footprints, and the Downtown Connector. The metro.json.gz extension connects city streets with Emory, Stone Mountain, Buford Highway, and Sandy Springs. designs.json beside it, written in this repository and keyed by the map\'s names and positions, gives 70 real buildings of Peachtree Street and the Fairlie-Poplar district their own design (era, wall and colour, windows, ground floor, top), read by BuildingBuilder style.designs (ENGINE.md "Building designs"). sites.json, written by tools/atlanta-metro/sites.mjs, places the gas stations, drive-throughs and large stores.',
     snippet: `import { loadMapData } from '@vibe/engine/world';
 const map = await loadMapData(${B} + 'atlanta/map/city.json');`,
     preview: { mode: 'card', result: 'map', label: 'Map data', note: 'OpenStreetMap, ODbL' },
@@ -658,7 +658,7 @@ const { houses, halls } = JSON.parse(readFileSync(plans, 'utf8'));
 const atlantaArchitecture = [...houses, ...halls].map(({ id, name, w, d, description }) => ({
   id: 'atlanta-' + id, name, category: 'building',
   module: 'samples/shared/architecture/kit.js', export: 'makeAtlantaKit',
-  tags: ['atlanta architecture', 'atlanta', id, halls.some(h => h.id === id) ? 'emory campus' : 'druid hills house'],
+  tags: ['atlanta architecture', 'atlanta', id, halls.some(h => h.id === id) ? 'emory campus' : 'atlanta house'],
   // MapWorld calls the model on each lot. The snippet builds one in isolation.
   usedBy: ['atlanta-drive'], via: 'MapWorld',
   facts: { units: 'metres', footprint: w + ' × ' + d + ' m', axes: '+Y up, +Z facing the street', levels: 'shell and local detail' },
@@ -670,8 +670,37 @@ scene.add(building);`,
   preview: { result: 'building', az: 23, el: 13, zoom: 1.1, orbitFit: true },
 }));
 
+// The roadside stores: walls from the architecture kit, signs and fittings from the store kit, in one frame.
+const roadsideStores = [
+  ['fuel-lodestar', 'Lodestar gas station', 'fuel-6', 'lodestar', 'Six dispensers on three islands under a navy canopy with a teal light band, a price sign on two legs and a convenience store behind.', '46 × 39 m'],
+  ['fuel-amberway', 'Amberway gas station', 'fuel-4', 'amberway', 'Four dispensers on two islands under a black and amber canopy, a price sign and a small convenience store.', '36 × 39 m'],
+  ['fuel-trailhead', 'Trailhead gas station', 'fuel-4', 'trailhead', 'Four dispensers on two islands under a dark green and orange canopy, a price sign and a small convenience store.', '36 × 39 m'],
+  ['coffee-drive', 'Pine Kettle coffee house', 'coffee', '', 'Gabled drive-through coffee house in timber and dark green, with a patio, a menu board, a pick-up window and a clearance bar.', '40 × 33 m'],
+  ['burger-drive', 'Smashline burger drive-through', 'burger', '', 'Flat-roofed burger stand with an amber corner blade, a red eyebrow, a patio and a drive-through lane.', '40 × 35 m'],
+  ['pharmacy', 'Sagebrook pharmacy', 'pharmacy', '', 'Corner pharmacy with a square entrance tower, a brick base and a covered drive-up window.', '50 × 45 m'],
+  ['grocery', 'Sweetgum grocery strip', 'grocery', '', 'Grocery with a gabled brick entrance, produce stands and striped awnings, joined to an arcade of four small shops behind a car park.', '94 × 77 m'],
+  ['discount-store', 'Merriday discount store', 'bigbox', '', 'Wide discount store with a tall red entrance frame, red spheres along the walk, cart returns and a car park with five aisles.', '106 × 99 m'],
+].map(([id, name, plan, brand, description, footprint]) => ({
+  id: 'atlanta-' + id, name, category: 'building', module: 'samples/shared/street-pieces.js', export: 'roadside',
+  usedBy: ['atlanta-drive'], tags: ['roadside store', 'atlanta', 'commercial', 'car park', 'procedural', plan],
+  facts: { units: 'metres', footprint, axes: '+Y up, +Z to the road, origin on the back edge of the walk', levels: 'three additive layers and two for the walls', textures: 'generated in the browser' },
+  description: description + ' roadside() draws the signs, canopies and fittings, site() of the architecture kit the walls, and forecourt() stands in for the paving that the city lays.',
+  snippet: `import * as THREE from 'three';
+import { makeAtlantaKit } from '../shared/architecture/kit.js';
+import { makeStoreKit, roadside, forecourt } from '../shared/street-pieces.js';
+const walls = await makeAtlantaKit(renderer);
+const kit = makeStoreKit();
+kit.put('ground', 0, 0, 0, 0, b => forecourt(b, '${plan}'));
+kit.put('${plan}', 0, 0, 0, 0, b => roadside(b, '${plan}'${brand && `, '${brand}'`}));
+const store = new THREE.Group();
+store.add(walls.site('${plan}'), kit.build());
+scene.add(store);`,
+  preview: { result: 'store', az: 24, el: 15, zoom: 1.35, orbitFit: true },
+}));
+
 export const CODE_ENTRIES = [
   ...atlantaArchitecture,
+  ...roadsideStores,
   ...peachtree,
   ...Object.entries(VEH).map(vehicleEntry),
   {
