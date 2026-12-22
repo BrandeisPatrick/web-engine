@@ -110,7 +110,7 @@
     },
     "rootError": 10.408,
     "bytes": 104720,
-    "ms": 95
+    "ms": 92
    }
   },
   "tower-stepped": {
@@ -148,7 +148,7 @@
     },
     "rootError": 53.603,
     "bytes": 206772,
-    "ms": 107
+    "ms": 111
    }
   },
   "tower-twin": {
@@ -188,7 +188,7 @@
     },
     "rootError": 35.144,
     "bytes": 135936,
-    "ms": 73
+    "ms": 78
    },
    "dense": {
     "file": "tower-twin-dense.clod.glb",
@@ -201,7 +201,7 @@
     },
     "rootError": 30.288,
     "bytes": 519988,
-    "ms": 304
+    "ms": 312
    }
   },
   "tower-cylinder": {
@@ -239,7 +239,7 @@
     },
     "rootError": 61.157,
     "bytes": 113684,
-    "ms": 59
+    "ms": 60
    }
   },
   "capitol": {
@@ -277,7 +277,7 @@
     },
     "rootError": 11.749,
     "bytes": 282660,
-    "ms": 137
+    "ms": 134
    },
    "dense": {
     "file": "capitol-dense.clod.glb",
@@ -291,7 +291,7 @@
     },
     "rootError": 13.141,
     "bytes": 581172,
-    "ms": 529
+    "ms": 548
    }
   },
   "stadium": {
@@ -329,7 +329,7 @@
     },
     "rootError": 76,
     "bytes": 82600,
-    "ms": 35
+    "ms": 38
    }
   },
   "tower-copper": {
@@ -368,7 +368,7 @@
     },
     "rootError": 56.058,
     "bytes": 105520,
-    "ms": 43
+    "ms": 46
    }
   },
   "theatre": {
@@ -407,7 +407,7 @@
     },
     "rootError": 23.691,
     "bytes": 70728,
-    "ms": 37
+    "ms": 40
    }
   },
   "warehouse": {
@@ -590,7 +590,7 @@
     },
     "rootError": 31.462,
     "bytes": 107104,
-    "ms": 50
+    "ms": 55
    }
   },
   "wheel": {
@@ -663,6 +663,7 @@
    "skirt": -6,
    "clusters": {
     "file": "wheel.clod.glb",
+    "thin": 4,
     "levels": 6,
     "clusters": 41,
     "triangles": {
@@ -670,9 +671,9 @@
      "all": 4720,
      "roots": 72
     },
-    "rootError": 1.008,
+    "rootError": 4.033,
     "bytes": 58480,
-    "ms": 32
+    "ms": 34
    }
   },
   "tower-squares": {
@@ -745,6 +746,7 @@
    "skirt": -6,
    "clusters": {
     "file": "tower-squares.clod.glb",
+    "thin": 2.5,
     "levels": 5,
     "clusters": 28,
     "triangles": {
@@ -752,9 +754,9 @@
      "all": 3424,
      "roots": 106
     },
-    "rootError": 9.971,
-    "bytes": 39924,
-    "ms": 22
+    "rootError": 24.928,
+    "bytes": 39928,
+    "ms": 25
    }
   },
   "tower-arches": {
@@ -827,6 +829,7 @@
    "skirt": -6,
    "clusters": {
     "file": "tower-arches.clod.glb",
+    "thin": 2.5,
     "levels": 5,
     "clusters": 31,
     "triangles": {
@@ -834,9 +837,9 @@
      "all": 3614,
      "roots": 113
     },
-    "rootError": 36.918,
+    "rootError": 92.296,
     "bytes": 40504,
-    "ms": 23
+    "ms": 26
    }
   },
   "wedge": {
@@ -919,7 +922,7 @@
     },
     "rootError": 13.195,
     "bytes": 42716,
-    "ms": 14
+    "ms": 15
    }
   }
  },

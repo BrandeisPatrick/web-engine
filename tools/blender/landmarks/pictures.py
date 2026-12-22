@@ -2,7 +2,7 @@
 
 contact_sheet(levels, stats, out)  contact_sheet.png: each landmark alone at its three levels side by side, a 100 m
                                    scale bar (10 m black and white steps) in front, labels with the triangles
-skyline(levels, out)               skyline.png: at eye height (1.7 m) where the city's PICTURES say, the six at their
+skyline(levels, out)               skyline.png: at eye height (1.7 m) where the city's PICTURES say, the landmarks at their
                                    origins (near level) and every other baked building as a plain grey block
 lineup(levels, stats, out)         lineup.png: the near levels side by side on one ground, in an orthographic view from
                                    the south, a 100 m scale bar in front: their heights and widths to one scale

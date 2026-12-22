@@ -1,6 +1,11 @@
 # Changelog
 
 ## Unreleased
+- Atlanta has eight more landmark buildings: the copper-roofed tower in Midtown, the striped theatre with
+  the onion dome on Peachtree, the brick mail-order warehouse on Ponce de Leon Avenue, the observation wheel by
+  the park, the wedge-shaped block of 1897, the white museum and the pair of crowned towers in Sandy Springs. They
+  are first models for a detailing pass. `landmarks.json` can give a landmark a `site` (the ring it claims and what
+  the car hits), for buildings the map has no record of, and a `skirt`, how far its walls run below the ground.
 - On touchscreens Atlanta places MAP beside the minimap and wraps long street names. Short
   screens use the minimap's compass and leave room between the accelerator and reset buttons.
 - City start cards keep the time selector outside the car choices. On narrow phones all four

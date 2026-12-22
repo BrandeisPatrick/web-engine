@@ -32,7 +32,9 @@
 //     --manifest    a landmark set (landmarks.json): every landmark's near level, its `clusters` entry written (file,
 //                   levels, clusters, triangles, root error, bytes, build ms); `--dense=id:N,...` those landmarks also
 //                   as <id>-dense.clod.glb, tessellated N times first, in `dense`; a landmark with a `detail` node (a
-//                   modelled fourth level: Atlanta's twin tower) has its dense file built from that, untessellated.
+//                   modelled fourth level: Atlanta's twin tower) has its dense file built from that, untessellated;
+//                   `--thin=id:K,...` those landmarks' errors times K, so they keep their detail K times further off (a
+//                   wheel's spokes, an open crown: the simplifier weighs a rod by its width and drops it whole)
 //                   A Blender bake of the set rewrites
 //                   landmarks.json without these entries (the game then draws the three levels): run it again after
 //                   one (`npm run landmarks:clusters` for Atlanta)
@@ -190,9 +192,10 @@ function mergeSpheres(list) {
 /**
  * Build the hierarchy of a mesh from levelMesh (wedges and triangles; changed in place: new wedges are appended).
  * Returns { mesh, tris: { w (wedge triples), v (welded triples) }, P (welded positions), posOf (welded -> position id),
- * groups: [{ sphere, error, level }], clusters: [{ tris, sphere, prod, cons, level }], levels, ms }.
+ * groups: [{ sphere, error, level }], clusters: [{ tris, sphere, prod, cons, level }], levels, ms }. `thin` multiplies
+ * the simplifier's errors (--thin).
  */
-export function buildClusterLOD(mesh) {
+export function buildClusterLOD(mesh, { thin = 1 } = {}) {
   const t0 = performance.now(), m = mesh;
   // appearance class of a wedge: its material, and the uv of a one-cell face (all corners one uv: a colour of the plain tile)
   const cell = new Map();
@@ -254,7 +257,7 @@ export function buildClusterLOD(mesh) {
       progress = true;
       const kids = group.map((c) => lodSphere(clusters[c]));
       const g = groups.length;
-      groups.push({ sphere: mergeSpheres(kids), error: Math.max(err, ...kids.map((k) => k[4])), level: level + 1 });
+      groups.push({ sphere: mergeSpheres(kids), error: Math.max(err * thin, ...kids.map((k) => k[4])), level: level + 1 });
       for (const c of group) clusters[c].cons = g;
       const made = [];
       for (let i = 0; i < out.length; i += 3) made.push(transfer(lp[out[i]], lp[out[i + 1]], lp[out[i + 2]], tris));
@@ -448,9 +451,9 @@ export function stats(h) {
 }
 
 /** Read `file`, build the hierarchy of `node`, write the .clod.glb; resolves the stats with the bytes and the ms. */
-export async function clusterFile(file, { node, out, tessellate: tess = 0 } = {}) {
+export async function clusterFile(file, { node, out, tessellate: tess = 0, thin = 1 } = {}) {
   const t0 = performance.now(), glb = await readGlb(fs.readFileSync(file)), name = node || path.basename(file, '.glb');
-  const mesh = tessellate(levelMesh(glb, name), tess), h = buildClusterLOD(mesh), s = stats(h);
+  const mesh = tessellate(levelMesh(glb, name), tess), h = buildClusterLOD(mesh, { thin }), s = stats(h);
   const bytes = writeClusterGlb(glb.json, name, packClusterLOD(h), { extras: mesh.extras, lod: { levels: h.levels, triangles: s.triangles, rootError: s.rootError } });
   const dest = out || file.replace(/\.glb$/, '.clod.glb');
   fs.writeFileSync(dest, bytes);
@@ -465,16 +468,18 @@ if (isMain(import.meta.url)) {
     tessellate: { type: 'number', def: 0, help: 'split every triangle into four this many times first (Phong-smoothed)' },
     manifest: { type: 'string', help: 'a landmarks.json: build every landmark of it and write its `clusters` entry' },
     dense: { type: 'string', help: 'with --manifest: id:N,... also <id>-dense.clod.glb, tessellated N times, in `dense`' },
+    thin: { type: 'string', help: 'with --manifest: id:K,... errors times K: thin members kept K times further off' },
   });
-  if (help || (!files.length && !opts.manifest)) { console.log('usage: node tools/cluster-lod.mjs <file.glb ...> [--node=name] [--out=file] [--tessellate=N] [--manifest=landmarks.json [--dense=id:N,...]]'); process.exit(help ? 0 : 1); }
+  if (help || (!files.length && !opts.manifest)) { console.log('usage: node tools/cluster-lod.mjs <file.glb ...> [--node=name] [--out=file] [--tessellate=N] [--manifest=landmarks.json [--dense=id:N,...] [--thin=id:K,...]]'); process.exit(help ? 0 : 1); }
   const row = (r) => console.log(`${r.file}: ${r.levels.length} levels, ${r.clusters} clusters, ${r.groups} groups, triangles ${r.triangles.finest} finest / ${r.triangles.roots} at the roots (error ${r.rootError} m) / ${r.triangles.all} in all, ${(r.bytes / 1024).toFixed(1)} KiB, ${r.ms} ms\n  per level: ${r.levels.map((l, i) => `${i}: ${l.clusters} cl ${l.triangles} tri ${l.error} m`).join(', ')}`);
   if (opts.manifest) { // every landmark's near level; its detail level, or for the --dense ones the near level tessellated, as <id>-dense
     const man = JSON.parse(fs.readFileSync(opts.manifest, 'utf8')), dir = path.dirname(opts.manifest);
-    const dense = Object.fromEntries((opts.dense || '').split(',').filter(Boolean).map((d) => d.split(':')).map(([id, n]) => [id, +n]));
+    const table = (s) => Object.fromEntries((s || '').split(',').filter(Boolean).map((d) => d.split(':')).map(([id, n]) => [id, +n]));
+    const dense = table(opts.dense), thins = table(opts.thin);
     for (const [id, L] of Object.entries(man.landmarks)) for (const [key, tess, suffix, node] of [['clusters', 0, '', L.nodes ? L.nodes.near : id],
       ...(L.detail ? [['dense', 0, '-dense', L.detail]] : dense[id] ? [['dense', dense[id], '-dense', L.nodes ? L.nodes.near : id]] : [])]) {
-      const r = await clusterFile(path.join(dir, L.file), { node, tessellate: tess, out: path.join(dir, `${id}${suffix}.clod.glb`) });
-      L[key] = { file: r.file, ...(tess && { tessellate: tess }), levels: r.levels.length, clusters: r.clusters, triangles: r.triangles, rootError: r.rootError, bytes: r.bytes, ms: r.ms };
+      const r = await clusterFile(path.join(dir, L.file), { node, tessellate: tess, thin: thins[id], out: path.join(dir, `${id}${suffix}.clod.glb`) });
+      L[key] = { file: r.file, ...(tess && { tessellate: tess }), ...(thins[id] && { thin: thins[id] }), levels: r.levels.length, clusters: r.clusters, triangles: r.triangles, rootError: r.rootError, bytes: r.bytes, ms: r.ms };
       row(r);
     }
     fs.writeFileSync(opts.manifest, `${JSON.stringify(man, null, 1)}\n`);

@@ -800,7 +800,7 @@ LANDMARKS = {
     'museum': dict(replaces=['High Museum of Art', 'Hill Auditorium', 'Wieland Pavilion', 'Anne Cox Chambers Wing'], height=22.6,
                    kind='large', build=museum, skirt=DEEP, origin_is='between the building of 1983 and the pavilions of 2005'),
 }
-PICTURES = {'theatre': (0.25, -0.97), 'warehouse': (-0.35, 0.94), 'wheel': (-0.85, 0.53), 'wedge': (0.62, 0.78), 'museum': (0.97, -0.25)}
+PICTURES = {'theatre': (0.25, -0.97), 'warehouse': (-0.35, 0.94), 'wheel': (-0.85, 0.53), 'wedge': (0.95, -0.1), 'museum': (0.95, 0.25)}
 
 
 def _wheel_site():
