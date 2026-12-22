@@ -375,6 +375,7 @@ function* trim(B, runs, own, K, due) {
   }
   for (let k = 0; k < w; k++) I[k] = map[I[k]];
   B.n = B.cap = nv;
+  for (const a of [cls, key, quad, cut0, box, start, top, cell, fill, stamp, drop, map]) releaseArray(a); // a road tile's worth, every few seconds on a freeway
   return trimmed;
 }
 

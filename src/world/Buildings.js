@@ -967,7 +967,12 @@ export class GeoBuf {
 /** A cell's relief triangles worth a draw: only where the cell draws its near walls or windows anyway, or has a deck. */
 const relN = (c) => (c.near.n || c.wins.n || c.deck ? c.rel.n : 0);
 export class RelBuf extends GeoBuf {
-  _alloc(vc, ic) { const o = this.rl; super._alloc(vc, ic); this.rl = new Int16Array(vc * 4); if (o) this.rl.set(o.subarray(0, Math.min(o.length, vc * 4))); }
+  _alloc(vc, ic) {
+    const o = this.rl; super._alloc(vc, ic);
+    if (o?.length === vc * 4) return;
+    this.rl = new Int16Array(vc * 4);
+    if (o) { this.rl.set(o.subarray(0, Math.min(o.length, vc * 4))); if (tileScratch.has(this)) releaseArray(o); }
+  }
   v(x, y, z, nx, ny, nz, fu, fv, info, tint) {
     const i = super.v(x, y, z, nx, ny, nz, fu, fv, info, tint), R = this.rf, L = this.rl;
     if (R && R.fd > 0) {
@@ -980,7 +985,7 @@ export class RelBuf extends GeoBuf {
   }
   geometry() {
     const g = super.geometry();
-    if (g) g.setAttribute('aRl', new THREE.BufferAttribute(this.rl.slice(0, this.n * 4), 4, false));
+    if (g) g.setAttribute('aRl', new THREE.BufferAttribute(!tileScratch.has(this) && this.rl.length === this.n * 4 ? this.rl : this.rl.slice(0, this.n * 4), 4, false));
     return g;
   }
   /**
@@ -3006,8 +3011,10 @@ function takeGeoBuf(cap) {
   b.n = 0; b.ni = 0; b.wall = null; b.occ = null; b.hasSk = false;
   return b;
 }
+/** A streamed cell's relief buffer: scratch (its outgrown arrays go back at once), never pooled. */
+function takeRelBuf(cap) { const b = new RelBuf(cap); tileScratch.add(b); return b; }
 function freeScratch(b) {
-  for (const k of ['pos', 'nor', 'fuv', 'info', 'tint', 'wu', 'gy', 'sk', 'idx']) releaseArray(b[k]);
+  for (const k of ['pos', 'nor', 'fuv', 'info', 'tint', 'wu', 'gy', 'sk', 'idx', 'rl']) releaseArray(b[k]);
 }
 function releaseGeoBuf(b) {
   if (!tileScratch.has(b)) return;
@@ -3060,7 +3067,7 @@ export class TileBuildingBuilder extends BuildingBuilder {
     let c = this.tileCells.get(key);
     if (!c) {
       const [cx, cz] = this.cellCentre(key), m = this.mode;
-      c = { key, cx, cz, near: m === 'low' ? new NullBuf() : takeGeoBuf(2048), far: m === 'near' ? new NullBuf() : takeGeoBuf(1024), wins: m === 'low' ? new NullBuf() : new WinBuf(), rel: m === 'low' ? new NullBuf() : new RelBuf(512), kit: m !== 'low' && this.kit ? new KitPlan() : null };
+      c = { key, cx, cz, near: m === 'low' ? new NullBuf() : takeGeoBuf(2048), far: m === 'near' ? new NullBuf() : takeGeoBuf(1024), wins: m === 'low' ? new NullBuf() : new WinBuf(), rel: m === 'low' ? new NullBuf() : takeRelBuf(512), kit: m !== 'low' && this.kit ? new KitPlan() : null };
       this.tileCells.set(key, c);
     }
     return c;
@@ -3090,7 +3097,7 @@ export class TileBuildingBuilder extends BuildingBuilder {
         yield;
       }
       if (e.far || e.near || c.keep) out.cells.push(e); // keep: a cell whose near level has only massing (no far shells)
-      releaseGeoBuf(c.far); releaseGeoBuf(c.near);
+      releaseGeoBuf(c.far); releaseGeoBuf(c.near); if (tileScratch.has(c.rel)) freeScratch(c.rel);
     }
     this.tileCells.clear();
     return out;

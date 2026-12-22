@@ -603,13 +603,45 @@ export class Traffic {
     const H = this.hd, pre = this._pre = new Map(), want = [];
     TYPES.forEach((T, ti) => { if (this._ringOk[ti]) want.push([T.name, 'hd', this._cap[ti][0]], [T.name, 'mid', this._cap[ti][1]]); });
     if (this._pk) for (const nm of new Set(this._pk.names)) if (VEHICLE_HD_TYPES.includes(nm)) want.push([nm, 'hd', H.count], [nm, 'mid', H.midCount]);
-    lateJob(() => { for (const [nm, lod, cap] of want) if (cap && !pre.has(`${nm}:${lod}`)) pre.set(`${nm}:${lod}`, makeVehicleGeometry(nm, { lod })); });
+    lateJob(() => {
+      for (const [nm, lod, cap] of want) if (cap && !pre.has(`${nm}:${lod}`)) pre.set(`${nm}:${lod}`, makeVehicleGeometry(nm, { lod }));
+      if (H.releaseCpu) this._sendGeometry(pre.values());
+    });
     const ti = this._ringOk.findIndex(Boolean), name = ti < 0 ? null : TYPES[ti].name;
     if (!name) return;
     const had = this._geos.has(`${name}:hd`);
     this._warm = [this._hdMesh(name, 'hd', 1, [this.materialHD, this.glassHD], 'traffic-warm-hd', true, true)];
     if (this._pk) this._warm.push(this._hdMesh(name, 'hd', 1, [this.parkedMatHD, this.parkedGlassHD], 'parked-warm-hd', false, false));
     if (!had) this._geos.delete(`${name}:hd`); // (still a lazy build when a car of this type first comes near)
+  }
+
+  /**
+   * Shared ring geometries sent to the GPU by the next frame drawn (the warm-up's), so that their arrays leave the heap
+   * then (render/Memory.js; Atlanta's fleet: 29 MB) and no car's first ring uploads in play: each in a mesh that draws no
+   * triangle, taken out once its arrays are gone (_sent). The mesh's geometry is a view of the shared one, disposed
+   * of with the traffic only: that frees the shared buffers.
+   */
+  _sendGeometry(geos) {
+    const mat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+    this._sending = []; this._views = [];
+    for (const g of geos) {
+      if (g.userData.cpuReleased) continue;
+      if (!g.boundingBox) g.computeBoundingBox();
+      if (!g.boundingSphere) g.computeBoundingSphere();
+      const view = new THREE.BufferGeometry();
+      view.index = g.index; for (const k in g.attributes) view.attributes[k] = g.attributes[k];
+      view.boundingBox = g.boundingBox; view.boundingSphere = g.boundingSphere; view.userData = g.userData; view.setDrawRange(0, 0);
+      const m = new THREE.Mesh(view, mat);
+      m.name = 'traffic-send'; m.frustumCulled = false; m.matrixAutoUpdate = false;
+      this.group.add(m); this._sending.push(m); this._views.push(view);
+      releaseStaticGeometry(m);
+    }
+  }
+
+  _sent() {
+    const left = this._sending.filter((m) => m.geometry.index.array.length);
+    for (const m of this._sending) if (!left.includes(m)) this.group.remove(m);
+    if (!left.length) { this._sending[0]?.material.dispose(); this._sending = null; } else this._sending = left;
   }
 
   /**
@@ -625,14 +657,22 @@ export class Traffic {
     if (K) { K.prev.set(K.sel); K.sel.fill(0); }
     const reach = Math.max(H.radius * 1.15, H.midRadius * 1.1);
     let n = 0;
-    const nq = N + (K ? K.P.ids.length : 0);
-    for (let k = 0; k < nq; k++) { // candidates within reach: moving cars, then parked
-      let x, y, z, r;
-      if (k < N) { if (!A[k] || !this._ringOk[V[k].type]) continue; const q = k * 6; x = P[q]; y = P[q + 1] + V[k].Hc * 0.5; z = P[q + 2]; r = V[k].L * 0.5 + 0.6; }
-      else { const Q = K.P, j = k - N; if (!K.ok[Q.type[j]]) continue; x = Q.x[j]; y = Q.y[j] + 0.8; z = Q.z[j]; r = 3; }
+    const cand = (k, x, y, z, r) => {
       const d = Math.hypot(x - cam.x, y - cam.y, z - cam.z);
-      if (d > reach) continue;
+      if (d > reach) return;
       C.id[n] = k; C.d[n] = d; C.key[n] = !view || inPlanes(FP, 24, x, y, z, r) ? d : d * H.behind; n++;
+    };
+    // candidates within reach: moving cars, then parked. The far ones by their numbers alone: a call for each of a
+    // map's 20,000 parked cars made 30 MB of garbage a second
+    const x0 = cam.x - reach, x1 = cam.x + reach, z0 = cam.z - reach, z1 = cam.z + reach;
+    for (let k = 0; k < N; k++) {
+      const q = k * 6;
+      if (!A[k] || P[q] < x0 || P[q] > x1 || P[q + 2] < z0 || P[q + 2] > z1 || !this._ringOk[V[k].type]) continue;
+      cand(k, P[q], P[q + 1] + V[k].Hc * 0.5, P[q + 2], V[k].L * 0.5 + 0.6);
+    }
+    if (K) {
+      const Q = K.P, X = Q.x, Z = Q.z;
+      for (let j = 0, m = Q.ids.length; j < m; j++) if (X[j] >= x0 && X[j] <= x1 && Z[j] >= z0 && Z[j] <= z1 && K.ok[Q.type[j]]) cand(N + j, X[j], Q.y[j] + 0.8, Z[j], 3);
     }
     const ord = C.ord, sk = C.sk;
     for (let id = 1; id <= 2; id++) {
@@ -929,6 +969,7 @@ export class Traffic {
     const V = this._sim.vehicles, P = this.pp, act = this.act, TN = this._tierN, TI = this._tierIdx;
     TN.fill(0);
     this._builds = 0;
+    if (this._sending) this._sent();
     // frustum planes as flat arrays (0: near cascade, 24: view, 48: far cascade): inlined sphere tests
     const FP = this._fp || (this._fp = new Float64Array(72));
     if (fN) loadPlanes(fN, FP, 0);
@@ -1058,6 +1099,7 @@ export class Traffic {
     for (const m of this.meshes) if (m) { m.geometry.dispose(); m.dispose && m.dispose(); }
     const extra = [...(this.hdMeshes || []), ...(this.midMeshes || []), ...(this._warm || []), ...(this._proxies ? this._proxies.values() : []), ...(this._pk ? [...this._pk.hd.values(), ...this._pk.mid.values()] : [])];
     for (const m of extra) if (m) { m.geometry.dispose(); m.dispose && m.dispose(); }
+    for (const v of this._views || []) v.dispose();
     if (this._pk) { const P = this._pk.P; for (let i = 0; i < this._pk.sel.length; i++) if (this._pk.sel[i] && P.st[i] >= 0) P.mesh.setVisibleAt(P.ids[i], true); }
     for (const m of [this.materialHD, this.glassHD, this.parkedMatHD, this.parkedGlassHD, this.proxyMat]) if (m) m.dispose();
     if (this.contact) { this.contact.geometry.dispose(); this.contact.material.dispose(); }

@@ -19,9 +19,16 @@
 //
 //   const bm = new CulledBatchedMesh(maxInstances, maxVertices, maxIndices, material);   // sortObjects off already
 //   bm.addInstance(bm.addGeometry(geo)); ...                                             // as THREE.BatchedMesh
+//   bm.settle((id) => [near, mid, far]);   // nothing moves again: 64 to 100 bytes an instance off the JS heap
 import * as THREE from 'three';
 
 const _m = new THREE.Matrix4(), _s = new THREE.Sphere(), _frustum = new THREE.Frustum();
+// three r180 asks a batch for `colorTexture`, which it never sets (the field is _colorsTexture), so a batch without colours
+// looked changed at every draw and its program was looked up again: a parameter object and a long key, 100 times a frame
+// in Atlanta (80 of them road tiles), a gigabyte of garbage a minute
+if (!('colorTexture' in THREE.BatchedMesh.prototype)) Object.defineProperty(THREE.BatchedMesh.prototype, 'colorTexture', { configurable: true, get() { return this._colorsTexture; } });
+
+const _none = new Int32Array(0);
 const MAX_LISTS = 16; // cameras remembered (view, cascades, probes); past that the lists start over
 
 export class CulledBatchedMesh extends THREE.BatchedMesh {
@@ -35,6 +42,7 @@ export class CulledBatchedMesh extends THREE.BatchedMesh {
     super(maxInstanceCount, maxVertexCount, maxIndexCount, material);
     this.sortObjects = false;
     this._sizeArrays(maxInstanceCount);
+    this._settled = false;
     this._on = new Int32Array(0); this._vis = this._on; this._onN = 0; this._onVer = 0; this._geoVer = 0;
     /** For a subclass: (ids, n, camera) => n reorders (or drops) a pass's draws in place; _cap[id] caps an instance's index count (bump _geoVer on a change). */
     this._arrange = null; /** @type {Int32Array|null} */ this._cap = null;
@@ -59,10 +67,48 @@ export class CulledBatchedMesh extends THREE.BatchedMesh {
 
   addInstance(geometryId) { const id = super.addInstance(geometryId); this._stale[id] = 1; this._geoVer++; return id; }
 
-  setMatrixAt(id, matrix) { super.setMatrixAt(id, matrix); this._stale[id] = 1; return this; }
+  setMatrixAt(id, matrix) {
+    if (this._settled) throw new Error(`${this.name || 'CulledBatchedMesh'}: setMatrixAt after settle()`);
+    super.setMatrixAt(id, matrix); this._stale[id] = 1; return this;
+  }
+
+  setColorAt(id, color) {
+    if (this._settled) throw new Error(`${this.name || 'CulledBatchedMesh'}: setColorAt after settle()`);
+    return super.setColorAt(id, color);
+  }
+
+  /**
+   * The instances stand where they are, in their colours, from now on (they still show, hide and change level): their
+   * culling spheres are worked out here, each round every geometry the instance may take, and the matrices and colours
+   * leave the JS heap at their upload (the GPU keeps its copy; Atlanta's desktop: 32 MB). Call it once, before the
+   * first draw; setMatrixAt and setColorAt throw afterwards, and getMatrixAt has nothing to read once uploaded.
+   * @param {(id: number) => number[]} [levels]  the geometry ids instance id may take (-1: none); the same array for
+   *   every instance of a kind. Default: the geometry it has
+   * @param {CulledBatchedMesh} [twin]  a batch drawing the same instances from this one's textures and spheres
+   */
+  settle(levels, twin) {
+    if (this._settled) return;
+    const info = this._instanceInfo, S = new Float32Array(this._sph.length), round = new Map(), own = [];
+    for (let id = 0; id < info.length; id++) {
+      if (!info[id].active) continue;
+      const g = info[id].geometryIndex, L = levels ? levels(id) : (own[g] ||= [g]);
+      let s = round.get(L);
+      if (!s) { // (round all of them, in the instance's own frame)
+        round.set(L, s = new THREE.Sphere().makeEmpty());
+        for (const v of L) if (v >= 0) s.union(this.getBoundingSphereAt(v, _s));
+      }
+      this.getMatrixAt(id, _m); _s.copy(s).applyMatrix4(_m);
+      S[id * 4] = _s.center.x; S[id * 4 + 1] = _s.center.y; S[id * 4 + 2] = _s.center.z; S[id * 4 + 3] = _s.radius + 0.002; // (32-bit positions: to 1 mm at 10 km)
+    }
+    this._sph = S; this._stale.fill(0); this._settled = true;
+    if (twin) { twin._sph = S; twin._stale = this._stale; twin._settled = true; }
+    // three's own draw list, as long as the instances held, is not drawn from here (a list per camera is)
+    for (const b of twin ? [this, twin] : [this]) { b._ownIndirect.image.data = new Uint32Array(0); if (!b._lists.size) b._multiDrawStarts = b._multiDrawCounts = _none; }
+    for (const t of [this._matricesTexture, this._colorsTexture]) if (t) t.onUpdate = () => { t.image.data = new Float32Array(0); t.onUpdate = null; };
+  }
 
   setGeometryIdAt(id, geometryId) {
-    if (this._instanceInfo[id] && this._instanceInfo[id].geometryIndex !== geometryId) { this._stale[id] = 1; this._geoVer++; }
+    if (this._instanceInfo[id] && this._instanceInfo[id].geometryIndex !== geometryId) { if (!this._settled) this._stale[id] = 1; this._geoVer++; }
     return super.setGeometryIdAt(id, geometryId);
   }
 
@@ -81,10 +127,11 @@ export class CulledBatchedMesh extends THREE.BatchedMesh {
   /** The instances on, in id order (after a visibility change, an add or a delete). */
   _collect() {
     const info = this._instanceInfo;
-    if (this._on.length < info.length) this._on = new Int32Array(info.length);
-    const on = this._on;
-    let n = 0;
-    for (let i = 0; i < info.length; i++) if (info[i].visible && info[i].active) on[n++] = i;
+    let on = this._on, n = 0;
+    for (let i = 0; i < info.length; i++) if (info[i].visible && info[i].active) {
+      if (n === on.length) { on = new Int32Array(Math.min(info.length, Math.max(256, 2 * n))); on.set(this._on); this._on = on; } // (as long as the most ever on: a map's 200 k pieces, a few thousand near)
+      on[n++] = i;
+    }
     this._onN = n; this._onVer++;
     this._visibilityChanged = false;
   }
@@ -102,6 +149,7 @@ export class CulledBatchedMesh extends THREE.BatchedMesh {
 
   onBeforeRender(renderer, scene, camera, geometry, material, group) {
     if (this.sortObjects || camera.isArrayCamera) {
+      if (this._settled) throw new Error(`${this.name || 'CulledBatchedMesh'}: sorted or drawn for an ArrayCamera after settle()`);
       this._dropLists(); this._indirectTexture = this._ownIndirect;
       return super.onBeforeRender(renderer, scene, camera, geometry, material, group);
     }
@@ -110,13 +158,10 @@ export class CulledBatchedMesh extends THREE.BatchedMesh {
     let L = this._lists.get(key);
     if (!L) {
       if (this._lists.size >= MAX_LISTS) this._dropLists();
-      const max = this._maxInstanceCount;
-      L = { tex: null, starts: new Int32Array(max), counts: new Int32Array(max), n: -1, onVer: -1, geoVer: -1 };
+      L = { tex: null, starts: _none, counts: _none, n: -1, onVer: -1, geoVer: -1 };
       this._lists.set(key, L);
     }
     const on = this._on, onN = this._onN;
-    this._fit(L, onN);
-    const ids = L.tex.image.data;
     let n = 0, changed = false;
     if (cull || this._arrange) {
       const vis = this._vis.length >= onN ? this._vis : (this._vis = new Int32Array(this._on.length));
@@ -141,14 +186,18 @@ export class CulledBatchedMesh extends THREE.BatchedMesh {
       } else { vis.set(on.subarray(0, onN)); n = onN; }
       if (this._arrange) n = this._arrange(vis, n, camera);
       if (n !== L.n) changed = true;
+      this._fit(L, n);
+      const ids = L.tex.image.data;
       for (let k = 0; k < n; k++) if (ids[k] !== vis[k]) { ids[k] = vis[k]; changed = true; }
     } else if (L.onVer !== this._onVer) {
-      ids.set(on.subarray(0, onN)); n = onN; changed = true;
+      this._fit(L, onN);
+      L.tex.image.data.set(on.subarray(0, onN)); n = onN; changed = true;
     } else n = L.n;
     L.onVer = this._onVer;
     if (changed) L.tex.needsUpdate = true;
     if (changed || L.geoVer !== this._geoVer) {
-      const index = geometry.getIndex(), bpe = index === null ? 1 : index.array.BYTES_PER_ELEMENT, info = this._instanceInfo, G = this._geometryInfo, cap = this._cap;
+      if (L.starts.length < n) { const room = Math.min(this._maxInstanceCount, Math.max(256, 2 ** Math.ceil(Math.log2(n)))); L.starts = new Int32Array(room); L.counts = new Int32Array(room); }
+      const ids = L.tex.image.data, index = geometry.getIndex(), bpe = index === null ? 1 : index.array.BYTES_PER_ELEMENT, info = this._instanceInfo, G = this._geometryInfo, cap = this._cap;
       for (let k = 0; k < n; k++) { const id = ids[k], g = G[info[id].geometryIndex]; L.starts[k] = g.start * bpe; L.counts[k] = cap && cap[id] < g.count ? cap[id] : g.count; }
       L.geoVer = this._geoVer;
     }

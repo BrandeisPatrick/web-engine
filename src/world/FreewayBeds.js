@@ -32,6 +32,7 @@ import { MedianFloor } from './MedianFloor.js';
 import { planSteps, stepBoxes } from './FreewaySteps.js';
 import { rampFences } from './FreewayFurniture.js';
 import { clamp, pointInRing } from './geom.js';
+import { DRAW_LATE } from './drawOrder.js';
 
 const FAR = 14; // m the distance fields reach
 const hash = (a, b, k) => { let h = Math.imul(a | 0, 374761393) + Math.imul(b | 0, 668265263) + Math.imul(k | 0, 1442695041) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
@@ -919,7 +920,7 @@ export class FreewayBeds {
   mesh(material) {
     const g = this.geometry(); if (!g.index.count) return null;
     g.computeBoundingSphere();
-    const m = new THREE.Mesh(g, material); m.name = 'freeway-beds'; m.receiveShadow = true; m.castShadow = false; m.matrixAutoUpdate = false;
+    const m = new THREE.Mesh(g, material); m.name = 'freeway-beds'; m.renderOrder = DRAW_LATE.road; m.receiveShadow = true; m.castShadow = false; m.matrixAutoUpdate = false;
     this.stats.tris = g.index.count / 3;
     return m;
   }

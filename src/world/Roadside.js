@@ -1055,6 +1055,15 @@ export class Roadside {
     return this.group;
   }
 
+  /** MapWorld.trimMemory: the pieces stand where they are: their matrices and colours leave the heap at their upload (CulledBatch.js settle). */
+  trim() {
+    if (!this.mesh) return;
+    const at = new Int32Array(this.ids.length);
+    this.ids.forEach((id, i) => { at[id] = i; });
+    this.mesh.settle((id) => this.gid[at[id]], this.shade);
+    if (this.signs) this.signs.settle();
+  }
+
   /** Per frame: the level of each piece (every 0.25 s or 4 m of camera travel) and the night glow. */
   update(dt, cam, darkness = 0) {
     if (!this.mesh) return;

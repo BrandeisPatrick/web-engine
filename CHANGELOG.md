@@ -29,17 +29,28 @@
 - The road surface on hills takes about half the triangles: a road's ribbon leaves out the rows on an even grade and has
   points across only where the ground bends (`RoadNetwork.ribbon`), and car parks and plazas are laid in blocks where
   the ground is even (`DrapeFlat.js`); within 2 cm of what every row and cell gave, without gaps.
+- The ground and the roads are drawn after what stands on them (`world/drawOrder.js`), in every city: Atlanta at 3440x1440
+  takes 1.5 ms a frame less. The sky's cloud map is marched in half as many columns a frame, faster while a clock runs.
+- three.js r180 looked up the shader program of every batch without colours again at each draw (it reads `colorTexture`, a
+  field no batch has): 108 look-ups a frame in Atlanta, now 9. That and the search for the parked cars near the camera made
+  half of the garbage of a drive (3 of 6 GB a minute). `CulledBatch.js` gives batches the field; `Traffic` rules far cars out first.
+- The temporary arrays of a streamed road tile, building cell and kit plan go back when the tile is built, not at the next
+  collection.
+- `CulledBatchedMesh.settle()`: a batch whose instances never move again keeps their matrices and colours on the GPU only,
+  and every batch's draw lists are as long as what is drawn. Used for street furniture, the freeway kit and road pieces.
+- The nearby cars' shapes go to the GPU while the game loads (`Traffic`), not when a car of that type first comes near,
+  and leave the JS heap then; so do the landmarks' vertices.
 - `loadWallKit(base, { half })`: the wall kit's largest pictures at half size; the city kit asks for them on phones.
 - Map files can be packed (`packMap` / `unpackMap`, `tools/pack-map.mjs`): number tables and road points by column, as
   steps; Atlanta's metro map is 40 % smaller to download with the same content.
-- Atlanta's map is held packed. In play the desktop heap is 627 MB (budget 600; the smaller map: 499), an Android phone's
+- Atlanta's map is held packed. In play the desktop heap is 528 MB (budget 600; the smaller map: 499), an Android phone's
   280 MB (budget 350): buildings' heights, colliders, road segments, wall plans, trees and road ribbons are kept as
   packed numbers, and what only the load needs is let go. Trees: 69 bytes each, looked up by cell round the camera.
 - Android phones build the area round the car (6 to 8 km across), as iPhones already did with a smaller one, instead of
   the whole metro: under half the load time and heap of the full map (`samples/atlanta-drive/mobile.js`).
 - Atlanta's sky has cumulus clouds with real depth: flat bases, domed tops, billows lit by the sun and shading each
   other (`Atmosphere` `cloudStyle: 'cumulus'`, `src/render/CloudMap.js`). They are marched into a map of the sky over
-  128 frames, so a frame reads one texel. The drive starts at 17:33 with the sun 13 degrees up instead of at dusk.
+  256 frames, so a frame reads one texel. The drive starts at 17:33 with the sun 13 degrees up instead of at dusk.
 - Atlanta's bridges are smooth cast concrete with soft weathering (`roads.concrete: 'cast'`) in place of a scan of
   patched, corrugated panels that repeated every 2.7 m on girders, piers and walls. Undersides are concrete too, not paving.
   Its garages, workshops and concrete offices got the same (`enableFacadeDetail` `cast`).

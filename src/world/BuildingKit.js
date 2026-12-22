@@ -40,6 +40,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { FACADE } from './FacadeTextures.js';
 import { clamp } from './geom.js';
+import { releaseArray } from '../core/arrays.js';
 import { GBUFFER_CHUNK_TAILS } from '../render/GBuffer.js';
 import { markCompressible } from '../render/TextureCompress.js';
 import { LevelClock } from '../render/LODGroup.js';
@@ -247,7 +248,7 @@ const S = 18; // floats a placement: piece, x, y, z, ox, oz, dW, dH, z scale beh
 export class KitPlan {
   constructor() { this.a = new Float32Array(S * 256); this.n = 0; this.box = [Infinity, Infinity, -Infinity, -Infinity]; this.boxes = []; }
   put(p, x, y, z, ox, oz, dW, dH, zs, ky, seed, ax, az, tA, tB, tC, kx = 1, kz = 1) {
-    if ((this.n + 1) * S > this.a.length) { const b = new Float32Array(this.a.length * 2); b.set(this.a); this.a = b; }
+    if ((this.n + 1) * S > this.a.length) { const b = new Float32Array(this.a.length * 2); b.set(this.a); releaseArray(this.a); this.a = b; }
     this.a.set([p, x, y, z, ox, oz, dW, dH, zs, ky, seed, ax, az, tA, tB, tC, kx, kz], this.n++ * S);
     const B = this.box; B[0] = Math.min(B[0], ax); B[1] = Math.min(B[1], az); B[2] = Math.max(B[2], ax); B[3] = Math.max(B[3], az);
   }
@@ -353,7 +354,7 @@ export class BuildingKit {
    */
   add(key, plan, lod = null, far = KIT_FAR) {
     if (!plan || !plan.n) return;
-    if (plan.a.length > plan.n * S) plan.a = plan.a.slice(0, plan.n * S);
+    if (plan.a.length > plan.n * S) { const a = plan.a; plan.a = a.slice(0, plan.n * S); releaseArray(a); }
     this.plans.set(key, { plan, lod, lv: 0, far }); this._dirty = true; this.version++;
   }
   remove(key) { if (this.plans.delete(key)) { this._dirty = true; this.version++; } }

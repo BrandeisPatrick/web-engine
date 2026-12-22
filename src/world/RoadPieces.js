@@ -24,6 +24,7 @@
 import * as THREE from 'three';
 import { samplePolyline, RBIT } from './RoadNetwork.js';
 import { PIECES, GROUND } from './standard.js';
+import { DRAW_LATE } from './drawOrder.js';
 import { computeBounds } from '../render/Bounds.js';
 import { CulledBatchedMesh } from '../render/CulledBatch.js';
 import { LevelClock } from '../render/LODGroup.js';
@@ -487,7 +488,7 @@ export class RoadPieces {
     const bm = this.mesh = new CulledBatchedMesh(n, V, I, piecesMaterial(piecesAtlas()));
     const gid = new Map([...geos].map(([k, g]) => [k, bm.addGeometry(g)]));
     for (const g of geos.values()) g.dispose();
-    bm.name = 'road-pieces'; bm.frustumCulled = false; bm.castShadow = false; bm.receiveShadow = true;
+    bm.name = 'road-pieces'; bm.renderOrder = DRAW_LATE.road; bm.frustumCulled = false; bm.castShadow = false; bm.receiveShadow = true;
     this.ids = new Int32Array(n); this.cx = new Float32Array(n); this.cy = new Float32Array(n); this.cz = new Float32Array(n); this.r2 = new Float32Array(n);
     this.vis = new Int8Array(n).fill(1); this.n = n;
     /** Each piece's type (an index into `types`) and heading, for the checks (tools/checks/piece-shots.mjs). */
@@ -506,20 +507,11 @@ export class RoadPieces {
     this._clock = new LevelClock(0.25, 4);
   }
 
-  /**
-   * MapWorld.trimMemory: no piece moves or changes its shape, so once each one's culling sphere is worked out (as
-   * CulledBatch.js does on first sight) the batch reads neither its vertices nor its matrices again after their upload.
-   */
+  /** MapWorld.trimMemory: no piece moves or changes its shape: its vertices and its place leave the heap at their upload. */
   trim() {
-    const bm = this.mesh, m = new THREE.Matrix4(), s = new THREE.Sphere(), box = new THREE.Box3(), S = bm && bm._sph;
-    if (!bm) return;
-    for (let i = 0; i < this.n; i++) {
-      const id = this.ids[i], g = bm.getGeometryIdAt(id);
-      bm.getMatrixAt(id, m); bm.getBoundingBoxAt(g, box); bm.getBoundingSphereAt(g, s).applyMatrix4(m);
-      S[4 * id] = s.center.x; S[4 * id + 1] = s.center.y; S[4 * id + 2] = s.center.z; S[4 * id + 3] = s.radius; bm._stale[id] = 0;
-    }
-    bm.geometry.userData.ownArrays = true; // (releaseStaticGeometry)
-    bm._matricesTexture.onUpdate = (t) => { t.image.data = new Float32Array(0); t.onUpdate = null; };
+    if (!this.mesh) return;
+    this.mesh.settle();
+    this.mesh.geometry.userData.ownArrays = true; // (releaseStaticGeometry)
   }
 
   /** Show the pieces within their distances of the camera (now and then: every quarter second or 4 m). */

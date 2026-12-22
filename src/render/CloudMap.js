@@ -115,7 +115,7 @@ export class CloudMap {
   constructor(renderer, plan, o = {}) {
     this.renderer = renderer;
     this.width = o.width ?? 4096; this.height = o.height ?? 512;
-    this.slices = Math.max(1, o.slices ?? 128); this.fade = o.fade ?? 1.6;
+    this.slices = Math.max(1, o.slices ?? 256); this.fade = o.fade ?? 1.6;
     this.deep = 980; this.base = 1280; this.scale = 1 / 11800;
     const rt = (name) => {
       const t = new THREE.WebGLRenderTarget(this.width, this.height, { depthBuffer: false, wrapS: THREE.RepeatWrapping, wrapT: THREE.ClampToEdgeWrapping, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false });
@@ -205,7 +205,8 @@ export class CloudMap {
     if (!this.ready) { this.bake(now); return; }
     const back = 1 - this.front;
     if (this.column >= 0) {
-      const x1 = Math.min(this.width, this.column + Math.ceil(this.width / this.slices));
+      // twice the columns when the sky changes faster than the bake can follow (a clock that runs fast)
+      const x1 = Math.min(this.width, this.column + Math.ceil(this.width / this.slices) * (this._age(now) > 2 ? 2 : 1));
       this._march(back, this.column, x1);
       this.column = x1;
       if (x1 === this.width) { this.column = -1; this._t = 0; this.mix = 1e-4; }
