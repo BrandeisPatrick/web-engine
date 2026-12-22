@@ -19,6 +19,7 @@ import { FORMS } from '../samples/shared/architecture/layout.js';
 import { toneIndex } from '../samples/shared/architecture/palettes.js';
 import { REGIONS, claims, regionalHome } from '../samples/atlanta-drive/metro/architecture/regions.js';
 import { BoxIndex, boxOf } from '../samples/atlanta-drive/metro/architecture/lots.js';
+import { roadOverlaps } from '../tools/fit-roads.mjs';
 
 const HOUSES = plans.houses.map(a => a.name),
   HALLS = plans.halls.map(a => a.name);
@@ -274,6 +275,8 @@ const lots = new BoxIndex(),
 let touching = 0;
 for (const b of boxes) if (b.w > 13 && lots.near(b, -0.2).length) touching++;
 assert.ok(touching < boxes.length * 0.004, touching + ' wide houses overlap a neighbour');
+// They keep off service roads, ramps and paths too, which the street search for a front door leaves out.
+assert.deepEqual(roadOverlaps(city).filter(o => o.over > 1.5).map(o => o.b.metroPlot), []);
 
 console.log(
   'PASS Atlanta residential streets and campus',

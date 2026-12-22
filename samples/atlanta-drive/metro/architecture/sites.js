@@ -8,11 +8,12 @@ import { regionalHome } from './regions.js';
 
 const tile = 72;
 const bin = (x, z) => Math.floor(x / tile) * 65536 + Math.floor(z / tile);
+// The ways a house can face.
+export const faced = r => !r.b && !r.filler && /^(residential|unclassified|living_street|road|tertiary|secondary|primary|trunk)$/.test(r.c);
 export function streets(roads) {
   const index = new Map();
   for (const r of roads) {
-    if (r.b || r.filler || !/^(residential|unclassified|living_street|road|tertiary|secondary|primary|trunk)$/.test(r.c))
-      continue;
+    if (!faced(r)) continue;
     const st = roadStyle(r);
     for (let i = 1; i < r.p.length; i++) {
       const [x, z] = r.p[i - 1],

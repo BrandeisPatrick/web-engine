@@ -4,7 +4,8 @@
 // door, before the forms are chosen. Rows stay whole metres and degrees, as
 // plots.js packs them, and a row is replaced, never changed in place.
 import { hash } from '../../../shared/architecture/layout.js';
-import { streets, faceHome } from './sites.js';
+import { roadStyle } from '@vibe/engine/world';
+import { streets, faced, faceHome } from './sites.js';
 import { claims, draw } from './regions.js';
 import { outline } from './plots.js';
 
@@ -74,6 +75,22 @@ export function widenLots(map, delta, blocked = []) {
       if (region.wide && (hash(seed, 19) & 1023) / 1024 < region.wide[0]) todo.push([key, i, b, region.wide, seed]);
     }
   if (!todo.length) return 0;
+  // Every other way is an obstacle: service roads, ramps, freeways, bridges, paths.
+  for (const r of map.roads) {
+    if (faced(r)) continue;
+    const d = 2 * roadStyle(r).hw;
+    for (let i = 1; i < r.p.length; i++) {
+      const [x, z] = r.p[i - 1],
+        dx = r.p[i][0] - x,
+        dz = r.p[i][1] - z,
+        len = Math.hypot(dx, dz),
+        n = Math.ceil(len / 60);
+      for (let k = 0; k < n; k++) {
+        const t = (k + 0.5) / n;
+        index.add({ x: x + dx * t, z: z + dz * t, w: len / n, d, ax: dx / len, az: dz / len });
+      }
+    }
+  }
   const nearest = streets(map.roads),
     water = (map.water || []).map(w => w.p || w).filter(p => p.length > 2).map(p => {
       const xs = p.map(q => q[0]),
