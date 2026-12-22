@@ -3,10 +3,11 @@
 // A tile can then be evicted and rebuilt with exactly the same plan.
 import { roadStyle } from '@vibe/engine/world';
 import { clamp, hash } from '../../../shared/architecture/layout.js';
+import { regionalHome } from './regions.js';
 
 const tile = 72;
 const bin = (x, z) => Math.floor(x / tile) * 65536 + Math.floor(z / tile);
-function streets(roads) {
+export function streets(roads) {
   const index = new Map();
   for (const r of roads) {
     if (r.b || r.filler || !/^(residential|unclassified|living_street|road|tertiary|secondary|primary|trunk)$/.test(r.c))
@@ -94,7 +95,7 @@ function rectangle(ring) {
     k = Math.sqrt(Math.min(1, coverage));
   return { x: u * dx - v * dz, z: u * dz + v * dx, w: w * k, d: d * k, nx: -dz, nz: dx };
 }
-function faceHome(m, street) {
+export function faceHome(m, street) {
   if (!street) return;
   const u = street.px - m.x,
     v = street.pz - m.z;
@@ -108,19 +109,6 @@ function faceHome(m, street) {
   }
 }
 
-// Streets have a local character, but individual houses keep their own roof,
-// materials, handedness and entrance. A wide ranch never faces along a narrow lot.
-const narrow = [9, 1, 2, 5, 9, 6, 0, 1, 5];
-const compact = [0, 1, 2, 5, 6, 8, 9, 2, 1, 0];
-const traditional = [3, 4, 3, 6, 4, 5, 1, 3, 6, 8];
-const low = [0, 7, 2, 7, 1, 8, 7, 0, 6, 7];
-const broad = [3, 4, 5, 6, 7, 1, 8, 4, 0, 3];
-function houseType(m, h) {
-  const east = m.x > 3450 && m.x < 5570 && m.z < -810 && m.z > -2690;
-  const types =
-    m.w < 8.9 ? narrow : m.w < 11.8 ? compact : east && h >= 7 ? traditional : h <= 6.5 || m.z < -5800 ? low : broad;
-  return types[m.seed % types.length];
-}
 export function prepareArchitecture(map) {
   const nearest = streets(map.roads);
   const sites = [];
@@ -141,7 +129,14 @@ export function prepareArchitecture(map) {
     } else faceHome(m, street);
     m.seed = hash(Math.round(m.x * 10), Math.round(m.z * 10));
     m.campus = !!hall;
-    m.form = hall ? (b.college?.form ?? (m.w < 18 ? 2 : m.seed % 3)) : houseType(m, b.h);
+    if (hall) {
+      m.form = b.college?.form ?? (m.w < 18 ? 2 : m.seed % 3);
+      m.tone = 0;
+    } else {
+      const { form, tone } = regionalHome(m, b.h);
+      m.form = form;
+      m.tone = tone;
+    }
     m.sign = m.seed & 0x400 ? 1 : -1;
     m.setback = 0;
     m.skew = 0;

@@ -48,7 +48,8 @@ class Plot {
       seed,
       sign: seed & 1024 ? 1 : -1,
       campus: this.t === 'university',
-      form: Math.abs(code) - 1,
+      form: (Math.abs(code) - 1) & 31,
+      tone: (Math.abs(code) - 1) >> 5,
     };
   }
 }
@@ -69,7 +70,7 @@ export function compactPlots(world) {
     if (!b.metroPlot || b._lm) continue;
     const [x, z, w, d, angle] = b.metroPlot;
     const m = b.atl;
-    const code = m ? (Math.abs(w - m.w) > 0.01 ? -1 : 1) * (m.form + 1) : 0;
+    const code = m ? (Math.abs(w - m.w) > 0.01 ? -1 : 1) * (32 * m.tone + m.form + 1) : 0;
     table.boxes.set([x, z, w, d, angle, code], k * 6);
     if (m) table.faces.set([m.nx, m.nz, m.setback, m.skew], k * 4);
     list[i] = new Plot(table, k++, b);

@@ -11,6 +11,7 @@ import { travelControls } from './travel.js';
 import { findPlace } from './routes.js';
 import { plantStreets, meadow, pathMask } from './landscape.js';
 import { prepareArchitecture, plantGardens } from './architecture/sites.js';
+import { widenLots } from './architecture/lots.js';
 import { residence } from '../../shared/architecture/residences.js';
 import { college } from '../../shared/architecture/campus.js';
 import { residenceFinishes } from '../../shared/architecture/finishes.js';
@@ -43,6 +44,7 @@ export function addCorridors(map, delta, places = null, select = null) {
       if (delta[key]) delta[key] = delta[key].filter(near);
     }
   }
+  widenLots(map, delta);
   for (const plot of delta.plots) {
     const [x, z, w, d] = plot, r = Math.hypot(w, d) * 0.5;
     if (places?.occupies(x, z, r) || onBlock(x, z, r) || insidePark(x, z)) continue;

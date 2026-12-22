@@ -21,8 +21,8 @@ export function pathMask(sites) {
     if(m.campus) {
       if(m.setback<26)put(0,m.d/2,0,m.d/2+m.setback,3.1);
     } else {
-      const {entry,floor}=residencePlan(m);
-      gardenPaths(m,entry,m.d/2+Math.ceil(floor/.175)*.305,put);
+      const {entry,floor,foot,garage}=residencePlan(m);
+      gardenPaths(m,entry,foot??m.d/2+Math.ceil(floor/.175)*.305,put,garage);
     }
   }
   return pathSampler(paths.pack());

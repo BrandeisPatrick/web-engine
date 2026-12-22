@@ -89,6 +89,96 @@
       "h": 6,
       "seed": 42690,
       "description": "Street-facing ridge on a narrow lot with a porch across its width."
+    },
+    {
+      "id": "shotgun",
+      "name": "Shotgun house",
+      "w": 6.4,
+      "d": 14,
+      "h": 5,
+      "seed": 51023,
+      "tone": "cottage",
+      "description": "One room wide under a street gable, with a full porch on brick piers."
+    },
+    {
+      "id": "queen-anne",
+      "name": "Queen Anne",
+      "w": 13.2,
+      "d": 15,
+      "h": 9,
+      "seed": 60418,
+      "tone": "painted",
+      "description": "Octagonal corner turret, shingled gable and a porch that turns the corner."
+    },
+    {
+      "id": "folk-cottage",
+      "name": "Folk Victorian",
+      "w": 11.2,
+      "d": 13,
+      "h": 5,
+      "seed": 71331,
+      "tone": "painted",
+      "description": "Gabled wing beside a porch with turned posts and sawn brackets."
+    },
+    {
+      "id": "split-level",
+      "name": "Split-level",
+      "w": 16.2,
+      "d": 10.6,
+      "h": 7,
+      "seed": 33117,
+      "tone": "postwar",
+      "description": "Bedrooms over the garage, half a flight above a brick living room."
+    },
+    {
+      "id": "suburban-traditional",
+      "name": "Suburban traditional",
+      "w": 15,
+      "d": 13.4,
+      "h": 9,
+      "seed": 24610,
+      "tone": "suburb",
+      "description": "Brick front with nested gables, a tall hall window and a two-car garage."
+    },
+    {
+      "id": "estate",
+      "name": "Buckhead estate",
+      "w": 20.5,
+      "d": 14,
+      "h": 9,
+      "seed": 81205,
+      "tone": "estate",
+      "description": "Hipped main house with low wings behind a two-storey portico."
+    },
+    {
+      "id": "modern-infill",
+      "name": "Modern infill",
+      "w": 10.8,
+      "d": 14,
+      "h": 9,
+      "seed": 12733,
+      "tone": "modern",
+      "description": "Flat-roofed boxes in render and timber, stepped round a roof terrace."
+    },
+    {
+      "id": "row-houses",
+      "name": "Row houses",
+      "w": 20,
+      "d": 13,
+      "h": 9,
+      "seed": 90117,
+      "tone": "garden",
+      "description": "Brick terrace with a stoop to every door and three alternating roof lines."
+    },
+    {
+      "id": "fourplex",
+      "name": "Fourplex",
+      "w": 15,
+      "d": 14.5,
+      "h": 9,
+      "seed": 47752,
+      "tone": "garden",
+      "description": "Four flats with stacked porches either side of a stair hall."
     }
   ],
   "halls": [

@@ -1,32 +1,25 @@
-// Ten street elevations share measured openings, roofing, porch parts and
+// The ten older street elevations share measured openings, roofing, porch parts and
 // landscaping. Only the envelope and silhouette need to be in the low tile.
 import { PBR, FACADE } from '@vibe/engine/world';
-import { clamp, floors } from './layout.js';
+import { clamp, floors, REGIONAL } from './layout.js';
 import { local, finish, dim, brick, flags, chalk, foundation } from './masonry.js';
+import { chart, pick } from './palettes.js';
+import { regional, regionalPlan } from './regional.js';
+import { lace } from './walls.js';
 import { sash, door, sconce, stairs, arch } from './openings.js';
 import { garden } from './gardens.js';
 
-const clapboard = [0xbac6ac, 0xacc3c4, 0xdecbae, 0xe8ddbd, 0x788e98, 0xf2eadd, 0xbdb7aa].map(c =>
-  finish(c, PBR.PLAIN, -10)
-);
-const brickwork = [
-  finish(0xffe4cc, PBR.BRICK_RED),
-  brick,
-  finish(0xc2a99c, PBR.BRICK_PAINTED),
-  finish(0xf2c5a2, PBR.BRICK_RED),
-  finish(0xfff6db, PBR.BRICK_PAINTED),
-];
-const shingles = [0x565352, 0x6a6152, 0x54585a, 0x514640, 0x605e55].map(c => finish(c, PBR.PLAIN, -11));
-const shutters = [0x233f35, 0x353736, 0x304151, 0x514134, 0x435854].map(c => finish(c, PBR.PLAIN, -14));
-const doors = [0x852e25, 0x315c50, 0x1e3747, 0x95652f, 0x354140, 0x5e2523].map(c => finish(c, PBR.PLAIN, -15));
 const cream = finish(0xffeed5, PBR.STUCCO_B),
   wood = finish(0x523b2c),
-  ivory = finish(0xfff8ea);
+  slats = finish(0x353736, PBR.PLAIN, -14);
 const double = FACADE.PAIR;
 
-function colours({ seed, form }) {
-  const red = brickwork[(seed >>> 17) % (form === 3 || form === 4 ? 5 : 4)];
-  const boards = clapboard[(seed >>> 4) % clapboard.length];
+function colours(m) {
+  const { seed, form } = m,
+    T = chart(m);
+  // Bare white brick is kept for the classical fronts, except where a chart asks for it.
+  const red = pick(m.tone || form === 3 || form === 4 ? T.brick : T.brick.slice(0, 4), seed >>> 17);
+  const boards = pick(T.boards, seed >>> 4);
   const timber = form === 6,
     classical = form === 3 || form === 4 || form === 8;
   const masonry =
@@ -37,14 +30,16 @@ function colours({ seed, form }) {
     wall,
     upper: timber ? cream : wall,
     gable: timber ? cream : form === 1 || form === 0 || form === 9 ? boards : wall,
-    accent: timber ? wood : seed & 256 ? chalk : ivory,
-    shut: classical || (form === 2 && seed & 512) ? shutters[(seed >>> 13) % shutters.length] : null,
-    leaf: doors[(seed >>> 20) % doors.length],
-    roof: shingles[(seed >>> 8) % shingles.length],
+    accent: timber ? wood : pick(T.trim, seed >>> 8),
+    shut: classical || (form === 2 && seed & 512) ? pick(T.shut, seed >>> 13) : null,
+    leaf: pick(T.leaf, seed >>> 20),
+    roof: pick(T.roof, seed >>> 8),
   };
 }
 
+// entry, floor, foot and garage are what the planting mask needs from any form.
 export function residencePlan(m) {
+  if (m.form >= REGIONAL) return regionalPlan(m);
   const { w, d, form, sign, seed } = m;
   const colonial = form === 3 || form === 4 || form === 8;
   const wide = form === 0 || form === 1 || form === 5 || form === 9;
@@ -69,7 +64,7 @@ export function residencePlan(m) {
     ? w - wing - 0.4
     : Math.min(form === 2 ? 2.76 : form === 3 ? 3.66 : 3.15, w - wing - 0.33, w - 2 * Math.abs(entry) - 0.19);
   const porchX = wide ? (-sign * wing) / 2 : entry;
-  const pitch = [0.32, 0.44, 0.68, 0.48, 0.42, 0.47, 0.65, 0.27, 0.7, 0.56][form];
+  const pitch = [0.32, 0.44, 0.68, 0.48, 0.42, 0.47, 0.65, 0.27, 0.7, 0.56][form] * chart(m).steep;
   const turn = form === 9 || (w < 7.3 && d > w * 1.4);
   const hip = form === 4 || form === 5 || form === 7 || (form === 0 && seed & 256);
   const rise = clamp(
@@ -181,7 +176,7 @@ function truss(g, x, y, z, width, rise, trim, tudor) {
     const h = Math.min(0.51, rise * 0.33),
       w = Math.min(width * 0.27, 0.92);
     g.panel(x, y + rise * 0.31, z + 0.014, w + 0.14, h + 0.12, trim);
-    g.panel(x, y + rise * 0.31 + 0.06, z + 0.023, w, h, shutters[1]);
+    g.panel(x, y + rise * 0.31 + 0.06, z + 0.023, w, h, slats);
   }
 }
 
@@ -267,7 +262,8 @@ function porch(b, g, m, p, c, light) {
     head = floor + 2.72,
     end = f - 0.19;
   const archway = form === 2 && w > 2.46;
-  const craftsman = form === 1 || form === 0;
+  const style = form === 9 || form === 5 ? chart(m).porch : null;
+  const craftsman = form === 1 || form === 0 || style === 'pier';
   const hip = form === 5 || form === 7 || form === 9 || form === 1;
   const material = craftsman || archway ? c.red : foundation;
   b?.box(x, -0.19, z, w, floor + 0.14, inset, material, 'flr');
@@ -315,6 +311,12 @@ function porch(b, g, m, p, c, light) {
       g.box(x + s * (r + 0.069), floor, end, 0.138, plinth - floor, 0.48, chalk, 'flr');
     }
   }
+  if (style === 'turned') {
+    const n = Math.max(2, Math.round(w / 3.33) + 1),
+      at = i => x + (i / (n - 1) - 0.5) * (w - 0.45);
+    const kept = Array.from({ length: n }, (_, i) => i).filter(i => !i || i === n - 1 || Math.abs(at(i) - entry) >= 1.01);
+    for (let i = 1; i < kept.length; i++) lace({ g, c: { trim: c.accent }, light }, at(kept[i - 1]), at(kept[i]), head - 0.1, end + 0.04);
+  }
   if (wide && !light) {
     for (const s of [-1, 1]) {
       const a = entry + s * 1.06,
@@ -336,8 +338,9 @@ function porch(b, g, m, p, c, light) {
 }
 
 export function residence({ building, base, near, offset }, light = false) {
-  const m = building.atl,
-    p = residencePlan(m),
+  const m = building.atl;
+  if (m.form >= REGIONAL) return regional(m, local(base, m, offset), local(near, m, offset), light);
+  const p = residencePlan(m),
     c = colours(m);
   const b = local(base, m, offset),
     g = local(near, m, offset);
