@@ -132,47 +132,89 @@ detail pass's), a 1.1 soffit on blocks, a 0.3 fascia; 1.2 tall."""
 
 
 def chi_terracotta_cornice(lod):
-    e = dict(kind='run', replaces='cornice() (Chicago pre-war offices)', nearTris=300, L=1.0, line="the frieze's bottom on the face",
+    e = dict(kind='run', replaces='cornice() (Chicago pre-war offices)', nearTris=700, L=1.0, line="the frieze's bottom on the face",
              P=1.15, H=1.2)
     P = trim.run(CORNICE_TERRACOTTA, lod, 'Stone')
-    if lod != 'far':
-        for x in (0.25, 0.75):
-            P.box((x - 0.2, 0.1, 0.08), (x + 0.2, 0.45, 0.12), 'Stone', skip=('z-',))                  # frieze panels
-            P.loft([[(x - 0.07, 0.76, 0.3), (x + 0.07, 0.76, 0.3), (x + 0.07, 0.76, 1.0), (x - 0.07, 0.76, 1.0)],
-                    [(x - 0.07, 0.6, 0.3), (x + 0.07, 0.6, 0.3), (x + 0.07, 0.68, 0.95), (x - 0.07, 0.68, 0.95)]], 'Stone')
+    if P.far:
+        return P, e
+    for x in (0.25, 0.75):
+        P.box((x - 0.2, 0.1, 0.08), (x + 0.2, 0.45, 0.12), 'Stone', skip=('z-',))                      # frieze panels
+        P.loft([[(x - 0.07, 0.76, 0.3), (x + 0.07, 0.76, 0.3), (x + 0.07, 0.76, 1.0), (x - 0.07, 0.76, 1.0)],
+                [(x - 0.07, 0.6, 0.3), (x + 0.07, 0.6, 0.3), (x + 0.07, 0.68, 0.95), (x - 0.07, 0.68, 0.95)]], 'Stone')
+        if P.near:                                                            # a star in each panel, a pendant under each block
+            y = 0.275
+            for i in range(8):
+                a = math.pi * (i + 0.5) / 4
+                u, v = math.cos(a), math.sin(a)
+                P.ext_z([(x + u * 0.03, y + v * 0.03), (x + u * 0.08 + v * 0.028, y + v * 0.08 - u * 0.028), (x + u * 0.145, y + v * 0.145),
+                         (x + u * 0.08 - v * 0.028, y + v * 0.08 + u * 0.028)], 0.12, 0.138, 'Stone', caps=(False, True))
+            P.tube((x, 0.69, 0.86), (x, 0.61, 0.86), 0.05, 'Stone', 6, r1=0.02)
+    if P.near:
+        for i in range(8):                                                    # egg and dart along the bed mould, beads on the fascia
+            x = (i + 0.5) / 8
+            P.loft([[(x + 0.045 * math.cos(t) * k, 0.63 + 0.05 * math.sin(t) * k, z) for t in [2 * math.pi * j / 6 for j in range(6)]]
+                    for k, z in ((1.0, 0.19), (0.8, 0.225), (0.3, 0.24))], 'Stone', caps=(False, True))
+            P.box((x + 0.055, 0.585, 0.17), (x + 0.07, 0.675, 0.215), 'Stone', skip=('z-',), bev=0)
+        for i in range(10):
+            x = (i + 0.5) / 10
+            P.box((x - 0.035, 0.86, 1.1), (x + 0.035, 0.94, 1.115), 'Stone', skip=('z-',), bev=0)
     return P, e
 
 
 def chi_bay(lod):
     """A Chicago bay (oriel): 4.5 wide, 0.9 out, a wide fixed light in the front face between two narrow double-hung
-    sashes in the splayed sides, terracotta spandrel under it; one storey, stacks."""
+    sashes in the splayed sides, a terracotta spandrel with a raised panel under it, slender reeded corner shafts; one
+    storey, stacks. Far: the three faces with their glass."""
     W, H, Pj = 4.5, 3.6, 0.9
-    e = dict(kind='stack', replaces='bayWindow() (Chicago masonry offices and flats)', nearTris=4000, W=W, H=H, out=Pj,
+    e = dict(kind='stack', replaces='bayWindow() (Chicago masonry offices and flats)', nearTris=2600, W=W, H=H, out=Pj,
              sy=[1.0, 0.45], Hr=[3.0, 4.2])
     P = Parts(lod)
-    pts = [(0, 0), (0.7, Pj), (W - 0.7, Pj), (W, 0)]
-    for (x0, z0), (x1, z1) in zip(pts, pts[1:]):
-        L = math.hypot(x1 - x0, z1 - z0)
-        u = ((x1 - x0) / L, (z1 - z0) / L)
-        n = (-u[1], 0, u[0])                                                  # out of the wall
-        p = lambda s, y, o=0.0: (x0 + u[0] * s + n[0] * o, y, z0 + u[1] * s + n[2] * o)
-        if lod == 'far':
-            P.face([p(0, 0), p(L, 0), p(L, H), p(0, H)], 'Glass', n)
-            continue
-        m = 0.15
-        P.face([p(0, 0), p(L, 0), p(L, 0.95), p(0, 0.95)], 'Stone', n)                                  # spandrel
-        P.face([p(0, H - 0.45), p(L, H - 0.45), p(L, H), p(0, H)], 'Stone', n)
+    G, m, y0, y1 = 'Stone', 0.15, 0.95, H - 0.45
+
+    def face(P, L, i):
+        if P.far:
+            P.face([(0, 0, 0), (L, 0, 0), (L, H, 0), (0, H, 0)], G, (0, 0, 1))
+            return pane(P, m, y0, L - m, y1, 0.015)
+        P.face([(0, 0, 0), (L, 0, 0), (L, y0, 0), (0, y0, 0)], G, (0, 0, 1))
+        P.face([(0, y1, 0), (L, y1, 0), (L, H, 0), (0, H, 0)], G, (0, 0, 1))
         for a, b in ((0, m), (L - m, L)):
-            P.face([p(a, 0.95), p(b, 0.95), p(b, H - 0.45), p(a, H - 0.45)], 'Stone', n)
-        P.face([p(m, 0.95, -0.1), p(L - m, 0.95, -0.1), p(L - m, H - 0.45, -0.1), p(m, H - 0.45, -0.1)], 'Glass', n)
-        P.face([p(m, 0.95), p(L - m, 0.95), p(L - m, 0.95, -0.1), p(m, 0.95, -0.1)], 'Stone', (0, 1, 0))
-        P.face([p(m, H - 0.45), p(L - m, H - 0.45), p(L - m, H - 0.45, -0.1), p(m, H - 0.45, -0.1)], 'Stone', (0, -1, 0))
-        P.face([p(m, 0.95), p(m, H - 0.45), p(m, H - 0.45, -0.1), p(m, 0.95, -0.1)], 'Stone', (u[0], 0, u[1]))
-        P.face([p(L - m, 0.95), p(L - m, H - 0.45), p(L - m, H - 0.45, -0.1), p(L - m, 0.95, -0.1)], 'Stone', (-u[0], 0, -u[1]))
-        if L < 1.5:                                                       # the side sashes' meeting rails
-            P.face([p(m, 1.98, -0.09), p(L - m, 1.98, -0.09), p(L - m, 2.05, -0.09), p(m, 2.05, -0.09)], 'PaintedMetal', n)
-        else:                                                             # the wide light's transom
-            P.face([p(m, H - 1.0, -0.09), p(L - m, H - 1.0, -0.09), p(L - m, H - 0.93, -0.09), p(m, H - 0.93, -0.09)], 'PaintedMetal', n)
+            P.face([(a, y0, 0), (b, y0, 0), (b, y1, 0), (a, y1, 0)], G, (0, 0, 1))
+        reveal(P, m, y0, L - m, y1, 0.16, G)
+        A = 'PaintedMetal'
+        if P.near:
+            if L < 1.5:
+                Wn.sash(P, m + 0.04, y0 + 0.02, L - m - 0.04, (y0 + y1) / 2 + 0.03, -0.12, w=0.045, mat=A, b=0.07)
+                Wn.sash(P, m + 0.04, (y0 + y1) / 2 - 0.03, L - m - 0.04, y1 - 0.04, -0.09, w=0.045, mat=A)
+            else:
+                pane(P, m, y0, L - m, y1, -0.12)
+                P.box((m, y1 - 0.62, -0.13), (L - m, y1 - 0.56, -0.06), A, ('z-',))
+                Wn.putty(P, m + 0.045, y0 + 0.045, L - m - 0.045, y1 - 0.62, -0.12, -0.09, A, 0.02)
+                for k in range(1, 6):
+                    x = m + (L - 2 * m) * k / 6
+                    P.box((x - 0.012, y1 - 0.56, -0.125), (x + 0.012, y1 - 0.045, -0.09), A, ('z-',), bev=0)
+            P.frame(m, y0, L - m, y1, 0.045, -0.15, -0.05, A, skip=('z-',))
+            n = 3 if L > 1.5 else 1                                          # spandrel: raised panels with a boss
+            for k in range(n):
+                a, b = 0.14 + (L - 0.28) * k / n + 0.04, 0.14 + (L - 0.28) * (k + 1) / n - 0.04
+                P.frame(a, 0.2, b, 0.76, 0.035, 0, 0.03, G, skip=('z-',))
+                c = (a + b) / 2
+                P.ext_z([(c - 0.17, 0.48), (c, 0.31), (c + 0.17, 0.48), (c, 0.65)], 0, 0.022, G, caps=(False, True))
+                P.tube((c, 0.48, 0.02), (c, 0.48, 0.05), 0.06, G, 6, r1=0.03, caps=(False, True))
+            P.ext_x([(0, 0), (0.06, 0), (0.06, 0.08), (0.035, 0.12), (0, 0.13)], 0, L, G, caps=(False, False))
+            P.ext_x([(0, 0.82), (0.05, 0.84), (0.09, 0.87), (0.09, 0.92), (0, 0.955)], 0, L, G, caps=(False, False))
+            P.ext_x([(0, y1 + 0.02), (0.03, y1 + 0.02), (0.045, y1 + 0.07), (0, y1 + 0.09)], 0, L, G, caps=(False, False))
+            P.ext_x([(0, H - 0.13), (0.05, H - 0.12), (0.09, H - 0.06), (0.09, H), (0, H)], 0, L, G, caps=(False, False))
+            return
+        pane(P, m, y0, L - m, y1, -0.1)
+        P.box((0, y0 - 0.1, 0), (L, y0, 0.08), G, ('z-', 'x-', 'x+'))
+        yb = (y0 + y1) / 2 if L < 1.5 else y1 - 0.62                         # the side sashes' meeting rail, the wide light's transom
+        P.box((m, yb - 0.035, -0.1), (L - m, yb + 0.035, -0.04), A, ('z-',))
+    pts = [(0, 0), (0.7, Pj), (W - 0.7, Pj), (W, 0)]
+    Wn.bay_faces(P, pts, face)
+    if P.near:
+        for x, z in pts[1:3]:                                                # the corners' shafts
+            P.lathe([(0.08, 0.0), (0.08, 0.9), (0.06, 0.96), (0.05, 1.02), (0.05, y1 - 0.12), (0.075, y1 - 0.04), (0.075, y1 + 0.05), (0.06, y1 + 0.08), (0.06, H)], G, 6, c=(x, z),
+                    caps=(False, False))
     return P, e
 
 
@@ -299,7 +341,7 @@ def atl_loft_window(lod):
     W, H, r = 1.8, 2.8, 0.3
     rise = 0.25
     e = dict(kind='window', replaces='unitWindow in FACADE.INDUSTRIAL openings on brick (Atlanta lofts)', nearTris=1200,
-             W=W, H=H, sx=[0.1, 0.1], sy=[0.1, 0.4], Wr=[1.4, 2.4], Hr=[2.2, 3.4], reveal=r)
+             W=W, H=H, sx=[0.1, 0.1], sy=[0.1, 0.4], Wr=[1.4, 2.4], Hr=[1.7, 3.4], reveal=r)
     P = Parts(lod)
     if lod == 'far':
         return None, e
@@ -440,7 +482,7 @@ PIECES = [
     ('ny-castiron-column', ny_castiron_column, (500, 12)),
     ('chi-terracotta-cornice', chi_terracotta_cornice, (150, 6)),
     ('chi-terracotta-cornice-corner', trim._corner_piece(CORNICE_TERRACOTTA, 'Stone', 300, 'cornice() at a corner (Chicago)'), (60, 8)),
-    ('chi-bay-window', chi_bay, (300, 6)),
+    ('chi-bay-window', chi_bay, (300, 12)),
     ('mia-eyebrow', mia_eyebrow, (30, 6)),
     ('mia-eyebrow-corner', mia_eyebrow_corner, (60, 20)),
     ('mia-porthole', mia_porthole, (200, 0)),

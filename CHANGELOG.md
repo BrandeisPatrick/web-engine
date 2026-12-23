@@ -1,6 +1,16 @@
 # Changelog
 
 ## Unreleased
+- The generated buildings differ far more. The building kit grew from 96 to 148 pieces, modelled in Blender (`tools/blender/buildings/`:
+  `window_styles.py`, `shopfronts.py`, `trim_styles.py`): 14 more windows (hooded, eared, arched in stone, georgian,
+  three-part, steel sash, french doors), 16 shop fronts, entrances and sidewalk pieces (timber, steel, deco and arched
+  fronts, a grocer's stand, porticos, planters, café tables), and 22 of trim and roof (terracotta, corbelled and deco
+  cornices, crests, balustrades, spandrel panels, curved and boxed balconies, a steel tank, a pergola, chimneys). Each
+  building picks one design of each by its wall and age, each city with its own weights (`style.kitMix`,
+  `samples/<city>/kit-mix.js`; rules in the new `KitMix.js` and `KitDress.js`). A shop has its own bays, door and paint.
+- New York's streets past the Times Square blocks have the kit's shop fronts too (`style.frontages`; `?nokitfronts`), and
+  Miami's hotels crests, friezes, iron balconies, roof plant, planters and café tables.
+- `/dev/building-kit.html`: a street of eighty generated buildings wearing the kit, for judging a change or a weight (`?mix=`) in seconds.
 - The city picker is back: the landing page offers all four cities, with new pictures and download sizes, and the pause card
   has "Change city" (`FOCUS = null` in `samples/shared/cities.js`; a city's id there opens that one directly again).
 - New York stands on its real ground: 7 to 23 m above the sea, up from the Hudson (`map/terrain.bin.gz`, 9 KB, USGS

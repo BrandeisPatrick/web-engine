@@ -9,6 +9,7 @@
 import { Vector2 } from 'three';
 import { DEFAULT_GRADE, DEFAULT_LOOKS } from '@vibe/engine/render';
 import { roadStyle, applyFoliageLightingTo, enableFacadeDetail } from '@vibe/engine/world';
+import { KIT_WEIGHTS } from './kit-mix.js';
 import { roadSurface } from './road-surface.js';
 import { neighborhoodReflection } from './reflections.js';
 import { streetLight } from './street-field.js';
@@ -175,7 +176,7 @@ export async function atlantaWorld({ camera, S, desk, lights, flag = () => false
       lowSunEnv: { intensity: 1.46, warm: .42, below: 18 }, twilightKey: { soft: 0.7 }, maxCasterHeight: S.atl.casterHeight },
     spawn: { at: params.get('start') === 'connector' ? { x: 942.10, z: 18.15, heading: -2.5297 }
       : { x: 266.40, z: 118.01, heading: 3.1253 } },
-    buildings: { style: { ...ATL_STYLE, designs,
+    buildings: { style: { ...ATL_STYLE, designs, kitMix: KIT_WEIGHTS,
       ...(detail && { storeDressing: detail.storeDressing, dressedDeck: detail.dressedDeck }) } },
     // the city's real hills (tools/atlanta-metro/terrain.mjs; ?noterrain: the flat ground, for a comparison)
     terrain: flag('noterrain') ? false : { paged: true, lod: S.atl.ground }, terrainUrl: `${ATL}map/terrain.bin.gz`,

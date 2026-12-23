@@ -482,13 +482,53 @@ function windowAt(S, f, sc, w, y0, y1, fl, opt = {}) {
  * A building kit piece (world/BuildingKit.js; README "Frames": its origin at its left end seen from the street, X = up x
  * the wall's normal, so a piece covering s0..s1 of f has its origin at s1) on wall f at s, height y, e out. o: dW, dH,
  * kx, ky, kz (stretch and scales), tA (stone / concrete: the trim), tB (paint / aluminium), anc (where its level is
- * chosen from: the wall's midpoint, so a wall's pieces change level together). Only the L0 pass writes the plan.
+ * chosen from: the wall's midpoint, so a wall's pieces change level together), sd (ADDS: nothing of the page's own stands
+ * behind the piece, it fades out with distance). Only the L0 pass writes the plan.
  */
 function kput(S, name, f, s, y, e, o = {}) {
   const K = S.kit;
   if (!K) return;
   const x = f.ax + f.dx * s + f.ox * e, z = f.az + f.dz * s + f.oz * e, anc = o.anc || [x, z];
-  K.plan.put(K.index[name], x, y, z, f.ox, f.oz, o.dW || 0, o.dH || 0, 1, o.ky || 1, 0.5, anc[0], anc[1], kitTint(o.tA || S.trim), kitTint(o.tB || S.trim), kitTint(S.body), o.kx || 1, o.kz || 1);
+  K.plan.put(K.index[name], x, y, z, f.ox, f.oz, o.dW || 0, o.dH || 0, 1, o.ky || 1, o.sd || 0.5, anc[0], anc[1], kitTint(o.tA || S.trim), kitTint(o.tB || S.trim), kitTint(S.body), o.kx || 1, o.kz || 1);
+}
+const ADDS = -0.5;
+/**
+ * What stands on the sidewalk before a shop front of f in np bays: cafe tables, a menu board, planters by the door, by
+ * the building's hash (the kit's pieces; nothing without it).
+ */
+function forecourt(S, f, np) {
+  if (!S.kit) return;
+  const seed = S.B.seed + Math.floor(Math.abs(f.ax * 5 + f.az * 11)), bw = (f.L - 0.8) / np, cafe = hash01(seed, 21.7) < 0.45;
+  const paint = tb(pick([[0.2, 0.5, 0.5], [0.86, 0.5, 0.42], [0.93, 0.91, 0.85], [0.2, 0.22, 0.25]], hash01(seed, 22.1)));
+  const stand = (name, s, e, tB) => { const p = at(f, s, 0, e), y = S.groundAt ? Math.max(S.base - 0.4, Math.min(S.base + 0.4, S.groundAt(p[0], p[2]))) : S.base; kput(S, name, f, s, y, e, { sd: ADDS, tB }); };
+  for (let k = 0; k < np; k++) {
+    const h = hash01(seed, 30 + k), sc = 0.4 + (k + 0.5) * bw;
+    if (cafe && h < 0.75 && bw > 2.4) stand('cafe-set', sc, 1.0, paint);
+    else if (h > 0.8) stand('a-board', sc + bw * 0.3, 0.8, tb([0.4, 0.27, 0.17]));
+    else if (h < 0.3) for (const q of [-1, 1]) stand('planter-box', sc + q * (bw / 2 - 0.35), 0.5, paint);
+  }
+}
+/** A roof's small plant from the kit, clear of what roofPlant stood there (used: [x, z, radius]): a solar row, condensers, vents, a pergola. */
+function roofKit(S, yRoof, area, ang, fits, bb, used) {
+  if (!S.kit || area < 90) return;
+  const seed = S.B.seed, g = { ax: 0, az: 0, dx: Math.cos(ang), dz: Math.sin(ang), ox: -Math.sin(ang), oz: Math.cos(ang) };
+  let q = 40;
+  const put = (name, hx, hz, tB, n = 1, gap = 0) => { // n of them in a row, gap apart
+    const half = hx + (n - 1) * gap / 2, rr = Math.max(half, hz);
+    for (let t = 0; t < 8; t++) {
+      const cx = bb.minX + hash01(seed, q++) * (bb.maxX - bb.minX), cz = bb.minZ + hash01(seed, q++) * (bb.maxZ - bb.minZ);
+      if (!fits(cx, cz, half + 0.8, hz + 0.8) || used.some((u) => Math.hypot(u[0] - cx, u[1] - cz) < u[2] + rr + 0.4)) continue;
+      used.push([cx, cz, rr]);
+      for (let k = 0; k < n; k++) { const d = (k - (n - 1) / 2) * gap; kput(S, name, { ...g, ax: cx + g.dx * d, az: cz + g.dz * d }, 0, yRoof, 0, { sd: ADDS, tB, anc: [cx, cz] }); }
+      return true;
+    }
+    return false;
+  };
+  const steel = tb([0.72, 0.73, 0.72]), h = hash01(seed, 39.5);
+  if (h < 0.35 && area > 220) { const n = Math.min(5, 2 + Math.floor(area / 200)); for (let r = 0; r < 2; r++) put('roof-solar-rack', 1.05, 1, steel, n, 2.2); }
+  else if (h < 0.6 && area > 160) put('roof-pergola', 2.5, 1.6, tb([0.93, 0.91, 0.86]));
+  put('roof-condenser', 0.5, 0.5, steel, 2 + Math.floor(h * 30) % 3, 1.3);
+  for (let k = 0; k < 2; k++) put('roof-vent', 0.3, 0.3, steel);
 }
 /** A square outside corner at vertex i of ring (its edges turn 90 degrees, outward): the kit's corner pieces fit it. */
 function squareCorner(ring, i) {
@@ -543,7 +583,8 @@ function roofPlant(S, ring, yRoof, area, opt = {}) {
   const ang = longAngle(ring);
   const ca = Math.cos(ang), sa = Math.sin(ang);
   const fits = (cx, cz, hx, hz) => { for (const [x, z] of [[-hx, -hz], [hx, -hz], [hx, hz], [-hx, hz], [0, 0]]) { const qx = cx + x * ca - z * sa, qz = cz + x * sa + z * ca; if (!pointInRing(qx, qz, ring) || S.B.fp.holes.some((h) => pointInRing(qx, qz, h))) return false; } return true; };
-  const place = (hx, hz) => { for (let t = 0; t < 10; t++) { const cx = bb.minX + r() * (bb.maxX - bb.minX), cz = bb.minZ + r() * (bb.maxZ - bb.minZ); if (fits(cx, cz, hx + 0.9, hz + 0.9)) return [cx, cz]; } return null; };
+  const used = []; // [x, z, radius] of what stands there
+  const place = (hx, hz) => { for (let t = 0; t < 10; t++) { const cx = bb.minX + r() * (bb.maxX - bb.minX), cz = bb.minZ + r() * (bb.maxZ - bb.minZ); if (fits(cx, cz, hx + 0.9, hz + 0.9)) { used.push([cx, cz, Math.hypot(hx, hz) + 0.3]); return [cx, cz]; } } return null; };
   const wallI = INFO.plain(S.wallPbr, S.seed), roofI = INFO.plain(PBR.ROOF_TAR, S.seed), metI = INFO.plain(PBR.METAL, S.seed);
   if (opt.bulkhead && area > 90) {
     const p = place(2.2, 1.8);
@@ -574,6 +615,7 @@ function roofPlant(S, ring, yRoof, area, opt = {}) {
       hp.cylinder(L1, p[0], p[1], yRoof + 1.6, rr, 2.2, 10, INFO.plain(PBR.METAL, S.seed), tb([0.86, 0.86, 0.84]), 'cone', 0.5, INFO.plain(PBR.METAL, S.seed), tb([0.7, 0.7, 0.7]));
     }
   }
+  if (opt.kit !== false) roofKit(S, yRoof, area, ang, fits, bb, used);
   if (opt.antenna) {
     for (let k = 0; k < opt.antenna; k++) { const p = place(0.3, 0.3); if (p) hp.box(L1, p[0], p[1], yRoof, 0.25, 0.25, 6 + r() * 10, 0, metI, tb([0.7, 0.7, 0.72])); }
   }
@@ -677,7 +719,10 @@ function buildDeco(S, fp, H) {
         const door = balc.has(bi) && !(j === 1 && stripes && stripeY === 'first'), yw = door ? fy + 0.06 : y0, wo = door ? { street, noTrim: true } : { street }; // (not through the racing stripes)
         if (pair) { windowAt(S, f, sc - 0.55, 0.8, yw, y1, j, wo); windowAt(S, f, sc + 0.55, 0.8, yw, y1, j, wo); }
         else windowAt(S, f, sc, faceW, yw, y1, j, wo);
-        if (door) kput(S, 'balcony-deco', f, sc + bw / 2, fy + 0.04, 0, { dW: bw - 3, tA: S.body, anc: [f.mx, f.mz] });
+        if (door) { // one design a building: rounded ends with speed lines, or a bellied iron basket
+          const iron = hash01(B.seed, 12.9) < 0.35, w = iron ? Math.min(bw, 3.4) : bw;
+          kput(S, iron ? 'balcony-curved' : 'balcony-deco', f, sc + w / 2, fy + 0.04, 0, { dW: w - (iron ? 2.4 : 3), tA: S.body, tB: iron ? tb([0.16, 0.17, 0.18]) : S.trim, anc: [f.mx, f.mz] });
+        }
         if (eyebrowMode === 'window' && (street || r() < 0.4)) {
           const w = (pair ? 2.0 : faceW) + 0.5;
           eyebrow(S, f, sc - w / 2, sc + w / 2, y1 + 0.1, ebDepth, 'bf');
@@ -711,6 +756,15 @@ function buildDeco(S, fp, H) {
     }
     // a downpipe at the end of some faces (L2)
     if (!arc && f.L > 4 && r() < 0.35) slab(L2, f, f.L - 0.35, f.L - 0.25, base, base + top, 0.02, 0.12, INFO.plain(PBR.METAL, S.seed), tb([0.8, 0.8, 0.78]), 'fe');
+  }
+  // ---- with the kit: a stepped crest over a front that has no pylon, a fret frieze under a parapet without stripes
+  if (S.kit && frontE && frontE.L >= 7) {
+    const f = frontE, anc = [f.mx, f.mz], hc = hash01(B.seed, 13.7);
+    if (!pylonS && !B.onOcean && hc < 0.75) { const k = Math.min(1.1, Math.max(0.7, (f.L * 0.34) / 4.4)); kput(S, 'crest-deco', f, f.L / 2 + 2.2 * k, base + H, 0, { kx: k, ky: k, sd: ADDS, tA: hc < 0.4 ? S.accent : S.trim, anc }); }
+    if (!stripes && hash01(B.seed, 14.3) < 0.6) {
+      const y = base + top - 0.42, d = roundSet.size ? roundR + 0.2 : 0.3, gaps = pylonS ? [[d, f.L / 2 - 1.3], [f.L / 2 + 1.3, f.L - d]] : [[d, f.L - d]];
+      for (const [a, b] of gaps) { const m = Math.max(0, Math.round(b - a)), w = (b - a) / m; for (let k = 0; k < m; k++) kput(S, 'string-fret', f, b - k * w, y, 0, { kx: w, sd: ADDS, tA: S.trim, anc }); }
+    }
   }
   // ---- pylon: a stepped central fin above the entrance, grooves and portholes, rising above the parapet
   if (pylonS) {
@@ -919,6 +973,7 @@ function shopfront(S, f, gH, lobby) {
   if (!lobby) {
     slab(L1, f, 0.35, f.L - 0.35, base, base + 0.45, 0, 0.06, INFO.conc(S), S.trim, 'tf'); // bulkhead
     // piers every ~4 m
+    forecourt(S, f, np);
     for (let k = 0; k <= np; k++) { const s = 0.4 + (f.L - 0.8) * (k / np); slab(L1, f, s - 0.18, s + 0.18, base, gTop, 0, 0.1, INFO.wall(S), S.body, 'fe'); }
   }
   if (!lobby) {

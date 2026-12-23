@@ -32,6 +32,9 @@ listed under "Contract changes").
 | `trim.py` | family 3: profiles by the metre and their corners, quoins, pilaster, wall clutter |
 | `roof.py` | family 4: roof plant and roof-line pieces |
 | `flavour.py` | family 5: New York, Chicago, Miami, Atlanta pieces |
+| `window_styles.py` | more designs of family 2: a window each for a kind of wall and age |
+| `shopfronts.py` | more designs of family 1: shop fronts, entrances, what stands on the sidewalk |
+| `trim_styles.py` | more designs of families 3 and 4: cornices, crests, courses, panels, bays, balconies, roof pieces |
 | `kit_scenes.py` | the pictures (EEVEE): contact sheets and the two street walls, built only from kit pieces by these rules |
 
 A piece is a builder `fn(lod) -> (Parts or None, extras)` for lod `near`, `mid` and `far`, in its family's `PIECES`
@@ -65,6 +68,10 @@ node's whole subtree, not its first mesh.
 | `corner` | at the building's outside corner on the reference line | wall A is the face z = 0 for x <= 0 (looking +Z), wall B is the face x = 0 for z <= 0 (looking +X): A's run ends at x = 0, B's starts at z = 0. To set one on the left end of a street wall (the street face to its right), turn it -90 degrees about Y. `quoins`: the origin is the corner of the two wall faces at the storey's foot and the stones wrap it, standing 0.04 proud of both faces (x -0.45 .. 0.04 on A, z -0.45 .. 0.04 on B): set ON the corner, not centred across it |
 | `wall` | on the face at the point its notes give (a lamp's plate middle, a sign's top arm) | anywhere on a wall |
 | `free` | on the roof at the centre of its base | front toward +Z; `rooftopPiece(name, buf, cx, cz, y, sx, sz, sy, ang)` gives the box to fill: scale from extras `sx sy sz` by `scale` ('xyz', 'uniform' or 'y'); `extras.hook` names the roofKit key it serves (`screen`, `bulkhead`, `cooling-tower`); `extras.masonry`: the piece is the building's own masonry and comes twice, Concrete walls that code tints with the building's wall colour and `<piece>-brick` with BrickTrim walls, which rooftopPiece takes on a brick building |
+
+Extras the engine reads beside these: `steps` (a stoop: `out`, `rise`; never over the carriageway, a collider),
+`solids` (what a driver can hit: `[x0, x1, z0, z1, top]` each, in the piece's frame), `entrance` (a door meant for the
+building's one entrance bay: never beside another), `masonry` (roof pieces in the building's own walls).
 
 **Run modules** (trim by the metre) are open at both ends: nothing sits at a joint, and a run ends at a corner piece
 or inside a wall. Their faces take the sheet's 1 m band (below), so modules meet without a seam however many there are.
@@ -202,6 +209,22 @@ y up, z out, so lugs, sills and projections are included). Replaces: the functio
 | `awning-dome` | frontage | storefront() awning (an arched door or window) | 2.00 x 0.91 x 0.91 | x 1.0-4.0 (fixed 0.05 / 0.05); modules of 2.0 m | left end, its line | 1330 | 236 | 16 | 2000 | Canvas, DarkMetal |
 | `canopy-rods` | frontage | massing() entrance canopy box | 3.00 x 1.45 x 1.80 | x 1.5-8.0 (fixed 0.15 / 0.15); modules of 3.0 m | left end, its line | 710 | 126 | 10 | 1500 | DarkMetal, Glass, PaintedMetal |
 | `gooseneck-lamp` | frontage | new | 0.35 x 0.40 x 0.77 | fixed | on the face (note) | 678 | 134 | - | 600 | DarkMetal, Emissive |
+| `shop-timber` | frontage | a design of the STOREFRONT unit (one bay) | 3.20 x 3.20 x 0.49 | x 2.0-5.2 (fixed 0.45 / 0.45); y 3.0-4.5 (fixed 2.3 / 0.6) | bay: left end, floor line | 1500 | 230 | - | 3200 | Glass, Timber |
+| `shop-timber-door` | frontage | a design of the STOREFRONT unit (one bay) | 3.20 x 3.20 x 0.49 | x 2.7-4.8 (fixed 1.0 / 1.0); y 3.0-4.5 (fixed 2.3 / 0.6) | bay: left end, floor line | 1980 | 344 | - | 3200 | DarkMetal, Glass, PaintedMetal, Timber |
+| `shop-deco` | frontage | a design of the STOREFRONT unit (one bay) | 3.20 x 3.12 x 0.40 | x 2.0-5.2 (fixed 0.75 / 0.75); y 3.0-4.5 (fixed 2.3 / 0.6) | bay: left end, floor line | 842 | 214 | - | 2600 | Aluminium, Emissive, Glass, Stone |
+| `shop-deco-door` | frontage | a design of the STOREFRONT unit (one bay) | 3.20 x 3.12 x 0.40 | x 2.7-4.8 (fixed 1.05 / 1.05); y 3.0-4.5 (fixed 2.3 / 0.6) | bay: left end, floor line | 1384 | 370 | - | 2600 | Aluminium, Emissive, Glass, PaintedMetal, Stone |
+| `shop-steel` | frontage | a design of the STOREFRONT unit (one bay) | 3.18 x 3.10 x 0.34 | x 1.8-6.0 (fixed 0.4 / 0.4); y 3.0-4.5 (fixed 2.3 / 0.6) | bay: left end, floor line | 602 | 108 | - | 1500 | DarkMetal, Emissive, Glass, PaintedMetal |
+| `shop-steel-door` | frontage | a design of the STOREFRONT unit (one bay) | 3.18 x 3.10 x 0.34 | x 2.4-5.6 (fixed 1.45 / 0.4); y 3.0-4.5 (fixed 2.3 / 0.6) | bay: left end, floor line | 932 | 174 | - | 1500 | DarkMetal, Emissive, Glass, PaintedMetal |
+| `shop-cafe` | frontage | a design of the STOREFRONT unit (one bay) | 3.16 x 3.10 x 0.81 | x 2.2-5.0 (fixed 0.75 / 0.75); y 3.0-4.5 (fixed 2.3 / 0.6) | bay: left end, floor line | 1468 | 338 | - | 2600 | DarkMetal, Emissive, Glass, Timber |
+| `shop-grocer` | frontage | a design of the STOREFRONT unit (one bay) | 3.16 x 3.10 x 1.12 | x 2.2-5.2 (fixed 0.35 / 0.35); y 3.0-4.5 (fixed 2.3 / 0.6) | bay: left end, floor line | 3264 | 630 | - | 4200 | Citrus, Fruit, Glass, PaintedMetal, Planting, Timber |
+| `shop-arch` | frontage | a design of the STOREFRONT unit, or an entrance: old offices and banks | 3.20 x 3.68 x 0.40 | x 2.6-4.6 (fixed 0.35 / 0.35); y 3.0-4.5 (fixed 2.0 / 0.5) | bay: left end, floor line | 1261 | 145 | - | 2600 | DarkMetal, Glass, Stone |
+| `office-arch-door` | frontage | a design of the STOREFRONT unit, or an entrance: old offices and banks | 3.20 x 3.68 x 0.40 | x 2.6-4.6 (fixed 0.35 / 0.35); y 3.0-4.5 (fixed 2.0 / 0.5) | bay: left end, floor line | 2107 | 249 | - | 2600 | DarkMetal, Glass, Stone, Timber |
+| `entrance-deco` | frontage | massing()'s entrance (flats and offices of the 1920s and 30s) | 2.91 x 4.20 x 0.55 | x 2.4-4.4 (fixed 0.65 / 0.65); y 3.4-5.0 (fixed 2.3 / 1.0) | bay: left end, floor line | 2142 | 388 | 30 | 3600 | Aluminium, DarkMetal, Emissive, Glass, Stone |
+| `entrance-portico` | frontage | massing()'s entrance (pre-war) | 2.90 x 4.05 x 1.75 | x 2.8-3.8 (fixed 0.6 / 0.6); y 3.45-5.2 (fixed 2.6 / 0.75) | bay: left end, floor line | 2678 | 418 | 34 | 5200 | Concrete, DarkMetal, Glass, PaintedMetal, Stone, Timber |
+| `entrance-canopy` | frontage | massing()'s entrance (flats) | 2.80 x 3.52 x 2.60 | x 2.6-4.2 (fixed 0.6 / 0.6); y 3.2-5.0 (fixed 2.3 / 0.7) | bay: left end, floor line | 2123 | 268 | 38 | 3000 | Aluminium, Canvas, Glass, PaintedMetal, Stone |
+| `planter-box` | frontage | new | 0.63 x 1.12 x 0.63 | x (fixed 0.6); y (fixed 1.15); scale uniform | base centre, front +Z | 400 | 66 | 16 | 700 | DarkMetal, PaintedMetal, Planting |
+| `cafe-set` | frontage | new | 1.68 x 0.86 x 0.60 | x (fixed 1.7); y (fixed 0.9); scale uniform | base centre, front +Z | 716 | 180 | 24 | 1500 | Aluminium, DarkMetal, Timber |
+| `a-board` | frontage | new | 0.60 x 0.95 x 0.59 | x (fixed 0.6); y (fixed 0.95); scale uniform | base centre, front +Z | 52 | 28 | 4 | 250 | DarkMetal, Timber |
 | `win-double-hung` | windows | unitWindow in FACADE.PAIR / SMALL / PUNCHED (pre-war) openings | 1.16 x 2.12 x 0.22 | x 0.7-1.4 (fixed 0.12 / 0.12); y 1.3-2.6 (fixed 0.2 / 0.25) | opening bottom-left | 518 | 180 | - | 800 | Glass, Stone, Timber |
 | `win-arched` | windows | unitWindow in FACADE.CLASSIC openings (pre-war) | 1.64 x 2.82 x 0.30 | x 1.0-1.5 (fixed 0.15 / 0.15); y 1.8-3.2 (fixed 0.2 / 0.85) | opening bottom-left | 1007 | 218 | - | 900 | BrickTrim, Glass, Stone, Timber |
 | `win-industrial` | windows | unitWindow in FACADE.INDUSTRIAL openings | 3.10 x 2.20 x 0.38 | x 2.2-4.0 (fixed 0.06 / 0.06); y 1.4-2.4 (fixed 0.06 / 0.06) | opening bottom-left | 354 | 238 | - | 800 | Concrete, DarkMetal, Glass |
@@ -209,8 +232,8 @@ y up, z out, so lugs, sills and projections are included). Replaces: the functio
 | `win-punched-modern` | windows | unitWindow in FACADE.PUNCHED / OFFICE_MODERN openings (modern) | 2.04 x 2.04 x 0.19 | x 1.0-3.2 (fixed 0.06 / 0.06); y 1.2-2.6 (fixed 0.06 / 0.45) | opening bottom-left | 286 | 94 | - | 400 | Aluminium, Concrete, Glass |
 | `win-ribbon` | windows | unitWindow of FACADE.RIBBON (one per floor run) | 3.00 x 1.90 x 0.14 | x 2.0-4.0 (fixed 0.03 / 0.03); y 1.4-2.4 (fixed 0.05 / 0.05); modules of 3.0 m | left end, its line | 226 | 66 | - | 600 | Aluminium, Concrete, Glass |
 | `curtain-panel` | windows | curtain wall (MODE.CURTAIN wallPieces) and the fins / shades relief boxes, near the car | 1.50 x 3.90 x 0.08 | x 1.2-1.8 (fixed 0.04 / 0.04); y 3.0-4.5 (fixed 1.2 / 0.04) | bottom-left at slab | 252 | 60 | - | 400 | Aluminium, DarkMetal, Glass |
-| `bay-window` | windows | bayWindow() faces (one storey) | 3.88 x 3.30 x 0.81 | y 2.8-4.0 (fixed 1.0 / 0.4) | left end, floor line | 164 | 132 | 6 | 4000 | Glass, Stone, Timber |
-| `bay-window-cap` | windows | bayWindow() caps (soffit, top, cornice) | 4.10 x 0.50 x 0.90 | fixed | left end, floor line | 20 | 20 | 20 | 1200 | Concrete, Stone |
+| `bay-window` | windows | bayWindow() faces (one storey) | 3.94 x 3.30 x 0.85 | y 2.8-4.0 (fixed 1.0 / 0.4) | left end, floor line | 2834 | 174 | 12 | 4000 | Glass, Timber |
+| `bay-window-cap` | windows | bayWindow() caps (soffit, top, cornice) | 4.10 x 0.50 x 0.90 | fixed | left end, floor line | 252 | 20 | 20 | 1200 | Concrete, Stone |
 | `win-victorian` | windows | unitWindow in FACADE.VICTORIAN openings | 1.40 x 2.64 x 0.29 | x 0.7-1.2 (fixed 0.1 / 0.1); y 1.8-2.6 (fixed 0.2 / 0.3) | opening bottom-left | 776 | 232 | - | 800 | Glass, Timber |
 | `win-sliding-door` | windows | unitWindow in FACADE.MODERN_RES openings | 3.00 x 2.60 x 0.12 | x 2.0-3.4 (fixed 0.05 / 0.05); y 2.2-2.9 (fixed 0.05 / 0.05) | opening bottom-left | 896 | 256 | - | 900 | Aluminium, Concrete, Glass |
 | `shutters` | windows | new | 2.04 x 1.80 x 0.04 | x 0.7-1.4 (fixed 0.0 / 0.0); y 1.3-2.6 (fixed 0.0 / 0.0) | opening bottom-left | 920 | 72 | - | 800 | Timber |
@@ -218,12 +241,26 @@ y up, z out, so lugs, sills and projections are included). Replaces: the functio
 | `flower-box` | windows | new | 1.00 x 0.36 x 0.22 | x 0.6-2.5 (fixed 0.05 / 0.05) | opening bottom-left | 475 | 24 | - | 600 | Canvas, Timber |
 | `juliet-rail` | windows | new | 0.99 x 1.09 x 0.04 | x 0.7-3.2 (fixed 0.05 / 0.05) | opening bottom-left | 424 | 64 | - | 400 | DarkMetal |
 | `balcony-rail` | windows | balconies() slab and grate rail (one bay) | 2.80 x 1.27 x 1.25 | x 1.6-6.0 (fixed 0.1 / 0.1) | left end, floor line | 1638 | 230 | 12 | 2500 | Concrete, DarkMetal |
-| `balcony-glass` | windows | relief() 'balcony' slab and rail boxes (one bay) | 2.80 x 1.29 x 1.50 | x 1.6-8.0 (fixed 0.1 / 0.1) | left end, floor line | 226 | 100 | 12 | 1500 | Aluminium, Concrete, Glass |
+| `balcony-glass` | windows | relief() 'balcony' slab and rail boxes (one bay) | 2.80 x 1.29 x 1.50 | x 1.6-8.0 (fixed 0.1 / 0.1) | left end, floor line | 708 | 100 | 12 | 1500 | Aluminium, Concrete, Glass |
 | `balcony-deco` | windows | new (Miami deco flats) | 3.06 x 1.16 x 1.03 | x 2.2-6.0 (fixed 1.0 / 1.0) | left end, floor line | 236 | 236 | 32 | 2000 | Concrete |
 | `fe-platform` | windows | fireEscape() landing and railings (one floor) | 6.10 x 1.88 x 1.10 | x 2.4-7.0 (fixed 0.3 / 0.3) | left end, floor line | 2204 | 340 | 12 | 3000 | DarkMetal |
 | `fe-stair` | windows | fireEscape() stair quad (one floor) | 3.02 x 4.61 x 0.65 | y 3.0-4.5 (fixed 0.0 / 0.0) | left end, floor line | 1136 | 256 | 2 | 2500 | DarkMetal |
 | `fe-ladder` | windows | new | 0.51 x 4.60 x 0.20 | y 2.0-6.0 (fixed 0.0 / 0.0) | on the face (note) | 664 | 216 | - | 600 | DarkMetal |
 | `fe-drop-ladder` | windows | fireEscape() drop ladder quad | 1.17 x 4.30 x 0.10 | fixed | on the face (note) | 516 | 168 | 2 | 800 | DarkMetal |
+| `win-hooded` | windows | a design of FACADE.PAIR / SMALL / PUNCHED (pre-war) openings | 1.26 x 2.44 x 0.36 | x 0.7-1.4 (fixed 0.14 / 0.14); y 1.3-2.7 (fixed 0.2 / 0.3) | opening bottom-left | 967 | 247 | - | 1300 | Glass, Stone, Timber |
+| `win-segmental` | windows | a design of FACADE.PAIR / SMALL / PUNCHED (pre-war brick) openings | 1.23 x 2.24 x 0.26 | x 0.7-1.4 (fixed 0.1 / 0.1); y 1.3-2.7 (fixed 0.2 / 0.3) | opening bottom-left | 876 | 202 | - | 1200 | BrickTrim, Glass, Stone, Timber |
+| `win-eared` | windows | a design of FACADE.PAIR / SMALL / PUNCHED (pre-war) openings | 1.29 x 2.57 x 0.40 | x 0.7-1.75 (fixed 0.2 / 0.2); y 1.3-2.7 (fixed 0.25 / 0.35) | opening bottom-left | 920 | 262 | - | 1100 | Glass, Stone, Timber |
+| `win-georgian` | windows | a design of FACADE.PAIR / SMALL / PUNCHED (pre-war) openings | 1.24 x 2.23 x 0.20 | x 0.7-1.4 (fixed 0.12 / 0.12); y 1.3-2.6 (fixed 0.2 / 0.25) | opening bottom-left | 754 | 198 | - | 1500 | BrickTrim, Glass, Stone, Timber |
+| `win-tripartite` | windows | a design of FACADE.PUNCHED (pre-war) openings: one unit, not two sashes | 2.36 x 2.56 x 0.33 | x 1.6-3.4 (fixed 0.62 / 0.62); y 1.4-2.7 (fixed 0.25 / 0.3) | opening bottom-left | 1578 | 130 | - | 1700 | Glass, Stone, Timber |
+| `win-casement` | windows | a design of FACADE.PAIR / SMALL / PUNCHED (pre-war) openings | 1.80 x 2.25 x 0.21 | x 0.9-2.6 (fixed 0.1 / 0.1); y 1.3-2.7 (fixed 0.15 / 0.15) | opening bottom-left | 756 | 152 | - | 1500 | BrickTrim, DarkMetal, Glass |
+| `win-arched-stone` | windows | a design of FACADE.CLASSIC openings (pre-war) | 1.70 x 3.02 x 0.40 | x 0.95-2.15 (fixed 0.15 / 0.15); y 1.8-3.4 (fixed 0.3 / 0.8999999999999999) | opening bottom-left | 1630 | 314 | - | 2200 | Glass, Stone, Timber |
+| `win-pedimented` | windows | a design of FACADE.CLASSIC openings (pre-war) | 1.62 x 4.14 x 0.48 | x 0.95-2.15 (fixed 0.2 / 0.2); y 1.8-3.5 (fixed 0.85 / 0.3) | opening bottom-left | 2547 | 267 | - | 2600 | Glass, Stone, Timber |
+| `win-gable` | windows | a design of FACADE.VICTORIAN openings | 1.55 x 3.05 x 0.33 | x 0.7-1.3 (fixed 0.12 / 0.12); y 1.7-2.7 (fixed 0.2 / 0.3) | opening bottom-left | 1341 | 269 | - | 1900 | Glass, Timber |
+| `win-box-frame` | windows | a design of FACADE.PUNCHED / OFFICE_MODERN openings (modern) | 2.09 x 2.09 x 0.46 | x 1.2-3.4 (fixed 0.5 / 0.1); y 1.2-2.8 (fixed 0.1 / 0.1) | opening bottom-left | 476 | 92 | - | 500 | DarkMetal, Glass, PaintedMetal |
+| `win-fins` | windows | a design of FACADE.OFFICE_MODERN / PUNCHED openings (modern) | 3.12 x 2.60 x 0.50 | x 1.4-3.6 (fixed 0.1 / 0.1); y 1.2-3.0 (fixed 0.1 / 0.1) | opening bottom-left | 750 | 130 | - | 650 | Aluminium, Concrete, Glass, PaintedMetal |
+| `win-french-door` | windows | a design of FACADE.MODERN_RES openings | 1.75 x 2.88 x 0.39 | x 1.15-2.2 (fixed 0.12 / 0.12); y 2.1-2.95 (fixed 1.1 / 0.5) | opening bottom-left | 2390 | 292 | - | 2300 | DarkMetal, Glass, Stone, Timber |
+| `win-res-panel` | windows | a design of FACADE.MODERN_RES openings | 3.10 x 2.70 x 0.18 | x 2.2-3.5 (fixed 0.7999999999999999 / 0.7); y 2.1-2.95 (fixed 0.1 / 0.1) | opening bottom-left | 484 | 116 | - | 700 | DarkMetal, Glass, PaintedMetal, Timber |
+| `win-ribbon-shade` | windows | a design of FACADE.RIBBON (one per floor run) | 3.00 x 2.05 x 0.79 | x 2.0-4.0 (fixed 0.03 / 0.03); y 1.4-2.4 (fixed 0.05 / 0.05); modules of 3.0 m | left end, its line | 216 | 104 | - | 700 | Aluminium, Concrete, Glass, PaintedMetal |
 | `cornice-classic` | trim | cornice() (bed mould, soffit, fascia, top quads) | 1.00 x 0.72 x 0.80 | 1 m modules, x scaled to L / round(L); scale uniform by P / 0.8 | left end, its line | 238 | 52 | 6 | 250 | Stone |
 | `cornice-classic-corner` | trim | cornice() at a corner | 0.80 x 0.72 x 0.80 | fixed | corner point | 226 | 48 | 8 | 300 | Stone |
 | `cornice-bracketed` | trim | cornice() on pre-war row houses and lofts | 1.00 x 1.00 x 0.95 | 1 m modules, x scaled to L / round(L) | left end, its line | 306 | 74 | 6 | 300 | PaintedMetal |
@@ -249,6 +286,25 @@ y up, z out, so lugs, sills and projections are included). Replaces: the functio
 | `camera-dome` | trim | new | 0.18 x 0.15 x 0.34 | fixed | on the face (note) | 214 | 110 | - | 250 | Aluminium, Glass |
 | `conduit-run` | trim | new | 1.00 x 0.04 x 0.05 | 1 m modules, x scaled to L / round(L) | left end, its line | 58 | 20 | - | 100 | DarkMetal, PaintedMetal |
 | `standpipe` | trim | new | 0.50 x 0.30 x 0.34 | fixed | on the face (note) | 270 | 150 | - | 600 | PaintedMetal |
+| `cornice-dentil` | trim | cornice() on smaller pre-war fronts | 1.00 x 0.55 x 0.40 | 1 m modules, x scaled to L / round(L); scale uniform by P / 0.4 | left end, its line | 124 | 60 | 6 | 260 | Stone |
+| `cornice-dentil-corner` | trim | cornice() at a corner | 0.40 x 0.55 x 0.40 | fixed | corner point | 80 | 32 | 8 | 120 | Stone |
+| `cornice-corbel` | trim | cornice() on brick buildings | 1.00 x 0.86 x 0.22 | 1 m modules, x scaled to L / round(L); scale uniform by P / 0.22 | left end, its line | 292 | 62 | 6 | 420 | BrickTrim |
+| `cornice-corbel-corner` | trim | cornice() at a corner | 0.22 x 0.86 x 0.22 | fixed | corner point | 48 | 32 | 8 | 120 | BrickTrim |
+| `cornice-deco` | trim | cornice() on flats and offices of the 1930s | 1.00 x 0.95 x 0.19 | 1 m modules, x scaled to L / round(L) | left end, its line | 204 | 52 | 6 | 320 | Stone |
+| `cornice-deco-corner` | trim | cornice() at a corner | 0.19 x 0.95 x 0.19 | fixed | corner point | 48 | 32 | 8 | 120 | Stone |
+| `string-fret` | trim | ledge() string courses | 1.00 x 0.33 x 0.10 | 1 m modules, x scaled to L / round(L) | left end, its line | 268 | 56 | 4 | 240 | Stone |
+| `string-fret-corner` | trim | ledge() at a corner | 0.10 x 0.33 x 0.10 | fixed | corner point | 48 | 24 | 4 | 90 | Stone |
+| `balustrade` | trim | parapet() coping: pre-war fronts | 1.00 x 0.93 x 0.40 | 1 m modules, x scaled to L / round(L) | left end, its line | 762 | 164 | 32 | 700 | Stone |
+| `balustrade-corner` | trim | parapet() coping at a corner | 0.54 x 1.42 x 0.54 | fixed | corner point | 274 | 48 | 22 | 320 | Stone |
+| `crest-pediment` | trim | new (pre-war: a centrepiece on the front, standing on the cornice or the parapet) | 5.20 x 2.31 x 0.66 | fixed | on the face (note) | 902 | 245 | 50 | 900 | Stone |
+| `crest-deco` | trim | new (1930s: a centrepiece on the front, standing on the cornice or the parapet) | 4.40 x 2.60 x 0.59 | fixed | on the face (note) | 702 | 126 | 56 | 700 | Stone |
+| `crest-arch` | trim | new (brick: a centrepiece on the front, standing on the cornice or the parapet) | 4.80 x 2.16 x 0.51 | fixed | on the face (note) | 680 | 212 | 84 | 700 | BrickTrim, Stone |
+| `spandrel-brick` | trim | new (under a window: brick walls) | 1.00 x 0.60 x 0.03 | x 0.8-2.6 (fixed 0.45 / 0.45); y 0.56-1.0 (fixed 0.28 / 0.28) | bottom-left at slab | 510 | 50 | 2 | 700 | BrickTrim |
+| `spandrel-deco` | trim | new (under a window: 1920s and 30s) | 1.40 x 0.60 x 0.07 | x 1.25-3.2 (fixed 0.6 / 0.6); y 0.56-1.0 (fixed 0.55 / 0.04) | bottom-left at slab | 314 | 142 | 2 | 700 | Stone |
+| `spandrel-iron` | trim | new (under a window: lofts and the Chicago window) | 1.20 x 0.60 x 0.07 | x 1.15-3.2 (fixed 0.55 / 0.55); y 0.56-1.0 (fixed 0.27 / 0.27) | bottom-left at slab | 270 | 76 | 2 | 700 | PaintedMetal |
+| `balcony-curved` | trim | balconies() on pre-war fronts | 2.55 x 1.69 x 0.92 | x 1.5-4.0 (fixed 0.5 / 0.5) | left end, floor line | 2288 | 400 | 26 | 3400 | DarkMetal, Stone |
+| `balcony-panel` | trim | balconies() on modern flats | 2.82 x 1.27 x 1.30 | x 1.6-6.0 (fixed 0.1 / 0.1) | left end, floor line | 730 | 156 | 20 | 1600 | Aluminium, Concrete, PaintedMetal |
+| `balcony-box` | trim | balconies() on new flats | 2.80 x 2.90 x 1.40 | x 1.8-5.0 (fixed 0.2 / 0.2); y 2.6-3.6 (fixed 1.2 / 0.2) | left end, floor line | 266 | 66 | 34 | 900 | Aluminium, Glass, PaintedMetal, Timber |
 | `roof-air-handler` | roof | rooftop() HVAC boxes (1.6-5 x 1.2-3.6 x 1-2.6) | 4.00 x 1.95 x 2.30 | x (fixed 4.0); y (fixed 1.75); scale xyz | base centre, front +Z | 510 | 200 | 16 | 3000 | Aluminium, Concrete, DarkMetal, PaintedMetal |
 | `roof-condenser` | roof | new (small roofs; rooftop() HVAC boxes) | 1.00 x 1.00 x 1.10 | x (fixed 1.0); y (fixed 0.95); scale uniform | base centre, front +Z | 1222 | 126 | 10 | 1200 | Aluminium, DarkMetal |
 | `roof-cooling-tower` | roof | roofPlant() 'cooling-tower' box (3.4 x 3.4 x 2.8) | 3.60 x 3.75 x 3.60 | x (fixed 3.4); y (fixed 2.8); scale xyz | base centre, front +Z | 436 | 212 | 50 | 4000 | Aluminium, Concrete, DarkMetal, PaintedMetal |
@@ -266,17 +322,20 @@ y up, z out, so lugs, sills and projections are included). Replaces: the functio
 | `roof-solar-rack` | roof | new | 2.10 x 0.69 x 2.00 | x (fixed 2.1); y (fixed 0.75); scale uniform | base centre, front +Z | 196 | 76 | 6 | 600 | Aluminium, Concrete, Glass |
 | `roof-billboard` | roof | new | 6.73 x 5.00 x 3.38 | x (fixed 6.7); y (fixed 5.0); scale uniform | base centre, front +Z | 570 | 238 | 42 | 3000 | DarkMetal, Emissive, PaintedMetal, SignFace |
 | `roof-plant-screen` | roof | roofPlant() 'screen' box walls (3-7 m) | 3.00 x 3.10 x 0.18 | y 2.0-7.0 (fixed 0.0 / 0.0); modules of 3.0 m | left end, its line | 108 | 52 | 6 | 1500 | Aluminium, DarkMetal |
+| `roof-chimney` | roof | house() chimney box; new on pre-war roofs | 1.28 x 2.88 x 0.78 | x (fixed 1.1); y (fixed 2.9); scale uniform | base centre, front +Z | 464 | 200 | 56 | 700 | BrickTrim, Concrete, DarkMetal |
+| `roof-tank-steel` | roof | rooftop() water tank on industrial roofs | 4.70 x 8.79 x 4.70 | x (fixed 4.4); y (fixed 9.9); scale uniform | base centre, front +Z | 1337 | 778 | 86 | 2600 | DarkMetal, PaintedMetal |
+| `roof-pergola` | roof | new (roof terraces on flats and hotels) | 5.00 x 2.70 x 3.20 | x (fixed 5.0); y (fixed 2.7); scale xyz | base centre, front +Z | 1535 | 535 | 124 | 1600 | DarkMetal, Emissive, PaintedMetal, Planting, Timber |
 | `ny-stoop` | flavour | massing() res doorway (New York row houses) | 2.53 x 5.05 x 3.42 | fixed | bay: left end, floor line | 2100 | 344 | 6 | 7000 | Glass, Stone, Timber |
 | `ny-castiron-column` | flavour | new (pre-war shop fronts: piers between the bays) | 0.52 x 4.00 x 0.50 | y 3.2-5.0 (fixed 0.6 / 0.7) | on the face (note) | 728 | 212 | 10 | 1500 | PaintedMetal |
-| `chi-terracotta-cornice` | flavour | cornice() (Chicago pre-war offices) | 1.00 x 1.20 x 1.15 | 1 m modules, x scaled to L / round(L) | left end, its line | 106 | 66 | 6 | 300 | Stone |
+| `chi-terracotta-cornice` | flavour | cornice() (Chicago pre-war offices) | 1.00 x 1.20 x 1.15 | 1 m modules, x scaled to L / round(L) | left end, its line | 742 | 66 | 6 | 700 | Stone |
 | `chi-terracotta-cornice-corner` | flavour | cornice() at a corner (Chicago) | 1.15 x 1.20 x 1.15 | fixed | corner point | 36 | 36 | 8 | 300 | Stone |
-| `chi-bay-window` | flavour | bayWindow() (Chicago masonry offices and flats) | 4.50 x 3.60 x 0.90 | y 3.0-4.2 (fixed 1.0 / 0.45) | left end, floor line | 60 | 60 | 6 | 4000 | Glass, PaintedMetal, Stone |
+| `chi-bay-window` | flavour | bayWindow() (Chicago masonry offices and flats) | 4.63 x 3.60 x 0.98 | y 3.0-4.2 (fixed 1.0 / 0.45) | left end, floor line | 2242 | 102 | 12 | 2600 | Glass, PaintedMetal, Stone |
 | `mia-eyebrow` | flavour | new (Miami: over windows; Buildings.js relief 'bands' elsewhere) | 1.00 x 0.10 x 0.55 | 1 m modules, x scaled to L / round(L) | left end, its line | 48 | 16 | 6 | 60 | Concrete |
 | `mia-eyebrow-corner` | flavour | new | 0.55 x 0.10 x 0.55 | fixed | corner point | 132 | 36 | 12 | 150 | Concrete |
 | `mia-porthole` | flavour | new (deco stair towers and corners) | 0.95 x 0.95 x 0.23 | fixed | opening bottom-left | 142 | 142 | - | 400 | Concrete, Glass, PaintedMetal |
 | `mia-breeze-block` | flavour | new (Miami: stair screens, balcony ends, garden walls) | 1.20 x 1.20 x 0.10 | fixed | bottom-left at slab | 568 | 248 | 10 | 1500 | Concrete |
 | `mia-corner-balcony` | flavour | new (Miami deco and modern corners) | 3.20 x 1.25 x 3.20 | fixed | corner point | 892 | 556 | 34 | 3000 | Aluminium, Concrete |
-| `atl-loft-window` | flavour | unitWindow in FACADE.INDUSTRIAL openings on brick (Atlanta lofts) | 2.14 x 3.16 x 0.36 | x 1.4-2.4 (fixed 0.1 / 0.1); y 2.2-3.4 (fixed 0.1 / 0.4) | opening bottom-left | 821 | 205 | - | 1200 | BrickTrim, DarkMetal, Glass, Stone |
+| `atl-loft-window` | flavour | unitWindow in FACADE.INDUSTRIAL openings on brick (Atlanta lofts) | 2.14 x 3.16 x 0.36 | x 1.4-2.4 (fixed 0.1 / 0.1); y 1.7-3.4 (fixed 0.1 / 0.4) | opening bottom-left | 821 | 205 | - | 1200 | BrickTrim, DarkMetal, Glass, Stone |
 | `atl-porch` | flavour | house() porch (relief boxes) | 6.40 x 3.40 x 3.60 | x 3.6-10.0 (fixed 0.3 / 0.3) | bay: left end, floor line | 2072 | 254 | 40 | 6000 | Concrete, Timber |
 | `atl-glass-canopy` | flavour | massing() entrance canopy box (offices) | 4.00 x 0.57 x 2.01 | x 2.4-8.0 (fixed 0.2 / 0.2); modules of 4.0 m | left end, its line | 172 | 80 | 2 | 2000 | Aluminium, Glass |
 <!-- /pieces -->
@@ -313,7 +372,9 @@ Miami builds its own buildings (`building-geometry.js`, massing off) and places 
 plan format (`KitPlan`), on its near version only, drawn while a tile shows that version (`BuildingKit.add(..., far:
 Infinity)`): `mia-eyebrow` over windows (one module a window) and in bands (modules of about 2.5 m, y scale 1.2, z scale
 to the hotel's eyebrow depth), `mia-eyebrow-corner` where two banded faces meet square, `balcony-deco` on the middle
-bays of deco flats (French doors behind), `mia-breeze-block` on MiMo stair screens (over a dark stair) and at the ends of
+bays of deco flats (French doors behind; `balcony-curved` on a third of them), `crest-deco` over fronts without a pylon,
+`string-fret` under a parapet without stripes, planters, menu boards and café sets before the shops, condensers, vents,
+solar racks and a pergola on the roofs, `mia-breeze-block` on MiMo stair screens (over a dark stair) and at the ends of
 their full-length balconies, `mia-corner-balcony` round the square corners of MiMo ribbon-window faces. Contract change
 in that pass: `mia-eyebrow` modules have end caps (a window's eyebrow stands free; between modules they meet inside the
 slab) and near draws a half-round nose and a 12 mm drip groove (near 48 triangles, mid 16); `mia-eyebrow-corner`'s near

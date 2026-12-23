@@ -10,6 +10,10 @@ import { MapWorld } from '../src/world/MapWorld.js';
 import { FACADE } from '../src/world/FacadeTextures.js';
 import { mulberry32, hashStr } from '../src/world/geom.js';
 import { parseBuildingKit, kitWindow, kitFrontage, kitUse, KIT_STRIDE, BuildingKit, KitPlan } from '../src/world/BuildingKit.js';
+import { KIT_MIX, KIT_LOCAL, SHOP, kitPick, kitTenant } from '../src/world/KitMix.js';
+import { KIT_WEIGHTS as ATL } from '../samples/atlanta-drive/kit-mix.js';
+import { KIT_WEIGHTS as CHI } from '../samples/chicago-drive/kit-mix.js';
+import { KIT_WEIGHTS as NYC } from '../samples/nyc-night/kit-mix.js';
 import { pointInRing } from '../src/world/geom.js';
 
 let failures = 0;
@@ -20,7 +24,23 @@ const kit = await parseBuildingKit(b.buffer.slice(b.byteOffset, b.byteOffset + b
 // ---- the rules name only pieces the file has
 const named = new Set(['sign-fascia', 'awning-shed', 'blade-sign', 'gooseneck-lamp', 'shutters', 'window-ac', 'flower-box']);
 for (const win of Object.values(FACADE)) for (const prewar of [false, true]) { const w = kitWindow({ win, prewar }); if (w) named.add(w); }
-for (const use of ['shop', 'office', 'res', 'industrial', 'garage']) for (const door of [false, true]) for (const tall of [false, true]) for (let h = 0; h < 1; h += 0.01) for (const p of kitFrontage(use, door, h, tall) || []) named.add(p);
+const fronts = (use, door, h) => (use === 'shop' ? Object.keys(SHOP).flatMap((shop) => [null, 'cafe', 'grocer', 'closed'].flatMap((trade) => [false, true].flatMap((entry) => kitFrontage(use, door, h, { shop, trade, entry })))) : ['tall', 'old', 'new'].flatMap((age) => kitFrontage(use, door, h, { age, city: Object.fromEntries(Object.keys(KIT_LOCAL).map((n) => [n, 1])) })));
+for (const use of ['shop', 'office', 'res', 'industrial', 'garage']) for (const door of [false, true]) for (let h = 0; h < 1; h += 0.01) for (const p of fronts(use, door, h)) named.add(p);
+const leaves = (t) => (Array.isArray(t) ? (Array.isArray(t[0]) ? t.map((e) => e[0]) : [t[0]]) : Object.values(t).flatMap(leaves));
+const { shop: families, tank: tanks, ...lists } = KIT_MIX;
+for (const n of [...leaves(lists), ...Object.keys(KIT_LOCAL)]) if (n !== 'none') named.add(n);
+for (const F of Object.values(SHOP)) for (const n of [F.bay, F.door, F.column]) if (n) named.add(n);
+check('the mix: every shop family is one SHOP knows, every city weight a piece, a family or a tank', leaves(families).every((n) => SHOP[n]) && [ATL, CHI, NYC].every((m) => Object.keys(m).every((n) => kit.pieces[n] || SHOP[n] || leaves(tanks).includes(n))));
+{ // by weight, a city's weights on top, a piece that does not fit left out, a city's own pieces at 0 elsewhere
+  const L = [['a', 3], ['b', 1], ['ny-stoop', 2]], n = (city, ok) => { const c = {}; for (let i = 0; i < 1000; i++) { const p = kitPick(L, i / 1000, city, ok); c[p] = (c[p] || 0) + 1; } return JSON.stringify(c); };
+  check('the mix: picks by weight', n() === '{"a":750,"b":250}' && n({ a: 0, 'ny-stoop': 1 }) === '{"b":334,"ny-stoop":666}' && n(null, (p) => p !== 'a') === '{"b":1000}' && kitPick(L, 0.5, null, () => false) === null, `${n()} ${n({ a: 0, 'ny-stoop': 1 })}`);
+  let ok = true;
+  for (let s = 0.01; s < 1; s += 0.01) for (const w of [1, 2, 5, 9]) { // each shop: its bays in a row, one door
+    const T = Array.from({ length: w }, (_, i) => kitTenant(s, 3, i, w, 'timber', KIT_MIX.shop.old));
+    for (let i = 0; i < w; i++) { const t = T[i], own = T.filter((q) => q.first === t.first); ok = ok && i >= t.first && i < t.first + t.bays && own.length === t.bays && own.filter((q) => q.entry).length === 1 && own.every((q) => q.shop === t.shop && q.paint === t.paint) && !!SHOP[t.shop]; }
+  }
+  check('the mix: every shop has its bays in a row and one door', ok);
+}
 const missing = [...named].filter((n) => !kit.pieces[n] || !kit.pieces[n].mid);
 check(`every piece the rules name has a mid level (${named.size})`, !missing.length, missing.join(' '));
 check('every ground-floor use is one the rules know', ['retail', 'office', 'apartments', 'industrial'].every((t) => kitUse({ cat: 'office' }, t)));
@@ -72,7 +92,8 @@ check('kit given without style.massing: ignored', hash(build({ kit, style: { sto
 
 // ---- kit on
 const B = build({ kit });
-const RUN = /^(cornice|string-course|parapet-coping|water-table)/;
+const RUN = /^(cornice|string-|parapet-coping|water-table|balustrade|chi-terracotta-cornice)/;
+const FREE = /^(planter-box|cafe-set|a-board)$/, CREST = /^crest-/; // on the sidewalk before the wall; on the parapet
 const by = {}, bad = [];
 for (const c of B.cells) {
   const A = c.kit.a;
@@ -82,7 +103,7 @@ for (const c of B.cells) {
     // every piece of this street is on a z = 0 wall facing the street; its x span (origin, then -X = +x... X runs to -x)
     const W = (meta.W || 0) + A[o + 6], blk = blocks.find((q) => x >= q.x0 - 0.5 && x <= q.x0 + q.w + 0.5);
     const slack = name === 'blank-bay' ? 0.31 : name === 'shutters' ? 0.53 : 0.01;
-    const x0 = /blade|lamp|ac$/.test(name) ? x : x - W, x1 = x; // X = up x n = (-1, 0, 0) here: the piece spans [x - W, x]
+    const x0 = /blade|lamp|ac$/.test(name) ? x : x - (CREST.test(name) || /^bay-|oriel|chi-bay|pilaster-/.test(name) ? W * A[o + 16] : W), x1 = x; // X = up x n = (-1, 0, 0) here: the piece spans [x - W, x]
     if (RUN.test(name)) { // a run along any wall: on its block's outline, facing out, its modules (x scale) inside the wall
       const ox = A[o + 4], oz = A[o + 5], kx = A[o + 16], b2 = blocks.find((q) => x >= q.x0 - 1e-3 && x <= q.x0 + q.w + 1e-3);
       const side = b2 && [[0, -1, z, x - b2.x0], [1, 0, x - b2.x0 - b2.w, z], [0, 1, z - 18, b2.x0 + b2.w - x], [-1, 0, x - b2.x0, 18 - z]].find((q) => q[0] === ox && q[1] === oz);
@@ -90,6 +111,7 @@ for (const c of B.cells) {
       continue;
     }
     if (name.startsWith('roof-')) { if (!blk || x < blk.x0 || x > blk.x0 + blk.w || z < 0 || z > 18 || y < 5) bad.push(`${name}@${x.toFixed(1)},${y.toFixed(1)},${z.toFixed(2)}`); continue; } // on its roof
+    if (FREE.test(name)) { if (!blk || z > -0.3 || z < -1.3 || y < -1e-3 || y > 0.3 || A[o + 5] !== -1) bad.push(`${name}@${x.toFixed(1)},${y.toFixed(1)},${z.toFixed(2)}`); continue; }
     if (Math.abs(z) > (name === 'fe-drop-ladder' ? 1.1 + 1e-3 : 1e-3) || A[o + 4] !== 0 || A[o + 5] !== -1 || !blk || x0 < blk.x0 - slack || x1 > blk.x0 + blk.w + slack || y < -1e-3) bad.push(`${name}@${x.toFixed(1)},${y.toFixed(1)},${z.toFixed(2)}`);
   }
 }
@@ -139,12 +161,13 @@ check('kit on: every relief vertex the kit hides has a piece at its anchor', hid
 {
   const E = build({ kit, style: { storeProb: { prewar: 0.5, other: 0.3 }, storeDressing: false, kit: 'upper', entrances: true } }), got = {};
   for (const c of E.cells) for (let j = 0; j < c.kit.n; j++) { const n = kit.names[c.kit.a[j * KIT_STRIDE]]; got[n] = (got[n] || 0) + 1; }
-  const doors = new Set(['office', 'res', 'industrial', 'garage'].flatMap((u) => [false, true].flatMap((t) => kitFrontage(u, true, 0.5, t))));
-  const shop = new Set(Array.from({ length: 100 }, (_, i) => kitFrontage('shop', false, i / 100, false)).flat());
+  const doors = new Set(['office', 'res', 'industrial', 'garage'].flatMap((u) => Array.from({ length: 50 }, (_, i) => fronts(u, true, i / 50)).flat()));
+  const shop = new Set(Array.from({ length: 100 }, (_, i) => fronts('shop', false, i / 100)).flat());
   const nd = Object.entries(got).filter(([n]) => doors.has(n)).reduce((a, [, v]) => a + v, 0);
   check('style.entrances: an entrance on buildings without a shop, never a shop front', nd > 0 && nd <= blocks.length && !Object.keys(got).some((n) => shop.has(n) && !doors.has(n)), JSON.stringify(got));
-  const boxes = E.cells.reduce((n, c) => n + c.kit.boxes.length, 0); // this street's walls are square to the axes: one box a stoop
-  check('style.entrances: a collider for every stoop', got['stoop-door'] > 0 && boxes === got['stoop-door'], `${boxes} for ${got['stoop-door'] || 0} stoops`);
+  const boxes = E.cells.reduce((n, c) => n + c.kit.boxes.length, 0); // this street's walls are square to the axes: one box a stoop, a post or a planter
+  const need = Object.entries(got).reduce((n, [p, k]) => { const m = kit.pieces[p].meta; return n + k * ((m.steps ? 1 : 0) + (m.solids ? m.solids.length / 5 : 0)); }, 0);
+  check('style.entrances: a collider for every stoop, post and planter', need > 0 && boxes === need, `${boxes} for ${need}`);
 }
 // one detail cell shared by two district tiles (MapWorld's streamed near detail, _detailBuild and _kitPlan on a stub world):
 // each tile keeps its own kit plan and its stoops' colliders (they shared the cell's key once, and the second tile's plan
@@ -157,7 +180,7 @@ check('kit on: every relief vertex the kit hides has a piece at its anchor', hid
   const probe = new BuildingBuilder(region, { ...bopts, grid: false });
   const list = blocks.map((bd) => ({ ...bd })), fps = list.map((bd) => probe.footprint(bd));
   let sx = NaN; // the street's stoop: its building is the second tile's, the rest of its cell the first's
-  for (const c of S0.cells) for (let j = 0; j < c.kit.n; j++) if (c.kit.a[j * KIT_STRIDE] === kit.index['stoop-door']) sx = c.kit.a[j * KIT_STRIDE + 1];
+  for (const c of S0.cells) for (let j = 0; j < c.kit.n; j++) if (kit.pieces[kit.names[c.kit.a[j * KIT_STRIDE]]].meta.steps) sx = c.kit.a[j * KIT_STRIDE + 1];
   const si = blocks.findIndex((bd) => sx >= bd.x0 - 1 && sx <= bd.x0 + bd.w + 1), key = si >= 0 ? probe.cellIndex(fps[si].c[0], fps[si].c[1]) : -1;
   const ids = list.map((_, i) => i).filter((i) => i !== si && probe.cellIndex(fps[i].c[0], fps[i].c[1]) === key);
   const added = [];
@@ -213,11 +236,11 @@ check('kit on: every relief vertex the kit hides has a piece at its anchor', hid
     const B = list.find((q) => x >= q.fp.outer[0][0] - 2.5 && x <= 2 * q.fp.c[0] - q.fp.outer[0][0] + 2.5), r = B && B.fp.outer;
     by[name] = (by[name] || 0) + 1;
     // on its building: above its ground, under its roof, at most 2 m out from its walls (balconies), never more than a
-    // rounded corner's cut inside them, facing level
+    // rounded corner's cut inside them, facing level; what stands on a roof clear of its edges
     const dist = r ? Math.min(...r.map((a, k) => { const b = r[(k + 1) % r.length], dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz))); return Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t); })) : Infinity;
-    if (!r || !(y >= -0.01 && y <= B.h && dist <= (pointInRing(x, z, r) ? 1.0 : 2.0) && Math.abs(Math.hypot(P.a[o + 4], P.a[o + 5]) - 1) < 1e-4)) bad.push(`${name} at ${x.toFixed(1)},${y.toFixed(1)},${z.toFixed(1)}`);
+    if (!r || !(y >= -0.01 && y <= B.h && (/^roof-/.test(name) ? pointInRing(x, z, r) && dist > 0.8 && y > 2 : dist <= (pointInRing(x, z, r) ? 1.0 : 2.0)) && Math.abs(Math.hypot(P.a[o + 4], P.a[o + 5]) - 1) < 1e-4)) bad.push(`${name} at ${x.toFixed(1)},${y.toFixed(1)},${z.toFixed(1)}`);
   }
-  check('Miami, kit on: eyebrows, their corners, deco balconies, breeze blocks and corner balconies, each on its building', ['mia-eyebrow', 'mia-eyebrow-corner', 'balcony-deco', 'mia-breeze-block', 'mia-corner-balcony'].every((n) => by[n] > 0) && !bad.length, `${JSON.stringify(by)} ${bad.slice(0, 3).join(' ')}`);
+  check('Miami, kit on: eyebrows, their corners, balconies, breeze blocks, crests, friezes, roof plant and what stands before the shops, each on its building', ['mia-eyebrow', 'mia-eyebrow-corner', 'balcony-deco', 'balcony-curved', 'mia-breeze-block', 'mia-corner-balcony', 'crest-deco', 'string-fret', 'cafe-set', 'planter-box', 'a-board', 'roof-condenser', 'roof-solar-rack'].every((n) => by[n] > 0) && !bad.length, `${JSON.stringify(by)} ${bad.slice(0, 3).join(' ')}`);
   check('Miami, kit on: the eyebrows it draws leave the near version, the far version stays', on.t0[0].t0 < off.t0[0].t0 && hashB(on.t0[0].bf) === hashB(off.t0[0].bf), `${off.t0[0].t0} -> ${on.t0[0].t0} triangles`);
   // the plan of a tile drawn while the tile shows its near version, at any distance (BuildingKit.add's far: Infinity)
   const U = { uKitEye: { value: new THREE.Vector3() }, uKitMid: { value: 0 }, uKitUnit: { value: 0 } }, BK = new BuildingKit({ kit, uniforms: U }), cam = new THREE.Vector3(0, 1.5, -420);

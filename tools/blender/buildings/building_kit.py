@@ -32,10 +32,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(os.path.dirname(HERE), 'roadside'), os.path.dirname(HERE)]
 import export_game  # noqa: E402
 import kit  # noqa: E402
-import frontage, windows, trim, roof, flavour  # noqa: E402,E401
+import frontage, shopfronts, windows, window_styles, trim, trim_styles, roof, flavour  # noqa: E402,E401
 import sheet  # noqa: E402
 
-FAMILIES = [('frontage', frontage.PIECES), ('windows', windows.PIECES), ('trim', trim.PIECES), ('roof', roof.PIECES),
+FAMILIES = [('frontage', frontage.PIECES + shopfronts.PIECES), ('windows', windows.PIECES + window_styles.PIECES), ('trim', trim.PIECES + trim_styles.PIECES), ('roof', roof.PIECES + trim_styles.ROOF),
             ('flavour', flavour.PIECES)]
 PIECES = [(name, fn, b, fam) for fam, ps in FAMILIES for name, fn, b in ps]
 PUBLIC = os.path.join(export_game.REPO, 'samples', 'public', 'buildings')

@@ -12,7 +12,10 @@
 // conditioner or a flower box here and there, the shop fronts' sign band (its frame: the engine's sign face stays in
 // it), awning, blade sign and lamps where storefront() draws them (same spans, same colours), the cornice, string
 // courses, coping and water table along every wall whose corners turn square or run straight (kitRun, by the metre,
-// a corner piece on each square convex corner), fire escapes, balconies and bay windows.
+// a corner piece on each square convex corner), fire escapes, balconies and bay windows. Which design of a window, a
+// shop front, a cornice, a crest or a balcony a building wears: KitMix.js (weights by wall and age, a city's own in
+// style.kitMix); where the ones that stand out from the wall go (crests, projecting bays, pilasters, galleries, what
+// stands on the sidewalk): KitDress.js.
 // BuildingKit draws the plans of the cells whose near level is shown: one InstancedMesh per piece and level (all made at
 // the start, so engine.warmUp() uploads them and links their programs; a draw call each while it has a piece in range), the levels chosen every 0.25 s (or 4 m of travel) by the horizontal distance
 // from the camera to each piece's anchor (KIT_LEVELS: the near level, then the mid level without what is thinner than
@@ -39,6 +42,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { FACADE } from './FacadeTextures.js';
+import { KIT_MIX, SHOP, mixList, kitOrder } from './KitMix.js';
 import { clamp } from './geom.js';
 import { releaseArray } from '../core/arrays.js';
 import { GBUFFER_CHUNK_TAILS } from '../render/GBuffer.js';
@@ -67,7 +71,7 @@ export const KIT_UPLOAD = 1 << 20;
  */
 const KIT_FAR_FROM = 50;
 const KIT_PX = 1.17e-3, FADE = 15;
-const MATS = ['Stone', 'BrickTrim', 'Concrete', 'PaintedMetal', 'DarkMetal', 'Aluminium', 'Timber', 'Glass', 'Canvas', 'Emissive', 'SignFace', 'Planting']; // Planting: a flower box's Canvas, untinted
+const MATS = ['Stone', 'BrickTrim', 'Concrete', 'PaintedMetal', 'DarkMetal', 'Aluminium', 'Timber', 'Glass', 'Canvas', 'Emissive', 'SignFace', 'Planting', 'Citrus', 'Fruit']; // Planting: a flower box's Canvas too, untinted; Citrus, Fruit: a grocer's crates
 const PANE = /^(win-|atl-loft-window)/; // window units: the engine's pane stays, the kit's glass is left out
 const DEEP = -0.4; // a bay piece whose opening stays this shallow does too (the engine's shop glass, its room behind)
 const FACE = /^sign-fascia$/; // the sign band's face is the engine's (its colour and pattern): the kit draws the frame
@@ -112,6 +116,8 @@ export async function parseBuildingKit(buf) {
   }
   for (const P of Object.values(pieces)) for (const lv of ['near', 'mid', 'far']) if (P[lv]) P[lv] = levelGeometry(P[lv], P.meta, P.pane, P.face);
   for (const P of Object.values(pieces)) if (P.near && P.mid && same(P.near, P.mid)) P.near = null;
+  // how far a window unit's surround reaches past its opening: a hood, a sill, a panel (kitWinFits keeps neighbours clear)
+  for (const P of Object.values(pieces)) if (P.meta.reveal && P.meta.W) { const b = (P.near || P.mid).boundingBox; P.over = { x: Math.max(0, -b.min.x, b.max.x - P.meta.W), top: Math.max(0, b.max.y - P.meta.H), bot: Math.max(0, -b.min.y) }; }
   for (const [name, P] of Object.entries(pieces)) if (P.meta.mirror || name === 'fe-stair') pieces[`${name}~m`] = { meta: P.meta, near: mirror(P.near, P.meta), mid: mirror(P.mid, P.meta), far: mirror(P.far, P.meta), pane: P.pane };
   for (const P of Object.values(pieces)) {
     P.levels = [P.meta.family === 'roof' ? P.mid || P.near : P.near || P.mid]; // roof plant: seen from the street below, never from within reach
@@ -146,7 +152,7 @@ function levelGeometry(src, meta, pane, face) {
     const c = m.material.color, col = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) col.set([c.r, c.g, c.b], i * 3);
     g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    g.setAttribute('aMat', new THREE.BufferAttribute(new Float32Array(n).fill(Math.max(0, k)), 1));
+    g.setAttribute('aMat', new THREE.BufferAttribute(new Float32Array(n).fill(k === 7 && /^(shop|corner)-/.test(meta.name) ? 7.25 : Math.max(0, k)), 1)); // 7.25: a shop's glass (ROOM)
     parts.push(g);
   }
   if (!parts.length) return null;
@@ -220,12 +226,33 @@ export function kitWindow(st) {
   return null;
 }
 /**
- * The frontage pieces to try, in order, for a ground-floor bay (h: the bay's hash 0..1; door: the building's entrance
- * bay; tall: a tower). [] keeps the bay's windows.
+ * Whether a window unit fills an opening w x h (one, or modules side by side) with its surround clear of the next
+ * window's: gapX, gapY the wall between two openings beside and above one another (a surround needs a single unit).
  */
-export function kitFrontage(use, door, h, tall) {
-  if (use === 'shop') return [h < 0.05 ? 'roller-shutter' : h < 0.09 ? 'service-door' : h < 0.45 ? 'display-bay' : h < 0.62 ? 'shop-bay-door' : h < 0.8 ? 'shop-bay-door~m' : 'restaurant-bay', 'display-bay'];
-  if (door) return { office: tall ? ['lobby-entrance', 'double-door-canopy', 'single-door-canopy', 'shop-bay-door'] : ['double-door-canopy', 'single-door-canopy', 'shop-bay-door'], res: ['stoop-door', 'double-door-canopy', 'single-door-canopy', 'shop-bay-door'], industrial: ['loading-dock', 'garage-door'], garage: ['garage-door'] }[use];
+export function kitWinFits(P, w, h, gapX = Infinity, gapY = Infinity) {
+  if (!P) return false;
+  const m = P.meta, n = kitModules(m, w), mw = w / n, o = P.over || { x: 0, top: 0, bot: 0 };
+  return mw >= 0.9 * m.Wr[0] && h >= 0.9 * m.Hr[0] && h <= 1.15 * m.Hr[1] && (n === 1 || o.x < 0.09) && 2 * o.x <= gapX + 0.02 && o.top + o.bot <= gapY - 0.02;
+}
+/** How many of a window unit stand side by side in an opening w wide. */
+export const kitModules = (m, w) => (m.kind === 'run' ? Math.max(1, Math.round(w / m.W)) : Math.ceil(w / (m.Wr[1] * 1.05)));
+/**
+ * The frontage pieces to try, in order, for a ground-floor bay (h: the bay's hash 0..1). A shop's bay (use 'shop') by its
+ * tenant (o.shop: its family in SHOP; o.trade: 'closed', 'cafe', 'grocer' or none; o.entry: the bay with its door); the
+ * building's entrance bay (door) by KIT_MIX.door for the use and age (o.age: 'tall', 'old', 'new'; o.city: the style's
+ * kitMix). [] keeps the bay's windows.
+ */
+export function kitFrontage(use, door, h, o = {}) {
+  if (use === 'shop') {
+    const F = SHOP[o.shop] || SHOP.aluminium, last = ['display-bay'];
+    if (o.trade === 'closed') return ['roller-shutter', ...last];
+    if (o.entry) return [F.turn && h < 0.5 ? `${F.door}~m` : F.door, F.bay, ...last];
+    if (o.trade === 'cafe') return [h < 0.5 ? 'shop-cafe' : 'restaurant-bay', F.bay, ...last];
+    if (o.trade === 'grocer') return ['shop-grocer', F.bay, ...last];
+    return [h < 0.04 ? 'service-door' : h < 0.09 ? 'restaurant-bay' : F.bay, F.bay, ...last];
+  }
+  const spare = ['double-door-canopy', 'single-door-canopy', 'shop-bay-door'];
+  if (door) return use === 'industrial' ? ['loading-dock', 'garage-door'] : use === 'garage' ? ['garage-door'] : [...kitOrder(mixList(KIT_MIX.door[use], o.age || 'new'), h, o.city), ...spare];
   if (use === 'industrial') return h < 0.35 ? ['garage-door'] : h < 0.6 ? ['win-industrial-door'] : [];
   if (use === 'office' && h < 0.15) return ['blank-bay'];
   return [];
@@ -260,18 +287,43 @@ export const kitTint = (t) => t[0] * 65536 + t[1] * 256 + t[2];
 const VERT_HEAD = /* glsl */`
 attribute vec2 aSt; attribute float aMat; attribute vec4 iS; attribute vec3 iA; attribute vec3 iB; attribute vec3 iC;
 uniform vec3 uKitEye; uniform float uKitMid;
-varying float vMat; varying float vSeed; varying float vFade; varying vec3 vStripe; varying float vKx;`;
+varying float vMat; varying float vSeed; varying float vFade; varying vec3 vStripe; varying float vKx; varying vec2 vKp; varying vec3 vKd; varying float vRoom;`;
 const VERT_BODY = /* glsl */`
 transformed.x += iS.x * aSt.x; transformed.y += iS.y * aSt.y;
 if (transformed.z < 0.0) transformed.z *= iS.z;
 vMat = aMat; vSeed = abs(iS.w); vStripe = iC; vKx = transformed.x;
+{ // the glass's point and the look through it, in metres along the wall, up and out of it (the room behind: ROOM)
+  vec3 kx = normalize(instanceMatrix[0].xyz), kz = normalize(instanceMatrix[2].xyz), kp = (instanceMatrix * vec4(transformed, 1.0)).xyz, kd = (modelMatrix * vec4(kp, 1.0)).xyz - cameraPosition;
+  vRoom = fract(sin(dot(floor(instanceMatrix[3].xyz * 4.0), vec3(12.99, 78.23, 37.72))) * 43758.5);
+  vKp = vec2(dot(kp - instanceMatrix[3].xyz, kx), kp.y - instanceMatrix[3].y); vKd = vec3(dot(kd, kx), kd.y, dot(kd, kz));
+}
 vFade = iS.w < 0.0 ? 1.0 - smoothstep(uKitMid - ${FADE.toFixed(1)}, uKitMid, distance(instanceMatrix[3].xz, uKitEye.xz)) : 1.0;`;
 export const KIT_STRIDE = S;
 const DITHER = /* glsl */`
 if (vFade < 0.999 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) > vFade) discard;`;
 
+// A lit room behind the kit's own glass after dark: a floor, a ceiling and a back wall 2.4 m in, with stocked shelves in a
+// shop (aMat a little over 7: levelGeometry), what is finer than a pixel averaged; about the engine's own rooms' light.
+const ROOM = /* glsl */`
+float kHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+vec3 kitRoom(vec2 p, vec3 d, float seed, float shop) {
+  float tz = 2.4 / max(-d.z, 0.02 * length(d)), ty = d.y < 0.0 ? p.y / max(-d.y, 1e-3) : (3.0 - p.y) / max(d.y, 1e-3);
+  if (ty < tz) return (d.y < 0.0 ? vec3(0.2, 0.15, 0.11) : vec3(0.7, 0.68, 0.62)) * (1.0 - 0.35 * ty / tz);
+  vec2 h = p + d.xy * tz;
+  vec3 c = vec3(0.46, 0.42, 0.36) * (0.7 + 0.3 * smoothstep(0.0, 2.8, h.y));
+  if (shop > 0.5 && h.y > 0.3 && h.y < 2.2) {
+    vec2 g = vec2(h.x / 0.34, h.y / 0.44), id = floor(g), q = fract(g);
+    vec3 goods = 0.08 + 0.55 * vec3(kHash(id + seed), kHash(id + 3.3), kHash(id + 4.7));
+    float on = step(q.y, 0.25 + 0.65 * kHash(id + 1.7)) * step(0.14, q.x) * step(0.2, kHash(id + 9.1 * seed));
+    vec3 s = mix(mix(c, mix(vec3(dot(goods, vec3(0.33))), goods, 0.7), on), vec3(0.14, 0.11, 0.09), step(q.y, 0.07));
+    float fw = max(fwidth(g.x), fwidth(g.y));
+    c = mix(s, vec3(0.32, 0.29, 0.26), clamp(fw * 2.0 - 0.2, 0.0, 1.0));
+  }
+  return c;
+}`;
+
 function kitMaterial(sheet, U) {
-  const u = { uKitEye: U.uKitEye, uKitMid: U.uKitMid, uLamp: { value: 0 }, uNight: { value: 0 } };
+  const u = { uWinGain: U.uWinGain || { value: 1.3 }, uKitEye: U.uKitEye, uKitMid: U.uKitMid, uLamp: { value: 0 }, uNight: { value: 0 } };
   const m = new THREE.MeshStandardMaterial({ name: 'building-kit', vertexColors: true });
   if (sheet) Object.assign(m, { map: sheet.map, normalMap: sheet.normalMap, aoMap: sheet.arm, roughnessMap: sheet.arm, metalnessMap: sheet.arm });
   const OWN = 'kM == 7 || kM == 9 || kM == 10'; // glass, lamps and sign faces take no sheet
@@ -281,7 +333,7 @@ function kitMaterial(sheet, U) {
       .replace('#include <begin_vertex>', `#include <begin_vertex>${VERT_BODY}`)
       .replace('#include <color_vertex>', `#include <color_vertex>
 { int k = int(aMat + 0.5); if (k == 0 || k == 2) vColor.rgb *= iA; else if (k == 1) vColor.rgb *= iC; else if (k == 3 || k == 5 || k == 6 || k == 8 || k == 10) vColor.rgb = iB * (k == 6 ? 0.85 : 1.0); }`);
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uLamp, uNight;\nvarying float vMat; varying float vSeed; varying float vFade; varying vec3 vStripe; varying float vKx;')
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uLamp, uNight;\nvarying float vMat; varying float vSeed; varying float vFade; varying vec3 vStripe; varying float vKx; varying vec2 vKp; varying vec3 vKd; varying float vRoom;\nuniform float uWinGain;' + ROOM)
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>${DITHER}\nint kM = int(vMat + 0.5);`)
       .replace('#include <map_fragment>', `if (!(${OWN})) {\n#include <map_fragment>\n}`) // the sheet's colour: a neutral multiplier with the wear
       .replace('#include <color_fragment>', `#include <color_fragment>
@@ -305,7 +357,7 @@ ${GBUFFER_CHUNK_TAILS.metalnessmap_fragment}`)
       .replace('#include <aomap_fragment>', `if (!(${OWN})) {\n#include <aomap_fragment>\n}`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
 if (kM == 9) totalEmissiveRadiance += vec3(1.0, 0.82, 0.55) * uLamp;
-if (kM == 7) totalEmissiveRadiance += vec3(1.0, 0.74, 0.46) * uNight * 0.6 * step(0.4, fract(vSeed * 7.31));`);
+if (kM == 7 && uNight > 0.0 && vRoom > (vMat > 7.1 ? 0.12 : 0.55)) totalEmissiveRadiance += vec3(1.0, 0.76, 0.48) * kitRoom(vKp, vKd, vRoom, step(7.1, vMat)) * (0.4 + 0.35 * fract(vRoom * 13.7)) * uWinGain * uNight;`);
   };
   m.customProgramCacheKey = () => 'building-kit';
   m.userData.u = u;

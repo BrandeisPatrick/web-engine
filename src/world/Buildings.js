@@ -61,7 +61,9 @@ import { computeBounds } from '../render/Bounds.js';
 import { GBUFFER_CHUNK_TAILS } from '../render/GBuffer.js'; // G-buffer captures for the chunks this material replaces
 import { GLSL_MICRO } from '../render/MicroDetail.js';
 import { lineBoxes } from './Cutting.js';
-import { KitPlan, kitUse, kitWindow, kitFrontage, kitFit, kitStretch, kitTint } from './BuildingKit.js';
+import { KitPlan, kitUse, kitFrontage, kitFit, kitModules, kitStretch, kitTint } from './BuildingKit.js';
+import { SHOP, khash, kitTenant } from './KitMix.js';
+import { kitChoices, kitCornice, kitCrown, kitOriels, kitPiers, kitGalleries, kitWindowDress, kitBlock, kitSolids, kitForecourt, kitScreen, shopPaint, tallFit } from './KitDress.js';
 import { designFor, designStyle } from './BuildingDesign.js';
 
 export const MODE = { WALL: 0, WALLONLY: 1, PANE: 2, PLAIN: 3, GRATE: 4, SIGN: 5, CLOCK: 6, CURTAIN: 7, LED: 8 };
@@ -1245,13 +1247,8 @@ const FRAMES = {
   industrial: [[0.32, 0.4, 0.35], [0.12, 0.12, 0.12], [0.5, 0.52, 0.51]],
 };
 const frameKind = (st, use) => (use === 'industrial' || use === 'garage' ? 'industrial' : st.prewar ? 'masonry' : st.cat === 'victorian' || use === 'res' ? 'res' : 'office');
-/** The building kit's choices: a hash of the building's seed and a key (no draws from its generators). */
-const khash = (seed, k) => {
-  let h = (Math.floor(seed * 4294967296) ^ Math.imul(k + 1, 0x9e3779b1)) >>> 0;
-  h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d); h = Math.imul(h ^ (h >>> 12), 0x297a2d39);
-  return ((h ^ (h >>> 15)) >>> 0) / 4294967296;
-};
-const KIT_ROOF = { bulkhead: 'roof-stair-bulkhead', 'cooling-tower': 'roof-cooling-tower', hvac: 'roof-air-handler', overrun: 'roof-lift-overrun', hatch: 'roof-hatch', tank: 'roof-water-tank', antenna: 'roof-antenna-mast', skylight: 'roof-skylight' }; // rooftopPiece -> the building kit's
+const KIT_ROOF = { bulkhead: 'roof-stair-bulkhead', 'cooling-tower': 'roof-cooling-tower', hvac: 'roof-air-handler', overrun: 'roof-lift-overrun', hatch: 'roof-hatch', tank: 'roof-water-tank', antenna: 'roof-antenna-mast', skylight: 'roof-skylight', 'tank-steel': 'roof-tank-steel', chimney: 'roof-chimney', pergola: 'roof-pergola', solar: 'roof-solar-rack', condenser: 'roof-condenser', vent: 'roof-vent' }; // rooftopPiece -> the building kit's
+const KIT_OPEN = /^(pergola|solar|condenser|vent)$/; // small or see-through: no box stands in for it past the kit's reach
 const GALVANISED = tb([0.6, 0.61, 0.6]); // the kit's air handlers and cooling towers: weathered galvanised steel, mid grey
 const AWNING_STRIPE = kitTint(tintBytes({ r: 0.92, g: 0.9, b: 0.86 })); // the facade shader's awning stripe (linear)
 const NULL_PLAN = { put() {}, get boxes() { return []; } }; // a 'low' tile build's (no near level)
@@ -1293,6 +1290,10 @@ function facadeType(st, h, r) {
  *                         escape too (brick ones have theirs); no draw of its own
  *   entrances             (opt-in, absent = false) with kit 'upper': the building kit's entrance (a stoop, a door with a
  *                         canopy) on a building without a shop front; a pre-war one up to 30 m is a walk-up (a stoop)
+ *   frontages             (opt-in, absent = false) with kit 'upper': the kit's ground floors too, but on the walls
+ *                         storeDressing keeps for the game (a function that returns false for them)
+ *   kitMix                (opt-in, absent = none) which of the building kit's designs a city wears: piece, shop family or
+ *                         tank name -> weight factor over KitMix.js's own (0 leaves it out; no draw of its own)
  *   designs               (opt-in, absent = none) a design file (BuildingDesign.js): a building with a record gets its
  *                         design's look (wall, colour, windows, ground floor, top, ornament) after the same draws; one
  *                         without keeps the style drawn by chance
@@ -1730,15 +1731,14 @@ export class BuildingBuilder {
     const trimInfo = [-1, -1, seed, enc(st.trimPbr, MODE.PLAIN)];
     const roofInfo = [-1, -1, seed, enc(st.roofPbr, MODE.PLAIN)];
     // with the building kit, its runs in their place near the car (kitRun, kitTee)
-    const K = ctx.kit, pk = this.kit && this.kit.pieces;
-    const ledgeB = K ? this.kitTee(ctx, (y, hgt, proj) => (hgt < 0.3 ? this.kitRun(ctx, 'string-course', y, hgt / 0.26, proj / 0.09) : this.kitRun(ctx, 'cornice-modern', y, hgt / 0.35, proj / 0.62))) : B;
+    const K = ctx.kit;
+    const ledgeB = K ? this.kitTee(ctx, (y, hgt, proj) => (hgt < 0.3 ? (K.course === 'string-fret' ? this.kitRun(ctx, 'string-fret', y - 0.035, 1, 1) : this.kitRun(ctx, 'string-course', y, hgt / 0.26, proj / 0.09)) : this.kitRun(ctx, 'cornice-modern', y, hgt / 0.35, proj / 0.62))) : B;
     if (parapet > 0) this.parapet(B, outer, flatTop, parapet, [-1, -1, seed, enc(st.pbr, MODE.WALLONLY)], st.tint, trimInfo, st.trimTint, !b.lod, mass, K && !b.lod ? this.kitTee(ctx, (yc, ct) => this.kitRun(ctx, 'parapet-coping', yc - 0.1 * ct / 0.16, ct / 0.16, 1)) : B);
     else if (!rs && !b.lod && st.cat !== 'shed' && h > 4) this.ledge(ledgeB, outer, flatTop - 0.35, 0.35, 0.18, trimInfo, st.trimTint);
     if (!b.lod && !st.curtain) {
       if (st.cornice && !rs) {
         const P = clamp(0.35 + h * 0.008, 0.4, 1.1);
-        const cn = !K ? null : st.prewar ? (khash(seed, 6) < 0.5 ? 'cornice-bracketed' : 'cornice-classic') : 'cornice-modern';
-        this.cornice(K ? this.kitTee(ctx, (y, p) => { const u = p / pk[cn].meta.P; return this.kitRun(ctx, cn, y, u, u, u); }) : B, outer, flatTop - 0.25 - P * 0.9, P, P * 0.9, trimInfo, st.trimTint);
+        this.cornice(K ? this.kitTee(ctx, (y, p) => kitCornice(this, ctx, y, p)) : B, outer, flatTop - 0.25 - P * 0.9, P, P * 0.9, trimInfo, st.trimTint);
       }
       if (st.courses > 0 && floors >= 3) {
         const every = st.courses >= 2 ? Math.max(3, Math.round(floors / 4)) : floors > 6 ? Math.round(floors / 2) : 99;
@@ -1750,6 +1750,7 @@ export class BuildingBuilder {
         }
       }
     }
+    if (K && !b.lod && parapet > 0) kitCrown(this, ctx);
     if (M) this.massing(ctx, B, segInfo, yBot, lobby, lobbyRing, trimInfo);
     if (ft && this.nearDetail) this.relief(ctx, cell.rel, segInfo, ft, lobby);
     if (house) this.house(ctx, B, nearM && this.nearDetail ? cell.rel : null, segInfo, rs, wallTop, roofH, topH);
@@ -1881,6 +1882,7 @@ export class BuildingBuilder {
     const trimW = enc(st.trimPbr, MODE.WALLONLY);
     const flagsFor = (store) => (store ? 0 : (st.sill ? 2 : 0) | (st.lintel ? 1 : 0));
     const K = ctx.kit, nbI = Math.round(nb);
+    let up = -1; // the bay whose first-floor window a stoop's tall door takes
     // lo: how far over the street an opening starts (a kit bay piece checks its own ground)
     const add = (s0, s1, y0, y1, lay, depth, flags, lo = 0.25) => {
       if (s1 - s0 < 0.3 || y1 - y0 < 0.3) return false;
@@ -1889,6 +1891,7 @@ export class BuildingBuilder {
         if (!this.style.storeSills || lay !== FACADE.STOREFRONT || y1 - g - lo < 1.5) return false;
         y0 = g + lo;
       }
+      if (K && K.cut && lay === layer) y1 -= K.cut; // room over the opening for the kit's surround
       openings.push([s0, s1, y0, y1]);
       if (K && K.win && lay === layer && this.kitWin(ctx, f, s0, s1, y0, y1, bw)) flags |= 4; // the kit's window unit: the engine keeps the pane
       // u runs a->b for outer rings (uDir1 = 1) and b->a for holes; window fuv origin is the opening's low-u corner
@@ -1904,9 +1907,10 @@ export class BuildingBuilder {
       if (row === 0 && K && (K.bays || (K.doors && !store)) && (store || (!slot && !ribbon)) && !this.reservedFront(f)) { // the kit's ground floor: a frontage piece per bay where one fits (style.entrances: the entrance's only)
         const R = WIN_RECTS[FACADE.STOREFRONT][0];
         for (let i = 0; i < nbI; i++) {
-          if (this.kitBay(ctx, f, i, bw, nbI, add, gl)) continue;
-          if (store) add(i * bw + R[0] * bw + 0.12, i * bw + R[1] * bw - 0.12, R[2] * fh, R[3] * fh, FACADE.STOREFRONT, 0.32, 0);
-          else for (const Q of rects) add(i * bw + Q[0] * bw, i * bw + Q[1] * bw, Q[2] * fh, Q[3] * fh, layer, st.depth, flagsFor(false));
+          const got = this.kitBay(ctx, f, i, bw, nbI, add, gl);
+          if (got) { if (got === 'tall') up = i; continue; }
+          if (store) add(i * bw + R[0] * bw + 0.12, i * bw + R[1] * bw - 0.12, R[2] * fh, R[3] * fh, FACADE.STOREFRONT, 0.32, 0, 0.1); // (a storey under 3 m: its sill is lower than add's lo)
+          else for (const Q of rects) add(i * bw + Q[0] * bw, i * bw + Q[1] * bw, Q[2] * fh < 0.3 ? (layer === FACADE.CLASSIC ? 0.9 : 0.3) : Q[2] * fh, Q[3] * fh, layer, st.depth, flagsFor(false)); // a sill over the sidewalk: a window cut to the floor would be left out (add's lo)
         }
         continue;
       }
@@ -1923,17 +1927,18 @@ export class BuildingBuilder {
       }
       for (const R of rects) {
         if (ribbon) { add(0.25, L - 0.25, fy + R[2] * fh, fy + R[3] * fh, layer, st.depth, flagsFor(false) & 2); continue; }
-        for (let i = 0; i < Math.round(nb); i++) add(i * bw + R[0] * bw, i * bw + R[1] * bw, fy + R[2] * fh, fy + R[3] * fh, layer, st.depth, flagsFor(false));
+        for (let i = 0; i < Math.round(nb); i++) if (row !== 1 || i !== up) add(i * bw + R[0] * bw, i * bw + R[1] * bw, fy + R[2] * fh, fy + R[3] * fh, layer, st.depth, flagsFor(false));
       }
     }
     if (K) this.kitTrim(ctx, f, rects, bw, storeLayer >= 0, gl);
+    if (K && K.bay && f.L >= 6 && gl(0) < 1 && gl(L) < 1) kitOriels(this, ctx, f, bw, nbI);
     // solid wall pieces around the openings
     const info = [K ? layer : -1, -1, seed, enc(st.pbr, MODE.WALLONLY)]; // x (with the kit): the window layer, for the grime under the sills
     const baseInfo = st.store && storeLayer >= 0 && st.basePbr >= 0 ? [-1, -1, seed, enc(st.basePbr, MODE.WALLONLY)] : null;
     const n = [f.ox, 0, f.oz];
     const P = (s, y) => [f.ax + f.dx * s, y, f.az + f.dz * s];
     const U = (s) => u0 + (f.uDir0 * (L - s) + f.uDir1 * s) / bw, uv = (s0, s1, y0, y1) => [[U(s0), y0 / fh], [U(s1), y0 / fh], [U(s1), y1 / fh], [U(s0), y1 / fh]];
-    if (yTop > yCut + 0.05) this.shellWall(buf, f, yCut, yTop, yTop, u0, bw, fh, [layer, -1, seed, enc(st.pbr, MODE.WALL)], st.tint);
+    if (yTop > yCut + 0.05) this.shellWall(buf, f, yCut, yTop, yTop, u0, bw, fh, [layer, -1, seed, enc(st.pbr, K && maxRow + 1 === Math.floor((yTop + 0.01) / fh) ? MODE.WALLONLY : MODE.WALL)], st.tint); // with the kit, less than a storey left is plain wall, not a slice of windows
     const lo = f.wallLo || f.wall;
     solidRects(L, yBot, yCut, openings, (s0, s1, y0, y1) => {
       buf.wall = y0 < fh - 0.01 ? lo : f.wall;
@@ -1957,10 +1962,17 @@ export class BuildingBuilder {
       const f = frame(outer[i], outer[(i + 1) % outer.length], true);
       if (f && f.L > 3 && this.isStreet(f.mx + f.ox * 4.5, f.mz + f.oz * 4.5) && (!door || f.L > door.L)) door = f;
     }
+    let front = door; // the longest street wall
+    if (!front) for (let i = 0; i < outer.length; i++) {
+      const f = frame(outer[i], outer[(i + 1) % outer.length], true);
+      if (f && f.L > 3 && this.isStreet(f.mx + f.ox * 4.5, f.mz + f.oz * 4.5) && (!front || f.L > front.L)) front = f;
+    }
+    const massing = this.style.massing === true, W = kitChoices(this, ctx, use, front);
     return {
-      plan: cell.kit || NULL_PLAN, cell, use, win: kitWindow(st), tall: h >= 30, base: ctx.base, door: door && { ax: door.ax, az: door.az },
+      ...W, plan: cell.kit || NULL_PLAN, cell, use, base: ctx.base, door: door && { ax: door.ax, az: door.az }, age: h >= 30 ? 'tall' : W.age,
       tA: kitTint(st.trimTint), tC: kitTint(st.tint), tB: kitTint(tb(pick(FRAMES[frameKind(st, use)], khash(seed, 3)))), brick: st.pbr === PBR.BRICK_RED || st.pbr === PBR.BRICK_DARK, // brick: its roof masonry is the kit's '-brick' pieces
-      shutters: (st.prewar || use === 'res') && khash(seed, 4) < 0.35, bays: this.style.massing === true, doors: this.style.entrances === true, // frontages, add-ons: not with style.kit 'upper' // shutters on this building's windows that have room
+      // frontages (style.frontages: with style.kit 'upper' too), the walk-ups' doors, what hangs at the windows, shutters where there is room
+      bays: massing || this.style.frontages === true, doors: this.style.entrances === true, adds: massing, shutters: (st.prewar || use === 'res') && khash(seed, 4) < 0.35,
     };
   }
   /** Place a kit piece on wall f at s (its origin: the left end seen from the street), height y over the base, e out. */
@@ -1971,9 +1983,10 @@ export class BuildingBuilder {
    * A profile of the kit's by the metre (cornice, string course, coping, water table) along each wall of the outer ring
    * whose ends turn square or run straight on, in modules of about unit metres, the corner piece at each convex square
    * corner (it holds what the two runs leave there; the coping's covers only the lip); y scale ky, z scale kz.
+   * sd < 0: a run nothing of the engine's stands behind.
    * Returns the anchor of each wall the kit draws (its midpoint; null where the engine keeps its own run).
    */
-  kitRun(ctx, name, y, ky, kz, unit = 1) {
+  kitRun(ctx, name, y, ky, kz, unit = 1, sd = 0.5) {
     const K = ctx.kit, o = ctx.outer, n = o.length, anc = new Array(n).fill(null), corner = this.kit.pieces[`${name}-corner`] ? `${name}-corner` : null;
     const cn = o.map((a, i) => { // 1 convex square, -1 concave square, 0 straight on, NaN another angle
       const p = o[(i + n - 1) % n], b = o[(i + 1) % n], ux = a[0] - p[0], uz = a[1] - p[1], vx = b[0] - a[0], vz = b[1] - a[1], l = Math.hypot(ux, uz) * Math.hypot(vx, vz);
@@ -1986,8 +1999,9 @@ export class BuildingBuilder {
       const s0 = 0, s1 = f.L, m = Math.max(1, Math.round((s1 - s0) / unit)), w = (s1 - s0) / m;
       if (s1 - s0 < 0.6) continue;
       const a = anc[i] = [f.mx, f.mz];
-      for (let k = 0; k < m; k++) this.kput(K, name, f, s1 - k * w, y, 0, 0, 0, kz, ky, 0.5, a, K.tB, w, kz);
-      if (corner && cn[i] === 1) this.kput(K, corner, f, 0, y, 0, 0, 0, kz, ky, 0.5, a, K.tB, kz, kz);
+      const G = K.gap && K.gap.ax === f.ax && K.gap.az === f.az && y < K.gap.y && y > 0.6 ? K.gap : null; // a stoop's door stands across the first course
+      for (let k = 0; k < m; k++) if (!G || s1 - k * w <= G.s0 || s1 - (k + 1) * w >= G.s1) this.kput(K, name, f, s1 - k * w, y, 0, 0, 0, kz, ky, sd, a, K.tB, w, kz);
+      if (corner && cn[i] === 1) this.kput(K, corner, f, 0, y, 0, 0, 0, kz, ky, sd, a, K.tB, kz, kz);
     }
     return anc;
   }
@@ -2016,7 +2030,8 @@ export class BuildingBuilder {
     const K = ctx.kit, { pieces } = this.kit, seed = ctx.seed, s0 = i * bw, sc = s0 + bw / 2;
     const door = K.door && f.ax === K.door.ax && f.az === K.door.az && i === Math.min(nbI - 1, Math.floor(khash(seed, 5) * nbI));
     if (!K.bays && !door) return false;
-    const cands = kitFrontage(K.use, door, khash(seed, 100 + i + Math.floor(Math.abs(f.ax * 7 + f.az * 13))), K.tall);
+    const wk = Math.floor(Math.abs(f.ax * 7 + f.az * 13)), T = K.use === 'shop' ? kitTenant(seed, wk, i, nbI, K.shop, K.shops, K.city) : null;
+    const cands = kitFrontage(K.use, door, khash(seed, 100 + i + wk), T || K);
     if (!cands.length) return false;
     const g = Math.max(0, gl(s0), gl(s0 + bw), gl(sc));
     if (g > 0.3) return false;
@@ -2025,18 +2040,21 @@ export class BuildingBuilder {
       // a stretching bay reaches 0.15 m past each edge it shares, so two bays' 0.3 m piers stand on one another (the odd
       // bay's a third deeper, in front): one pier where they meet; a window unit (a loft door) keeps to its bay
       const lft = i === 0 ? 0 : s0 - 0.15, rgt = i === nbI - 1 ? f.L : s0 + bw + 0.15, unit = /^win-/.test(name);
-      const fit = kitFit(meta, meta.H, unit ? bw - 0.02 : meta.Wr ? rgt - lft : bw + 0.6, ctx.fh - g - (unit ? 0.8 : 0));
+      const tall = K.use !== 'shop' && ctx.floors >= 3 && !ctx.st.fireEscape ? tallFit(meta, bw + 0.4, 2 * ctx.fh - 0.4 - g) : null; // a stoop up to a parlour floor: two storeys
+      const fit = tall || kitFit(meta, meta.H, unit ? bw - 0.02 : meta.Wr ? rgt - lft : bw + 0.6, ctx.fh - g - (unit ? 0.8 : 0));
       if (!fit) continue;
-      const { W, H } = fit, s = meta.Wr && !unit ? (lft + rgt) / 2 + W / 2 : sc + W / 2, kz = meta.Wr && !unit && i & 1 ? 1.3 : 1;
+      const { W, H } = fit, s = meta.Wr && !unit ? (lft + rgt) / 2 + W / 2 : sc + W / 2, kz = meta.Wr && !unit && i & 1 && !meta.entrance ? 1.3 : 1;
       const P = (q, e) => [f.ax + f.dx * q + f.ox * e, f.az + f.dz * q + f.oz * e];
       let boxes = null;
-      if (meta.steps) { // a stoop: its steps on the sidewalk, never over the road; colliders for them (a wall off the axes: along its front and sides, as a slanted barrier's)
-        const [a0] = kitStretch(meta, 0.3, 0, W, H), [a1] = kitStretch(meta, meta.W - 0.3, 0, W, H), out = meta.steps.out + 0.05;
-        const C = [P(s - a1, 0), P(s - a0, 0), P(s - a1, out), P(s - a0, out)], y = () => [ctx.base + g - 0.2, ctx.base + g + meta.steps.rise];
-        if (this.roadAt && (this.roadAt(...C[2]) || this.roadAt(...C[3]))) continue;
-        const [y0, y1] = y();
-        if (Math.min(Math.abs(f.dx), Math.abs(f.dz)) <= 0.26) boxes = [[Math.min(...C.map((c) => c[0])), y0, Math.max(...C.map((c) => c[0])), y1, Math.min(...C.map((c) => c[1])), Math.max(...C.map((c) => c[1]))]];
-        else { boxes = []; lineBoxes(C[2], C[3], [f.ox, f.oz], y, boxes); lineBoxes(C[0], C[2], [-f.dx, -f.dz], y, boxes); lineBoxes(C[1], C[3], [f.dx, f.dz], y, boxes); }
+      if (meta.steps) { // a stoop: its steps on the sidewalk, never over the road, with colliders
+        const [a0] = kitStretch(meta, 0.3, 0, W, H), [a1] = kitStretch(meta, meta.W - 0.3, 0, W, H);
+        boxes = kitBlock(this, f, s - a1, s - a0, 0, meta.steps.out + 0.05, ctx.base + g - 0.2, ctx.base + g + meta.steps.rise);
+        if (!boxes) continue;
+      }
+      if (meta.solids) { // a canopy's posts, a grocer's stand
+        const sx = meta.solids.map((v, q) => (q % 5 < 2 ? kitStretch(meta, v, 0, W, H)[0] : v)), more = kitSolids(this, ctx, f, sx, s, 0, g);
+        if (!more) continue;
+        boxes = boxes ? boxes.concat(more) : more;
       }
       let anc = P(sc, 0), sd = -(0.01 + 0.98 * khash(seed, 200 + i)); // nothing behind it: fades out
       const op = meta.opening || (unit && [0, 0, meta.W, meta.H]); // a window unit's origin is its opening's corner
@@ -2047,8 +2065,15 @@ export class BuildingBuilder {
         if (door) { K.door.s = s - W / 2; K.door.w = W; K.door.anchor = anc; }
       }
       if (boxes) K.plan.boxes.push(...boxes);
-      const paint = K.use === 'shop' || /bay|shutter/.test(name) ? kitTint(tb(pick(PAL.awning, khash(seed, 400 + i)), 0.8)) : K.tB; // a shop front its own paint
+      const paint = T ? shopPaint(T.paint, /steel|aluminium/.test(T.shop)) : /bay|shutter/.test(name) ? kitTint(tb(pick(PAL.awning, khash(seed, 400 + i)), 0.8)) : K.tB; // a shop front its own paint
       this.kput(K, name, f, s, g, 0, W - meta.W, H - meta.H, 1, 1, sd, anc, paint, 1, kz);
+      const col = T && SHOP[K.shop].column; // a cast-iron column on the pier between two bays
+      if (col) {
+        const m = pieces[col].meta, hc = clamp(ctx.fh - g - 0.56, m.Hr[0] * 0.9, m.Hr[1]);
+        for (const q of i === nbI - 1 ? [i ? s0 : 0.24, f.L - 0.24] : [i ? s0 : 0.24]) this.kput(K, col, f, q, g, 0.02, 0, hc - m.H, 1, 1, -0.5, P(q, 0), paint);
+      }
+      kitForecourt(this, ctx, f, i, sc, bw, W, { door, tenant: T, tB: paint, steps: !!meta.steps });
+      if (tall) { K.gap = { ax: f.ax, az: f.az, s0: s - W, s1: s, y: g + H }; return 'tall'; }
       return true;
     }
     return false;
@@ -2059,14 +2084,15 @@ export class BuildingBuilder {
    */
   kitWin(ctx, f, s0, s1, y0, y1, bw) {
     const K = ctx.kit, { pieces } = this.kit, meta = pieces[K.win].meta, w = s1 - s0, hh = y1 - y0;
-    const n = meta.kind === 'run' ? Math.max(1, Math.round(w / meta.W)) : Math.ceil(w / (meta.Wr[1] * 1.05)), mw = w / n;
+    const n = kitModules(meta, w), mw = w / n;
     if (mw < 0.9 * meta.Wr[0] || hh < 0.9 * meta.Hr[0] || hh > 1.15 * meta.Hr[1]) return false;
     const anc = [f.ax + f.dx * (f.uDir1 ? s0 : s1), f.az + f.dz * (f.uDir1 ? s0 : s1)], k = Math.floor(s0 * 13 + y0 * 7 + Math.abs(f.ax * 3 + f.az * 5));
     const zs = ctx.st.depth / meta.reveal;
     for (let j = 0; j < n; j++) this.kput(K, K.win, f, s1 - j * mw, y0, 0, mw - meta.W, hh - meta.H, zs, 1, 0.01 + 0.98 * khash(ctx.seed, k + j), anc);
-    if (y0 < ctx.fh || n > 1 || !K.bays) return true; // the add-ons: upper floors, single units
+    kitWindowDress(this, ctx, f, s0, s1, y0, y1, bw, anc);
+    if (y0 < ctx.fh || n > 1 || !K.adds || /fins|frame|french|panel|sliding|ribbon/.test(K.win)) return true; // the add-ons: upper floors, single sash windows
     const r = khash(ctx.seed, k + 50), bay = Math.floor((s0 + s1) / 2 / bw), sh = pieces.shutters.meta;
-    if (K.shutters && w >= sh.Wr[0] && w <= sh.Wr[1] && hh >= sh.Hr[0] && hh <= sh.Hr[1] && s0 - bay * bw >= 0.55 && (bay + 1) * bw - s1 >= 0.55) {
+    if (K.shutters && w >= sh.Wr[0] && w <= sh.Wr[1] && hh >= sh.Hr[0] && hh <= sh.Hr[1] && s0 - bay * bw >= 0.55 && (bay + 1) * bw - s1 >= 0.55 && K.over.x < 0.12) {
       this.kput(K, 'shutters', f, s1, y0, 0, w - sh.W, hh - sh.H, 1, 1, -0.5, anc);
     } else if (r < 0.06 && (ctx.st.prewar || K.use === 'res')) {
       this.kput(K, 'window-ac', f, (s0 + s1) / 2, y0, 0, 0, 0, 1, 1, -0.5, anc);
@@ -2223,7 +2249,7 @@ export class BuildingBuilder {
    */
   bump(R, f, s0, s1, y0, y1, e0, e1, info, tint, faces, fold = true) {
     if (s1 - s0 < 0.05 || y1 - y0 < 0.05) return;
-    R.wall = f.wall; R.rf = fold ? { ax: f.ax, az: f.az, ox: f.ox, oz: f.oz, fd: Math.min(450, 714 * Math.min(s1 - s0, y1 - y0)) } : null;
+    R.wall = f.wall; R.rf = fold && !R.kh ? { /* what the kit hides goes by its anchor */ ax: f.ax, az: f.az, ox: f.ox, oz: f.oz, fd: Math.min(450, 714 * Math.min(s1 - s0, y1 - y0)) } : null;
     const sh = tint.map((v) => Math.round(v * 0.7)), P = (q, e, y) => [f.ax + f.dx * q + f.ox * e, y, f.az + f.dz * q + f.oz * e];
     // a side face takes its wall u from the distance out from the wall (the u along the wall is one value across it: the
     // texture smeared into stripes)
@@ -2269,18 +2295,25 @@ export class BuildingBuilder {
         case 'ribbon': ledges(0.5 * fh, 0.4, 0.26 * fh, own, st.tint); break;
         case 'eggcrate': piers(1, 0.5, 0.8, own, st.tint); ledges(0.5, 0.8, 0.1, own, st.tint); break;
         case 'precast': piers(2, 0.7, 0.45, own, st.tint); ledges(0.35, 0.35, 0.05, own, st.tint); break;
-        case 'piers': piers(2, 0.6, 0.4, own, st.tint); break;
+        case 'piers': { // with the kit, pilasters on some stone fronts
+          const K = ctx.kit, yb = Math.max(y0, st.store ? fh + 0.2 : 0.5);
+          if (K && K.pier) R.kh = kitPiers(this, ctx, f, bw, nb, yb, flatTop - (st.cornice ? 0.3 + 0.9 * clamp(0.35 + ctx.h * 0.008, 0.4, 1.1) : 0.4));
+          piers(2, 0.6, 0.4, own, st.tint); R.kh = null; break;
+        }
         case 'columns': piers(2, 0.45, 0.45, metal, tb([0.3, 0.31, 0.33])); break;
         case 'bands': ledges(0.35, 0.3, 0.05, trim, st.trimTint); break;
         case 'balcony': {
           if (L < 6) break;
           const slab = [-1, -1, seed, enc(PBR.CONCRETE_PANEL, MODE.PLAIN)], rail = tb(pick([[0.3, 0.33, 0.35], [0.86, 0.86, 0.84], [0.2, 0.2, 0.21]], rm()));
+          const anc = ctx.kit ? kitGalleries(this, ctx, f, bw, nb, y0) : null; // the kit's balconies in their place, bay by bay
           for (let k = 1; k < floors; k++) {
             const y = k * fh;
             if (y < y0 + 2 || y > flatTop - 1) continue;
+            R.kh = k < this.detailFloors ? anc : null;
             bump(0.4, L - 0.4, y - 0.25, y, 0, 1.5, slab, tb([0.86, 0.86, 0.84]), y < 9 ? TOP | BOTTOM : BOTTOM);
             bump(0.4, L - 0.4, y, y + 1.0, 1.4, 1.5, metal, rail, BACK);
           }
+          R.kh = null;
           break;
         }
       }
@@ -2349,11 +2382,17 @@ export class BuildingBuilder {
     const g = this.groundAt ? Math.max(0, this.groundAt(f.ax + f.dx * sm + f.ox * 2, f.az + f.dz * sm + f.oz * 2) - base) : 0;
     const wood = [-1, -1, seed, enc(PBR.PLAIN, MODE.PLAIN)], paint = tb(pick([[0.95, 0.94, 0.9], [0.86, 0.82, 0.74], [0.5, 0.52, 0.5]], rm()));
     const dy = g + 0.55, ry = Math.min(wallTop - 0.2, dy + 2.6);
+    const K = this.kit && ctx.cell ? ctx.kit || this.kitFor(ctx) : null, pm = K && this.kit.pieces['atl-porch'].meta, ky = K ? Math.min(1, (wallTop - 0.1 - g) / pm.H) : 0;
+    if (K && W >= pm.Wr[0] && ky > 0.78) { // the kit's porch (posts, rails, a lattice, steps) in place of the boxes
+      R.kh = [f.ax + f.dx * sm, f.az + f.dz * sm];
+      this.kput(K, 'atl-porch', f, s1, g, 0, W - pm.W, 0, 1, ky, 0.5, R.kh, kitTint(paint));
+    }
     this.bump(R, f, s0, s1, g - 0.3, dy, 0, 2.2, wood, tb([0.55, 0.5, 0.45]), SIDES | TOP, false);
     this.bump(R, f, sm - 0.7, sm + 0.7, g - 0.2, g + 0.37, 2.2, 2.55, wood, tb([0.6, 0.56, 0.5]), SIDES | TOP, false);
     this.bump(R, f, sm - 0.7, sm + 0.7, g - 0.2, g + 0.18, 2.55, 2.9, wood, tb([0.6, 0.56, 0.5]), SIDES | TOP, false);
     for (const q of W > 4 ? [s0 + 0.12, sm - 0.85, sm + 0.85, s1 - 0.12] : [s0 + 0.12, s1 - 0.12]) this.bump(R, f, q - 0.1, q + 0.1, dy, ry, 1.95, 2.15, wood, paint, SIDES);
     this.bump(R, f, s0 - 0.1, s1 + 0.1, ry, ry + 0.3, 0, 2.4, wood, paint, SIDES | TOP | BOTTOM);
+    R.kh = null;
     this.bump(R, f, sm - 0.5, sm + 0.5, dy, Math.min(ry - 0.2, dy + 2.1), 0, 0.04, wood, tb(pick([[0.25, 0.12, 0.1], [0.1, 0.16, 0.12], [0.12, 0.12, 0.14]], rm())), 0, false);
   }
 
@@ -2474,7 +2513,11 @@ export class BuildingBuilder {
         let ya = yTopGlass + 0.05, out = 1.1 + rnd() * 0.5, drop = 0.55 + rnd() * 0.25;
         const col = tb(pick(PAL.awning, rnd()));
         const info = [0, rnd() < 0.35 ? 1 : 0, seed, enc(PBR.FABRIC, MODE.SIGN)];
-        if (K) { ya = fh - 0.6; out = 1.3; drop = 0.7; kp('awning-shed', s1, ya, len - 3.2, 1, col, 0.5, info[1] ? AWNING_STRIPE : kitTint(col)); } // the kit's awning, striped as the engine's
+        if (K) { ya = fh - 0.6; out = 1.3; drop = 0.7;
+          const dome = K.awning === 'awning-dome' && len <= 4, rods = /canopy/.test(K.awning) && len >= 2.4 && len <= 8; // a barrel, or a glass canopy on rods, on some buildings
+          if (rods) kp(K.awning, s1, fh - 0.74, len - this.kit.pieces[K.awning].meta.W, 1, [40, 42, 46]);
+          else kp(dome ? 'awning-dome' : 'awning-shed', s1, ya, len - (dome ? 2 : 3.2), 1, col, 0.5, info[1] ? AWNING_STRIPE : kitTint(col));
+        } // the kit's awning, striped as the engine's
         const a0 = P(s0, ya, 0.02), a1 = P(s1, ya, 0.02), b1 = P(s1, ya - drop, out), b0 = P(s0, ya - drop, out);
         const sl = Math.hypot(out, drop), un = [f.ox * drop / sl, out / sl, f.oz * drop / sl];
         const uv = (p, k) => [(k === 1 || k === 2 ? s1 : s0), k >= 2 ? 1 : 0];
@@ -2603,7 +2646,7 @@ export class BuildingBuilder {
   // ---------------------------------------------------------------- balconies (near detail level)
   balconies(buf, f, st, fh, floors, top, rnd, seed, K = null) {
     const nb = Math.max(1, Math.round(f.L / st.bayW)), bw = f.L / nb;
-    const bm = this.kit && this.kit.pieces['balcony-rail'].meta, kit = K && bw - 0.4 >= bm.Wr[0] && bw - 0.4 <= bm.Wr[1], anc = [f.mx, f.mz];
+    const bn = K ? K.balcony : 'balcony-rail', bm = this.kit && this.kit.pieces[bn].meta, kit = K && bw - 0.4 >= bm.Wr[0] && bw - 0.4 <= bm.Wr[1], anc = [f.mx, f.mz];
     if (kit) buf = this.kitSink(K, anc, false); // the kit's balcony on each in its place
     const pattern = Math.floor(seed * 3); // 0 every bay, 1 alternate, 2 stacked pairs
     const col = tb([0.86, 0.86, 0.84]), rail = tb([0.2, 0.21, 0.22]);
@@ -2618,7 +2661,7 @@ export class BuildingBuilder {
         if (pattern === 1 && (i + fl) % 2) continue;
         if (pattern === 2 && i % 3 === 2) continue;
         const s0 = i * bw + 0.2, s1 = (i + 1) * bw - 0.2;
-        if (kit) this.kput(K, 'balcony-rail', f, s1, y, 0, s1 - s0 - bm.W, 0, 1, 1, 0.5, anc, K.tB);
+        if (kit) this.kput(K, bn, f, s1, y, 0, s1 - s0 - bm.W, bm.Hr ? clamp(fh - 0.05, bm.Hr[0], bm.Hr[1]) - bm.H : 0, 1, 1, 0.5, anc, K.tB);
         buf.q([P(s0, 0, y), P(s1, 0, y), P(s1, D, y), P(s0, D, y)], [0, 1, 0], slab, col);
         buf.q([P(s0, 0, y - 0.18), P(s1, 0, y - 0.18), P(s1, D, y - 0.18), P(s0, D, y - 0.18)], [0, -1, 0], slab, col);
         buf.q([P(s0, D, y - 0.18), P(s1, D, y - 0.18), P(s1, D, y), P(s0, D, y)], n, slab, col);
@@ -2876,7 +2919,13 @@ export class BuildingBuilder {
       const ox = (r() - 0.5) * w * 0.3, oz = (r() - 0.5) * w * 0.2;
       const cx = k < 5 ? c[0] + ox * ca - oz * sa : bb.minX + r() * (bb.maxX - bb.minX), cz = k < 5 ? c[1] + ox * sa + oz * ca : bb.minZ + r() * (bb.maxZ - bb.minZ);
       if (!fits(cx, cz, w / 2 + 1, w * 0.35 + 1)) continue;
-      this.rooftopPiece('screen', buf, cx, cz, y, w, w * 0.7, sh, ang, louvre, tb(pick([[0.62, 0.63, 0.64], [0.48, 0.49, 0.5], [0.78, 0.77, 0.74]], r())), tar, dark);
+      const screen = tb(pick([[0.62, 0.63, 0.64], [0.48, 0.49, 0.5], [0.78, 0.77, 0.74]], r()));
+      if (ctx.kit && !this.roofKit?.screen && !(h > 45 && w > 9)) { // the kit's louvred modules round it (no cooling towers on its top)
+        const R = ctx.kit.cell.rel;
+        R.kh = [cx, cz]; this.box(R, cx, cz, y, w, w * 0.7, sh, ang, louvre, screen, tar, dark); R.kh = null;
+        this.box(ctx.kit.cell.far, cx, cz, y, w, w * 0.7, sh, ang, louvre, screen, tar, dark);
+        kitScreen(this, ctx.kit, cx, cz, y, w, w * 0.7, sh, ang, screen);
+      } else this.rooftopPiece('screen', buf, cx, cz, y, w, w * 0.7, sh, ang, louvre, screen, tar, dark);
       const sg = r() < 0.5 ? 1 : -1, bx = cx + sg * (w / 2 + 2.4) * ca, bz = cz + sg * (w / 2 + 2.4) * sa;
       if (h > 35 && fits(bx, bz, 1.8, 2.5)) { // with the kit the building's own masonry at a stair's height (its door keeps a door's); r() drawn either way
         const K = ctx.kit, concrete = tb(pick(PAL.concrete, r()));
@@ -2919,13 +2968,28 @@ export class BuildingBuilder {
       }
       return false;
     };
-    if (tank) put('tank', tank, tank, tank * 2 * 7 / 3.8, [-1, -1, seed, enc(PBR.WOOD_SIDING, MODE.PLAIN)], tb([0.62, 0.48, 0.36]));
+    if (tank && K.tank === 'tank-steel') put('tank-steel', tank, tank, tank * 2 * 9.9 / 4.4, metalInfo, tb([0.44, 0.47, 0.45]));
+    else if (tank) put('tank', tank, tank, tank * 2 * 7 / 3.8, [-1, -1, seed, enc(PBR.WOOD_SIDING, MODE.PLAIN)], tb([0.62, 0.48, 0.36]));
     if (floors >= 3 && h <= 35) {
       if (!put('bulkhead', 1.6, 2.1, 2.6 + khash(seed, 20) * 0.8, wallInfo, wallTint, tar, st.roofTint)) put('hatch', 0.5, 0.8, 1.5, wallInfo, tb([0.4, 0.42, 0.44]));
       if (floors >= 5) put('overrun', 1.4, 1.4, 3.8 + khash(seed, 21) * 1.2, wallInfo, wallTint, tar, st.roofTint);
     }
+    // what lives on a low roof: chimneys on an old one, a terrace's pergola, solar racks or a row of condensers on a new one
+    const plain = [-1, -1, seed, enc(PBR.PLAIN, MODE.PLAIN)], low = floors >= 2 && h <= 30;
+    if (low && st.prewar && h <= 24 && khash(seed, 31) < 0.6) for (let q = 0; q < 1 + Math.floor(khash(seed, 32) * 2.5); q++) put('chimney', 0.55, 0.35, 2.3 + khash(seed, 33 + q) * 0.8, wallInfo, wallTint);
+    if (st.cat === 'res' && h >= 8 && h <= 60 && khash(seed, 36) < 0.3) put('pergola', 2.5, 1.6, 2.7, plain, tb([0.52, 0.38, 0.26]));
+    if (low && khash(seed, 37) < 0.45) put('vent', 0.35, 0.35, 0.9, metalInfo, GALVANISED);
+    const row = (name, nr, nc, dx, dz, hx, hz, sy, tint) => { // nr rows of nc, on the roof's own axes, where they fit
+      const x0 = bb.minX + (0.3 + 0.4 * khash(seed, k++)) * (bb.maxX - bb.minX), z0 = bb.minZ + (0.3 + 0.4 * khash(seed, k++)) * (bb.maxZ - bb.minZ), ca = Math.cos(ang), sa = Math.sin(ang);
+      for (let i = 0; i < nr * nc; i++) {
+        const u = ((i % nc) - (nc - 1) / 2) * dx, v = (Math.floor(i / nc) - (nr - 1) / 2) * dz, x = x0 + u * ca - v * sa, z = z0 + u * sa + v * ca, r = Math.max(hx, hz) + 0.1;
+        if (fits(x, z, hx + 0.3, hz + 0.3) && taken.every((q) => q[3] === name || Math.hypot(x - q[0], z - q[1]) > r + q[2])) taken.push([x, z, r, name]), this.rooftopPiece(name, buf, x, z, y, hx * 2, hz * 2, sy, ang, metalInfo, tint, null, null, K);
+      }
+    };
+    if (low && !st.prewar && khash(seed, 38) < 0.28) row('solar', 2 + Math.floor(khash(seed, 39) * 2), 5, 2.15, 2.6, 1.05, 0.95, 0.75, GALVANISED);
+    else if (low && khash(seed, 38) < 0.65) row('condenser', 1, 2 + Math.floor(khash(seed, 39) * 3), 1.4, 1.4, 0.5, 0.5, 0.95, GALVANISED);
     if (h > 45 && h <= 85 && khash(seed, 28) < 0.45) put('antenna', 2.5, 2.5, 8 + khash(seed, 29) * 6, metalInfo, metal, null, null, 0.35); // the box past the kit's reach: the mast
-    if (!f || !(parapet > 0) || st.curtain || h > 45 || !(st.prewar || st.cat === 'masonry' || khash(seed, 22) < 0.5)) return;
+    if (!f || !(parapet > 0) || K.crest || K.top || st.curtain || h > 45 || !(st.prewar || st.cat === 'masonry' || khash(seed, 22) < 0.5)) return;
     const v = khash(seed, 23), dh = 0.6 + khash(seed, 24) * 0.9, y0 = y + parapet + 0.08, t = 0.35;
     const capInfo = [-1, -1, seed, enc(st.trimPbr, MODE.PLAIN)], pInfo = [-1, -1, seed, enc(st.pbr, MODE.WALLONLY)];
     const block = (s, w, yb, hh) => { // centred s metres along the wall, its face on the wall's, a coping over it
@@ -2950,7 +3014,7 @@ export class BuildingBuilder {
     if (k) return k(buf, cx, cz, y, sx, sz, sy, ang);
     if (!kn) return this.box(buf, cx, cz, y, sx, sz, sy, ang, info, tint, topInfo, topTint);
     const R = K.cell.rel, m = this.kit.pieces[kn].meta;
-    if (sy >= 2.5) { // what reads past the kit's reach: the box in the far level (and in the near one, hidden where the model draws)
+    if (sy >= 2.5 && !KIT_OPEN.test(name)) { // what reads past the kit's reach: the box in the far level (and in the near one, hidden where the model draws)
       R.kh = [cx, cz]; this.box(R, cx, cz, y, sx, sz, sy, ang, info, tint, topInfo, topTint); R.kh = null;
       this.box(K.cell.far, cx, cz, y, sx, sz, sy, ang, info, tint, topInfo, topTint);
     }

@@ -17,7 +17,8 @@
 import { startCity } from '../shared/city-game.js';
 import { CARS, DEFAULT_CAR, NYC_FLEET } from './cars.js';
 import { drivable } from '../shared/fleet.js';
-import { NYC, loadNyc, dressNyc, nycStart } from './dress.js';
+import { KIT_WEIGHTS } from './kit-mix.js';
+import { NYC, loadNyc, dressNyc, nycStart, kitFronts } from './dress.js';
 import { nycBench } from './poses.js';
 import { duskLooks, nightGrade, nightLook, nightLut, NYC_SUN, DUSK_HOURS } from './look.js';
 import { HUD, applyTheme } from './hud.js';
@@ -76,7 +77,7 @@ startCity({
     // Midtown: shop fronts on nearly every street-facing ground floor (Buildings.js storeProb, opt-in; shop fronts: groundfloors.js)
     // massing off: crowns.js, rooftops.js and groundfloors.js dress the towers, and the engine's massing cost 0.2 ms a
     // bench pose on a page already at the edge of 60 frames a second at 3440x1440
-    buildings: { style: { oldProb: () => 0.42, victorianProb: () => 0.01, storeProb: { prewar: 0.8, other: 0.95, curtain: 0.92, anyType: true }, storeDressing: false, storeSills: true, massing: false, kit: 'upper', walkupEscapes: 0.5, entrances: true } }, // the facade kit's windows, trim and fire escapes on the desktop tier (BuildingKit.js); shop fronts stay groundfloors.js's, a walk-up in five has none (its stoop or door: the kit's)
+    buildings: { style: { oldProb: () => 0.42, victorianProb: () => 0.01, storeProb: { prewar: 0.8, other: 0.95, curtain: 0.92, anyType: true }, storeDressing: desk && !flag('nokitfronts') ? kitFronts : false, frontages: true, kitMix: KIT_WEIGHTS, storeSills: true, massing: false, kit: 'upper', walkupEscapes: 0.5, entrances: true } }, // the facade kit's windows, trim and fire escapes on the desktop tier (BuildingKit.js); shop fronts stay groundfloors.js's, a walk-up in five has none (its stoop or door: the kit's)
     // Midtown's real ground: 7 to 23 m above the sea, up from the Hudson (tools/city-terrain.mjs; ?noterrain: flat, for a comparison)
     terrain: flag('noterrain') ? false : { paged: true }, terrainUrl: `${NYC}map/terrain.bin.gz`,
     pbrSize: S.nyc.pbrSize,

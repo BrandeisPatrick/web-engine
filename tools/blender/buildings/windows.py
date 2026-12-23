@@ -131,25 +131,18 @@ def double_hung(lod):
     return P, e
 
 
-def arched(lod):
-    """A round-arched window with a keystone: brick voussoir ring proud of the wall, a fanlight over a pair of
-    casements, stone sill (FACADE.CLASSIC on pre-war masonry)."""
-    W, H, r = 1.2, 2.4, 0.22
+def arched_glazing(P, W, H, r, n, jamb='BrickTrim'):
+    """A round-arched opening W x H (radius W / 2) at reveal r: its jambs, sill and the soffit round the arch in n steps
+    (of `jamb`), a pair of casements under a fanlight. Returns the arch's points, left to right."""
     R = W / 2
-    e = ex('window', 'unitWindow in FACADE.CLASSIC openings (pre-war)', 900, W, H, (0.15, 0.15), (0.2, R + 0.25),
-           (1.0, 1.5), (1.8, 3.2), r, note='the arch keeps its rise W / 2 in y; x stretches it to an ellipse within Wr')
-    P = Parts(lod)
-    if lod == 'far':
-        return None, e
-    n = 15 if P.near else 8                                         # near: odd, so a voussoir sits under the keystone
     yc = H - R
     pts = arc(R, yc, R, 180, 0, n)                                  # the arched head, left to right
     # reveal: jambs, sill, and the soffit round the arch
-    P.face([(0, 0, 0), (0, yc, 0), (0, yc, -r), (0, 0, -r)], 'BrickTrim', (1, 0, 0))
-    P.face([(W, 0, 0), (W, yc, 0), (W, yc, -r), (W, 0, -r)], 'BrickTrim', (-1, 0, 0))
+    P.face([(0, 0, 0), (0, yc, 0), (0, yc, -r), (0, 0, -r)], jamb, (1, 0, 0))
+    P.face([(W, 0, 0), (W, yc, 0), (W, yc, -r), (W, 0, -r)], jamb, (-1, 0, 0))
     P.face([(0, 0, 0), (W, 0, 0), (W, 0, -r), (0, 0, -r)], 'Stone', (0, 1, 0))
     for (x0, y0), (x1, y1) in zip(pts, pts[1:]):
-        P.face([(x0, y0, 0), (x1, y1, 0), (x1, y1, -r), (x0, y0, -r)], 'BrickTrim', (R - (x0 + x1) / 2, yc - (y0 + y1) / 2, 0))
+        P.face([(x0, y0, 0), (x1, y1, 0), (x1, y1, -r), (x0, y0, -r)], jamb, (R - (x0 + x1) / 2, yc - (y0 + y1) / 2, 0))
     z = -r + 0.06
     P.face([(R, yc, z - 0.02)] + [(x, y, z - 0.02) for x, y in pts], 'Glass', (0, 0, 1))
     fan = (45, 90, 135)
@@ -185,6 +178,22 @@ def arched(lod):
                 [(R + r1 * c - g * sn, yc + r1 * sn + g * c, z - g), (R + r1 * c + g * sn, yc + r1 * sn - g * c, z - g),
                  (R + r1 * c + g * sn, yc + r1 * sn - g * c, z + g), (R + r1 * c - g * sn, yc + r1 * sn + g * c, z + g)]],
                'Timber', caps=(not P.near, not P.near))
+    return pts
+
+
+def arched(lod):
+    """A round-arched window with a keystone: brick voussoir ring proud of the wall, a fanlight over a pair of
+    casements, stone sill (FACADE.CLASSIC on pre-war masonry)."""
+    W, H, r = 1.2, 2.4, 0.22
+    R = W / 2
+    e = ex('window', 'unitWindow in FACADE.CLASSIC openings (pre-war)', 900, W, H, (0.15, 0.15), (0.2, R + 0.25),
+           (1.0, 1.5), (1.8, 3.2), r, note='the arch keeps its rise W / 2 in y; x stretches it to an ellipse within Wr')
+    P = Parts(lod)
+    if lod == 'far':
+        return None, e
+    n = 15 if P.near else 8                                         # near: odd, so a voussoir sits under the keystone
+    yc = H - R
+    pts = arched_glazing(P, W, H, r, n)
     # voussoir ring 0.22 wide, 0.04 proud, and the keystone. Near: each voussoir its own stone with a bevelled face
     # and a joint round it; stone imposts under the springing
     outer = arc(R, yc, R + 0.22, 180, 0, n)
@@ -356,53 +365,101 @@ def curtain_panel(lod):
     return P, e
 
 
+def bay_faces(P, pts, face):
+    """Build each side of a projecting bay flat, with face(P, length, index), and turn it onto the plan points pts (x, z)."""
+    for i, ((x0, z0), (x1, z1)) in enumerate(zip(pts, pts[1:])):
+        L = math.hypot(x1 - x0, z1 - z0)
+        first = len(P.verts)
+        face(P, L, i)
+        P.turn(first, x0, z0, (x1 - x0) / L, (z1 - z0) / L)
+    return P
+
+
 def bay_projecting(lod):
-    """One storey of a three-sided bay window, 3.8 wide and 0.75 out with 45 degree sides: a window in each face
-    over a panelled apron, corner posts. Stacks floor on floor; bay-window-cap on top (Buildings.js bayWindow)."""
+    """One storey of a three-sided bay window, 3.8 wide and 0.75 out with 45 degree sides: double-hung sashes in each
+    face (a pair in front) over a panelled apron, an entablature on dentils, turned corner posts. Stacks floor on floor;
+    bay-window-cap on top (Buildings.js bayWindow). Far: the three faces with their glass."""
     W, H, Pj = 3.8, 3.3, 0.75
     e = dict(kind='stack', replaces='bayWindow() faces (one storey)', nearTris=4000, W=W, H=H, out=Pj,
              sy=[1.0, 0.4], Hr=[2.8, 4.0], note='fixed width (bayWindow uses min(3.8, L / 2): scale x uniformly below 3.8)')
     P = Parts(lod)
-    pts = [(0, 0), (Pj, Pj), (W - Pj, Pj), (W, 0)]
-    if lod == 'far':
-        for (x0, z0), (x1, z1) in zip(pts, pts[1:]):
-            P.face([(x0, 0, z0), (x1, 0, z1), (x1, H, z1), (x0, H, z0)], 'Timber', (z0 - z1, 0, x1 - x0))
-        return P, e
-    for (x0, z0), (x1, z1) in zip(pts, pts[1:]):
-        L = math.hypot(x1 - x0, z1 - z0)
-        u = ((x1 - x0) / L, (z1 - z0) / L)
-        n = (-u[1], 0, u[0])                                                                     # out of the wall
-        p = lambda s, y, o=0.0: (x0 + u[0] * s + n[0] * o, y, z0 + u[1] * s + n[2] * o)
+    T, ya, yh = 'Timber', 0.92, H - 0.42
+
+    def face(P, L, i):
         m = 0.2 if L > 1.5 else 0.12
-        P.face([p(0, 0), p(L, 0), p(L, 0.9), p(0, 0.9)], 'Timber', n)                            # apron
-        P.face([p(0, 0.9), p(m, 0.9), p(m, H - 0.4), p(0, H - 0.4)], 'Timber', n)
-        P.face([p(L - m, 0.9), p(L, 0.9), p(L, H - 0.4), p(L - m, H - 0.4)], 'Timber', n)
-        P.face([p(0, H - 0.4), p(L, H - 0.4), p(L, H), p(0, H)], 'Timber', n)
-        P.face([p(m, 0.9, -0.08), p(L - m, 0.9, -0.08), p(L - m, H - 0.4, -0.08), p(m, H - 0.4, -0.08)], 'Glass', n)
-        P.face([p(m, 0.9), p(L - m, 0.9), p(L - m, 0.9, -0.08), p(m, 0.9, -0.08)], 'Timber', (0, 1, 0))
-        P.face([p(m, H - 0.4), p(L - m, H - 0.4), p(L - m, H - 0.4, -0.08), p(m, H - 0.4, -0.08)], 'Timber', (0, -1, 0))
-        P.face([p(m, 0.9), p(m, H - 0.4), p(m, H - 0.4, -0.08), p(m, 0.9, -0.08)], 'Timber', (u[0], 0, u[1]))
-        P.face([p(L - m, 0.9), p(L - m, H - 0.4), p(L - m, H - 0.4, -0.08), p(L - m, 0.9, -0.08)], 'Timber', (-u[0], 0, -u[1]))
-        P.loft([[p(0, 0.85, 0), p(L, 0.85, 0), p(L, 0.85, 0.06), p(0, 0.85, 0.06)],
-                [p(0, 0.92, 0), p(L, 0.92, 0), p(L, 0.92, 0.06), p(0, 0.92, 0.06)]], 'Stone')          # sill band
-        if L > 1.5:                                                                              # meeting rail
-            P.face([p(m, 2.1, -0.07), p(L - m, 2.1, -0.07), p(L - m, 2.16, -0.07), p(m, 2.16, -0.07)], 'Timber', n)
-    for (x, z) in pts[1:3]:
-        P.tube((x, 0, z), (x, H, z), 0.07, 'Timber', 6)                                          # corner posts
+        if P.far:
+            P.face([(0, 0, 0), (L, 0, 0), (L, H, 0), (0, H, 0)], T, (0, 0, 1))
+            return pane(P, m, ya, L - m, yh, 0.015)
+        n = 2 if L > 1.5 else 1                                                                   # sashes across the face
+        w = (L - 2 * m) / n
+        P.face([(0, 0, 0), (L, 0, 0), (L, ya, 0), (0, ya, 0)], T, (0, 0, 1))
+        P.face([(0, yh, 0), (L, yh, 0), (L, H, 0), (0, H, 0)], T, (0, 0, 1))
+        for x0, x1 in [(0, m), (L - m, L)]:
+            P.face([(x0, ya, 0), (x1, ya, 0), (x1, yh, 0), (x0, yh, 0)], T, (0, 0, 1))
+        first = len(P.verts)
+        reveal(P, m, ya, L - m, yh, 0.12, T)
+        for v in P.verts[first:]:
+            v.z = min(0.0, v.z)
+        for k in range(n):
+            a, b = m + w * k, m + w * (k + 1)
+            if P.near:
+                sash(P, a + 0.045, ya + 0.02, b - 0.045, (ya + yh) / 2 + 0.03, -0.08, w=0.045, b=0.07)
+                sash(P, a + 0.045, (ya + yh) / 2 - 0.03, b - 0.045, yh - 0.04, -0.05, w=0.045, nx=3 if L > 1.5 else 2)
+                P.frame(a, ya, b, yh, 0.045, -0.12, -0.015, T, skip=('z-',))
+                P.box((a + 0.08, 0.17, 0), (b - 0.08, 0.72, 0.012), T, ('z-',))                   # raised apron panels
+                P.frame(a + 0.05, 0.13, b - 0.05, 0.76, 0.025, 0, 0.022, T, skip=('z-',))
+            else:
+                pane(P, a, ya, b, yh, -0.08)
+                P.box((a, (ya + yh) / 2 - 0.03, -0.08), (b, (ya + yh) / 2 + 0.03, -0.03), T, ('z-',))
+                if k:
+                    P.box((a - 0.05, ya, -0.08), (a + 0.05, yh, 0.0), T, ('z-',))
+        if P.near:                                                                                 # base, sill, frieze, dentils, crown
+            P.ext_x([(0, 0), (0.05, 0), (0.05, 0.08), (0.03, 0.1), (0, 0.11)], 0, L, T, caps=(False, False))
+            P.ext_x([(0, 0.82), (0.03, 0.83), (0.05, 0.86), (0.085, 0.87), (0.085, 0.905), (0, 0.935)], 0, L, T, caps=(False, False))
+            P.ext_x([(0, yh + 0.02), (0.025, yh + 0.02), (0.025, yh + 0.06), (0, yh + 0.07)], 0, L, T, caps=(False, False))
+            P.ext_x([(0, H - 0.12), (0.06, H - 0.11), (0.1, H - 0.07), (0.1, H - 0.035), (0.12, H - 0.02), (0.12, H), (0, H)], 0, L, T, caps=(False, False))
+            k = max(3, round(L / 0.13))
+            for j in range(k):
+                x = L * (j + 0.5) / k
+                P.box((x - 0.03, H - 0.19, 0), (x + 0.03, H - 0.115, 0.045), T, ('z-', 'y+'), bev=0)
+        else:
+            P.box((0, 0.84, 0), (L, ya, 0.07), T, ('z-', 'x-', 'x+'))
+            P.box((0, H - 0.1, 0), (L, H, 0.1), T, ('z-', 'x-', 'x+', 'y+'))
+    pts = [(0, 0), (Pj, Pj), (W - Pj, Pj), (W, 0)]
+    bay_faces(P, pts, face)
+    if P.far:
+        return P, e
+    for (x, z) in pts[1:3]:                                                                       # corner posts
+        if P.near:
+            P.lathe([(0.075, 0.0), (0.075, 0.82), (0.095, 0.86), (0.095, 0.92), (0.06, 0.97), (0.075, 1.1), (0.05, 1.25), (0.055, H - 0.75), (0.075, H - 0.66),
+                     (0.055, H - 0.6), (0.09, H - 0.48), (0.08, H - 0.42), (0.08, H - 0.12), (0.11, H - 0.05), (0.11, H)], T, 6, c=(x, z), caps=(False, False))
+        else:
+            P.tube((x, 0, z), (x, H, z), 0.07, T, 6)
     return P, e
 
 
 def bay_cap(lod):
-    """The bay window's top: a slab over the three faces with a small cornice and a sloped roof back to the wall.
-    Used flipped in y (winding reversed) as the bay's corbelled base."""
+    """The bay window's top: a slab over the three faces with a small cornice and a sloped roof back to the wall, at near
+    a moulded edge, a gutter lip and standing seams. Used flipped in y (winding reversed) as the bay's corbelled base."""
     W, Pj = 3.8, 0.75
     e = dict(kind='stack', replaces='bayWindow() caps (soffit, top, cornice)', nearTris=1200, W=W, H=0.5, out=Pj + 0.15)
     P = Parts(lod)
-    o = 0.15
-    ring = [(-o, 0), (Pj - o * 0.4, Pj + o), (W - Pj + o * 0.4, Pj + o), (W + o, 0)]
-    P.ext_y([(x, z) for x, z in ring], 0, 0.3, 'Stone', caps=(True, False))
-    P.loft([[(x, 0.3, z) for x, z in ring], [(x * 0.96 + W * 0.02, 0.5, z * 0.2) for x, z in ring]], 'Concrete',
-           caps=(False, True))
+    ring = lambda o: [(-o, 0), (Pj - o * 0.4, Pj + o), (W - Pj + o * 0.4, Pj + o), (W + o, 0)]
+    if not P.near:
+        P.ext_y(ring(0.15), 0, 0.3, 'Stone', caps=(True, False))
+        P.loft([[(x, 0.3, z) for x, z in ring(0.15)], [(x * 0.96 + W * 0.02, 0.5, z * 0.2) for x, z in ring(0.15)]], 'Concrete',
+               caps=(False, True))
+        return P, e
+    steps = [(0.02, 0.0), (0.02, 0.07), (0.05, 0.085), (0.07, 0.13), (0.07, 0.16), (0.12, 0.175), (0.12, 0.24), (0.135, 0.25), (0.15, 0.285), (0.15, 0.3)]
+    P.loft([[(x, y, z) for x, z in ring(o)] for o, y in steps], 'Stone', caps=(True, False))
+    lo, hi = [(x, 0.3, z) for x, z in ring(0.15)], [(x * 0.96 + W * 0.02, 0.5, z * 0.2) for x, z in ring(0.15)]
+    P.loft([lo, hi], 'Concrete', caps=(False, True))
+    for (a, b), (c, d) in zip(zip(lo, lo[1:]), zip(hi, hi[1:])):                                   # seams from the eave to the wall
+        n = max(2, round(math.dist(a, b) / 0.45))
+        for i in range(n + 1):
+            t = i / n
+            p, q = [tuple(u[k] + (v[k] - u[k]) * t for k in range(3)) for u, v in ((a, b), (c, d))]
+            P.tube((p[0], p[1] + 0.004, p[2]), (q[0], q[1] + 0.004, q[2]), 0.011, 'Concrete', 4, caps=(False, False))
     return P, e
 
 
@@ -610,6 +667,18 @@ def balcony_glass(lod):
     rail(P, [(0.03, 0, 0.02), (0.03, 0, Dp - 0.03), (W - 0.03, 0, Dp - 0.03), (W - 0.03, 0, 0.02)], D.GUARD, 'Aluminium',
          post_every=3.0, panel='Glass')
     P.box((0, 0, Dp - 0.08), (W, 0.1, Dp), 'Aluminium')                                       # base shoe
+    if P.near:                                                       # joints and clamps of the glass, a drip nosing, a floor finish
+        for i in (1, 2):
+            x = W * i / 3
+            P.box((x - 0.006, 0.1, Dp - 0.045), (x + 0.006, D.GUARD - 0.03, Dp - 0.018), 'Aluminium')
+            for y in (0.28, 0.82):
+                for q in (-0.05, 0.05):
+                    P.box((x + q - 0.025, y, Dp - 0.05), (x + q + 0.025, y + 0.05, Dp - 0.012), 'Aluminium', bev=0.004)
+        P.ext_x([(Dp, -0.02), (Dp + 0.015, -0.02), (Dp + 0.015, -0.19), (Dp + 0.005, -0.2), (Dp, -0.2)], 0, W, 'Aluminium')
+        k = 9
+        for i in range(k):
+            z0, z1 = 0.02 + (Dp - 0.12) * i / k, 0.02 + (Dp - 0.12) * (i + 1) / k - 0.008
+            P.box((0.05, 0.0, z0), (W - 0.05, 0.022, z1), 'Timber', ('y-',), bev=0)
     return P, e
 
 

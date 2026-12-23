@@ -47,6 +47,9 @@ MATERIALS = {
     'Canvas':       ((0.55, 0.13, 0.10), 0.90, 0.0, 0.0),   # awning fabric (code tints it)
     'Emissive':     ((1.00, 0.88, 0.70), 0.30, 0.0, 3.0),   # lamp lenses, lit at night
     'SignFace':     ((0.86, 0.86, 0.83), 0.40, 0.0, 0.0),   # sign faces the engine paints: uv 0..1 over the face
+    'Planting':     ((0.10, 0.19, 0.06), 0.90, 0.0, 0.0),   # leaves and greens: their own colour (no tint)
+    'Citrus':       ((0.80, 0.36, 0.05), 0.60, 0.0, 0.0),   # a greengrocer's oranges and lemons
+    'Fruit':        ((0.50, 0.06, 0.04), 0.55, 0.0, 0.0),   # its apples and tomatoes
 }
 
 
@@ -273,6 +276,14 @@ class Parts:
             self.box((x1 - w, y0 + w * b, z0), (x1, y1 - w * t, z1), mat, skip)
         return self
 
+    def turn(self, first, x0, z0, ux, uz):
+        """Move what was added since vertex `first` from a wall's own frame (x along it, z out of it) to a wall that
+        starts at (x0, z0) and runs along the unit vector (ux, uz): a splayed side of a bay is built flat, then turned."""
+        for v in self.verts[first:]:
+            x, z = v.x, v.z
+            v.x, v.z = x0 + ux * x - uz * z, z0 + uz * x + ux * z
+        return self
+
     def tris(self):
         return sum(len(f[0]) - 2 for f in self.faces)
 
@@ -372,7 +383,7 @@ def _layout():
 REGIONS = _layout()
 RUN_BAND, RUN_MATS = 0.5, ('Stone', 'Concrete', 'PaintedMetal')   # the strips' bottom half metre repeats every metre
 REGION_OF = {m: m for m in REGIONS}
-REGION_OF.update(Glass='Flat', Emissive='Flat')
+REGION_OF.update(Glass='Flat', Emissive='Flat', Planting='Canvas', Citrus='Flat', Fruit='Flat')
 
 
 def _hash(*v):

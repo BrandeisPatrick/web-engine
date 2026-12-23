@@ -7,6 +7,7 @@
 // Wabash, which runs north to its bridge over the river (about 25 s).
 import { DEFAULT_LOOKS } from '@vibe/engine/render';
 import { DEFAULT_GRADE } from '@vibe/engine';
+import { KIT_WEIGHTS } from './kit-mix.js';
 import { buildEl } from './el.js';
 
 export const MAP_URL = `${(import.meta.env && import.meta.env.BASE_URL) || '/'}chicago/map/city.json`; // Node (test/world-bridges.mjs): no env
@@ -38,7 +39,7 @@ export function chicagoWorld({ camera, S, params, flag = (k) => params.has(k) })
     spawn: { at: { x: 81.25, z: -362.2, heading: -1.5677, name: 'West Lake Street' } },
     // the Loop: older masonry (the commercial-style blocks, terracotta) beside steel and glass, no Victorian rows;
     // shop fronts on most street-facing ground floors
-    buildings: { style: { oldProb: () => 0.5, victorianProb: () => 0.01, storeProb: { prewar: 0.85, other: 0.7, curtain: 0.6 } } },
+    buildings: { style: { oldProb: () => 0.5, victorianProb: () => 0.01, storeProb: { prewar: 0.85, other: 0.7, curtain: 0.6 }, kitMix: KIT_WEIGHTS } }, // (kitMix: which of the building kit's designs it wears)
     // bridges by the standard; worn roads (the city kit applies wear on the desktop tier) with depth: lips at patches,
     // potholes, manhole covers and kerb inlets as geometry (WORLD_STANDARD 10; ?norelief: flat)
     roads: { ...CHI_ROADS, relief: !flag('norelief') },

@@ -38,6 +38,11 @@ export function geo(world, lat, lon) {
 }
 /** The bowtie of Times Square, between 43rd and 47th. */
 export const squareOf = (world) => geo(world, 40.7576, -73.9857);
+/** How far from the square signage.js and groundfloors.js dress the ground floors (desktop); past it they are the building kit's. */
+const SHOP_RADIUS = 560;
+const SQUARE_BAKE = geo({ data: { center: { lat: 40.7565, lon: -73.9865 } }, offset: { x: 0, z: 0 } }, 40.7576, -73.9857);
+/** Buildings.js style.storeDressing: the walls the engine dresses (bake frame), the desktop's. */
+export const kitFronts = (x, z) => Math.hypot(x - SQUARE_BAKE.x, z - SQUARE_BAKE.z) > SHOP_RADIUS + 5;
 
 // the people's models (with the world) and the photographed interiors and night environment (in parallel with it)
 let assets = null, images = null;
@@ -114,7 +119,7 @@ export async function dressNyc(game) {
   quietBuildingSigns(world);
   // lit windows dimmer than the engine's dusk tuning: rooms read as rooms (with the wet street and the signs brighter)
   if (world.mat.facade.userData.uniforms) world.mat.facade.userData.uniforms.uWinGain.value = DESK ? 0.5 : 0.42;
-  const signs = buildSignage({ world, square: SQUARE, squareRadius: 210, shopRadius: DESK ? 560 : 380, maxScreens: NY.maxScreens, lightScale: 0.6, interiors, signs: game.signs });
+  const signs = buildSignage({ world, square: SQUARE, squareRadius: 210, shopRadius: DESK ? SHOP_RADIUS : 380, maxScreens: NY.maxScreens, lightScale: 0.6, interiors, signs: game.signs });
   // LED screens on the 7th Avenue corner ahead of the start (world/Signs.js: the brands' ads; the square has its own),
   // clear of the city's own signs
   if (game.signs) { const st = nycStart(game); game.signs.screens(screenSpots(world, { road: /^7th Avenue$/, cross: /^West \d+\w* Street$/, at: { x: st.x - Math.sin(st.h) * 140, z: st.z - Math.cos(st.h) * 140 }, radius: 200, count: 4, gap: 30, avoid: signs.own })); }
