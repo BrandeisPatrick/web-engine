@@ -19,6 +19,7 @@
 import * as THREE from 'three';
 import { RBIT } from '@vibe/engine/world';
 import { markCompressible } from '@vibe/engine/render';
+import { roofOf } from './rooftops.js';
 
 const AW = 2048, AH = 1536;
 
@@ -495,10 +496,10 @@ export function buildSignage(o) {
     const H = f.b.h;
     if (f.d > sqR + 80 || H < 9 || H > 40 || f.len < 10 || f.b._roof || counts.roof >= 10 || R() > 0.4) continue;
     f.b._roof = true;
-    const gy = ground(f.mx, f.mz), w = Math.min(f.len * 0.75, 18), h = w * 0.5, s = f.len / 2, base = gy + H + 1.6;
+    const roof = roofOf(world, f.b), w = Math.min(f.len * 0.75, 18), h = w * 0.5, s = f.len / 2, base = roof + 1.6;
     const yaw = yawOf(f.nx, f.nz), at = (ss, o2) => [f.a[0] + f.tx * ss + f.nx * o2, f.a[1] + f.tz * ss + f.nz * o2];
     screen(f, s, base + h / 2, w, h, -1.2, Math.floor(R() * 3), rr(0, 40), rr(5, 9), yaw, 3);
-    for (const k of [-0.38, 0, 0.38]) { const [px, pz] = at(s + k * w, -1.9); box(px, gy + H + (1.6 + h) / 2, pz, yaw, 0.25, 1.6 + h, 0.25); }
+    for (const k of [-0.38, 0, 0.38]) { const [px, pz] = at(s + k * w, -1.9); box(px, roof + (1.6 + h) / 2, pz, yaw, 0.25, 1.6 + h, 0.25); }
     const [cx, cz] = at(s, -2.6); box(cx, base + h * 0.5, cz, yaw, w, 0.18, 1.6); // a catwalk behind
     counts.roof++;
   }

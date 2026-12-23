@@ -117,7 +117,7 @@ function pits(g, mask) {
 }
 
 /** Gaussian smoothing with a width per cell: a stack of box-like passes blended by the wanted width. */
-function soften(g, sigmaAt) {
+export function soften(g, sigmaAt) {
   const { nx, nz, cell } = g, want = new Float32Array(nx * nz); // each [1 2 1]/4 pass adds sigma^2 = 1/2
   let a = g.h, t = new Float32Array(a.length), n = 0;
   const out = new Float32Array(a);

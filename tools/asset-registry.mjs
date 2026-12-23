@@ -287,11 +287,11 @@ scene.add(gltf.scene);`,
   ...NYC_ENV.map(envEntry),
   ...LUTS.map(lutEntry),
   {
-    id: 'nyc-map', name: 'Midtown Manhattan map', category: 'map', usedBy: ['nyc-night'], files: ['samples/public/nyc/map/city.json'],
+    id: 'nyc-map', name: 'Midtown Manhattan map', category: 'map', usedBy: ['nyc-night'], files: ['samples/public/nyc/map/city.json', 'samples/public/nyc/map/terrain.bin.gz'],
     credit: { file: 'samples/public/nyc/CREDITS.md', row: '`map/city.json`', author: 'OpenStreetMap contributors', licence: 'ODbL 1.0 (attribution required: "© OpenStreetMap contributors")', source: 'OpenStreetMap (Overpass API), baked by tools/bake-map.mjs', url: 'https://www.openstreetmap.org/copyright' },
     tags: ['openstreetmap', 'osm', 'city', 'roads', 'buildings', 'manhattan', 'times square'],
     facts: { area: '1.5 km square around 40.7565, -73.9865 (Times Square), outer ring 4 km', bakedWith: 'tools/bake-map.mjs --lat 40.7565 --lon -73.9865 --size 1500 --outer 4000' },
-    description: 'Baked OpenStreetMap data (roads, buildings, parks, water) for the engine\'s MapWorld: the Night NYC drive builds its city from it.',
+    description: 'Baked OpenStreetMap data (roads, buildings, parks, water) for the engine\'s MapWorld: the Night NYC drive builds its city from it. terrain.bin.gz is the ground under it: USGS elevation read from the public Terrain Tiles, smoothed and packed by tools/city-terrain.mjs.',
     snippet: `import { loadMapData } from '@vibe/engine/world';
 const map = await loadMapData(${B} + 'nyc/map/city.json');
 // a whole city: new MapWorld({ scene, renderer, camera, data: { mapUrl: ${B} + 'nyc/map/city.json', farlandUrl: false } })`,

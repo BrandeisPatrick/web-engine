@@ -18,6 +18,7 @@ import { fileURLToPath } from 'node:url';
 
 const here = (p) => fileURLToPath(new URL(p, import.meta.url));
 const SHIM = here('./helpers/dom-shim.mjs');
+const NYC_HILLS = ['--city=nyc', `--terrain=${here('../samples/public/nyc/map/terrain.bin.gz')}`]; // the ground its page draws
 const SUITES = [
   { file: 'car-sim.mjs' },
   { file: 'world-build.mjs', shim: true },
@@ -33,6 +34,8 @@ const SUITES = [
   { file: 'road-markings.mjs' },
   // a hilly map's ground (world/TerrainPages.js, GroundLod.js): packed heights, pages, level pads, no holes, nothing pierced
   { file: 'terrain.mjs', shim: true },
+  // New York as its page builds it, on its real ground (the runs without it build every map flat)
+  ...['world-bridges.mjs', 'deck-barriers.mjs', 'buried-roads.mjs', 'road-smoothness.mjs'].map((file) => ({ file, shim: true, args: NYC_HILLS, name: `${file} on New York's hills` })),
   { file: 'road-pieces.mjs' },
   // the map builder's outlines (tools/bake-map.mjs --area, --add): the cut, the ends, the facilities, an add that moves nothing
   { file: 'bake-area.mjs' },
@@ -225,16 +228,16 @@ let ran = 0;
 // One suite, its output into a file (a file is written synchronously, a pipe on macOS is not: a suite's last lines
 // before process.exit() could be lost), printed whole when the suite ends.
 function run(s) {
-  const file = here(`./${s.file}`);
+  const file = here(`./${s.file}`), name = s.name || s.file;
   if (!existsSync(file)) { console.log(`skip  ${s.file} (missing)`); return; }
-  const log = join(logs, `${s.file}.log`), fd = openSync(log, 'w'), t = performance.now();
-  const child = spawn(process.execPath, s.shim ? ['--import', SHIM, file] : [file], { stdio: ['ignore', fd, fd] });
+  const log = join(logs, `${name}.log`), fd = openSync(log, 'w'), t = performance.now();
+  const child = spawn(process.execPath, [...(s.shim ? ['--import', SHIM] : []), file, ...(s.args || [])], { stdio: ['ignore', fd, fd] });
   closeSync(fd);
   return new Promise((done) => child.on('close', (code, signal) => {
     const ms = Math.round(performance.now() - t);
     process.stdout.write(readFileSync(log, 'utf8'));
     ran++;
-    if (code !== 0) { failures.push(s.file); console.log(`FAIL  ${s.file} (exit ${code ?? signal}, ${ms} ms)`); } else console.log(`ok    ${s.file} (${ms} ms)`);
+    if (code !== 0) { failures.push(name); console.log(`FAIL  ${name} (exit ${code ?? signal}, ${ms} ms)`); } else console.log(`ok    ${name} (${ms} ms)`);
     done();
   }));
 }

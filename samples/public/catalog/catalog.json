@@ -10993,7 +10993,8 @@
    "demo": "nyc-night",
    "where": {
     "files": [
-     "samples/public/nyc/map/city.json"
+     "samples/public/nyc/map/city.json",
+     "samples/public/nyc/map/terrain.bin.gz"
     ]
    },
    "usedBy": [
@@ -11009,7 +11010,7 @@
     "url": "https://www.openstreetmap.org/copyright",
     "creditsFile": "samples/public/nyc/CREDITS.md"
    },
-   "bytes": 658600,
+   "bytes": 667891,
    "facts": {
     "area": "1.5 km square around 40.7565, -73.9865 (Times Square), outer ring 4 km",
     "bakedWith": "tools/bake-map.mjs --lat 40.7565 --lon -73.9865 --size 1500 --outer 4000"
@@ -11025,7 +11026,7 @@
    ],
    "thumb": "catalog/thumbs/nyc-map.jpg",
    "preview3d": false,
-   "description": "Baked OpenStreetMap data (roads, buildings, parks, water) for the engine's MapWorld: the Night NYC drive builds its city from it.",
+   "description": "Baked OpenStreetMap data (roads, buildings, parks, water) for the engine's MapWorld: the Night NYC drive builds its city from it. terrain.bin.gz is the ground under it: USGS elevation read from the public Terrain Tiles, smoothed and packed by tools/city-terrain.mjs.",
    "snippet": "import { loadMapData } from '@vibe/engine/world';\nconst map = await loadMapData(import.meta.env.BASE_URL + 'nyc/map/city.json');\n// a whole city: new MapWorld({ scene, renderer, camera, data: { mapUrl: import.meta.env.BASE_URL + 'nyc/map/city.json', farlandUrl: false } })",
    "preview": {
     "mode": "card",

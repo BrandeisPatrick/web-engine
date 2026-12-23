@@ -1,13 +1,24 @@
 # Changelog
 
 ## Unreleased
+- The city picker is back: the landing page offers all four cities, with new pictures and download sizes, and the pause card
+  has "Change city" (`FOCUS = null` in `samples/shared/cities.js`; a city's id there opens that one directly again).
+- New York stands on its real ground: 7 to 23 m above the sea, up from the Hudson (`map/terrain.bin.gz`, 9 KB, USGS
+  elevation baked by the new `tools/city-terrain.mjs`; `?noterrain` shows it flat). `npm test` builds it on its hills too.
+  Its roof pieces, sheds and car shadows follow the slope. Chicago and Miami Beach stay flat: their streets climb 7 and
+  2 m over the whole map.
+- `style.storeSills` (buildings, opt-in; New York): on a sloping street a shop front's sill climbs with the sidewalk. Without
+  it the front becomes plain wall as soon as the street covers its sill (the street stands more than 0.3 m over the
+  building's base at 28 % of Midtown's wall bays).
+- A deck barrier's collider reaches its full height beside a bend on a slope (`RoadNetwork.deckStructure`: up to a few cm
+  short there), and a bridge foot out over a river no longer stops a hilly map from building.
 - Chicago, Miami and New York brought up to Atlanta's level: 15, 14 and 14 hand-built landmarks in place of six each
   (`tools/blender/landmarks/{chicago,miami,newyork}_sites.py` on shared pieces, `towers.py`), the street surface with depth
   (`roads.relief`, `ground.worn`, `ground.litter`), the buildings past the streamed tiles (`streaming.far`), and in Chicago
   and Miami sidewalks, lawns and car parks of their own (their walk styles in the demos' own files), in Chicago cars on the
   lakefront drive past the simulated ones. `?norelief`, `?noworn`, `?nolitter`, `?nofar` and `?noground` leave a part out.
   Phones load one small file of the landmarks' mid and far levels (`landmarks/phone.glb`) in place of one per building.
-  Chicago's mart, whose body the map lacks, stands again. Their streets stay flat (Atlanta's hills need ground heights).
+  Chicago's mart, whose body the map lacks, stands again.
 - Atlanta stands on its real hills: ground heights from USGS elevation data under the whole metro map (`terrain.bin.gz`,
   `tools/atlanta-metro/terrain.mjs`), streets, bridges, houses and trees on them. `?noterrain` shows the city flat.
 - Atlanta's freeways have more on them: shoulders with rumble strips, planted medians and beds behind their own barriers,

@@ -1264,8 +1264,9 @@ export class RoadNetwork {
         for (let j = c + 1; j <= b; j++) if (hit[j] <= ROWS / 2 && !foot(j)) near(j, j - 1);
         i = b;
       }
-      // from a foot on along the ground, as far as that comes nearer to the deck and to the edge of a cutting
-      for (let i = 0; i < n; i++) if (foot(i)) for (const d of [-1, 1]) for (let j = i + d, w = most(off[i]); j >= 0 && j < n && !foot(j) && !hit[j]; j += d) {
+      // from a foot on along the ground (a foot out over a river lies on nothing), as far as that comes nearer to the deck and
+      // to the edge of a cutting
+      for (let i = 0; i < n; i++) if (foot(i) && off[i]) for (const d of [-1, 1]) for (let j = i + d, w = most(off[i]); j >= 0 && j < n && !foot(j) && !hit[j]; j += d) {
         const o = ground(j), v = most(o);
         if (v > Math.max(0.03, w) || (cut && row(j).every(([x, z]) => cut.inside(x, z)))) break;
         off[j] = o; w = v;
@@ -3144,8 +3145,9 @@ export class RoadNetwork {
     const edge = (i, d) => [pts[i][0] + pp.m[i][0] * d, pts[i][1] + pp.m[i][1] * d];
     const mix = (p, q, t) => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t];
     // an edge of the deck: its barrier (inner face on the line in0 -> in1, the paved edge; outer face on o0 -> o1) and
-    // the barrier's collider over each run [t0, t1] (barrierRuns), the slab's bare edge between them
-    const side = (in0, in1, o0, o1, h0, h1, nIn, nOut, runs, flat = false) => {
+    // the barrier's collider over each run [t0, t1] (barrierRuns), the slab's bare edge between them; skew: how far along
+    // the road (m) the edge's points lie from the centre line's they take their height from (a bend's mitre)
+    const side = (in0, in1, o0, o1, h0, h1, nIn, nOut, runs, flat = false, skew = 0) => {
       let t = 0;
       for (const [t0, t1] of [...runs, [1, 1]]) {
         const a = mix(in0, in1, t0), b = mix(in0, in1, t1), oa = mix(o0, o1, t0), ob = mix(o0, o1, t1), ya = h0 + (h1 - h0) * t0, yb = h0 + (h1 - h0) * t1;
@@ -3158,7 +3160,7 @@ export class RoadNetwork {
         for (const [p, q, y, s] of [[a, oa, ya, t0 > 0 ? -1 : 0], [b, ob, yb, t1 < 1 ? 1 : 0]]) { // where it stops at an opening, its end
           if (s) S.quadP([p[0], y + 0.04, p[1]], [q[0], y + 0.04, q[1]], [q[0], y + bh, q[1]], [p[0], y + bh, p[1]], [(in1[0] - in0[0]) * s / L, 0, (in1[1] - in0[1]) * s / L], barrier);
         }
-        const g = Math.abs(yb - ya) / (Math.hypot(b[0] - a[0], b[1] - a[1]) || 1); // the grade: a box (up to 2 m long) reaches its height at both its ends
+        const g = Math.abs(yb - ya) / (Math.hypot(b[0] - a[0], b[1] - a[1]) || 1) * (1 + skew); // the grade: a box (up to 2 m long) reaches its height at both its ends, and that of the road across from it
         deckBoxes(a, b, [nIn[0], nIn[2]], (x, z, u) => { const y = ya + (yb - ya) * u; return [y - depth - g, y + 0.05 + top + g]; }, this.barriers); // (top: over the surface)
         t = t1;
       }
@@ -3170,12 +3172,12 @@ export class RoadNetwork {
       if (flat && this.cut && !(this.hilly && !this.surface.cut?.inside((pts[i][0] + pts[i + 1][0]) / 2, (pts[i][1] + pts[i + 1][1]) / 2))) continue;
       const dx = pp.d[i][0], dz = pp.d[i][1];
       const right = [-dz, 0, dx], left = [dz, 0, -dx];
-      const e = E ? E[i] : plainEdges(hw), s0 = pp.s[i], s1 = pp.s[i + 1];
+      const e = E ? E[i] : plainEdges(hw), s0 = pp.s[i], s1 = pp.s[i + 1], along = (q, j) => Math.abs((q[0] - pts[j][0]) * dx + (q[1] - pts[j][1]) * dz);
       for (const sg of [-1, 1]) {
         // the barrier stands outside the paved width: its inner face on the carriageway's edge
         const d0 = e[sg > 0 ? 1 : 0], d1 = e[sg > 0 ? 4 : 3], nOut = sg > 0 ? right : left, nIn = sg > 0 ? left : right;
         const in0 = edge(i, d0), in1 = edge(i + 1, d1), gore = R.open && ((t) => R.open.some((g) => g.side === sg && s0 + (s1 - s0) * t > g.s0 && s0 + (s1 - s0) * t < g.s1));
-        side(in0, in1, edge(i, d0 + bw * sg), edge(i + 1, d1 + bw * sg), h0, h1, nIn, nOut, this.barrierRuns(R, in0, in1, h0 + 0.05, h1 + 0.05, [nOut[0], nOut[2]], gore), flat);
+        side(in0, in1, edge(i, d0 + bw * sg), edge(i + 1, d1 + bw * sg), h0, h1, nIn, nOut, this.barrierRuns(R, in0, in1, h0 + 0.05, h1 + 0.05, [nOut[0], nOut[2]], gore), flat, Math.max(along(in0, i), along(in1, i + 1)));
       }
       if (flat) continue;
       // underside

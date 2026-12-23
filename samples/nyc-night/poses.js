@@ -10,7 +10,8 @@ import { updateSignage } from './signage.js';
 export function nycBench(game) {
   const { world, params, physics } = game, D = game.dress, data = world.data;
   const { SQUARE, PLAZA, WEST, signs, steam, carShadows, facadeGrade, air, pinEnv, peds, lampPos, ground, wet } = D;
-  const clear = (x, z) => !physics.queryColliders(x, z, 1.2, []).some((c) => c.maxY > 0.8);
+  const stands = (x, z, r, h) => physics.queryColliders(x, z, r, []).some((c) => c.maxY > world._groundAt(x, z) + h); // something over h m high there
+  const clear = (x, z) => !stands(x, z, 1.2, 0.8);
   const XTOWN = (() => { // hero view: a crosstown street near the square with a long straight run to the west
     let best = null, bs = -Infinity;
     for (const r of data.roads) {
@@ -41,7 +42,7 @@ export function nycBench(game) {
         const h = (a / 48) * Math.PI * 2, dx = Math.sin(h), dz = Math.cos(h);
         if (dx * WEST.x + dz * WEST.z < 0.35) continue; // the glow must be in the frame
         let sc = 0, near = false;
-        for (let t = 2; t < 14 && !near; t += 2) for (const side of [-0.45, 0, 0.45]) { const cx = px + (dx + side * dz) * t, cz = pz + (dz - side * dx) * t; if (physics.queryColliders(cx, cz, 0.5, []).some((c) => c.maxY > 3)) near = true; }
+        for (let t = 2; t < 14 && !near; t += 2) for (const side of [-0.45, 0, 0.45]) { const cx = px + (dx + side * dz) * t, cz = pz + (dz - side * dx) * t; if (stands(cx, cz, 0.5, 3)) near = true; }
         if (near) continue; // no wall filling the near frame
         for (const l of screensL) {
           const ox = l.sx - px, oz = l.sz - pz, d = Math.hypot(ox, oz);
@@ -79,7 +80,7 @@ export function nycBench(game) {
       let back = 0;
       for (let k = 0; k < 12; k++) {
         let hit = false;
-        for (let t = 0.5; t < 8 && !hit; t += 1) hit = physics.queryColliders(A.x + rx * off + A.dx * (t - back), A.z + rz * off + A.dz * (t - back), 0.9, []).some((c) => c.maxY > 0.3);
+        for (let t = 0.5; t < 8 && !hit; t += 1) hit = stands(A.x + rx * off + A.dx * (t - back), A.z + rz * off + A.dz * (t - back), 0.9, 0.3);
         if (!hit) break; back -= 4;
       }
       const ox = A.dx * -back, oz = A.dz * -back, gy = world.getGroundHeight(A.x + ox, A.z + oz);

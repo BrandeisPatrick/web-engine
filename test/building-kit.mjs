@@ -57,6 +57,17 @@ const hash = (B) => {
   return h.toString(16);
 };
 check('kit off: the street builds as before the kit', hash(build()) === 'd5b5f6f0', hash(build()));
+{ // a street climbing 4 %: shop fronts whose sill it covers are wall, or keep their glass over it (style.storeSills)
+  const shops = (sills, groundAt = (x) => 0.04 * x) => {
+    const B = build({ groundAt, style: { massing: false, storeProb: { prewar: 0.9, other: 0.7 }, storeSills: sills } }), out = { n: 0, low: Infinity, short: Infinity };
+    for (const { wins: w } of B.cells) for (let i = 0; i < w.n; i++) if (w.I[i * 4] === FACADE.STOREFRONT) {
+      out.n++; out.low = Math.min(out.low, w.P[i * 4 + 1] - groundAt(w.P[i * 4])); out.short = Math.min(out.short, w.D[i * 4 + 3]);
+    }
+    return out;
+  };
+  const level = shops(false, () => 0), wall = shops(false), sill = shops(true);
+  check('a shop front on a hill: its sill climbs with the street', wall.n < 0.8 * level.n && sill.n > 0.95 * level.n && sill.low > 0.2 && sill.short >= 1.49, `${level.n} on level ground, ${wall.n} on the hill, ${sill.n} with storeSills; lowest sill ${sill.low.toFixed(2)} m over the street, shortest glass ${sill.short.toFixed(2)} m`);
+}
 check('kit given without style.massing: ignored', hash(build({ kit, style: { storeProb: { prewar: 0.9, other: 0.7 } } })) === hash(build({ style: { storeProb: { prewar: 0.9, other: 0.7 } } })));
 
 // ---- kit on

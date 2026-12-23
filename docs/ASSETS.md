@@ -3617,7 +3617,7 @@ const lut = nightLut();
 |---|---|---|---|---|
 | <img src="../samples/public/catalog/thumbs/atlanta-map.jpg" width="120" alt=""> | **Atlanta map and metro routes**<br>file, demo: atlanta-drive<br><sub>`atlanta-map`</sub> | `atlanta/map/city.json`<br>`atlanta/map/designs.json`<br>`atlanta/map/metro.json.gz`<br>+2 more | OpenStreetMap contributors, ODbL 1.0 (attribution required: "© OpenStreetMap contributors") ([source](https://www.openstreetmap.org/copyright)) | `const map = await loadMapData(import.meta.env.BASE_URL + 'atlanta/map/city.json');`<br>[full snippet](#snippet-atlanta-map) |
 | <img src="../samples/public/catalog/thumbs/chicago-map.jpg" width="120" alt=""> | **Chicago Loop map**<br>file, demo: chicago-drive<br><sub>`chicago-map`</sub> | `chicago/map/city.json` | OpenStreetMap contributors, ODbL 1.0 (attribution required: "© OpenStreetMap contributors") ([source](https://www.openstreetmap.org/copyright)) | `const map = await loadMapData(import.meta.env.BASE_URL + 'chicago/map/city.json');`<br>[full snippet](#snippet-chicago-map) |
-| <img src="../samples/public/catalog/thumbs/nyc-map.jpg" width="120" alt=""> | **Midtown Manhattan map**<br>file, demo: nyc-night<br><sub>`nyc-map`</sub> | `nyc/map/city.json` | OpenStreetMap contributors, ODbL 1.0 (attribution required: "© OpenStreetMap contributors") ([source](https://www.openstreetmap.org/copyright)) | `const map = await loadMapData(import.meta.env.BASE_URL + 'nyc/map/city.json');`<br>[full snippet](#snippet-nyc-map) |
+| <img src="../samples/public/catalog/thumbs/nyc-map.jpg" width="120" alt=""> | **Midtown Manhattan map**<br>file, demo: nyc-night<br><sub>`nyc-map`</sub> | `nyc/map/city.json`<br>`nyc/map/terrain.bin.gz` | OpenStreetMap contributors, ODbL 1.0 (attribution required: "© OpenStreetMap contributors") ([source](https://www.openstreetmap.org/copyright)) | `const map = await loadMapData(import.meta.env.BASE_URL + 'nyc/map/city.json');`<br>[full snippet](#snippet-nyc-map) |
 | <img src="../samples/public/catalog/thumbs/miami-map.jpg" width="120" alt=""> | **South Beach map**<br>file, demo: miami-drive<br><sub>`miami-map`</sub> | `miami/map/city.json` | OpenStreetMap contributors, ODbL 1.0 (attribution required: "© OpenStreetMap contributors") ([source](https://www.openstreetmap.org/copyright)) | `const map = await loadMapData(import.meta.env.BASE_URL + 'miami/map/city.json');`<br>[full snippet](#snippet-miami-map) |
 
 Snippets (map data):
@@ -3646,7 +3646,7 @@ const map = await loadMapData(import.meta.env.BASE_URL + 'chicago/map/city.json'
 
 <details id="snippet-nyc-map"><summary><b>Midtown Manhattan map</b> <code>nyc-map</code></summary>
 
-Baked OpenStreetMap data (roads, buildings, parks, water) for the engine's MapWorld: the Night NYC drive builds its city from it.
+Baked OpenStreetMap data (roads, buildings, parks, water) for the engine's MapWorld: the Night NYC drive builds its city from it. terrain.bin.gz is the ground under it: USGS elevation read from the public Terrain Tiles, smoothed and packed by tools/city-terrain.mjs.
 
 ```js
 import { loadMapData } from '@vibe/engine/world';

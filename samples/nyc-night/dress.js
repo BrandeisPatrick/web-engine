@@ -214,7 +214,7 @@ export async function dressNyc(game) {
         for (let t = 0; t <= 1; t += 0.1) {
           const x = a[0] + (b[0] - a[0]) * t, z = a[1] + (b[1] - a[1]) * t;
           const d = Math.hypot(x - SQUARE.x, z - SQUARE.z);
-          if (d < bd && !physics.queryColliders(x, z, 0.6, []).some((c) => c.maxY > 0.6)) { bd = d; best = { x, z }; }
+          if (d < bd && !physics.queryColliders(x, z, 0.6, []).some((c) => c.maxY > world._groundAt(x, z) + 0.6)) { bd = d; best = { x, z }; }
         }
       }
     }

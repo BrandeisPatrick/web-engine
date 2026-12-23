@@ -20,7 +20,7 @@ export class CarShadows {
     this.mesh = new THREE.InstancedMesh(geo, mat, max);
     this.mesh.name = 'car-contact-shadows'; this.mesh.frustumCulled = false; this.mesh.count = 0; this.mesh.renderOrder = 1;
     scene.add(this.mesh);
-    this._p = {}; this._m = new THREE.Matrix4(); this._q = new THREE.Quaternion(); this._v = new THREE.Vector3(); this._s = new THREE.Vector3(); this._up = new THREE.Vector3(0, 1, 0);
+    this._p = {}; this._m = new THREE.Matrix4(); this._q = new THREE.Quaternion(); this._v = new THREE.Vector3(); this._s = new THREE.Vector3(); this._e = new THREE.Euler(0, 0, 0, 'YXZ');
   }
   update(cam) {
     const T = this.world.traffic; if (!T || !T.count) return;
@@ -30,7 +30,7 @@ export class CarShadows {
       T.pose(i, P);
       if (!P.active || (P.x - cam.x) ** 2 + (P.z - cam.z) ** 2 > R2) continue;
       const V = T.vehicles && T.vehicles[i], L = V ? V.L : 4.6, W = V ? V.W : 1.9;
-      this._q.setFromAxisAngle(this._up, P.yaw);
+      this._q.setFromEuler(this._e.set(P.pitch, P.yaw, 0)); // on the street's slope, as the car
       this.mesh.setMatrixAt(n++, this._m.compose(this._v.set(P.x, P.y + 0.03, P.z), this._q, this._s.set(W * 1.35, 1, L * 1.2)));
     }
     this.mesh.count = n; this.mesh.instanceMatrix.needsUpdate = true;

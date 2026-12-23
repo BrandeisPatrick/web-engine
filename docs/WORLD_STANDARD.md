@@ -9,8 +9,8 @@ against it.
 `tools/fit-roads.mjs` fits them between buildings, `test/world-standard.mjs` checks them), and their bridges
 follow section 2 (the deck solver in `RoadNetwork.js`, checked by `test/world-bridges.mjs`). Atlanta stands on its
 real ground since 22 December 2026 (`map/terrain.bin.gz`, baked by `tools/atlanta-metro/terrain.mjs`; ATLANTA_METRO.md,
-"Hills"), so "ground that is really lower" (rule 2.1) and rule 3.4 apply to it; the other three cities are built on
-flat ground. Where the ground is flat, rule 2.1b raises a freeway over the streets where the real one runs in a
+"Hills") and New York on its own since 23 December 2026 (`tools/city-terrain.mjs`), so "ground that is really lower" (rule
+2.1) and rule 3.4 apply to them; Chicago and Miami are built on flat ground (they climb 7 and 2 m over the whole map). Where the ground is flat, rule 2.1b raises a freeway over the streets where the real one runs in a
 cutting below them; Atlanta opts in to rule 2.1c instead and lowers its Downtown Connector into a cutting under its street bridges; its interchanges are
 designed by rule 0 (an edit list, 14 ramps of the map's 29), so no deck or ramp in Atlanta is steeper than this
 standard, and `test/world-bridges.mjs` holds it to that. **Stages:** all four cities are on the full bridge rules

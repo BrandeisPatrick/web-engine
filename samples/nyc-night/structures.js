@@ -3,6 +3,7 @@
 // the kerb and at the wall, a fluorescent tube every few metres under the deck, a dim clustered light). Sheds register
 // box colliders for their kerb posts, so the walker goes round them. Seeded.
 import * as THREE from 'three';
+import { roofOf } from './rooftops.js';
 
 function rng(seed) { let s = seed >>> 0; return () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
@@ -36,8 +37,7 @@ export function buildStructures(o) {
     cx /= p.length; cz /= p.length;
     if ((cx - SQ.x) ** 2 + (cz - SQ.z) ** 2 > R2 || maxX - minX < 12 || maxZ - minZ < 12 || R() > 0.3) continue;
     const ox = (R() - 0.5) * (maxX - minX) * 0.4, oz = (R() - 0.5) * (maxZ - minZ) * 0.4;
-    const gy = world.getGroundHeight(cx, cz);
-    T.push({ x: cx + ox, y: gy + b.h, z: cz + oz, r: 1.8 + R() * 1.0, h: 3.6 + R() * 1.4, legs: 2.4 + R() * 1.6, yaw: R() * 6.28 });
+    T.push({ x: cx + ox, y: roofOf(world, b), z: cz + oz, r: 1.8 + R() * 1.0, h: 3.6 + R() * 1.4, legs: 2.4 + R() * 1.6, yaw: R() * 6.28 });
   }
   if (T.length) {
     const wood = new THREE.MeshStandardMaterial({ map: staveTexture(), roughness: 0.92, metalness: 0 });
@@ -86,8 +86,9 @@ export function buildStructures(o) {
       for (let s = s0; s <= s1 + 0.01; s += 2.4) {
         for (const out of [0.7, W + 0.3]) {
           const [px, pz] = at(Math.min(s, s1), out);
-          postL.push([px, gy + Hd / 2, pz, yaw, 0.14, Hd, 0.14]);
-          if (out > 1) { world.colliders.add(px - 0.12, gy - 0.2, px + 0.12, gy + Hd, pz - 0.12, pz + 0.12, 3); counts.shedPosts++; }
+          const foot = Math.min(gy, world.getGroundHeight(px, pz)); // (its deck is level along a street that falls)
+          postL.push([px, (foot + gy + Hd) / 2, pz, yaw, 0.14, gy + Hd - foot, 0.14]);
+          if (out > 1) { world.colliders.add(px - 0.12, foot - 0.2, px + 0.12, gy + Hd, pz - 0.12, pz + 0.12, 3); counts.shedPosts++; }
         }
       }
       for (let s = s0 + 1.5; s < s1; s += 4.8) {

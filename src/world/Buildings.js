@@ -1287,6 +1287,8 @@ function facadeType(st, h, r) {
  *                         camera even without massing and leave the parked vehicles to the game
  *   massing               (opt-in, absent = false) true: crowns, lobbies, corner piers, attic parapets, base courses and
  *                         entrances (see the header; BuildingBuilder.massing); pass createFacadeMaterials massing too
+ *   storeSills            (opt-in, absent = false) true: on a sloping street a shop front's sill climbs with the sidewalk
+ *                         (its head stays level) until 1.5 m of glass is left; else a front whose sill is under it is wall
  *   walkupEscapes         (opt-in, absent = 0) share of the pre-war stone and stucco walk-ups (11-30 m) that get a fire
  *                         escape too (brick ones have theirs); no draw of its own
  *   entrances             (opt-in, absent = false) with kit 'upper': the building kit's entrance (a stoop, a door with a
@@ -1883,7 +1885,10 @@ export class BuildingBuilder {
     const add = (s0, s1, y0, y1, lay, depth, flags, lo = 0.25) => {
       if (s1 - s0 < 0.3 || y1 - y0 < 0.3) return false;
       const g = Math.max(gl(s0), gl(s1), gl((s0 + s1) / 2));
-      if (g + lo > y0) return false; // below the (sloping) street / sidewalk: solid wall
+      if (g + lo > y0) { // below the (sloping) street / sidewalk: solid wall, or a shop front whose sill climbs with the street
+        if (!this.style.storeSills || lay !== FACADE.STOREFRONT || y1 - g - lo < 1.5) return false;
+        y0 = g + lo;
+      }
       openings.push([s0, s1, y0, y1]);
       if (K && K.win && lay === layer && this.kitWin(ctx, f, s0, s1, y0, y1, bw)) flags |= 4; // the kit's window unit: the engine keeps the pane
       // u runs a->b for outer rings (uDir1 = 1) and b->a for holes; window fuv origin is the opening's low-u corner

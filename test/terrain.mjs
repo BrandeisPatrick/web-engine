@@ -122,5 +122,16 @@ check('hilly, and no cliffs', sl[sl.length >> 1] > 0.02 && sl[Math.floor(sl.leng
 const [px, pz] = [264, 200], [cx, cz] = [860, -90];
 check('Peachtree runs on its ridge, the Connector below it', W.rawHeightAt(px, pz) - W.rawHeightAt(cx, cz) > 12, `${W.rawHeightAt(px, pz).toFixed(1)} and ${W.rawHeightAt(cx, cz).toFixed(1)} m`);
 
+// ---- New York's
+const nyc = fs.readFileSync(new URL('../samples/public/nyc/map/terrain.bin.gz', import.meta.url)), M = new Terrain();
+M.setGrids(decodeTerrain(gunzipSync(nyc)));
+check("New York's ground is under 16 KB on the wire", nyc.length < 16e3, `${(nyc.length / 1024).toFixed(0)} KB`);
+const N = M.fine, nh = []; let steep = 0;
+for (let z = -750; z <= 750; z += 25) for (let x = -750; x <= 750; x += 25) { nh.push(M.rawHeightAt(x, z)); steep = Math.max(steep, Math.hypot(M.rawHeightAt(x + 8, z) - M.rawHeightAt(x - 8, z), M.rawHeightAt(x, z + 8) - M.rawHeightAt(x, z - 8)) / 16); }
+nh.sort((p, q) => p - q);
+check('its grid covers the map and what stands round it', N.x0 <= -1400 && N.z0 <= -1400 && N.x0 + (N.nx - 1) * N.cell >= 1400, `${N.nx} x ${N.nz} cells of ${N.cell} m`);
+check('Midtown stands above the water and climbs from the Hudson', nh[0] > 2 && nh[nh.length - 1] < 35 && M.rawHeightAt(-321.8, -568.3) - M.rawHeightAt(-611.8, -730.8) > 5, `${nh[0].toFixed(1)} to ${nh[nh.length - 1].toFixed(1)} m, 47th Street up ${(M.rawHeightAt(-321.8, -568.3) - M.rawHeightAt(-611.8, -730.8)).toFixed(1)} m in 332`);
+check('no cliffs in it', steep < 0.15, `steepest ${(steep * 100).toFixed(1)} %`);
+
 console.log(failures ? `\n${failures} FAILED` : '\nall passed');
 process.exit(failures ? 1 : 0);

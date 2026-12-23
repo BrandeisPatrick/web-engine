@@ -7,6 +7,10 @@
 // The night walk now passes ac: 0 (windowkit.js puts AC units in real window openings) and skip = the towers crowns.js
 // tops (no penthouse box through a crown tier).
 import * as THREE from 'three';
+import { footing } from '@vibe/engine/world';
+
+/** The height of building b's roof: the engine stands it on the lowest ground along its outline (Buildings.js). */
+export const roofOf = (world, b) => footing(b.p, (x, z) => world._groundAt(x, z)) + b.h;
 
 function rng(seed) { let s = seed >>> 0; return () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 function inPoly(p, x, z) {
@@ -53,7 +57,7 @@ export function buildRooftops(o) {
     const W = u1 - u0, D = v1 - v0;
     if (W < 7 || D < 7) continue;
     const yaw = Math.atan2(-uz, ux); // box local x along (ux, uz)
-    const top = world.getGroundHeight(cx, cz) + b.h;
+    const top = roofOf(world, b);
     const at = (u, v) => [cx + ux * u + vx * v, cz + uz * u + vz * v];
     // a box at (u, v) in the footprint frame, size (sw along u, sd along v), height hh, standing on y0
     const put = (u, v, sw, sd, hh, y0, col, list = boxes) => {
@@ -119,7 +123,7 @@ export function buildRooftops(o) {
     if (edges >= (o.edges ?? 1400)) break;
     const b = f.b, p = b.p;
     if (!(b.h > 12) || (b.mh || 0) > 0.5 || (o.skip && o.skip.has(b)) || f.len < 8 || (f.mx - C.x) ** 2 + (f.mz - C.z) ** 2 > E2) continue;
-    const top = world.getGroundHeight(f.mx, f.mz) + b.h, yaw = Math.atan2(-f.tz, f.tx);
+    const top = roofOf(world, b), yaw = Math.atan2(-f.tz, f.tx);
     const fput = (s, inward, sw, sd, hh, y0, col) => {
       for (const [ds, di] of [[-sw / 2, inward - sd / 2], [sw / 2, inward - sd / 2], [sw / 2, inward + sd / 2], [-sw / 2, inward + sd / 2]]) {
         const x = f.a[0] + f.tx * (s + ds) - f.nx * di, z = f.a[1] + f.tz * (s + ds) - f.nz * di;
