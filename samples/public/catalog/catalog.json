@@ -1526,13 +1526,13 @@
     "url": "https://github.com/BrandeisPatrick/web-engine",
     "creditsFile": "samples/public/buildings/CREDITS.md"
    },
-   "bytes": 5425712,
+   "bytes": 5429048,
    "facts": {
     "levels": "near (<piece>), mid (<piece>.mid), far (<piece>.far, absent where the shader facade carries it)",
     "sheet": "2048 x 2048, 256 px a metre (colour, normal, occlusion / roughness / metalness)",
     "bakedWith": "blender -b --factory-startup -P tools/blender/buildings/building_kit.py",
-    "triangles": 141293,
-    "meshes": 475,
+    "triangles": 141413,
+    "meshes": 477,
     "materials": 14,
     "textures": 0
    },
