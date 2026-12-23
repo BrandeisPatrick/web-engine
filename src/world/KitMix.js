@@ -33,6 +33,10 @@ export const KIT_MIX = {
       stone: [W.sash, W.eared, W.hooded, W.georgian], stucco: [W.sash, W.georgian, W.casement, W.eared],
       modern: [W.sash, W.casement, ['win-georgian', 1]],
     },
+    [FACADE.SMALL]: {
+      brick: [W.sash, W.segmental, W.georgian, W.hooded, ['win-casement', 0.8]], stone: [W.sash, W.georgian, W.eared],
+      stucco: [W.sash, W.casement, W.georgian, ['win-eared', 1]], modern: [W.sash, W.casement],
+    },
     [FACADE.PUNCHED]: {
       brick: [W.sash, W.georgian, W.tripartite, W.casement, ['win-eared', 1]], stone: [W.sash, W.tripartite, W.casement, ['win-eared', 1]],
       stucco: [W.sash, W.georgian, W.tripartite, W.casement],
@@ -83,8 +87,8 @@ export const SHOP = {
   deco: { bay: 'shop-deco', door: 'shop-deco-door' }, steel: { bay: 'shop-steel', door: 'shop-steel-door', turn: true },
   arch: { bay: 'shop-arch', door: 'office-arch-door' }, 'ny-castiron-column': { bay: 'shop-steel', door: 'shop-timber-door', column: 'ny-castiron-column' },
 };
-/** Shop-front paint: dark greens, reds, blues and blacks, a cream; the steel and aluminium fronts keep to the last four. */
-export const SHOP_PAINT = [[0.09, 0.2, 0.15], [0.34, 0.07, 0.07], [0.09, 0.13, 0.26], [0.36, 0.25, 0.1], [0.82, 0.77, 0.64], [0.07, 0.07, 0.075], [0.16, 0.17, 0.18], [0.3, 0.27, 0.23]];
+/** Shop-front paint: greens, reds, blues, mustard, a cream; the last three (black, greys, bronze) are half of the steel and aluminium fronts. */
+export const SHOP_PAINT = [[0.07, 0.24, 0.15], [0.4, 0.06, 0.06], [0.07, 0.14, 0.34], [0.55, 0.32, 0.06], [0.82, 0.77, 0.64], [0.06, 0.28, 0.31], [0.46, 0.15, 0.05], [0.24, 0.33, 0.27], [0.07, 0.07, 0.075], [0.16, 0.17, 0.18], [0.3, 0.27, 0.23]];
 
 /** A building's wall for the mix: 'brick', 'stone', 'stucco', 'siding', or 'modern' (what is not pre-war). */
 export function kitWall(st) {

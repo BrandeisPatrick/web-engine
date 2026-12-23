@@ -19,8 +19,8 @@ import { KIT_MIX, SHOP_PAINT, khash, kitPick, kitWall, mixList } from './KitMix.
 
 const FADES = -0.5; // a placement's seed where nothing of the engine's takes over
 const bytes = (c, k = 1) => kitTint(c.map((v) => clamp(Math.round(v * k * 255), 0, 255)));
-/** A shop's paint (0..1) as a tint; metal fronts keep to the greys and blacks at the list's end. */
-export const shopPaint = (h, metal) => bytes(metal ? SHOP_PAINT[SHOP_PAINT.length - 3 + Math.floor(h * 3)] : SHOP_PAINT[Math.floor(h * SHOP_PAINT.length)]);
+/** A shop's paint (0..1) as a tint; half of the metal fronts keep to the greys and blacks at the list's end. */
+export const shopPaint = (h, metal) => bytes(metal && h < 0.5 ? SHOP_PAINT[SHOP_PAINT.length - 3 + Math.floor(h * 6)] : SHOP_PAINT[Math.floor((metal ? 2 * h - 1 : h) * (SHOP_PAINT.length - (metal ? 3 : 0)))]);
 
 /** What this building wears (kitFor's context K gets these): B the BuildingBuilder, front its longest street wall or null. */
 export function kitChoices(B, ctx, use, front) {

@@ -208,16 +208,16 @@ def _steel(lod, with_door):
         return None, e
     P = Parts(lod)
     z = -0.18
-    reveal(P, X0, 0, X1, HEAD, 0.3, M, sill=False)
-    P.box((X0, 0, z - 0.05), (X1, 0.1, z + 0.05), M, BACK)
+    reveal(P, X0, 0, X1, HEAD, 0.3, FR, sill=False)
+    P.box((X0, 0, z - 0.05), (X1, 0.1, z + 0.05), FR, BACK)
     pane(P, X0, 0.1, X1, HEAD - 0.3, z)
-    P.frame(X0, 0.1, X1, HEAD - 0.3, 0.045, z - 0.04, z + 0.05, M, bars=(False, True, True, True), skip=BACK)
+    P.frame(X0, 0.1, X1, HEAD - 0.3, 0.045, z - 0.04, z + 0.05, FR, bars=(False, True, True, True), skip=BACK)
     P.box((X0, HEAD - 0.3, z - 0.04), (X1, HEAD, z + 0.09), FR, BACK)                                # the head panel, a lit slot under it
     P.box((X0 + 0.05, HEAD - 0.325, z + 0.05), (X1 - 0.05, HEAD - 0.3, z + 0.085), 'Emissive', BACK)
     if with_door:
         x0, x1 = X0 + 0.05, X0 + 1.1
-        P.box((x1, 0.0, z - 0.04), (x1 + 0.05, HEAD - 0.3, z + 0.06), M, BACK)
-        P.frame(x0, 0.02, x1, HEAD - 0.38, 0.05, z + 0.0, z + 0.055, M, skip=BACK)
+        P.box((x1, 0.0, z - 0.04), (x1 + 0.05, HEAD - 0.3, z + 0.06), FR, BACK)
+        P.frame(x0, 0.02, x1, HEAD - 0.38, 0.05, z + 0.0, z + 0.055, FR, skip=BACK)
         if P.near:
             pull(P, x1 - 0.11, 0.6, 2.0, z + 0.055, r=0.018, mat=M)
             threshold(P, X0, x1, z - 0.06, 0.03)
@@ -228,11 +228,11 @@ def _steel(lod, with_door):
     else:
         a = X0 + 0.045
     mid = (a + X1) / 2
-    P.box((mid - 0.022, 0.1, z - 0.04), (mid + 0.022, HEAD - 0.3, z + 0.06), M, BACK)
-    P.box((a, 2.35, z - 0.03), (X1 - 0.045, 2.385, z + 0.04), M, BACK)
+    P.box((mid - 0.022, 0.1, z - 0.04), (mid + 0.022, HEAD - 0.3, z + 0.06), FR, BACK)
+    P.box((a, 2.35, z - 0.03), (X1 - 0.045, 2.385, z + 0.04), FR, BACK)
     if P.near:
         for u, v in ((a, mid - 0.022), (mid + 0.022, X1 - 0.045)):
-            bead(P, u, 0.1, v, 2.35, z + 0.001, w=0.012, d=0.02, mat=M)
+            bead(P, u, 0.1, v, 2.35, z + 0.001, w=0.012, d=0.02, mat=FR)
         for i in range(5):                                                                        # the head panel's slots
             y = HEAD - 0.26 + 0.045 * i
             P.box((X0 + 0.1, y, z + 0.09), (X1 - 0.1, y + 0.015, z + 0.096), M, BACK, bev=0)
@@ -248,7 +248,7 @@ def _steel(lod, with_door):
 
 
 def shop_steel(lod):
-    """A full-height display window in slim dark steel, a lit slot along the head panel."""
+    """A full-height display window in slim painted steel, a lit slot along the head panel."""
     return _steel(lod, False)
 
 

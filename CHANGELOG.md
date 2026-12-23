@@ -9,7 +9,8 @@
   building picks one design of each by its wall and age, each city with its own weights (`style.kitMix`,
   `samples/<city>/kit-mix.js`; rules in the new `KitMix.js` and `KitDress.js`). A shop has its own bays, door and paint.
 - New York's streets past the Times Square blocks have the kit's shop fronts too (`style.frontages`; `?nokitfronts`), and
-  Miami's hotels crests, friezes, iron balconies, roof plant, planters and café tables.
+  Miami's hotels crests, friezes, iron balconies, roof plant, planters and café tables. After dark a kit shop window
+  or bay window shows a lit room (a shop's with stocked shelves) in place of one flat colour.
 - `/dev/building-kit.html`: a street of eighty generated buildings wearing the kit, for judging a change or a weight (`?mix=`) in seconds.
 - The city picker is back: the landing page offers all four cities, with new pictures and download sizes, and the pause card
   has "Change city" (`FOCUS = null` in `samples/shared/cities.js`; a city's id there opens that one directly again).

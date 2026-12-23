@@ -36,7 +36,7 @@
 // but glass, lamps and sign faces, (stone and concrete take the
 // building's trim colour, brick trim its wall colour; paint, aluminium, timber, canvas and sign faces are the piece's own colour,
 // canvas striped with tint C every 0.42 m), the sheet
-// as its map once the file carries one; Glass a dark reflective pane lit at night by seed, Emissive the lamps.
+// as its map once the file carries one; Glass a dark reflective pane, some with a lit room behind after dark (ROOM: a shop's has shelves), Emissive the lamps.
 // With the facades' micro uniforms (MapWorld `micro`, render/MicroDetail.js): grain and timber's wood near the camera.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
