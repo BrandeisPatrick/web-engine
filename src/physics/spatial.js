@@ -21,7 +21,10 @@ function sortShort(a) {
 const cellKey = (i, k) => (i + KEY_OFF) * 4096 + (k + KEY_OFF);
 
 const boxAt = (B, o, kind) => ({ minX: B[o], minY: B[o + 1], maxX: B[o + 2], maxY: B[o + 3], minZ: B[o + 4], maxZ: B[o + 5], kind, nx: B[o + 6], nz: B[o + 7] });
-const sector = (room) => ({ n: 0, B: new Float64Array(8 * room), K: new Uint16Array(room), minX: Infinity, maxX: -Infinity, minZ: Infinity, maxZ: -Infinity, live: false, objs: null, stale: false, packed: false });
+const sector = (room) => ({ n: 0, B: new Float64Array(8 * room), K: new Uint16Array(room), minX: Infinity, maxX: -Infinity, minZ: Infinity, maxZ: -Infinity, live: false, objs: null, stale: false, packed: false, from: -1 }); // (from: where its boxes start in the load's order while they are only there yet, ColliderGrid._make)
+/** A list's boxes handed back (Atlanta's: 0.1 GB): nothing reads it any more. */
+function releaseList(L) { if (!L) return; for (const a of L.B) releaseArray(a); for (const a of L.K) releaseArray(a); L.B = []; L.K = []; L.made.clear(); }
+
 /** Sector s packed (packBoxes), its doubles handed back. */
 function packSector(s, P) {
   if (s.packed || !s.n) return;
@@ -124,7 +127,7 @@ export class ColliderGrid {
     /** @type {any[]|null} the live boxes; null: only the list yet */
     this._boxes = null;
     this._indexed = 0; // boxes of the list in the cells
-    /** @type {null|{ size: number, sectors: Map<number, any>, kinds: any[], kindOf: Map<any, number>, fx: number, fz: number, stored: number, rebuilds: number, loading: boolean, fresh: boolean, packs: boolean }} */
+    /** @type {null|{ size: number, sectors: Map<number, any>, kinds: any[], kindOf: Map<any, number>, fx: number, fz: number, stored: number, rebuilds: number, loading: boolean, fresh: boolean, packs: boolean, order: null|{ turn: Uint32Array, L: any } }} */
     this.paged = null;
   }
   add(minX, minY, maxX, maxY, minZ, maxZ, kind = 0, nx = 0, nz = 0) {
@@ -207,7 +210,7 @@ export class ColliderGrid {
   page(size = 256, loading = false) {
     if (this.paged) return this;
     const n = this.count;
-    this.paged = { size, sectors: new Map(), kinds: this._kinds, kindOf: this._kindOf, fx: NaN, fz: NaN, stored: 0, rebuilds: 0, loading, fresh: false, packs: false };
+    this.paged = { size, sectors: new Map(), kinds: this._kinds, kindOf: this._kindOf, fx: NaN, fz: NaN, stored: 0, rebuilds: 0, loading, fresh: false, packs: false, order: null };
     if (loading) {
       if (!this._list) { // (its boxes are objects: listed again)
         const old = this._boxes; this._list = { n: 0, B: [], K: [], made: new Map() }; this._boxes = null; this.cells = new Map(); this._indexed = 0;
@@ -235,6 +238,7 @@ export class ColliderGrid {
   /** No room left over in the sectors' arrays. */
   _trim() {
     for (const s of this.paged.sectors.values()) {
+      if (s.from >= 0) this._make(s);
       if (s.packed || s.n === s.K.length) continue;
       const old = s.B;
       s.B = old.slice(0, s.n * 8);
@@ -251,34 +255,56 @@ export class ColliderGrid {
       let s = P.sectors.get(key);
       if (!s) { P.sectors.set(key, (s = sector(0))); s.id = list.push(s) - 1; }
       of[i] = s.id; s.n++;
+      if (B[o] < s.minX) s.minX = B[o]; if (B[o + 2] > s.maxX) s.maxX = B[o + 2]; if (B[o + 4] < s.minZ) s.minZ = B[o + 4]; if (B[o + 5] > s.maxZ) s.maxZ = B[o + 5];
     }
     const pack = P.packs, turn = pack ? new Uint32Array(L.n) : null; // (packed one sector at a time: no second copy of every box)
     if (!pack) for (const s of list) { s.B = new Float64Array(8 * s.n); s.K = new Uint16Array(s.n); s.n = 0; }
-    else { // the boxes sorted by sector
+    else { // the boxes' order by sector: each sector's are made from it when it is asked for, or by packRest()
       const at = new Uint32Array(list.length + 1); for (const s of list) at[s.id + 1] = at[s.id] + s.n;
       const next = at.slice(); for (let i = 0; i < L.n; i++) turn[next[of[i]]++] = i;
-      for (const s of list) { const n = s.n; s.B = new Float64Array(8 * n); s.K = new Uint16Array(n); s.n = 0; for (let q = at[s.id]; q < at[s.id] + n; q++) this._put(s, turn[q]); packSector(s, P); }
+      for (const s of list) s.from = at[s.id];
+      P.order = { turn, L };
     }
-    if (!pack) for (let i = 0; i < L.n; i++) this._put(list[of[i]], i);
+    if (!pack) for (let i = 0; i < L.n; i++) this._put(list[of[i]], i, L);
     for (const s of list) delete s.id;
+    releaseArray(of);
   }
-  /** Box i of the list appended to sector s. */
-  _put(s, i) {
-    const L = this._list, p = Math.floor(i / PART), q = i % PART, o = 8 * q, B = L.B[p], D = s.B, d = 8 * s.n;
+  /** Sector s made from the load's list, and packed. */
+  _make(s) {
+    const P = this.paged, { turn, L } = P.order, n = s.n, a = s.from;
+    s.from = -1; s.B = new Float64Array(8 * n); s.K = new Uint16Array(n); s.n = 0;
+    for (let q = a; q < a + n; q++) this._put(s, turn[q], L);
+    packSector(s, P);
+  }
+  /** Up to `max` boxes' sectors that are still only in the load's list made; true while there are more. */
+  packRest(max = Infinity) {
+    const P = this.paged;
+    if (!P || !P.order) return false;
+    let n = 0;
+    for (const s of P.sectors.values()) if (s.from >= 0) { if (n >= max) return true; n += s.n; this._make(s); }
+    const { turn, L } = P.order; P.order = null;
+    releaseArray(turn); if (this._list !== L) releaseList(L); // (every box is in its sector now: handed back here, not left for a collection in play)
+    return false;
+  }
+  /** Box i of the list L appended to sector s. */
+  _put(s, i, L) {
+    const p = Math.floor(i / PART), q = i % PART, o = 8 * q, B = L.B[p], D = s.B, d = 8 * s.n;
     for (let j = 0; j < 8; j++) D[d + j] = B[o + j];
     s.K[s.n++] = L.K[p][q];
-    if (B[o] < s.minX) s.minX = B[o]; if (B[o + 2] > s.maxX) s.maxX = B[o + 2]; if (B[o + 4] < s.minZ) s.minZ = B[o + 4]; if (B[o + 5] > s.maxZ) s.maxZ = B[o + 5];
   }
 
   /**
    * Every sector's boxes packed (packBoxes: the exact doubles, about 20 bytes a box in place of 66), from here on also
    * those of a sector let go of. The live grid is untouched. Adding a box reopens just its sector for writing.
+   * @param {(step: () => boolean) => void} [later]  at the end of a load: takes the work, to call while it returns true
+   *   (core spareJob); a sector asked for before is made then
    */
-  compact() {
+  compact(later) {
     const P = this.paged;
     if (!P) return;
     P.packs = true;
-    if (P.loading) { this._sort(); return; }
+    if (P.loading) { this._sort(); if (later) later(() => this.packRest(1)); else this.packRest(); return; }
+    this.packRest();
     this._trim();
     for (const s of P.sectors.values()) packSector(s, P);
   }
@@ -287,6 +313,7 @@ export class ColliderGrid {
     const P = this.paged, key = this._sectorKey(minX, maxX, minZ, maxZ);
     let s = P.sectors.get(key);
     if (!s) P.sectors.set(key, (s = sector(64)));
+    if (s.from >= 0) this._make(s);
     if (s.packed) { const n = s.n; s.B = unpackBoxes(s.B, n); s.K = Uint16Array.from(s.K); s.packed = false; }
     if (s.n === s.K.length) {
       const old = s.B, B = new Float64Array(s.n * 16), K = new Uint16Array(s.K.length * 2);
@@ -302,6 +329,7 @@ export class ColliderGrid {
   }
   /** Sector s live: its boxes as objects in the grid. */
   _open(s) {
+    if (s.from >= 0) this._make(s);
     const B = s.packed ? unpackBoxes(s.B, s.n) : s.B;
     s.live = true; s.objs = [];
     for (let q = 0; q < s.n; q++) this._index(boxAt(B, 8 * q, this._kinds[s.K[q]]), s.objs);
@@ -342,7 +370,7 @@ export class ColliderGrid {
       for (const s of P.sectors.values()) { s.live = true; s.objs = []; }
       for (const b of this.boxes) P.sectors.get(this._sectorKey(b.minX, b.maxX, b.minZ, b.maxZ)).objs.push(b);
     }
-    if (first) this._list = null;
+    if (first) { const L = this._list; this._list = null; if (!P.order) releaseList(L); } // (packRest's, else)
     if (letGo) { // let go of the far sectors: the live grid again from the sectors held
       this._boxes = []; this.cells = new Map(); this.epoch++; P.rebuilds++;
       // The initial placement pass visits the entire map. Future queries
@@ -495,10 +523,16 @@ export class SegmentHash {
     this.G = new Float64Array(6 * 64); // each segment's ax, az, bx, bz, hw, ext as added: what a query tests, off the objects
     this._stamp = new Uint32Array(1024);
     this._q = 0; // the query's stamp
-    this._k = NaN; this._a = null; // the last cell read, and its list: queries come one after another along a road
+    this._on = 0; // the queries under way (one asked from another's fn)
+    this._ck = new Float64Array(256).fill(NaN); this._ca = new Array(256).fill(undefined); // the cells last read and their lists, by the low bits of i and k: queries come one after another along a road, over a few cells at a time
   }
   /** The segments of cell key k (undefined: none). */
-  _cell(k) { if (k !== this._k) { this._a = this.cells.get(k); this._k = k; } return this._a; }
+  _cell(k) {
+    const s = ((k >> 8) & 240) | (k & 15);
+    if (this._ck[s] === k) return this._ca[s];
+    this._ck[s] = k;
+    return (this._ca[s] = this.cells.get(k));
+  }
   add(seg) {
     const idx = this.segs.length, o = 6 * idx;
     this.segs.push(seg);
@@ -510,10 +544,9 @@ export class SegmentHash {
     for (let i = i0; i <= i1; i++) for (let k = k0; k <= k1; k++) {
       const key = cellKey(i, k);
       let a = this.cells.get(key);
-      if (!a) { a = []; this.cells.set(key, a); }
+      if (!a) { a = []; this.cells.set(key, a); const s = ((key >> 8) & 240) | (key & 15); if (this._ck[s] === key) this._ca[s] = a; }
       a.push(idx);
     }
-    this._k = NaN;
     if (this._stamp.length < this.segs.length) { const s = new Uint32Array(this._stamp.length * 2); s.set(this._stamp); this._stamp = s; }
     return idx;
   }
@@ -529,15 +562,29 @@ export class SegmentHash {
     const k0 = Math.floor((z - pad) / c), k1 = Math.floor((z + pad) / c);
     const q = ++this._q;
     if (q === 0xffffffff) { st.fill(0); this._q = 1; }
+    let one = i0 === i1 && k0 === k1 && this._on === 0; // (a cell lists a segment once, none to mark as seen)
+    let want = -1; // (fn.length, read once a segment is near: a slow read, and most queries find none)
+    this._on++;
     for (let i = i0; i <= i1; i++) for (let k = k0; k <= k1; k++) {
       const a = this._cell(cellKey(i, k));
       if (a) for (let j = 0, n = a.length; j < n; j++) {
         const si = a[j], o = 6 * si;
-        if (st[si] === this._q) continue;
-        st[si] = this._q;
-        nearSeg(this, si, G[o], G[o + 1], G[o + 2], G[o + 3], G[o + 4], G[o + 5], x, z, pad, fn);
+        if (!one) { if (st[si] === this._q) continue; st[si] = this._q; }
+        // nearSeg's test, here: most of a cell's segments fail it, and a call that is not inlined makes nine heap numbers
+        const ax = G[o], az = G[o + 1], dx = G[o + 2] - ax, dz = G[o + 3] - az, r = G[o + 4] + pad, L2 = dx * dx + dz * dz, c = (x - ax) * -dz + (z - az) * dx;
+        if (L2 < 1e-6 || c * c > r * r * L2 * SURE) continue;
+        const L = Math.sqrt(L2), t = ((x - ax) * dx + (z - az) * dz) / L2, ext = G[o + 5] / L;
+        if (t < -ext || t > 1 + ext) continue;
+        const lat = c / L;
+        if (Math.abs(lat) > r) continue;
+        const s = this.segs[si];
+        if (want < 0) want = fn.length;
+        if (want < 2) fn(s);
+        else { const u = t < 0 ? 0 : t > 1 ? 1 : t; if (want === 2) fn(s, u); else if (want === 3) fn(s, u, lat); else fn(s, u, lat, Math.hypot(x - (ax + dx * t), z - (az + dz * t))); }
+        if (this._q !== q) one = false; // (fn asked this hash too: by the stamps from here on)
       }
     }
+    this._on--;
   }
   /**
    * Whether fn(seg) is true for a segment that may be near a point of the box: every one forEachNear finds at a point in
@@ -550,6 +597,29 @@ export class SegmentHash {
       if (a) for (let j = 0, n = a.length; j < n; j++) if (fn(this.segs[a[j]])) return true;
     }
     return false;
+  }
+  /**
+   * For a run of points in the box: a (x, z, fn) that calls fn(seg) as forEachNear(x, z, 0, fn) does (in its order), of the
+   * segments with keep(seg) only. A cell's segments are gone through once, not at every point.
+   */
+  along(x0, z0, x1, z1, keep) {
+    const c = this.cell, G = this.G, kept = new Map();
+    let last = NaN, list = null;
+    return (x, z, fn) => {
+      const key = cellKey(Math.floor(x / c), Math.floor(z / c));
+      if (key !== last) {
+        last = key; list = kept.get(key);
+        if (!list) {
+          kept.set(key, (list = []));
+          for (const si of this._cell(key) || []) {
+            const o = 6 * si, r = G[o + 4] + G[o + 5] + 1e-3;
+            if (Math.max(G[o], G[o + 2]) + r < x0 || Math.min(G[o], G[o + 2]) - r > x1 || Math.max(G[o + 1], G[o + 3]) + r < z0 || Math.min(G[o + 1], G[o + 3]) - r > z1) continue;
+            if (keep(this.segs[si])) list.push(si);
+          }
+        }
+      }
+      for (let j = 0; j < list.length; j++) { const si = list[j], o = 6 * si; nearSeg(this, si, G[o], G[o + 1], G[o + 2], G[o + 3], G[o + 4], G[o + 5], x, z, 0, fn); }
+    };
   }
   /**
    * How far (x, z) lies inside the ribbon it is deepest in (m from its edge; negative: beside it, by up to `pad`), or
@@ -681,6 +751,7 @@ function nearSeg(H, si, ax, az, bx, bz, hw, e, x, z, pad, fn) {
   const want = fn.length, s = H._seg(si);
   if (want < 2) fn(s);
   else if (want === 2) fn(s, t < 0 ? 0 : t > 1 ? 1 : t);
+  else if (want === 3) fn(s, t < 0 ? 0 : t > 1 ? 1 : t, lat);
   else { const px = ax + dx * t, pz = az + dz * t; fn(s, t < 0 ? 0 : t > 1 ? 1 : t, lat, Math.hypot(x - px, z - pz)); }
 }
 
@@ -736,6 +807,12 @@ export class Raster {
 }
 
 const EDGES = new Float64Array(4 * 256); // fillPolygon's edges
+let CROSS = new Float64Array(256);         // and a row's crossings
+/** The first m numbers of X ascending, in place. */
+function sortFirst(X, m) {
+  if (m > 24) { X.subarray(0, m).sort(); return; }
+  for (let i = 1; i < m; i++) { const v = X[i]; let j = i - 1; while (j >= 0 && X[j] > v) { X[j + 1] = X[j]; j--; } X[j + 1] = v; }
+}
 /**
  * Raster's cells over the same box (same get, any, fillPolygon), stored in square pages of `page` cells allocated only
  * where `keep(x0, z0, x1, z1)` (a page's box) says (all without it): a long thin map's box is mostly empty. Cell i is in
@@ -760,8 +837,8 @@ export class PagedRaster {
     this.cx = first(this.pw, this.pi); this.cz = first(this.ph, this.pk);
     this.sw = this.cx.map((c, p) => (p + 1 < this.pw ? this.cx[p + 1] : this.w) - c);
     this.kind = new type(0); this.init = init;
-    this.pages = []; this.packed = null;
-    for (let q = 0; q < this.ph; q++) for (let p = 0; p < this.pw; p++) {
+    this.pages = keep === false ? new Array(this.pw * this.ph).fill(null) : []; this.packed = null; // (keep false: no page yet)
+    if (keep !== false) for (let q = 0; q < this.ph; q++) for (let p = 0; p < this.pw; p++) {
       const x0 = minX + this.cx[p] * res, z0 = minZ + this.cz[q] * res;
       this.pages.push(!keep || keep(x0, z0, x0 + this.sw[p] * res, z0 + this.rows(q) * res) ? this.make(p, q) : null);
     }
@@ -857,22 +934,41 @@ export class PagedRaster {
     let minZ = Infinity, maxZ = -Infinity;
     for (const r of rings) for (const p of r) { if (p[1] < minZ) minZ = p[1]; if (p[1] > maxZ) maxZ = p[1]; }
     const k0 = Math.max(0, Math.floor((minZ - this.minZ) / this.res)), k1 = Math.min(this.h - 1, Math.ceil((maxZ - this.minZ) / this.res));
-    const xs = [], P = this.page;
+    const P = this.page;
     let n = 0;
     for (const r of rings) n += r.length;
+    if (CROSS.length < n) CROSS = new Float64Array(2 * n);
+    const X = CROSS;
     const E = n <= EDGES.length / 4 ? EDGES : new Float64Array(4 * n); // the edges, flat: each row reads them all
     n = 0;
     for (const r of rings) for (let i = 0, j = r.length - 1; i < r.length; j = i++) { E[n++] = r[i][1]; E[n++] = r[j][1]; E[n++] = r[i][0]; E[n++] = r[j][0] - r[i][0]; }
+    // many edges: each on the list of the first row it can cross (a row early, for the rounding), on the live list from there
+    // to its last (a row late). What a row takes of them is decided below as for few
+    const many = n > 48 && k1 >= k0, from = many ? new Int32Array(k1 - k0 + 1).fill(-1) : null, next = many ? new Int32Array(n / 4) : null, till = many ? new Int32Array(n / 4) : null, live = [];
+    if (many) for (let e = 0; e < n; e += 4) {
+      const a = E[e], b = E[e + 1]; if (a === b) continue; // (crosses no row)
+      const i = Math.max(k0, Math.floor((Math.min(a, b) - this.minZ) / this.res - 0.5) - 1); till[e / 4] = Math.ceil((Math.max(a, b) - this.minZ) / this.res - 0.5) + 1;
+      if (i <= k1 && till[e / 4] >= k0) { next[e / 4] = from[i - k0]; from[i - k0] = e / 4; }
+    }
     for (let k = k0; k <= k1; k++) {
       const z = this.minZ + (k + 0.5) * this.res;
-      xs.length = 0;
-      for (let e = 0; e < n; e += 4) if ((E[e] > z) !== (E[e + 1] > z)) xs.push(E[e + 2] + ((z - E[e]) / (E[e + 1] - E[e])) * E[e + 3]);
-      if (xs.length < 2) continue;
-      sortShort(xs);
+      let m = 0;
+      if (many) {
+        for (let e = from[k - k0]; e >= 0; e = next[e]) live.push(4 * e);
+        let l = 0;
+        for (let j = 0; j < live.length; j++) {
+          const e = live[j]; if (till[e >> 2] < k) continue;
+          live[l++] = e;
+          if ((E[e] > z) !== (E[e + 1] > z)) X[m++] = E[e + 2] + ((z - E[e]) / (E[e + 1] - E[e])) * E[e + 3];
+        }
+        live.length = l;
+      } else for (let e = 0; e < n; e += 4) if ((E[e] > z) !== (E[e + 1] > z)) X[m++] = E[e + 2] + ((z - E[e]) / (E[e + 1] - E[e])) * E[e + 3];
+      if (m < 2) continue;
+      sortFirst(X, m);
       const q = ((k + this.pk) / P) | 0, row = q * this.pw, rk = k - this.cz[q];
-      for (let s = 0; s + 1 < xs.length; s += 2) {
-        const i0 = Math.max(0, Math.ceil((xs[s] - this.minX) / this.res - 0.5));
-        const i1 = Math.min(this.w - 1, Math.floor((xs[s + 1] - this.minX) / this.res - 0.5));
+      for (let s = 0; s + 1 < m; s += 2) {
+        const i0 = Math.max(0, Math.ceil((X[s] - this.minX) / this.res - 0.5));
+        const i1 = Math.min(this.w - 1, Math.floor((X[s + 1] - this.minX) / this.res - 0.5));
         for (let i = i0; i <= i1;) { // the span page by page
           const p = ((i + this.pi) / P) | 0, end = Math.min(i1, this.cx[p] + this.sw[p] - 1), o = rk * this.sw[p] - this.cx[p];
           let pg = this.pages[row + p] || this.open(row + p);
@@ -910,20 +1006,23 @@ export class MinHeap {
   get size() { return this.k.length; }
   push(key, val) {
     const k = this.k, v = this.v; let i = k.length; k.push(key); v.push(val);
-    while (i > 0) { const p = (i - 1) >> 1; if (k[p] <= k[i]) break; [k[p], k[i]] = [k[i], k[p]]; [v[p], v[i]] = [v[i], v[p]]; i = p; }
+    while (i > 0) { const p = (i - 1) >> 1; if (k[p] <= key) break; k[i] = k[p]; v[i] = v[p]; i = p; }
+    k[i] = key; v[i] = val;
   }
   pop() {
     const k = this.k, v = this.v; const top = v[0], tk = k[0];
     const lk = k.pop(), lv = v.pop();
-    if (k.length) {
-      k[0] = lk; v[0] = lv; let i = 0;
+    const n = k.length;
+    if (n) { // (the last one sinks from the top: the smaller child moves up into its place)
+      let i = 0;
       for (;;) {
-        const l = 2 * i + 1, r = l + 1; let m = i;
-        if (l < k.length && k[l] < k[m]) m = l;
-        if (r < k.length && k[r] < k[m]) m = r;
+        const l = 2 * i + 1, r = l + 1; let m = i, mk = lk;
+        if (l < n && k[l] < mk) { m = l; mk = k[l]; }
+        if (r < n && k[r] < mk) { m = r; mk = k[r]; }
         if (m === i) break;
-        [k[m], k[i]] = [k[i], k[m]]; [v[m], v[i]] = [v[i], v[m]]; i = m;
+        k[i] = mk; v[i] = v[m]; i = m;
       }
+      k[i] = lk; v[i] = lv;
     }
     this.lastKey = tk;
     return top;

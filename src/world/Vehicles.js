@@ -48,6 +48,13 @@ import { releaseArray } from '../render/Memory.js';
 import { clamp, lerp, smoothstep, mulberry32 } from './geom.js';
 
 // ------------------------------------------------------------------ part builder (shared with furniture.js)
+/** An attribute's x, y, z of every vertex (what Vector3.fromBufferAttribute reads). */
+function xyz(attr) {
+  const n = attr.count, out = new Float64Array(3 * n), plain = !attr.normalized || attr.array.constructor === Float32Array;
+  if (plain && attr.isBufferAttribute && attr.itemSize === 3) { const a = attr.array; for (let i = 0; i < 3 * n; i++) out[i] = a[i]; return out; }
+  for (let i = 0; i < n; i++) { out[3 * i] = attr.getX(i); out[3 * i + 1] = attr.getY(i); out[3 * i + 2] = attr.getZ(i); }
+  return out;
+}
 /**
  * Accumulates non-indexed triangles with per-vertex material data. Material objects:
  * { c: [r,g,b] linear, paint 0|1, lamp, rough, metal, cc (clearcoat), emit }.
@@ -55,7 +62,7 @@ import { clamp, lerp, smoothstep, mulberry32 } from './geom.js';
 export class PartBuilder {
   // growable Float64 buffers (doubles, so the values are those plain arrays held), read as exact-length views; the old
   // copy handed back at once when one grows (Atlanta's traffic: 0.4 GB of them at load)
-  constructor() { this.n = 0; this._cap = 0; this._fn = [0, 0, 1]; this._grow(256); }
+  constructor() { this.n = 0; this._cap = 0; this._fn = [0, 0, 1]; this._ids = 1; this._grow(256); }
   _grow(cap) {
     this._cap = cap;
     for (const [k, w] of this._widths()) { const a = new Float64Array(cap * w), old = this['_' + k]; if (old) { a.set(old); releaseArray(old); } this['_' + k] = a; }
@@ -68,6 +75,8 @@ export class PartBuilder {
   get C() { return this._C.subarray(0, this.n * 3); }
   get A() { return this._A.subarray(0, this.n * 6); }
   get triCount() { return this.n / 3; }
+  /** Room for n more corners at once. */
+  reserve(n) { if (this.n + n > this._cap) this._grow(Math.max(2 * this._cap, this.n + n)); }
   _v(p, n, m) {
     if (this.n === this._cap) this._grow(this._cap * 2);
     const i = this.n * 3, j = this.n * 6, P = this._P, N = this._N, C = this._C, A = this._A;
@@ -79,6 +88,11 @@ export class PartBuilder {
   tri(a, b, c, m, na, nb, nc) {
     const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
     let fx = uy * vz - uz * vy, fy = uz * vx - ux * vz, fz = ux * vy - uy * vx;
+    if (na && fx * fx + fy * fy + fz * fz > 1.01e-20) { // (the test on the unit normal below; the slow length only where rounding could decide)
+      const nx = na[0] + nb[0] + nc[0], ny = na[1] + nb[1] + nc[1], nz = na[2] + nb[2] + nc[2], d = fx * nx + fy * ny + fz * nz, e = 1e-13 * (Math.abs(fx * nx) + Math.abs(fy * ny) + Math.abs(fz * nz));
+      if (d > e) { this._v(a, na, m); this._v(b, nb, m); this._v(c, nc, m); return; }
+      if (d < -e) { this._v(a, na, m); this._v(c, nc, m); this._v(b, nb, m); return; }
+    }
     const fl = Math.hypot(fx, fy, fz);
     if (fl < 1e-10) return;
     fx /= fl; fy /= fl; fz /= fl;
@@ -95,15 +109,25 @@ export class PartBuilder {
   geo(g, mat, matrix) {
     const pos = g.attributes.position, nor = g.attributes.normal, idx = g.index;
     const M = matrix || new THREE.Matrix4(), NM = new THREE.Matrix3().getNormalMatrix(M);
-    const v = new THREE.Vector3(), n = new THREE.Vector3();
     const cnt = idx ? idx.count : pos.count;
-    // one triangle at a time into six scratch vertices (no array per vertex)
+    // each vertex moved once (triangles share them; Vector3.applyMatrix4, applyMatrix3 and normalize on plain arrays),
+    // then one triangle at a time into six scratch vertices (no array per vertex)
+    const TP = xyz(pos), TN = nor && xyz(nor), e = M.elements, f = NM.elements;
+    for (let o = 0; o < TP.length; o += 3) {
+      const x = TP[o], y = TP[o + 1], z = TP[o + 2], w = 1 / (e[3] * x + e[7] * y + e[11] * z + e[15]);
+      TP[o] = (e[0] * x + e[4] * y + e[8] * z + e[12]) * w; TP[o + 1] = (e[1] * x + e[5] * y + e[9] * z + e[13]) * w; TP[o + 2] = (e[2] * x + e[6] * y + e[10] * z + e[14]) * w;
+    }
+    if (nor) for (let o = 0; o < TN.length; o += 3) {
+      const x = TN[o], y = TN[o + 1], z = TN[o + 2], nx = f[0] * x + f[3] * y + f[6] * z, ny = f[1] * x + f[4] * y + f[7] * z, nz = f[2] * x + f[5] * y + f[8] * z;
+      const k = 1 / (Math.sqrt(nx * nx + ny * ny + nz * nz) || 1); TN[o] = nx * k; TN[o + 1] = ny * k; TN[o + 2] = nz * k;
+    }
+    if (nor && typeof mat !== 'function' && !this.uv) { if (mat) this._mesh(idx && idx.array, cnt, TP, TN, mat); return this; }
     const P = [[0, 0, 0], [0, 0, 0], [0, 0, 0]], Nn = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
     for (let i = 0; i + 2 < cnt; i += 3) {
       for (let j = 0; j < 3; j++) {
-        const k = idx ? idx.getX(i + j) : i + j;
-        v.fromBufferAttribute(pos, k).applyMatrix4(M); v.toArray(P[j]);
-        if (nor) n.fromBufferAttribute(nor, k).applyMatrix3(NM).normalize().toArray(Nn[j]);
+        const k = idx ? idx.getX(i + j) : i + j, o = 3 * k, p = P[j];
+        p[0] = TP[o]; p[1] = TP[o + 1]; p[2] = TP[o + 2];
+        if (nor) { const q = Nn[j]; q[0] = TN[o]; q[1] = TN[o + 1]; q[2] = TN[o + 2]; }
       }
       const m = typeof mat === 'function' ? mat(i / 3, P[0], P[1], P[2]) : mat;
       if (!m) continue;
@@ -111,6 +135,38 @@ export class PartBuilder {
       else this.tri(P[0], P[1], P[2], m);
     }
     return this;
+  }
+  /**
+   * tri() for every triangle of a mesh in one material (index I or none, vertices P, normals Q, no explicit uv): the
+   * same corners, without a call and a material read for each. A TexBuilder's S gets a number per vertex and mapping
+   * axis: corners with the same one (not 0) are the same corner (packGeometry).
+   */
+  _mesh(I, cnt, TP, TN, m) {
+    this.reserve(cnt);
+    const { _P: P, _N: N, _C: C, _A: A, _U: U, _X: X, _S: S } = this, t = U ? texOf(m) : null, id = this._ids;
+    const c0 = m.c[0], c1 = m.c[1], c2 = m.c[2], a0 = m.paint || 0, a1 = m.lamp || 0, a2 = m.rough ?? 0.5, a3 = m.metal ?? 0, a4 = m.cc ?? 0, a5 = m.emit ?? 0, t0 = t ? t[0] : -1, t1 = t ? t[1] : 0;
+    let n = this.n;
+    for (let i = 0; i + 2 < cnt; i += 3) {
+      const ka = I ? I[i] : i, kb = I ? I[i + 1] : i + 1, kc = I ? I[i + 2] : i + 2, a = 3 * ka, b = 3 * kb, c = 3 * kc;
+      const ux = TP[b] - TP[a], uy = TP[b + 1] - TP[a + 1], uz = TP[b + 2] - TP[a + 2], vx = TP[c] - TP[a], vy = TP[c + 1] - TP[a + 1], vz = TP[c + 2] - TP[a + 2];
+      const fx = uy * vz - uz * vy, fy = uz * vx - ux * vz, fz = ux * vy - uy * vx;
+      // (tri's tests on the unit normal; its length is only worked out where rounding could decide)
+      if (!(fx * fx + fy * fy + fz * fz > 1.01e-20) && Math.hypot(fx, fy, fz) < 1e-10) continue;
+      const nx = TN[a] + TN[b] + TN[c], ny = TN[a + 1] + TN[b + 1] + TN[c + 1], nz = TN[a + 2] + TN[b + 2] + TN[c + 2];
+      const d = fx * nx + fy * ny + fz * nz, e = 1e-13 * (Math.abs(fx * nx) + Math.abs(fy * ny) + Math.abs(fz * nz));
+      let swap = d < 0;
+      if (!(d > e || d < -e)) { const l = Math.hypot(fx, fy, fz); swap = (fx / l) * nx + (fy / l) * ny + (fz / l) * nz < 0; }
+      const gx = Math.abs(fx), gy = Math.abs(fy), gz = Math.abs(fz), ax = gx >= gy && gx >= gz ? 0 : gy >= gz ? 1 : 2;
+      for (let j = 0; j < 3; j++, n++) {
+        const k = j === 0 ? ka : (j === 1) === swap ? kc : kb, o = 3 * k, q = 3 * n, r = 6 * n;
+        P[q] = TP[o]; P[q + 1] = TP[o + 1]; P[q + 2] = TP[o + 2]; N[q] = TN[o]; N[q + 1] = TN[o + 1]; N[q + 2] = TN[o + 2]; C[q] = c0; C[q + 1] = c1; C[q + 2] = c2;
+        A[r] = a0; A[r + 1] = a1; A[r + 2] = a2; A[r + 3] = a3; A[r + 4] = a4; A[r + 5] = a5;
+        if (!U) continue;
+        U[2 * n] = t ? TP[ax === 0 ? o + 2 : o] : 0; U[2 * n + 1] = t ? TP[ax === 1 ? o + 2 : o + 1] : 0; X[2 * n] = t0; X[2 * n + 1] = t1;
+        S[n] = id + o + ax;
+      }
+    }
+    this.n = n; this._ids += TP.length;
   }
   /** Axis-aligned box (optionally rotated about Y by yaw / X by pitch) from centre + size. */
   box(cx, cy, cz, sx, sy, sz, m, { yaw = 0, pitch = 0, roll = 0, skipBottom = false } = {}) {
@@ -871,18 +927,20 @@ export function getVehicleAtlas() {
 
 /**
  * PartBuilder that also records aUv (box-mapped metres by the triangle's dominant axis, or `uv(p, n, id)` when set)
- * and aTex (atlas tile, tiles per unit) per vertex, from the material's tex / ts or the TEXOF table.
+ * and aTex (atlas tile, tiles per unit) per vertex, from the material's tex / ts or the TEXOF table. S: which corners
+ * are the same one (_mesh), 0 where that is not known.
  */
 export class TexBuilder extends PartBuilder {
-  constructor() { super(); this.uv = null; this._ax = 2; this._uvq = null; }
-  _widths() { return [...super._widths(), ['U', 2], ['X', 2]]; }
+  constructor() { super(); this.uv = null; this._ax = 2; this._uvq = null; this._m = null; this._t = null; }
+  _widths() { return [...super._widths(), ['U', 2], ['X', 2], ['S', 1]]; }
   get U() { return this._U.subarray(0, this.n * 2); }
   get X() { return this._X.subarray(0, this.n * 2); }
+  get S() { return this._S.subarray(0, this.n); }
   tri(a, b, c, m, na, nb, nc) {
     const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
     const fx = Math.abs(uy * vz - uz * vy), fy = Math.abs(uz * vx - ux * vz), fz = Math.abs(ux * vy - uy * vx);
     this._ax = fx >= fy && fx >= fz ? 0 : fy >= fz ? 1 : 2;
-    const t = texOf(m);
+    const t = this._t = texOf(m); this._m = m; // (its three corners' too)
     this._uvq = null;
     if (t && this.uv) { // explicit mapping [u, v, period], unwrapped across its period inside the triangle
       const q = [this.uv(a, t[0]), this.uv(b, t[0]), this.uv(c, t[0])];
@@ -893,12 +951,12 @@ export class TexBuilder extends PartBuilder {
       }
     }
     super.tri(a, b, c, m, na, nb, nc);
-    this._uvq = null;
+    this._uvq = this._m = null;
   }
   _v(p, n, m) {
     const i = this.n * 2;
     super._v(p, n, m);
-    const t = texOf(m);
+    const t = m === this._m ? this._t : texOf(m);
     let u = 0, v = 0;
     const Q = this._uvq, q = Q && (Q[0].src === p ? Q[0] : Q[1].src === p ? Q[1] : Q[2].src === p ? Q[2] : null);
     if (q) { u = q[0]; v = q[1]; } else if (t) { const ax = this._ax; u = ax === 0 ? p[2] : p[0]; v = ax === 1 ? p[2] : p[1]; }
@@ -1862,72 +1920,102 @@ function plate(B, x, y, z, dir) { // the number, frame and band come from the at
  */
 function packGeometry(list) {
   let n = 0; for (const { B } of list) n += B.P.length / 3;
-  const pos = new Float32Array(n * 3), nor = new Int8Array(n * 3), col = new Uint16Array(n * 3), pai = new Uint8Array(n), lam = new Float32Array(n);
-  const sur = new Uint8Array(n * 3), uv = new Float32Array(n * 2), tx = new Int8Array(n * 2), index = new Uint32Array(n);
-  const posI = new Int32Array(pos.buffer), uvI = new Int32Array(uv.buffer), lamI = new Int32Array(lam.buffer);
+  // a vertex as eight numbers in a row (V; F the same bytes): position, uv as float bits, normal and tile in bytes, its
+  // material's place in M (eight numbers and the wheel code each; ids: by their hash)
+  const V = new Int32Array(n * 8), F = new Float32Array(V.buffer), M = [], ids = new Map(), index = new Uint32Array(n);
   let cap = 1; while (cap < n * 2) cap <<= 1;
-  const table = new Int32Array(cap).fill(-1), mask = cap - 1, q = new Int32Array(19), f32 = new Float32Array(1), i32 = new Int32Array(f32.buffer);
+  const table = new Int32Array(cap).fill(-1), mask = cap - 1, q = new Int32Array(8), f32 = new Float32Array(1), i32 = new Int32Array(f32.buffer);
   const fb = (v) => { f32[0] = v; return i32[0]; };
   const wh = list.some((e) => e.w) ? new Int16Array(n * 4) : null;
   let u = 0, o = 0;
   for (const { B, t, w = 0 } of list) {
-    const P = B.P, N = B.N, C = B.C, A = B.A, U = B.U, X = B.X, m = P.length / 3, tx0 = t ? t[0] : 0, ty0 = t ? t[1] : 0, tz0 = t ? t[2] : 0;
+    let mat = 0, c0 = NaN, c1 = 0, c2 = 0, a0 = 0, a1 = 0, a2 = 0, a3 = 0, a4 = 0; // the last corner's colour and surface, and their material
+    const P = B.P, N = B.N, C = B.C, A = B.A, U = B.U, X = B.X, S = B.S, done = S && new Int32Array(B._ids), m = P.length / 3, tx0 = t ? t[0] : 0, ty0 = t ? t[1] : 0, tz0 = t ? t[2] : 0;
     for (let i = 0; i < m; i++, o++) {
+      const same = S ? S[i] : 0; // a corner met before (done: its vertex + 1)?
+      if (same && done[same]) { index[o] = done[same] - 1; continue; }
       const k = i * 3, a = i * 6;
-      q[0] = fb(P[k] + tx0); q[1] = fb(P[k + 1] + ty0); q[2] = fb(P[k + 2] + tz0);
-      q[3] = Math.round(N[k] * 127); q[4] = Math.round(N[k + 1] * 127); q[5] = Math.round(N[k + 2] * 127);
-      q[6] = Math.round(clamp(C[k], 0, 1) * 65535); q[7] = Math.round(clamp(C[k + 1], 0, 1) * 65535); q[8] = Math.round(clamp(C[k + 2], 0, 1) * 65535);
-      q[9] = A[a] ? 255 : 0; q[10] = fb(A[a + 1]);
-      q[11] = Math.round(clamp(A[a + 2], 0, 1) * 255); q[12] = Math.round(clamp(A[a + 3], 0, 1) * 255); q[13] = Math.round(clamp(A[a + 4], 0, 1) * 255);
-      q[14] = U ? fb(U[i * 2]) : 0; q[15] = U ? fb(U[i * 2 + 1]) : 0; q[16] = X ? X[i * 2] : -1; q[17] = X ? Math.round(X[i * 2 + 1]) : 0; q[18] = w;
-      let h = 2166136261;
-      for (let j = 0; j < 19; j++) h = Math.imul(h ^ q[j], 16777619);
-      h &= mask;
+      if (C[k] !== c0 || C[k + 1] !== c1 || C[k + 2] !== c2 || A[a] !== a0 || A[a + 1] !== a1 || A[a + 2] !== a2 || A[a + 3] !== a3 || A[a + 4] !== a4) {
+        c0 = C[k]; c1 = C[k + 1]; c2 = C[k + 2]; a0 = A[a]; a1 = A[a + 1]; a2 = A[a + 2]; a3 = A[a + 3]; a4 = A[a + 4];
+        q[0] = Math.round(clamp(c0, 0, 1) * 65535); q[1] = Math.round(clamp(c1, 0, 1) * 65535); q[2] = Math.round(clamp(c2, 0, 1) * 65535);
+        q[3] = a0 ? 255 : 0; q[4] = fb(a1);
+        q[5] = Math.round(clamp(a2, 0, 1) * 255); q[6] = Math.round(clamp(a3, 0, 1) * 255); q[7] = Math.round(clamp(a4, 0, 1) * 255);
+        let hm = 2166136261 ^ w; for (let j = 0; j < 8; j++) hm = Math.imul(hm ^ q[j], 16777619);
+        for (;; hm = (hm + 1) | 0) {
+          mat = ids.get(hm);
+          if (mat === undefined) { ids.set(hm, (mat = M.length)); M.push(q[0], q[1], q[2], q[3], q[4], q[5], q[6], q[7], w); break; }
+          if (M[mat] === q[0] && M[mat + 1] === q[1] && M[mat + 2] === q[2] && M[mat + 3] === q[3] && M[mat + 4] === q[4] && M[mat + 5] === q[5] && M[mat + 6] === q[6] && M[mat + 7] === q[7] && M[mat + 8] === w) break;
+        }
+      }
+      // written at the next free place, which stays its own unless it is there already
+      const v = u * 8;
+      F[v] = P[k] + tx0; F[v + 1] = P[k + 1] + ty0; F[v + 2] = P[k + 2] + tz0;
+      F[v + 3] = U ? U[i * 2] : 0; F[v + 4] = U ? U[i * 2 + 1] : 0;
+      V[v + 5] = (Math.round(N[k] * 127) & 255) | (Math.round(N[k + 1] * 127) & 255) << 8 | (Math.round(N[k + 2] * 127) & 255) << 16;
+      V[v + 6] = X ? (X[i * 2] & 255) | (Math.round(X[i * 2 + 1]) & 255) << 8 : 255;
+      V[v + 7] = mat;
+      const v0 = V[v], v1 = V[v + 1], v2 = V[v + 2], v3 = V[v + 3], v4 = V[v + 4], v5 = V[v + 5], v6 = V[v + 6];
+      let h = Math.imul(mat ^ 2166136261, 16777619);
+      h = Math.imul(h ^ v0, 16777619); h = Math.imul(h ^ (h >>> 13) ^ v1, 16777619); h = Math.imul(h ^ (h >>> 13) ^ v2, 16777619); h = Math.imul(h ^ (h >>> 13) ^ v3, 16777619);
+      h = Math.imul(h ^ (h >>> 13) ^ v4, 16777619); h = Math.imul(h ^ (h >>> 13) ^ v5, 16777619); h = Math.imul(h ^ (h >>> 13) ^ v6, 16777619);
+      h = (h ^ (h >>> 15)) & mask;
       let found = -1;
       for (;;) {
         const e = table[h];
         if (e < 0) break;
-        const e3 = e * 3, e2 = e * 2;
-        if (posI[e3] === q[0] && posI[e3 + 1] === q[1] && posI[e3 + 2] === q[2] && nor[e3] === q[3] && nor[e3 + 1] === q[4] && nor[e3 + 2] === q[5]
-          && col[e3] === q[6] && col[e3 + 1] === q[7] && col[e3 + 2] === q[8] && pai[e] === q[9] && lamI[e] === q[10]
-          && sur[e3] === q[11] && sur[e3 + 1] === q[12] && sur[e3 + 2] === q[13] && uvI[e2] === q[14] && uvI[e2 + 1] === q[15] && tx[e2] === q[16] && tx[e2 + 1] === q[17]
-          && (!wh || wh[e * 4 + 3] === w)) { found = e; break; }
+        const r = e * 8;
+        if (V[r] === v0 && V[r + 1] === v1 && V[r + 2] === v2 && V[r + 3] === v3 && V[r + 4] === v4 && V[r + 5] === v5 && V[r + 6] === v6 && V[r + 7] === mat) { found = e; break; }
         h = (h + 1) & mask;
       }
       if (found < 0) {
         found = u++; table[h] = found;
-        const e3 = found * 3, e2 = found * 2;
-        posI[e3] = q[0]; posI[e3 + 1] = q[1]; posI[e3 + 2] = q[2]; nor[e3] = q[3]; nor[e3 + 1] = q[4]; nor[e3 + 2] = q[5];
-        col[e3] = q[6]; col[e3 + 1] = q[7]; col[e3 + 2] = q[8]; pai[found] = q[9]; lamI[found] = q[10];
-        sur[e3] = q[11]; sur[e3 + 1] = q[12]; sur[e3 + 2] = q[13]; uvI[e2] = q[14]; uvI[e2 + 1] = q[15]; tx[e2] = q[16]; tx[e2 + 1] = q[17];
         if (w) { const e4 = found * 4; wh[e4] = Math.round(tx0 * 100); wh[e4 + 1] = Math.round(ty0 * 100); wh[e4 + 2] = Math.round(tz0 * 100); wh[e4 + 3] = w; }
       }
       index[o] = found;
+      if (same) done[same] = found + 1;
     }
   }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(pos.slice(0, u * 3), 3));
-  g.setAttribute('normal', new THREE.BufferAttribute(nor.slice(0, u * 3), 3, true));
-  g.setAttribute('color', new THREE.BufferAttribute(col.slice(0, u * 3), 3, true));
   // packed for the vertex-attribute limit (16: traffic adds instance matrix x4, colour, brake, previous matrix x4):
   // aSurf4 = (roughness, metalness, clear coat, paint), aUvT = (u, v, tile + 1 + 32 x tiles per unit, aLamp)
-  const s4 = new Uint8Array(u * 4), ut = new Float32Array(u * 4);
+  const pos = new Float32Array(u * 3), nor = new Int8Array(u * 3), col = new Uint16Array(u * 3), s4 = new Uint8Array(u * 4), ut = new Float32Array(u * 4);
   for (let i = 0; i < u; i++) {
-    s4[i * 4] = sur[i * 3]; s4[i * 4 + 1] = sur[i * 3 + 1]; s4[i * 4 + 2] = sur[i * 3 + 2]; s4[i * 4 + 3] = pai[i];
-    ut[i * 4] = uv[i * 2]; ut[i * 4 + 1] = uv[i * 2 + 1]; ut[i * 4 + 2] = tx[i * 2] + 1 + 32 * tx[i * 2 + 1]; ut[i * 4 + 3] = lam[i];
+    const v = i * 8, i3 = i * 3, i4 = i * 4, nn = V[v + 5], x = V[v + 6], mat = V[v + 7];
+    pos[i3] = F[v]; pos[i3 + 1] = F[v + 1]; pos[i3 + 2] = F[v + 2];
+    nor[i3] = nn; nor[i3 + 1] = nn >> 8; nor[i3 + 2] = nn >> 16; // (a byte each)
+    col[i3] = M[mat]; col[i3 + 1] = M[mat + 1]; col[i3 + 2] = M[mat + 2];
+    s4[i4] = M[mat + 5]; s4[i4 + 1] = M[mat + 6]; s4[i4 + 2] = M[mat + 7]; s4[i4 + 3] = M[mat + 3];
+    i32[0] = M[mat + 4]; ut[i4] = F[v + 3]; ut[i4 + 1] = F[v + 4]; ut[i4 + 2] = (x << 24 >> 24) + 1 + 32 * (x << 16 >> 24); ut[i4 + 3] = f32[0];
   }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(nor, 3, true));
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3, true));
   g.setAttribute('aSurf4', new THREE.BufferAttribute(s4, 4, true));
   g.setAttribute('aUvT', new THREE.BufferAttribute(ut, 4));
   if (wh) g.setAttribute('aWheel', new THREE.BufferAttribute(wh.slice(0, u * 4), 4));
   g.setIndex(new THREE.BufferAttribute(u > 65535 ? index : new Uint16Array(index), 1));
   // The packed attributes above are independent copies. Only the 32-bit
   // path takes its index buffer directly from this build.
-  for (const a of [pos, nor, col, pai, lam, sur, uv, tx, table, wh, u > 65535 ? null : index]) {
+  for (const a of [V, table, wh, u > 65535 ? null : index]) {
     if (a && a.byteLength >= 65536) releaseArray(a);
   }
-  g.computeBoundingBox(); g.computeBoundingSphere();
+  bounds(g);
   g.userData.tris = n / 3;
   return g;
+}
+/** computeBoundingBox and computeBoundingSphere of plain float positions: the same numbers off the array, no Vector3 per vertex. */
+function bounds(g) {
+  const A = g.attributes.position.array;
+  let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity, r2 = 0;
+  for (let o = 0; o < A.length; o += 3) {
+    const x = A[o], y = A[o + 1], z = A[o + 2];
+    x0 = Math.min(x0, x); y0 = Math.min(y0, y); z0 = Math.min(z0, z); x1 = Math.max(x1, x); y1 = Math.max(y1, y); z1 = Math.max(z1, z);
+  }
+  const cx = (x0 + x1) * 0.5, cy = (y0 + y1) * 0.5, cz = (z0 + z1) * 0.5;
+  if (!Number.isFinite(cx + cy + cz)) { g.computeBoundingBox(); g.computeBoundingSphere(); return; } // (none, or not numbers)
+  for (let o = 0; o < A.length; o += 3) { const dx = cx - A[o], dy = cy - A[o + 1], dz = cz - A[o + 2]; r2 = Math.max(r2, dx * dx + dy * dy + dz * dz); }
+  g.boundingBox = new THREE.Box3(new THREE.Vector3(x0, y0, z0), new THREE.Vector3(x1, y1, z1));
+  g.boundingSphere = new THREE.Sphere(new THREE.Vector3(cx, cy, cz), Math.sqrt(r2));
 }
 /** Bytes of the typed arrays a geometry holds (attributes + index). */
 export function geometryBytes(g) {

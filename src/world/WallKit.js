@@ -48,6 +48,7 @@ import { RBIT } from './RoadNetwork.js';
 import { deckAt, isFreeway, lineBoxes, tiles } from './Cutting.js';
 import { BRIDGE, PIER } from './standard.js';
 import { releaseGeometry } from '../render/Memory.js';
+import { computeBounds } from '../render/Bounds.js';
 import { markMaterialMaps } from '../render/TextureCompress.js';
 import { LevelClock } from '../render/LODGroup.js';
 import { CulledBatchedMesh } from '../render/CulledBatch.js';
@@ -119,9 +120,11 @@ function join(B) {
 }
 // a section's face strip while it waits for its near level: its normals and colours in 16 bits (exact to 1 in 16,000), its
 // indices as small as they go (Atlanta: 4,300 of them, 8 MB in place of 13)
-const lean = (b) => ({ pos: Float32Array.from(b.pos), nor: Int16Array.from(b.nor, (v) => Math.round(v * 32767)), uv: Float32Array.from(b.uv), col: Uint16Array.from(b.col, (v) => Math.round(v * 16384)),
-  kit: Uint8Array.from(b.kit), idx: b.pos.length > 3 * 65535 ? Uint32Array.from(b.idx) : Uint16Array.from(b.idx) });
-const full = (b) => ({ ...b, nor: Float32Array.from(b.nor, (v) => v / 32767), col: Float32Array.from(b.col, (v) => v / 16384) });
+const scaled = (T, a, by) => { const o = new T(a.length); for (let i = 0; i < a.length; i++) o[i] = Math.round(a[i] * by); return o; };
+const over = (a, by) => { const o = new Float32Array(a.length); for (let i = 0; i < a.length; i++) o[i] = a[i] / by; return o; };
+const lean = (b) => ({ pos: new Float32Array(b.pos), nor: scaled(Int16Array, b.nor, 32767), uv: new Float32Array(b.uv), col: scaled(Uint16Array, b.col, 16384),
+  kit: new Uint8Array(b.kit), idx: b.pos.length > 3 * 65535 ? new Uint32Array(b.idx) : new Uint16Array(b.idx) });
+const full = (b) => ({ ...b, nor: over(b.nor, 32767), col: over(b.col, 16384) });
 const EMPTY = () => { const b = new Buf(); b.v(0, 0, 0, 0, 1, 0, 0, 0, WHITE, 0); b.idx.push(0, 0, 0); return b.build(); }; // a slot's placeholder
 
 // ------------------------------------------------------------------ the rules
@@ -275,6 +278,11 @@ function within(a, b, Q) {
   return t0 <= t1 ? [t0, t1] : null;
 }
 
+const REACH = 48; // m: more than anything of a deck goes past its own corners (a girder on to an abutment: 16.5)
+const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], lat = (C, Lp, h, u) => [C[0] + ((Lp[0] - C[0]) * u) / h, C[1] + ((Lp[1] - C[1]) * u) / h];
+/** Every deck's pieces in plan, out to its edge girders' faces: [[left, right] at its start, [right, left] at its end], its deck, its half width. */
+const deckPlans = (decks) => decks.flatMap((d, j) => d.map(([L0, R0, L1, R1, , , h]) => { const C0 = mid(L0, R0), C1 = mid(L1, R1), u = h + EDGE - 0.5; return [boxed([lat(C0, L0, h, u), lat(C0, L0, h, -u), lat(C1, L1, h, -u), lat(C1, L1, h, u)]), j, h]; }));
+
 /**
  * A street's deck over the cutting (decks[i] of Cutting.js net.cutDecks: its pieces [L0, R0, L1, R1, y0, y1, hw, rails])
  * -> along each barrier (rail), on its line and nowhere else (so nothing is drawn where Cutting.js put no barrier: a
@@ -292,17 +300,18 @@ function within(a, b, Q) {
  * near: false (phones) leaves out the fence, streaks and spray (blended: a phone's overdraw) and what only shows with
  * the girders: the slab's underside over them and the abutment's wall.
  */
-function planDeck(decks, i, at, put, under, near) {
+function planDeck(decks, i, plans, at, put, under, near) {
   const deck = decks[i], hw = deck[0][6], w = hw + EDGE - 0.3, g = w - 0.45, n = Math.max(1, Math.round((2 * g) / 2.4)); // w: the fascias' backs; g: the outer girders
   const m = new THREE.Matrix4(), X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3();
   // the kit frame at (x, y, z) for a piece running along (ux, uz), its Lk m stretched to len rising rise (X to the right)
   const kf = (x, y, z, ux, uz, len = 1, rise = 0, Lk = 1, tall = 1) => m.makeBasis(X.set(-uz, 0, ux), Y.set(0, tall, 0), Z.set(-ux * len / Lk, -rise / Lk, -uz * len / Lk)).setPosition(x, y, z).clone();
   // modules of Lk m end to end from A along u for L m rising rise: fn(x, y, z, len, rise, j)
   const along = (A, ya, u, L, rise, Lk, fn) => { const k = Math.max(1, Math.round(L / Lk)); for (let j = 0; j < k; j++) fn(A[0] + (u[0] * L * j) / k, ya + (rise * j) / k, A[1] + (u[1] * L * j) / k, L / k, rise / k, j); };
-  const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], lat = (C, Lp, h, u) => [C[0] + ((Lp[0] - C[0]) * u) / h, C[1] + ((Lp[1] - C[1]) * u) / h];
-  // a piece's plan out to u each side of its middle: [left, right] at its start, [right, left] at its end
-  const plan = ([L0, R0, L1, R1, , , h], u) => { const C0 = mid(L0, R0), C1 = mid(L1, R1); return [lat(C0, L0, h, u), lat(C0, L0, h, -u), lat(C1, L1, h, -u), lat(C1, L1, h, u)]; };
-  const others = decks.flatMap((d, j) => (j === i ? [] : d.map((p) => [boxed(plan(p, p[6] + EDGE - 0.5)), p[6] > hw + 0.01 || (p[6] > hw - 0.01 && j < i)]))); // [to its edge girders' faces, its girders go through this deck's]
+  // the other decks' pieces it may meet (deckPlans): all that is asked below lies within REACH m of this one's corners
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+  for (const p of deck) for (let k = 0; k < 4; k++) { x0 = Math.min(x0, p[k][0]); x1 = Math.max(x1, p[k][0]); z0 = Math.min(z0, p[k][1]); z1 = Math.max(z1, p[k][1]); }
+  const others = []; // [to its edge girders' faces, its girders go through this deck's]
+  for (const [Q, j, h] of plans) if (j !== i && (!Q.box || (Q.box[0] <= x1 + REACH && Q.box[2] >= x0 - REACH && Q.box[1] <= z1 + REACH && Q.box[3] >= z0 - REACH))) others.push([Q, h > hw + 0.01 || (h > hw - 0.01 && j < i)]);
   const stops = others.filter((o) => o[1]).map((o) => o[0]), covered = (x, z) => others.some((o) => within([x, z], [x, z], o[0]));
   const rails = deck.flatMap((p) => p[7]).map(([a, b, ya, yb, [nx, nz]]) => { // run so the kit's X looks out (u = (nz, -nx)); on the fascia's line
     if ((b[0] - a[0]) * nz - (b[1] - a[1]) * nx < 0) [a, b, ya, yb] = [b, a, yb, ya];
@@ -430,7 +439,7 @@ function planDeck(decks, i, at, put, under, near) {
  * with cover.boxes the groups of decks' boxes ({ x0, x1, z0, z1 }, 2 m aligned) it covers.
  */
 function deckShade(decks) {
-  const RES = 0.5, PAD = 2 * PEN + 1, quads = [], mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+  const RES = 0.5, PAD = 2 * PEN + 1, quads = [];
   for (const d of decks) for (const [L0, R0, L1, R1, , , hw] of d) {
     const k = (hw + EDGE + 0.06) / hw, out = (C, P) => [C[0] + (P[0] - C[0]) * k, C[1] + (P[1] - C[1]) * k], C0 = mid(L0, R0), C1 = mid(L1, R1);
     quads.push([out(C0, L0), out(C0, R0), out(C1, R1), out(C1, L1)]);
@@ -460,9 +469,13 @@ function deckShade(decks) {
         if (inQuad(q, g.b.x0 + (i + 0.5) * RES, g.b.z0 + (k + 0.5) * RES)) g.a[k * g.nx + i] = 1;
   }
   const r = Math.round(PEN / RES);
-  for (const g of grids) for (let pass = 0; pass < 4; pass++) { // a box blur along x, then z, twice
-    const { nx, nz, a } = g, t = new Float32Array(a.length), X = pass % 2 === 0, n = X ? nx : nz, m = X ? nz : nx, at = (i, k) => (X ? k * nx + i : i * nx + k);
-    for (let k = 0; k < m; k++) for (let i = 0; i < n; i++) { let v = 0; for (let j = -r; j <= r; j++) { const q = i + j; if (q >= 0 && q < n) v += a[at(q, k)]; } t[at(i, k)] = v / (2 * r + 1); }
+  for (const g of grids) for (let pass = 0; pass < 4; pass++) { // a box blur along x, then z, twice (row by row either way; each cell's samples in order)
+    const { nx, nz, a } = g, t = new Float32Array(a.length), X = pass % 2 === 0, n = X ? nx : nz, by = X ? 1 : nx;
+    for (let k = 0, o = 0; k < nz; k++) for (let i = 0; i < nx; i++, o++) {
+      const c = X ? i : k, e = o + Math.min(r, n - 1 - c) * by; let v = 0;
+      for (let q = o - Math.min(r, c) * by; q <= e; q += by) v += a[q];
+      if (v) t[o] = v / (2 * r + 1);
+    }
     g.a = t;
   }
   const cover = (x, z) => {
@@ -595,7 +608,14 @@ const TIERS = ['base', 'far', 'mid'];
 const FAR = new Set(['wall-barrier', 'wall-grime', 'wall-pilaster-far']); // far levels drawn at every distance; light: none (its lens is too small)
 
 /** A section's near pieces [level, matrix, du, tint] in arrays of all of them (M: a matrix without its last row, 0, 0, 0, 1): an array and a matrix object each held 28 MB on a long map. */
-const packPlan = (L) => ({ levels: L.map((p) => p[0]), M: Float32Array.from({ length: 12 * L.length }, (_, k) => L[Math.floor(k / 12)][1][Math.floor(k % 12 / 3) * 4 + k % 3]), U: Float64Array.from(L.flatMap((p) => [p[2], p[3]])) });
+const packPlan = (L) => {
+  const M = new Float32Array(12 * L.length), U = new Float64Array(2 * L.length);
+  for (let i = 0; i < L.length; i++) {
+    const p = L[i], m = p[1], o = 12 * i; U[2 * i] = p[2]; U[2 * i + 1] = p[3];
+    for (let c = 0; c < 4; c++) { M[o + 3 * c] = m[4 * c]; M[o + 3 * c + 1] = m[4 * c + 1]; M[o + 3 * c + 2] = m[4 * c + 2]; }
+  }
+  return { levels: L.map((p) => p[0]), M, U };
+};
 
 export class Walls {
   /**
@@ -635,7 +655,7 @@ export class Walls {
       const tint = p.startsWith('deck-') ? 1 : lit(o.x, o.z); // (what stands under a deck is in its shade already)
       if (near && !far && piece.near) {
         const level = low ? piece.near.filter((q) => !SLOT[q.mat][0]) : piece.near;
-        if (level.length) sc.plan.push([level, Float32Array.from(m.elements), du, tint]);
+        if (level.length) sc.plan.push([level, m.elements, du, tint]);
         for (const { geo, mat } of level) { const k = SLOT[mat][0]; sc.nv[k] += geo.attributes.position.count; sc.ni[k] += geo.index.count; }
       }
       if ((far || p !== 'wall-pilaster') && p !== 'wall-light') for (const { geo, mat } of piece.far || []) sc.bufs[SLOT[mat][0]][all || FAR.has(p) ? 1 : 2].geo(geo, m, nm, SLOT[mat][1] + NOSHADOW, du, tint);
@@ -662,7 +682,8 @@ export class Walls {
     }
     sec = null; low = false;
     cap = 0.92 * Math.max(...sections.map((s) => s.nv[0])) || Infinity;
-    decks.forEach((_, i) => { sec = null; const n = sections.length; planDeck(decks, i, at, put, under, near); for (const s of sections.slice(n)) s.near = DECK_NEAR; });
+    const plans = deckPlans(decks);
+    decks.forEach((_, i) => { sec = null; const n = sections.length; planDeck(decks, i, plans, at, put, under, near); for (const s of sections.slice(n)) s.near = DECK_NEAR; });
     counts.decks = decks.length;
     // the piers under the decks (planPier), each its own section, near as a deck's
     piers.forEach((p) => { sec = null; const n = sections.length; planPier(p, put); for (const s of sections.slice(n)) s.near = DECK_NEAR; });
@@ -715,7 +736,7 @@ export class Walls {
       const geos = sections.map((s) => { const [b, f, m] = s.bufs[k]; return [join([b, f, m]), m.idx.length ? join([b, f]) : null]; });
       let V = 0, I = 0, n = 0;
       // (each piece's bounds from its own arrays: the batch keeps them for its culling once its arrays are gone)
-      for (const g of geos.flat()) if (g) { V += g.attributes.position.count; I += g.index.count; n++; g.computeBoundingSphere(); }
+      for (const g of geos.flat()) if (g) { V += g.attributes.position.count; I += g.index.count; n++; computeBounds(g); g.boundingBox = null; }
       if (!n) return null;
       const bm = new CulledBatchedMesh(n, V, I, mat);
       // no per-pass culling on the desktop: its draw list changes only with a section's level (culled, every pass's list

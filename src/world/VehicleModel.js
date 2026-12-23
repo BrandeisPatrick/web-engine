@@ -161,9 +161,10 @@ function withUv(B, g, vm, m) {
   const at = (k) => { const a = _v.fromBufferAttribute(P, k).applyMatrix4(m).toArray(); a.uv = [U.getX(k), 1 - U.getY(k), 0]; return a; };
   const nr = (k) => (N ? _n.fromBufferAttribute(N, k).applyMatrix3(_nm).normalize().toArray() : undefined);
   B.uv = (p) => p.uv;
+  const V = [], W = [], vert = (k) => V[k] || (V[k] = at(k)), norm = N ? (k) => W[k] || (W[k] = nr(k)) : () => undefined; // (each vertex moved once)
   for (let i = 0; i + 2 < n; i += 3) {
     const a = idx ? idx.getX(i) : i, b = idx ? idx.getX(i + 1) : i + 1, c = idx ? idx.getX(i + 2) : i + 2;
-    B.tri(at(a), at(b), at(c), vm, nr(a), nr(b), nr(c));
+    B.tri(vert(a), vert(b), vert(c), vm, norm(a), norm(b), norm(c));
   }
   B.uv = null;
 }

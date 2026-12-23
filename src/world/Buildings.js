@@ -1060,26 +1060,33 @@ export class BuildingHeights {
   }
   /** The raster's pages packed (one holds a few buildings' heights): each cell a 1, 2, 4, 8 or 16-bit number into its page's list of heights. */
   _pack(R) {
-    const { pages, pw, sw, minX, minZ, res, w, h } = R, bits = new Uint8Array(pages.length), at = new Uint32Array(pages.length), list = new Uint32Array(pages.length), V = [], seen = new Map();
-    let bytes = 0;
+    const { pages, pw, sw, minX, minZ, res, w, h } = R, bits = new Uint8Array(pages.length), at = new Uint32Array(pages.length), list = new Uint32Array(pages.length), V = [], seen = new Uint16Array(65536); // seen: a height's place in its page's list, + 1
+    let bytes = 0, D = new Uint8Array(1 << 16), run = new Uint16Array(2048); // run: a page's stretches of one height, [its place in the list, the cell past its end]
     pages.forEach((a, j) => {
       if (!a) return;
-      seen.clear(); list[j] = V.length; at[j] = bytes;
-      for (let c = 0, last = NaN; c < a.length; c++) if (a[c] !== last) { last = a[c]; if (!seen.has(last)) { seen.set(last, seen.size); V.push(last); } }
-      const b = bits[j] = seen.size <= 2 ? 1 : seen.size <= 4 ? 2 : seen.size <= 16 ? 4 : seen.size <= 256 ? 8 : 16;
-      bytes += Math.ceil(a.length * b / 8);
-    });
-    const D = new Uint8Array(bytes);
-    pages.forEach((a, j) => {
-      if (!a) return;
-      const b = bits[j], o = at[j]; seen.clear();
-      for (let q = list[j]; q < V.length && seen.size < 2 ** b && !seen.has(V[q]); q++) seen.set(V[q], q - list[j]);
-      for (let c = 0, last = NaN, v = 0; c < a.length; c++) {
-        if (a[c] !== last) { last = a[c]; v = seen.get(last); }
-        if (b === 16) { D[o + 2 * c] = v & 255; D[o + 2 * c + 1] = v >> 8; } else D[o + (c * b >> 3)] |= v << (c * b & 7);
+      const v0 = list[j] = V.length, n = a.length, two = a.byteOffset & 3 ? null : new Int32Array(a.buffer, a.byteOffset, n >> 1), o = at[j] = bytes; // (two: the cells by twos)
+      if (run.length < 2 * n) run = new Uint16Array(2 * n);
+      let m = 0;
+      for (let c = 0; c < n; m += 2) {
+        const v = a[c++], pair = (v & 65535) | v << 16;
+        if (c & 1 && c < n && a[c] === v) c++;
+        if (two && !(c & 1)) while (c + 1 < n && two[c >> 1] === pair) c += 2;
+        while (c < n && a[c] === v) c++;
+        if (!seen[v + 32768]) { V.push(v); seen[v + 32768] = V.length - v0; }
+        run[m] = seen[v + 32768] - 1; run[m + 1] = c;
+      }
+      const size = V.length - v0, b = bits[j] = size <= 2 ? 1 : size <= 4 ? 2 : size <= 16 ? 4 : size <= 256 ? 8 : 16;
+      for (let q = v0; q < V.length; q++) seen[V[q] + 32768] = 0;
+      bytes += Math.ceil(n * b / 8);
+      if (bytes > D.length) { const old = D; D = new Uint8Array(2 * bytes); D.set(old); }
+      for (let q = 0, c = 0; q < m; q += 2) { // (nought is there already: the page's first height, mostly none)
+        const v = run[q], e = run[q + 1];
+        if (v) for (; c < e; c++) if (b === 16) { D[o + 2 * c] = v & 255; D[o + 2 * c + 1] = v >> 8; } else D[o + (c * b >> 3)] |= v << (c * b & 7);
+        c = e;
       }
       releaseArray(a);
     });
+    D = D.slice(0, bytes);
     const heights = Int16Array.from(V);
     this.R = { minX, minZ, res, w, h, pw, sw: Int32Array.from(sw), bits, at, list, D, V: heights, bytes: D.byteLength + heights.byteLength + 9 * pages.length };
   }

@@ -14,12 +14,14 @@
 //       fine cracks, flakes), 'wood' (grain and pores): one RGBA8 array, S x S a layer, texel = (tangent normal xy,
 //       albedo factor / 2 around its layer's mean, 0.5 + the second value / 2: roughness around its mean, a lawn's dry
 //       blades)
+//   synthMicroLater(renderer, S, layers)   the same, as a promise: the main thread does not wait for the GPU
 //   synthRelief(renderer, S, tile)   the road's relief layer (world/RoadRelief.js), kind 'ravel': aged asphalt at the
 //       scale a driver sees it (stones standing proud, plucked pits, a net of alligator cracks, blocks that settled), one
 //       RGBA8 layer, texel = (tangent normal xy, 0.5 + height / RELIEF_SPAN, the pothole field: where it is low a
 //       pothole opens first)
 //   disposeSynth(renderer)   free the render targets once the arrays are built
 import * as THREE from 'three';
+import { readLater } from './readLater.js';
 
 // a set's material by its role, else by its fallback painter's kind (proceduralPbr's names); 14 on: micro layers
 const KINDS = {
@@ -332,9 +334,22 @@ export function synthLayer(renderer, set, S, seed, A, N, o) {
  */
 export function synthMicro(renderer, S, layers) {
   const n = S * S * 4, D = new Uint8Array(n * layers.length);
-  layers.forEach((L, l) => {
+  layers.forEach((L, l) => synthDraw(renderer, L.size, S, 300 + l, KINDS[L.kind], (draw) => draw(S, 2, D.subarray(l * n, (l + 1) * n))));
+  return levelMicro(D, S);
+}
+
+/** synthMicro without the wait for the GPU (render/readLater.js): the same texels, later. @returns {Promise<Uint8Array>} */
+export async function synthMicroLater(renderer, S, layers) {
+  const n = S * S * 4, D = new Uint8Array(n * layers.length), reads = [];
+  layers.forEach((L, l) => synthDraw(renderer, L.size, S, 300 + l, KINDS[L.kind], (draw) => { reads.push(draw(S, 2, D.subarray(l * n, (l + 1) * n), true)); }));
+  await Promise.all(reads);
+  return levelMicro(D, S);
+}
+
+function levelMicro(D, S) {
+  const n = S * S * 4;
+  for (let l = 0; l < D.length / n; l++) {
     const d = D.subarray(l * n, (l + 1) * n);
-    synthDraw(renderer, L.size, S, 300 + l, KINDS[L.kind], (draw) => draw(S, 2, d));
     // the albedo around its local mean (a 16 x 16 grid of means, interpolated): no darker clump left to show the repeat
     const G = 16, c = S / G, mean = new Float32Array(G * G);
     let a = 0;
@@ -346,7 +361,7 @@ export function synthMicro(renderer, S, layers) {
       d[i * 4 + 2] = Math.min(255, Math.round(d[i * 4 + 2] * 127.5 / b));
       d[i * 4 + 3] = Math.max(0, Math.min(255, Math.round(127.5 + (d[i * 4 + 3] - a) / 2)));
     }
-  });
+  }
   return D;
 }
 
@@ -373,10 +388,11 @@ function synthDraw(renderer, tile, S, seed, kind, fn) {
   };
   const prevTarget = renderer.getRenderTarget(), prevClear = renderer.autoClear;
   renderer.autoClear = false;
-  const draw = (n, out, into) => {
+  const draw = (n, out, into, later = false) => {
     u.uRes.value = n; u.uOut.value = out;
     renderer.setRenderTarget(target(n));
     renderer.render(k.scene, k.camera);
+    if (later) { const gl = renderer.getContext(); return readLater(gl, n, n, gl.RGBA, gl.UNSIGNED_BYTE, into); }
     renderer.readRenderTargetPixels(target(n), 0, 0, n, n, into);
   };
   u.uTile.value = tile; u.uPx.value = tile / S; u.uSeed.value = seed; u.uNorm.value.set(1, 1, 1); u.uKind.value = kind;

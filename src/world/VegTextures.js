@@ -384,6 +384,14 @@ function paintBarkPalm(ctx, R, rnd) {
 // bark strip to their right (if the image is wider) that replaces 'barkDark'
 const LEAF_TILES = [['plane', 0, 0], ['small', 1, 0], ['cypress', 0, 1], ['pine', 1, 1]];
 
+/** A 2D context that takes every call and draws nothing. */
+function dryContext(ctx) {
+  const dry = {}, none = () => {};
+  for (const k in ctx) if (typeof ctx[k] === 'function') dry[k] = none;
+  dry.createLinearGradient = dry.createRadialGradient = () => ({ addColorStop: none });
+  return dry;
+}
+
 /**
  * Paint + post-process the atlas. Returns { texture, levels } or null without a DOM (headless builds).
  * leaves (optional): an image of 2 x 2 baked twig cards drawn over the 'plane', 'small', 'cypress' and 'pine' regions
@@ -396,12 +404,13 @@ export function makeVegAtlas(seed = 7, leaves = null) {
   const S = VEG_ATLAS_SIZE, R = VEG_REGIONS;
   const cv = makeCanvas(S), ctx = ctx2d(cv);
   const rnd = mulberry32(seed);
+  const under = leaves ? dryContext(ctx) : ctx; // the regions the cards replace: drawn nowhere, for the numbers their painters take from rnd
   // London plane: big palmate leaves, mid green
-  paintLeafCluster(ctx, R.plane, rnd, { shape: 'palmate', count: 720, size: 66, hue: [78, 98], sat: [34, 48], light: [30, 43], twigW: 7, erx: 0.48, ery: 0.47 });
+  paintLeafCluster(under, R.plane, rnd, { shape: 'palmate', count: 720, size: 66, hue: [78, 98], sat: [34, 48], light: [30, 43], twigW: 7, erx: 0.48, ery: 0.47 });
   // small elliptic leaves (ficus / Brisbane box / coast live oak): darker, glossier
-  paintLeafCluster(ctx, R.small, rnd, { shape: 'oval', count: 2500, size: 34, aspect: 0.5, hue: [86, 112], sat: [32, 46], light: [25, 38], twigW: 5, erx: 0.48, ery: 0.47 });
-  paintCypress(ctx, R.cypress, rnd);
-  paintPine(ctx, R.pine, rnd);
+  paintLeafCluster(under, R.small, rnd, { shape: 'oval', count: 2500, size: 34, aspect: 0.5, hue: [86, 112], sat: [32, 46], light: [25, 38], twigW: 5, erx: 0.48, ery: 0.47 });
+  paintCypress(under, R.cypress, rnd);
+  paintPine(under, R.pine, rnd);
   paintLeafCluster(ctx, R.shrub, rnd, { shape: 'oval', count: 700, size: 30, aspect: 0.55, hue: [84, 125], sat: [28, 46], light: [15, 33], twigW: 4, ecy: 0.5, erx: 0.47, ery: 0.46 });
   paintGrass(ctx, R.grass, rnd);
   paintFrond(ctx, R.frond, rnd);

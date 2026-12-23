@@ -3,6 +3,7 @@
 // Run: node test/frame-rate.mjs
 import { Engine, tickPeriod } from '../src/core/Engine.js';
 import { Clock } from '../src/core/Clock.js';
+import { runSpareJobs, spareJob } from '../src/core/LoadJobs.js';
 import { forcedFrameRate } from '../src/ui/shellState.js';
 
 let failures = 0;
@@ -42,6 +43,15 @@ function engine(fps) {
   while (t < 10) { const ms = i === 100 ? 80 : 1000 / 30 + (i % 2 ? 4 : -4); i++; t += ms / 1000; e.tick(ms / 1000); }
   const sim = S.n * e.fixedDt;
   check('30: the simulation keeps real time (jitter and an 80 ms hitch)', Math.abs(sim - t) < 2 * e.fixedDt, `${sim.toFixed(3)} s simulated in ${t.toFixed(3)} s`);
+}
+{
+  // the load's spare jobs, worked off a few ms a frame: those frames say nothing about the picture's cost
+  const e = engine(0), seen = [];
+  Object.assign(e, { systems: [], time: 0, frameCount: 0, _acc: 0, adaptive: true, overlay: null, renderFn: () => {}, _adapt: () => seen.push(e.frameCount),
+    renderer: { info: { reset() {} } }, profiler: { frame: {}, frameBegin() {}, record() {}, begin() {}, end() {}, gpuBegin() {}, gpuEnd() {}, frameEnd() {} } });
+  let left = 3; spareJob(() => --left > 0); // (three steps, one a frame at 0 ms)
+  for (let i = 1; i <= 6; i++) { e.tick(1 / 60); e._spare = runSpareJobs(0); } // (as _frame does)
+  check('spare jobs: a frame after some of them does not step the resolution, the ones after that do', left === 0 && seen.join() === '1,5,6', `frames seen ${seen.join()}`);
 }
 
 console.log(results.join('\n'));

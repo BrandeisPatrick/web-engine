@@ -44,6 +44,14 @@ import { RoadPaving } from './RoadPaving.js';
 
 /** Kerb faces darken toward the road: grime and splash at the foot (vertex colour of the bottom edge). */
 const KERB_FOOT = [0.42, 0.41, 0.39];
+const NORMAL = [0, 1, 0]; // scratch: the ground's normal
+// A sidewalk strip's step (drawStrip): five quads between two cross-sections, 20 vertices: the kerb's top, the walk, the
+// kerb's face, its arris, the back. STEP_AT: where each one's point lies in STEP.at (4 points of 6 numbers a section, two
+// sections: the kerb line, the arris, the kerb's back, the frontage); STEP_COL: its colour's place in STEP.col (the
+// stone's tone, the walk, the kerb's foot, a face). Scratch, not a call a vertex: a city has seven million.
+const STEP_AT = Uint8Array.of(6, 30, 36, 12, 12, 36, 42, 18, 0, 24, 24, 0, 0, 24, 30, 6, 18, 42, 42, 18), STEP_COL = Uint8Array.of(0, 0, 0, 0, 3, 3, 3, 3, 6, 6, 9, 9, 9, 9, 0, 0, 9, 9, 9, 9);
+const STEP = { at: new Float64Array(48), pos: new Float64Array(60), nor: new Float64Array(60), y: new Float64Array(20), w: new Float64Array(20), kerb: new Float64Array(20), front: new Float64Array(20),
+  col: Float64Array.of(0, 0, 0, 0.72, 0.71, 0.68, ...KERB_FOOT, 0.75, 0.74, 0.71) };
 const hash01 = (x, z) => { const h = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453; return h - Math.floor(h); };
 
 export const RBIT = { ROAD: 1, BUILDING: 2, WATER: 4, PARK: 8, SERVICE: 16, SIDEWALK: 32, PROP: 64, SETBACK: 128 };
@@ -200,6 +208,11 @@ class Triangles {
     this.data[i] = a; this.data[i + 1] = b; this.data[i + 2] = c;
     this.length += 3;
   }
+  /** Room for n more triangles, no more. */
+  reserve(n) {
+    const old = this.data; if (this.length + 3 * n <= old.length) return;
+    this.data = new Uint32Array(this.length + 3 * n); this.data.set(old.subarray(0, this.length)); releaseArray(old);
+  }
 }
 const indices = (list) => list instanceof Triangles ? list.data.subarray(0, list.length) : list;
 function editable(list) {
@@ -245,13 +258,14 @@ export class SolidBuf {
     return this.n++;
   }
   /** Triangle with automatic winding so the face normal agrees with (nx,ny,nz) of its first vertex. */
-  tri(a, b, c) {
-    const P = this.pos, N = this.nor;
-    const ax = P[a * 3], ay = P[a * 3 + 1], az = P[a * 3 + 2];
-    const ux = P[b * 3] - ax, uy = P[b * 3 + 1] - ay, uz = P[b * 3 + 2] - az;
-    const vx = P[c * 3] - ax, vy = P[c * 3 + 1] - ay, vz = P[c * 3 + 2] - az;
+  tri(a, b, c) { this.wind(this.pos, this.nor, 3 * a, 3 * b, 3 * c, a, b, c); }
+  /** tri() of vertices a, b, c, whose positions and normals are at i, j, k of P and N. */
+  wind(P, N, i, j, k, a, b, c) {
+    const ax = P[i], ay = P[i + 1], az = P[i + 2];
+    const ux = P[j] - ax, uy = P[j + 1] - ay, uz = P[j + 2] - az;
+    const vx = P[k] - ax, vy = P[k + 1] - ay, vz = P[k + 2] - az;
     const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, I = this.detail ? this.#faces : this.#base;
-    if (nx * N[a * 3] + ny * N[a * 3 + 1] + nz * N[a * 3 + 2] >= 0) I.push(a, b, c); else I.push(a, c, b);
+    if (nx * N[i] + ny * N[i + 1] + nz * N[i + 2] >= 0) I.push(a, b, c); else I.push(a, c, b);
   }
   quad(a, b, c, d) { this.tri(a, b, c); this.tri(a, c, d); }
   /** Vertical or arbitrary quad from 4 points with explicit normal (cLow: the colour of p0 and p1). */
@@ -272,6 +286,12 @@ export class SolidBuf {
     this.quadP([P[0][0], y1, P[0][1]], [P[1][0], y1, P[1][1]], [P[2][0], y1, P[2][1]], [P[3][0], y1, P[3][1]], [0, 1, 0], c);
     this.quadP([P[0][0], y0, P[0][1]], [P[1][0], y0, P[1][1]], [P[2][0], y0, P[2][1]], [P[3][0], y0, P[3][1]], [0, -1, 0], c);
     return P;
+  }
+  /** Room for n more vertices and this many triangles (faces: the detail's), known ahead: nothing copied as they come, and none when it is built. */
+  reserve(n, tris, faces) {
+    room(this, this.attrs, n);
+    if (this.#base instanceof Triangles) this.#base.reserve(tris);
+    if (this.#faces instanceof Triangles) this.#faces.reserve(faces);
   }
   /** The WALK kind of what follows (WalkBuf's vertices): a face (WALK.face) is detail. @param {number} [kind] */
   tag(kind = 0) { this.detail = (kind & WALK.face) !== 0; }
@@ -317,18 +337,29 @@ export class SolidBuf {
  * vertices that follow, plus WALK.main on a main street's sidewalk (its brick band).
  */
 export const WALK = { strip: 0, ramp: 1, corner: 3, face: 4, main: 8 };
-const WALK_ATTRS = [...SOLID_ATTRS, ['aux', 3, Float32Array]];
+// The largest buffer of a city's load (Atlanta: millions of vertices). Nothing reads its positions and normals back but
+// tri(), and that only the last few vertices' (a corner has under 60): they are Float32 as in the mesh,
+// and the last WALK_LAST vertices' doubles, which decide a winding, are kept beside them.
+const WALK_ATTRS = [['pos', 3, Float32Array], ['nor', 3, Float32Array], ['uv', 2, Float32Array], ['col', 3, Float32Array], ['aux', 3, Float32Array]];
+const WALK_LAST = 256; // (a power of two)
 class WalkBuf extends SolidBuf {
-  constructor() { super(6); this.kind = 0; }
+  constructor() { super(6); this.kind = 0; this.lastP = new Float64Array(3 * WALK_LAST); this.lastN = new Float64Array(3 * WALK_LAST); }
   get attrs() { return WALK_ATTRS; }
   /** @param {number} [kind] */
   tag(kind = 0) { super.tag(kind); this.kind = kind; }
   /** @param {number[]} [a] [metres to the kerb line, metres to the frontage] */
   v(x, y, z, nx, ny, nz, c, u, w, a) {
-    const i = super.v(x, y, z, nx, ny, nz, c, u, w), A = this.aux;
-    A[3 * i] = a ? a[0] : 0; A[3 * i + 1] = a ? a[1] : 0; A[3 * i + 2] = this.kind;
-    return i;
+    if (this.n === this.cap) room(this, WALK_ATTRS, 1);
+    if (u === undefined) {
+      if (Math.abs(ny) >= 0.5) { u = x / 6; w = z / 6; } else { u = (x * Math.abs(nz) + z * Math.abs(nx)) / 6; w = y / 6; }
+    }
+    const i = this.n, b = 3 * i, l = 3 * (i & (WALK_LAST - 1)), P = this.pos, N = this.nor, C = this.col, A = this.aux, LP = this.lastP, LN = this.lastN;
+    P[b] = LP[l] = x; P[b + 1] = LP[l + 1] = y; P[b + 2] = LP[l + 2] = z; N[b] = LN[l] = nx; N[b + 1] = LN[l + 1] = ny; N[b + 2] = LN[l + 2] = nz;
+    this.uv[2 * i] = u; this.uv[2 * i + 1] = w; C[b] = c[0]; C[b + 1] = c[1]; C[b + 2] = c[2];
+    A[b] = a ? a[0] : 0; A[b + 1] = a ? a[1] : 0; A[b + 2] = this.kind;
+    return this.n++;
   }
+  tri(a, b, c) { const M = WALK_LAST - 1; this.wind(this.lastP, this.lastN, 3 * (a & M), 3 * (b & M), 3 * (c & M), a, b, c); }
 }
 
 // ------------------------------------------------------------------ polyline helpers
@@ -455,6 +486,9 @@ function insertVertices(pts, pp, ss) {
   return out;
 }
 const key = (p) => `${Math.round(p[0] * 10)},${Math.round(p[1] * 10)}`;
+/** The same as a number, a third of the time in a map: the maps of one step, a node of the network (nodeKey). */
+const keyAt = (i, k) => (i + 33554432) * 67108864 + k + 33554432, keyOf = (p) => keyAt(Math.round(p[0] * 10), Math.round(p[1] * 10));
+const pairKey = (i, j) => i * 67108864 + j; // two deck nodes in order (easeChains)
 /**
  * Carriageway edges per segment i of a polyline from the road's profile (RoadMerges.js): [left, right, frame shift]
  * at vertex i, then the same at vertex i + 1 (offsets along the miter, + right), then what the two shoulders gain at
@@ -669,10 +703,10 @@ export class RoadNetwork {
   /** Ground height before a cutting (Cutting.js): where a deck, a building or the open ground stands. */
   top(x, z) { return this.surface ? this.surface.topAt(x, z) : 0; }
   /** A point's node in the network (a ramp's gore vertices alias the main road's). */
-  nodeKey(p) { return this.alias.get(key(p)) || key(p); }
-  gn(x, z) { return this.surface ? this.surface.normalAt(x, z, [0, 1, 0]) : [0, 1, 0]; }
+  nodeKey(p) { const k = keyOf(p); return this._alias.get(k) || k; }
+  gn(x, z, out = [0, 1, 0]) { if (this.surface) return this.surface.normalAt(x, z, out); out[0] = out[2] = 0; out[1] = 1; return out; }
   /** SolidBuf vertex on the ground surface + yOff, with the surface normal. */
-  vg(S, x, z, yOff, c, u, w, a) { const n = this.gn(x, z); return S.v(x, this.gh(x, z) + yOff, z, n[0], n[1], n[2], c, u, w, a); }
+  vg(S, x, z, yOff, c, u, w, a) { const n = this.gn(x, z, NORMAL); return S.v(x, this.gh(x, z) + yOff, z, n[0], n[1], n[2], c, u, w, a); }
   quadG(S, p0, p1, p2, p3, yOff, c) { S.quad(this.vg(S, p0[0], p0[1], yOff, c), this.vg(S, p1[0], p1[1], yOff, c), this.vg(S, p2[0], p2[1], yOff, c), this.vg(S, p3[0], p3[1], yOff, c)); }
 
   /** Parse roads, intersections, raster and ground-road height profiles (-> this.corridors). */
@@ -734,7 +768,7 @@ export class RoadNetwork {
     }
     // Trial bridge layouts don't need intersection paint, geometric crossings or
     // sidewalk corners. Build those once after the final road selection.
-    if (this.walkTiles) this._junctions(this.roads);
+    this._junctions(this.roads);
     this.joinEnds(this.roads);
     this.groundProfiles(this.roads);
     // (on hills the decks' approaches raise the ground: known before the ground is drawn, MapWorld.load)
@@ -760,9 +794,9 @@ export class RoadNetwork {
     for (const R of roads) {
       if (R.st.minor || R.filler) continue;
       const P = R.pts, n = P.length;
-      for (let i = 1; i + 1 < n; i++) inner.add(key(P[i]));
+      for (let i = 1; i + 1 < n; i++) inner.add(keyOf(P[i]));
       if (R.st.cls === 'service') continue;
-      for (const e of [0, 1]) { const k = key(P[e ? n - 1 : 0]); (ends.get(k) || ends.set(k, []).get(k)).push([R, e]); }
+      for (const e of [0, 1]) { const k = keyOf(P[e ? n - 1 : 0]); (ends.get(k) || ends.set(k, []).get(k)).push([R, e]); }
     }
     for (const [k, l] of ends) {
       if (l.length !== 2 || inner.has(k) || l.some(([R]) => R.bridge)) continue;
@@ -791,13 +825,14 @@ export class RoadNetwork {
       }
       if (inside > n / 2) out.add(r);
     }
-    const at = new Map(); // point -> ways through it
-    for (const r of this.input) if (r && Array.isArray(r.p)) for (const p of r.p) { const k = key(p), l = at.get(k); if (l) l.push(r); else at.set(k, [r]); }
+    const at = new Map(); // a service bridge's end -> the ways through it
+    for (const r of svc) for (const p of [r.p[0], r.p[r.p.length - 1]]) at.set(keyOf(p), []);
+    if (at.size) for (const r of this.input) if (r && Array.isArray(r.p)) for (const p of r.p) at.get(keyOf(p))?.push(r);
     for (let grew = true; grew; ) {
       grew = false;
       for (const r of svc) {
         if (out.has(r)) continue;
-        const touch = [r.p[0], r.p[r.p.length - 1]].flatMap((p) => at.get(key(p)).filter((q) => q !== r));
+        const touch = [r.p[0], r.p[r.p.length - 1]].flatMap((p) => at.get(keyOf(p)).filter((q) => q !== r));
         if (touch.length && touch.every((q) => out.has(q))) { out.add(r); grew = true; }
       }
     }
@@ -835,9 +870,9 @@ export class RoadNetwork {
     this.alias = mg.alias; this.tnodes = mg.tnodes;
     this.merges = { merges: mg.merges, exits: mg.exits, laneChanges: mg.laneChanges, skipped: mg.skipped, ...(mg.joints && { joints: mg.joints }) };
 
-    if (this.walkTiles) {
-      for (const R of roads) if (R.bridge) R.pp0 = prep(R.pts);
-    } else this._junctions(roads);
+    this._alias = new Map(); // (alias by keyOf: nodeKey)
+    for (const [k, m] of mg.alias) this._alias.set(...[k, m].map((v) => keyAt(...v.split(',').map(Number))));
+    for (const R of roads) if (R.bridge) R.pp0 = prep(R.pts); // (every other road's: _junctions, once the roads are chosen)
     this.footZones(roads);
   }
 
@@ -849,7 +884,7 @@ export class RoadNetwork {
       if (R.st.minor || R.filler) continue;
       R.flags.forEach((f, i) => {
         if (!f) return;
-        const k = key(R.pts[i]);
+        const k = keyOf(R.pts[i]);
         let e = nodes.get(k); if (!e) { e = []; nodes.set(k, e); }
         const dirs = [];
         if (i > 0) dirs.push(Math.atan2(R.pts[i][1] - R.pts[i - 1][1], R.pts[i][0] - R.pts[i - 1][0]));
@@ -865,7 +900,7 @@ export class RoadNetwork {
       const pp = R.pp0;
       R.flags.forEach((f, i) => {
         if (!f) return;
-        const e = nodes.get(key(R.pts[i]));
+        const e = nodes.get(keyOf(R.pts[i]));
         if (!e) return;
         // a bend between two ways of a street (plus only footpaths at the node) is not an intersection
         if (e.reduce((a, o) => a + o.dirs.length, 0) < 3) return;
@@ -878,7 +913,7 @@ export class RoadNetwork {
         if (r > 0) R.ints.push({ s: pp.s[i], r, i, w });
       });
     }
-    this.markBoxes = junctionMarks(roads, nodes, key, this.signals, this.markStyle); // what each approach paints
+    this.markBoxes = junctionMarks(roads, nodes, keyOf, this.signals, this.markStyle); // what each approach paints
     laneUse(roads, this.markStyle);
     // junctions (for the sidewalk corners): flagged nodes where at least one road got an intersection
     this.junctions = [];
@@ -1189,17 +1224,18 @@ export class RoadNetwork {
 
   /** The cutting's floor near the ground's height (its mouths, Cutting.js settleFloor) as it is now -> a function that moves it with the ground there. */
   mouths() {
-    const S = this.surface, on = [];
+    const S = this.surface;
     if (!S.cut) return () => {};
-    const { x0, z0, cell, h } = S.cut.level;
-    h.pages.forEach((pg, j) => {
-      const p = j % h.pw, q = (j - p) / h.pw, i0 = h.cx[p], k0 = h.cz[q], w = h.sw[p];
-      if (pg) for (let n = 0; n < pg.length; n++) {
-        const x = x0 + (i0 + n % w) * cell, z = z0 + (k0 + Math.floor(n / w)) * cell, t = S.topAt(x, z), f = 1 - (t - pg[n]) / MOUTH;
-        if (f > 0) on.push([pg, n, x, z, t, Math.min(1, f)]);
-      }
-    });
-    return () => { for (const [pg, n, x, z, t, f] of on) pg[n] += (S.topAt(x, z) - t) * f; };
+    const G = S.cut.level, { x0, z0, cell, h } = G, parts = [];
+    h.pages.forEach((pg, j) => { if (pg) { const p = j % h.pw, q = (j - p) / h.pw; parts.push([pg, h.cx[p], h.cz[q], h.sw[p], h.rows(q)]); } });
+    const move = (pg) => (n, t, y) => { const f = 1 - (t - pg[n]) / MOUTH; if (f > 0) pg[n] += (y - t) * Math.min(1, f); }; // (t, y: the ground there before and after)
+    if (S.paged) {
+      const held = S.held(parts.map(([, i, k, w, rows]) => [x0 + i * cell, z0 + k * cell, x0 + (i + w - 1) * cell, z0 + (k + rows - 1) * cell]));
+      return () => { const moved = held(); for (const [pg, i, k, w, rows] of parts) moved(G, i, k, w, rows, move(pg)); };
+    }
+    const tops = ([, i, k, w, rows]) => { const T = new Float64Array(w * rows); for (let r = 0, n = 0; r < rows; r++) for (let c = 0; c < w; c++, n++) T[n] = S.topAt(x0 + (i + c) * cell, z0 + (k + r) * cell); return T; };
+    const was = parts.map(tops);
+    return () => parts.forEach((q, j) => { const f = move(q[0]), now = tops(q); now.forEach((y, n) => f(n, was[j][n], y)); });
   }
 
   /**
@@ -1210,6 +1246,7 @@ export class RoadNetwork {
    */
   conform(decks, lay) {
     const laid = new SegmentHash(16), rank = (R) => (RANK[R.st.base] || 0) - (R.st.link ? 0.5 : 0);
+    let from = new Float64Array(0);
     for (const R of [...decks].sort((a, b) => rank(b) - rank(a) || b.st.hw - a.st.hw || b.pp0.L - a.pp0.L)) {
       // a vertex every ROW m, and every 0.6 m where the deck comes onto or off another's edge; those that turn out level again go
       let P, F, S, Z, H, G, own = R.dpts.map(() => true), n, pp, E;
@@ -1272,13 +1309,19 @@ export class RoadNetwork {
       }
       // every other point: between the ones that lie on something the nearer counting more, and with the distance from
       // them (7 m, or as many as STEEP takes) back to the deck's own height
+      if (from.length < 3 * n * (ROWS + 1)) from = new Float64Array(6 * n * (ROWS + 1));
       const at = P.map((_, i) => (off[i] || lies[i].some(Boolean) ? row(i) : null)), hx = off.map((o, i) => {
         if (o && o.every((v) => v === v)) return o;
-        const Q = at[i] || row(i), A = Q.map(() => [0, 0, Infinity]);
-        for (const d of [-1, 1]) for (let j = d < 0 ? i : i + 1; j >= 0 && j < n && Math.abs(S[j] - S[i]) < 40; j += d) if (off[j]) at[j].forEach(([x, z], c) => {
-          const v = off[j][c];
-          if (v === v) Q.forEach(([p, q], k) => { const e = Math.hypot(p - x, q - z), w = 1 / (e * e + 1e-4), a = A[k]; a[0] += w * v; a[1] += w; a[2] = Math.min(a[2], e); });
-        });
+        const Q = at[i] || row(i), A = [];
+        let m = 0; // the points round it that lie on something, x, z and height, the ones before it first
+        for (const d of [-1, 1]) for (let j = d < 0 ? i : i + 1; j >= 0 && j < n && Math.abs(S[j] - S[i]) < 40; j += d) if (off[j]) for (let c = 0; c <= ROWS; c++) {
+          const v = off[j][c]; if (v === v) { from[m++] = at[j][c][0]; from[m++] = at[j][c][1]; from[m++] = v; }
+        }
+        for (let k = 0; k < Q.length; k++) {
+          const [p, q] = Q[k]; let s = 0, u = 0, l = Infinity;
+          for (let j = 0; j < m; j += 3) { const e = Math.hypot(p - from[j], q - from[j + 1]), w = 1 / (e * e + 1e-4); s += w * from[j + 2]; u += w; l = Math.min(l, e); }
+          A[k] = [s, u, l];
+        }
         return A[0][1] ? A.map(([v, w, e], k) => (o && o[k] === o[k] ? o[k] : (v / w) * (1 - smooth01(e / Math.max(7, Math.abs(v / w) / STEEP))))) : null;
       });
       // the ground beside or between that would stand through the deck lifts it there, STEEP m a metre up to it from around
@@ -1343,6 +1386,7 @@ export class RoadNetwork {
 
     // ---- geometry (decks last: their piers keep off every sidewalk)
     const decks = [];
+    this.strips = this.walk !== this.solid ? [] : null; // (drawStrips)
     for (const R of roads) {
       const st = R.st;
       if (st.minor) { this.minorPath(R); continue; }
@@ -1382,6 +1426,7 @@ export class RoadNetwork {
         this.minimapClass.push(st.cls); this.minimapLanes.push(st.lanes);
       }
     }
+    this.drawStrips();
     this.minorRibbons();
     for (const d of decks) this.deckStructure(...d);
     if (this.surface && this.surface.cut) this.walls = cutMeshes(this, this.surface.cut, (x, z) => this.top(x, z)); // (its floor: tier 0, under its roads)
@@ -1543,13 +1588,11 @@ export class RoadNetwork {
     const floor = (k) => cut && cut.inside(F[RB_HEAD + 5 * k], F[RB_HEAD + 5 * k + 1]);
     // On hills two carriageways side by side can lie a storey apart, and the floor steps between them within a cell of
     // its lattice: a main line's edge has the height a cell further in (its floor is level across).
-    const edge = (P, k) => {
-      const y = cut.floorAt(P[0], P[1]), dx = F[RB_HEAD + 5 * k] - P[0], dz = F[RB_HEAD + 5 * k + 1] - P[1], q = this.hilly && !link ? (1.5 * CUT.cell) / Math.hypot(dx, dz) : 1;
-      const v = q < 1 ? cut.floorAt(P[0] + dx * q, P[1] + dz * q) : y;
+    const edge = (x, z, k) => {
+      const y = cut.floorAt(x, z), dx = F[RB_HEAD + 5 * k] - x, dz = F[RB_HEAD + 5 * k + 1] - z, q = this.hilly && !link ? (1.5 * CUT.cell) / Math.hypot(dx, dz) : 1;
+      const v = q < 1 ? cut.floorAt(x + dx * q, z + dz * q) : y;
       return Math.abs(v - y) > 0.12 ? v : y;
     };
-    const yv = (P, k, t) => (flat(k) ? (X ? F[X + (ROWS + 1) * k + ACROSS.indexOf(t)] : F[H + k]) : hs ? this.top(P[0], P[1]) + ZONE_LIFT
-      : floor(k) ? (t === 0 || t === 1 ? edge(P, k) : cut.floorAt(P[0], P[1])) : this.gh(P[0], P[1])) + yBase;
     /**
      * Row k as the segment before it (b 1) or after it (b 0) draws it: its edges' offsets l and r, the lane frame's
      * shift, the edges' places a and b, and its heights: all at ts, the shares of the width it is read at. fine: the
@@ -1559,7 +1602,11 @@ export class RoadNetwork {
     const row = (k, b) => {
       const e = E + wE * (k - b) + 3 * b, l = f & 4 ? F[e] : -hw, r = f & 4 ? F[e + 1] : hw, o = RB_HEAD + 5 * k;
       const P = (t) => { const w = l + (r - l) * t; return [F[o] + F[o + 3] * w, F[o + 1] + F[o + 4] * w]; };
-      const ts = hs ? (X ? ACROSS : EDGES) : this.hilly || this.surface?.cut ? FIVE : EDGES, h = ts.map((t) => yv(P(t), k, t)), z = h.length - 1;
+      const ts = hs ? (X ? ACROSS : EDGES) : this.hilly || this.surface?.cut ? FIVE : EDGES, h = [], z = ts.length - 1, level = flat(k), low = !hs && floor(k);
+      for (let c = 0; c <= z; c++) {
+        const t = ts[c], w = l + (r - l) * t, px = F[o] + F[o + 3] * w, pz = F[o + 1] + F[o + 4] * w;
+        h.push((level ? (X ? F[X + (ROWS + 1) * k + c] : F[H + k]) : hs ? this.top(px, pz) + ZONE_LIFT : low ? (t === 0 || t === 1 ? edge(px, pz, k) : cut.floorAt(px, pz)) : this.gh(px, pz)) + yBase);
+      }
       const R = { l, r, shift: f & 4 ? F[e + 2] : 0, sL: f & 64 ? F[e + 6 - b] : 0, sR: f & 64 ? F[e + 7 - b] : 0, a: P(0), b: P(1), ts, h, y0: h[0], y1: h[z], fine: 0 }, off = (i, j, m) => Math.abs(h[m] - (h[i] + h[j]) / 2) > RIBBON_OFF;
       if (ts === ACROSS) R.fine = h.some((v, c) => Math.abs(v - h[0] - (h[z] - h[0]) * ts[c]) > RIBBON_ROW) ? 2 : 0;
       else if (ts === FIVE) R.fine = off(0, 2, 1) || off(2, 4, 3) ? 2 : off(0, 4, 2) ? 1 : 0;
@@ -1616,10 +1663,12 @@ export class RoadNetwork {
         const la = R.l - R.shift, ra = R.r - R.shift, x = f & 4 ? [ra - hw - R.sR, -la - hw - R.sL, flags] : [0, 0, flags];
         // (a shoulder of another width, eased: as on a road that has it, the lanes where they were)
         const eased = R.sL || R.sR, w = eased ? hw + (R.sL + R.sR) / 2 : hw, off = eased ? (R.sR - R.sL) / 2 : 0, sd = eased ? [sh[0] + R.sL, sh[1] + R.sR] : sh;
-        return shares(R, k).map((t) => {
-          const c = R.ts.indexOf(t), px = R.a[0] + (R.b[0] - R.a[0]) * t, pz = R.a[1] + (R.b[1] - R.a[1]) * t;
-          return B.v(px, R.h[c], pz, la + (ra - la) * t - off, s, w, pw, lanes, ow, mode, sp, rp, sn, rn, flat(k) ? null : this.gn(px, pz), x, sd, x4);
-        });
+        const ts = shares(R, k), level = flat(k), out = [];
+        for (let i = 0; i < ts.length; i++) {
+          const t = ts[i], c = R.ts.indexOf(t), px = R.a[0] + (R.b[0] - R.a[0]) * t, pz = R.a[1] + (R.b[1] - R.a[1]) * t;
+          out.push(B.v(px, R.h[c], pz, la + (ra - la) * t - off, s, w, pw, lanes, ow, mode, sp, rp, sn, rn, level ? null : this.gn(px, pz, NORMAL), x, sd, x4));
+        }
+        return out;
       };
       // the two rows joined point by point, whichever is behind across the road first: no gap where one has more points
       const a = points(A, i, s0), b = points(D, j, s1), ta = shares(A, i), tb = shares(D, j);
@@ -1680,22 +1729,26 @@ export class RoadNetwork {
   sidewalks(R, pts, pp) {
     const st = R.st, sw = st.sidewalk;
     if (!sw) return;
-    const hw = st.hw, L = pp.L, step = 1, main = sw >= ROAD.secondary.walk;
+    const hw = st.hw, L = pp.L, step = 1, main = sw >= ROAD.secondary.walk, raster = this.raster, BLOCKED = RBIT.ROAD | RBIT.WATER;
+    // the road's points a metre apart, for both sides (samplePolyline's at rising s: the segment is found going on from
+    // the last one's; x, z and the direction)
+    const S = pp.s, line = [];
+    for (let s = 0, i = 0; s <= L + 1e-6; s += step) {
+      const sq = Math.min(s, L);
+      if (sq >= L) i = pts.length - 2; else while (i < pts.length - 2 && S[i + 1] <= sq) i++;
+      const p = pts[i], q = pts[i + 1], d = pp.d[i], t = clamp((sq - S[i]) / (d[2] || 1), 0, 1);
+      line.push(p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, d[0], d[1]);
+    }
     for (const side of [-1, 1]) {
       const cuts = this.sidewalkCuts(R, side);
       // per metre: 1 sidewalk, 2 a driveway or alley crossing it, 0 neither (a junction's cut, a road, water)
       const at = [];
-      for (let s = 0; s <= L + 1e-6; s += step) {
-        const sq = Math.min(s, L), [x, z, dx, dz] = samplePolyline(pts, pp, sq);
-        const nx = -dz * side, nz = dx * side;
-        let k = cuts.some(([a, b]) => s > a && s < b) ? 0 : 1;
-        if (k && this.raster) {
-          for (const off of [hw + 0.9, hw + sw - 0.3]) {
-            const v = this.raster.get(x + nx * off, z + nz * off);
-            if (v & (RBIT.ROAD | RBIT.WATER)) { k = 0; break; }
-          }
-        }
-        if (k && this.driveAt(pts, pp, sq, side, hw, sw)) k = 2;
+      for (let s = 0, o = 0; o < line.length; s += step, o += 4) {
+        const x = line[o], z = line[o + 1], dx = line[o + 2], dz = line[o + 3], nx = -dz * side, nz = dx * side;
+        let k = 1;
+        for (let c = 0; c < cuts.length && k; c++) if (s > cuts[c][0] && s < cuts[c][1]) k = 0;
+        if (k && raster && (raster.get(x + nx * (hw + 0.9), z + nz * (hw + 0.9)) & BLOCKED || raster.get(x + nx * (hw + sw - 0.3), z + nz * (hw + sw - 0.3)) & BLOCKED)) k = 0;
+        if (k && this.driveOver(x, z, dx, dz, side, hw, sw)) k = 2;
         at.push(k);
       }
       // intervals
@@ -1721,15 +1774,18 @@ export class RoadNetwork {
    * Whether a driveway or an alley crosses R's sidewalk on `side` at arc s: a service road's ribbon covers both the
    * kerb and the middle of the walk there (one running along the sidewalk does not cut it).
    */
-  driveAt(pts, pp, s, side, hw, sw) {
-    const [x, z, dx, dz] = samplePolyline(pts, pp, s), nx = -dz * side, nz = dx * side;
-    let n = 0;
-    for (const off of [hw + 0.15, hw + 0.3 + (sw - 0.3) / 2]) {
-      let hit = false;
-      this.svcHash.forEachNear(x + nx * off, z + nz * off, 0, (sg) => { const ex = sg.bx - sg.ax, ez = sg.bz - sg.az; if (Math.abs(ex * dx + ez * dz) < 0.87 * Math.hypot(ex, ez)) hit = true; });
-      if (hit) n++;
-    }
-    return n === 2;
+  driveAt(pts, pp, s, side, hw, sw) { const [x, z, dx, dz] = samplePolyline(pts, pp, s); return this.driveOver(x, z, dx, dz, side, hw, sw); }
+  /** driveAt for the point (x, z) of R, which runs along (dx, dz) there. */
+  driveOver(x, z, dx, dz, side, hw, sw) {
+    const nx = -dz * side, nz = dx * side;
+    let hit = false;
+    const crosses = (sg) => { const ex = sg.bx - sg.ax, ez = sg.bz - sg.az; if (Math.abs(ex * dx + ez * dz) < 0.87 * Math.hypot(ex, ez)) hit = true; };
+    const kerb = hw + 0.15, middle = hw + 0.3 + (sw - 0.3) / 2;
+    this.svcHash.forEachNear(x + nx * kerb, z + nz * kerb, 0, crosses);
+    if (!hit) return false;
+    hit = false;
+    this.svcHash.forEachNear(x + nx * middle, z + nz * middle, 0, crosses);
+    return hit;
   }
   /** Where between arc s0 (a driveway crosses) and s1 (it does not) the driveway's ribbon ends, to 2 cm. */
   driveEdge(pts, pp, side, hw, sw, s0, s1) {
@@ -1766,10 +1822,14 @@ export class RoadNetwork {
     sub.push([pb[0], pb[1]]);
     if (sub.length < 2) return;
     // outer (frontage) offset per vertex, measured along the unit normal; miter-scaled like the kerb
-    const extOf = (sb, qq) => sb.map((p, i) => {
-      const m = qq.m[i], ml = Math.hypot(m[0], m[1]) || 1;
-      return this.frontage(p[0], p[1], m[0] / ml * side, m[1] / ml * side, (hw + sw) * ml) / ml;
-    });
+    const extOf = (sb, qq) => {
+      const out = [];
+      for (let i = 0; i < sb.length; i++) {
+        const m = qq.m[i], ml = Math.hypot(m[0], m[1]) || 1;
+        out.push(this.frontage(sb[i][0], sb[i][1], m[0] / ml * side, m[1] / ml * side, (hw + sw) * ml) / ml);
+      }
+      return out;
+    };
     let q = prep(sub), ext = extOf(sub, q);
     // refine where the building line jumps between vertices (one midpoint level)
     if (this.raster && ext.some((e, i) => i > 0 && Math.abs(e - ext[i - 1]) > 0.6)) {
@@ -1780,14 +1840,16 @@ export class RoadNetwork {
       }
       if (s2.length > sub.length) { sub = s2; q = prep(sub); ext = extOf(sub, q); }
     }
-    const S = this.walk, K = GROUND.kerb;
-    const yTop = K.h, yRoad = 0.04, ar = K.arris, kerbW = K.w;
-    const kerbC = [0.82, 0.81, 0.78], walkC = [0.72, 0.71, 0.68], faceC = [0.75, 0.74, 0.71];
-    const n = sub.length;
-    const off = (i, d) => [sub[i][0] + q.m[i][0] * d * side, sub[i][1] + q.m[i][1] * d * side];
+    const n = sub.length, M = q.m;
     if (this.raster && !this.replayWalk) {
+      // each step's quad: the kerb line at i and i + 1, the frontage at i + 1 and i
+      const to = (o, i, d) => { o[0] = sub[i][0] + M[i][0] * d * side; o[1] = sub[i][1] + M[i][1] * d * side; };
+      let k0 = [0, 0], k1 = [0, 0], o0 = [0, 0], o1 = [0, 0];
+      to(k0, 0, hw); to(o0, 0, ext[0]);
       for (let i = 0; i < n - 1; i++) {
-        this.raster.fillPolygon([[off(i, hw), off(i + 1, hw), off(i + 1, ext[i + 1]), off(i, ext[i])]], RBIT.SIDEWALK);
+        to(k1, i + 1, hw); to(o1, i + 1, ext[i + 1]);
+        this.raster.fillPolygon([[k0, k1, o1, o0]], RBIT.SIDEWALK);
+        [k0, k1, o0, o1] = [k1, k0, o1, o0];
       }
     }
     if (this.walkTiles) {
@@ -1799,39 +1861,83 @@ export class RoadNetwork {
       tile.strips.push({ pts, pp, a, b, side, hw, sw, capA, capB, main });
       return;
     }
+    // a section: x, z, the mitre there, the arc from a, the frontage; at the end the way the strip runs at both ends
+    const F = new Float64Array(6 * n + 4), d0 = q.d[0], d1 = q.d[q.d.length - 1];
+    for (let i = 0, o = 0; i < n; i++, o += 6) { F[o] = sub[i][0]; F[o + 1] = sub[i][1]; F[o + 2] = M[i][0]; F[o + 3] = M[i][1]; F[o + 4] = q.s[i]; F[o + 5] = ext[i]; }
+    F[6 * n] = d0[0]; F[6 * n + 1] = d0[1]; F[6 * n + 2] = d1[0]; F[6 * n + 3] = d1[1];
+    if (this.strips) this.strips.push([F, a, side, hw, capA, capB, main]); else this.drawStrip(F, a, side, hw, capA, capB, main);
+  }
+  /**
+   * The strips build() put by, into the walk's own buffer in one go: by then their number of vertices is known, so its
+   * arrays are made once, as large as the mesh's, which takes them as they are (not grown by doubling and copied at
+   * the end: Atlanta has 7.2 million, 0.4 GB).
+   */
+  drawStrips() {
+    const L = this.strips; this.strips = null;
+    if (!L || !L.length) return;
+    let steps = 0, caps = 0;
+    for (const [F, , , , capA, capB] of L) { steps += (F.length - 4) / 6 - 1; caps += (capA ? 1 : 0) + (capB ? 1 : 0); }
+    this.walk.reserve(20 * steps + 4 * caps, 4 * steps, 6 * steps + 2 * caps);
+    for (const s of L) this.drawStrip(...s);
+  }
+  /** One strip's mesh (F: sidewalkStrip's sections). */
+  drawStrip(F, a, side, hw, capA, capB, main) {
+    const S = this.walk, K = GROUND.kerb, n = (F.length - 4) / 6, G = STEP.at, P = STEP.pos, N = STEP.nor, C = STEP.col, W = STEP.w, KD = STEP.kerb, FD = STEP.front;
+    const yTop = K.h, yRoad = 0.04, ar = K.arris, kerbW = K.w, kind = main ? WALK.main : 0;
     // the ground under a cross-section of the strip, read once for the faces on both sides of it: the kerb line, the
-    // arris, the kerb's back, the frontage
-    const across = (i) => [hw, hw + ar, hw + kerbW, ext[i]].map((d, j) => { const [x, z] = off(i, d); return { x, z, y: this.gh(x, z), n: j ? this.gn(x, z) : null }; });
-    // a vertex y over the ground at p (across); uv in metres (/ 6 as SolidBuf(6)); [to the kerb line, to the frontage]
-    const V = (p, y, nr, c, u, w, kd = 0, fd = 0) => { const N = nr || p.n; return S.v(p.x, p.y + y, p.z, N[0], N[1], N[2], c, u / 6, w / 6, [kd, fd]); };
-    const kind = main ? WALK.main : 0, first = across(0);
-    let last = first;
+    // arris, the kerb's back, the frontage, each its x, z, height and normal (the kerb line's is not used)
+    const across = (i, g) => {
+      const s = 6 * i, x0 = F[s], z0 = F[s + 1], mx = F[s + 2], mz = F[s + 3];
+      for (let j = 0, o = g; j < 4; j++, o += 6) {
+        const d = j === 0 ? hw : j === 1 ? hw + ar : j === 2 ? hw + kerbW : F[s + 5], x = x0 + mx * d * side, z = z0 + mz * d * side;
+        G[o] = x; G[o + 1] = z; G[o + 2] = this.gh(x, z);
+        if (j) { const N = this.gn(x, z, NORMAL); G[o + 3] = N[0]; G[o + 4] = N[1]; G[o + 5] = N[2]; }
+      }
+    };
+    // what a step's 20 vertices (STEP_AT) have in common along the strip; uv in metres (/ 6 as SolidBuf(6))
+    const Y = STEP.y; Y.fill(yTop); Y[8] = Y[9] = yRoad; Y[10] = Y[11] = Y[12] = Y[13] = yTop - ar; Y[16] = Y[17] = -0.4;
+    W[0] = W[1] = KD[0] = KD[1] = ar; W[2] = W[3] = W[4] = W[5] = KD[2] = KD[3] = KD[4] = KD[5] = kerbW;
+    for (let j = 8; j < 20; j++) W[j] = Y[j];
+    room(S, S.attrs, 20 * (n - 1)); // (S may be the structures' buffer)
+    const pos = S.pos, nor = S.nor, uv = S.uv, col = S.col, aux = S.aux;
+    across(0, 0);
+    const i0x = G[0], i0z = G[1], i0y = G[2], o0x = G[18], o0z = G[19], o0y = G[20]; // (for the cap at a)
     for (let i = 0; i < n - 1; i++) {
-      const sA = a + q.s[i], sB = a + q.s[i + 1], wA = ext[i] - hw, wB = ext[i + 1] - hw;
-      const [i0, r0, k0, o0] = last, [i1, r1, k1, o1] = last = across(i + 1);
-      // faces toward the road (fn) and the frontage; the arris rolls from the face's normal to the top's
-      const dx = sub[i + 1][0] - sub[i][0], dz = sub[i + 1][1] - sub[i][1], l = Math.hypot(dx, dz) || 1;
-      const fn = [dz / l * side, 0, -dx / l * side], bn = [-fn[0], 0, -fn[2]], up = null; // tops: the ground's normal
-      const r1n = [fn[0] * 0.92, 0.38, fn[2] * 0.92], r2n = [fn[0] * 0.38, 0.92, fn[2] * 0.38];
-      // kerb top (a tone per stone) and walk
-      const kt = 0.97 + 0.06 * hash01(i0.x, i0.z), kc = kerbC.map((v) => v * kt);
+      const p = 6 * i, q = p + 6, sA = a + F[p + 4], sB = a + F[q + 4], wA = F[p + 5] - hw, wB = F[q + 5] - hw;
+      if (i) G.copyWithin(0, 24, 48);
+      across(i + 1, 24);
+      // faces toward the road (f) and the frontage; the arris rolls from the face's normal to the top's
+      const dx = F[q] - F[p], dz = F[q + 1] - F[p + 1], l = Math.hypot(dx, dz) || 1, fx = dz / l * side, fz = -dx / l * side;
+      N[24] = N[27] = N[30] = N[33] = fx; N[25] = N[28] = N[31] = N[34] = 0; N[26] = N[29] = N[32] = N[35] = fz;
+      N[36] = N[39] = fx * 0.92; N[37] = N[40] = 0.38; N[38] = N[41] = fz * 0.92; N[42] = N[45] = fx * 0.38; N[43] = N[46] = 0.92; N[44] = N[47] = fz * 0.38;
+      N[48] = N[51] = N[54] = N[57] = -fx; N[49] = N[52] = N[55] = N[58] = 0; N[50] = N[53] = N[56] = N[59] = -fz;
+      // kerb top (a tone per stone) and walk; kerb face, arris, back face
+      const kt = 0.97 + 0.06 * hash01(G[0], G[1]); C[0] = 0.82 * kt; C[1] = 0.81 * kt; C[2] = 0.78 * kt;
+      W[6] = KD[6] = KD[17] = KD[18] = wB; W[7] = KD[7] = KD[16] = KD[19] = wA;
+      FD[0] = wA - ar; FD[1] = wB - ar; FD[2] = FD[5] = wB - kerbW; FD[3] = FD[4] = wA - kerbW;
+      const n0 = S.n;
+      for (let j = 0, b = 0, o = 3 * n0, t = 2 * n0; j < 20; j++, b += 3, o += 3, t += 2) {
+        const g = STEP_AT[j], c = STEP_COL[j], turn = j & 3;
+        P[b] = G[g]; P[b + 1] = G[g + 2] + Y[j]; P[b + 2] = G[g + 1];
+        if (j < 8) { N[b] = G[g + 3]; N[b + 1] = G[g + 4]; N[b + 2] = G[g + 5]; } // tops: the ground's normal
+        pos[o] = P[b]; pos[o + 1] = P[b + 1]; pos[o + 2] = P[b + 2]; nor[o] = N[b]; nor[o + 1] = N[b + 1]; nor[o + 2] = N[b + 2];
+        uv[t] = (turn === 1 || turn === 2 ? sB : sA) / 6; uv[t + 1] = W[j] / 6;
+        col[o] = C[c]; col[o + 1] = C[c + 1]; col[o + 2] = C[c + 2];
+        if (aux) { aux[o] = KD[j]; aux[o + 1] = FD[j]; aux[o + 2] = j < 8 ? kind : WALK.face + kind; }
+      }
+      S.n += 20;
       S.tag(kind);
-      S.quad(V(r0, yTop, up, kc, sA, ar, ar, wA - ar), V(r1, yTop, up, kc, sB, ar, ar, wB - ar), V(k1, yTop, up, kc, sB, kerbW, kerbW, wB - kerbW), V(k0, yTop, up, kc, sA, kerbW, kerbW, wA - kerbW));
-      S.quad(V(k0, yTop, up, walkC, sA, kerbW, kerbW, wA - kerbW), V(k1, yTop, up, walkC, sB, kerbW, kerbW, wB - kerbW), V(o1, yTop, up, walkC, sB, wB, wB, 0), V(o0, yTop, up, walkC, sA, wA, wA, 0));
-      // kerb face, arris, back face
-      S.tag(WALK.face + kind);
-      S.quad(V(i0, yRoad, fn, KERB_FOOT, sA, yRoad), V(i1, yRoad, fn, KERB_FOOT, sB, yRoad), V(i1, yTop - ar, fn, faceC, sB, yTop - ar), V(i0, yTop - ar, fn, faceC, sA, yTop - ar));
-      S.quad(V(i0, yTop - ar, r1n, faceC, sA, yTop - ar), V(i1, yTop - ar, r1n, faceC, sB, yTop - ar), V(r1, yTop, r2n, kc, sB, yTop), V(r0, yTop, r2n, kc, sA, yTop));
-      S.quad(V(o0, -0.4, bn, faceC, sA, -0.4, wA, 0), V(o1, -0.4, bn, faceC, sB, -0.4, wB, 0), V(o1, yTop, bn, faceC, sB, yTop, wB, 0), V(o0, yTop, bn, faceC, sA, yTop, wA, 0));
+      for (let j = 0; j < 20; j += 4) {
+        if (j === 8) S.tag(WALK.face + kind);
+        S.wind(P, N, 3 * j, 3 * j + 3, 3 * j + 6, n0 + j, n0 + j + 1, n0 + j + 2); S.wind(P, N, 3 * j, 3 * j + 6, 3 * j + 9, n0 + j, n0 + j + 2, n0 + j + 3);
+      }
     }
     // end caps (not where a corner patch continues the paving)
     S.tag(WALK.face + kind);
-    for (const i of [0, n - 1]) {
-      if (i === 0 ? !capA : !capB) continue;
-      const [i0, , , o0] = i === 0 ? first : last, w = ext[i] - hw;
-      const d = i === 0 ? q.d[0] : q.d[q.d.length - 1], sg = i === 0 ? -1 : 1, nr = [d[0] * sg, 0, d[1] * sg];
-      S.quad(V(i0, yRoad, nr, faceC, 0, yRoad), V(o0, yRoad, nr, faceC, w, yRoad), V(o0, yTop, nr, faceC, w, yTop), V(i0, yTop, nr, faceC, 0, yTop));
-    }
+    const faceC = [0.75, 0.74, 0.71], cap = (ix, iz, iy, ox, oz, oy, w, nx, nz) => S.quad(S.v(ix, iy + yRoad, iz, nx, 0, nz, faceC, 0 / 6, yRoad / 6), S.v(ox, oy + yRoad, oz, nx, 0, nz, faceC, w / 6, yRoad / 6), S.v(ox, oy + yTop, oz, nx, 0, nz, faceC, w / 6, yTop / 6), S.v(ix, iy + yTop, iz, nx, 0, nz, faceC, 0 / 6, yTop / 6));
+    const e = 6 * n;
+    if (capA) cap(i0x, i0z, i0y, o0x, o0z, o0y, F[5] - hw, F[e] * -1, F[e + 1] * -1);
+    if (capB) cap(G[24], G[25], G[26], G[42], G[43], G[44], F[e - 1] - hw, F[e + 2], F[e + 3]);
     S.tag(); // no longer the faces (the detail) on the shared buffer
   }
 
@@ -2117,12 +2223,12 @@ export class RoadNetwork {
         let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
         for (const q of b.p) { x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); z0 = Math.min(z0, q[1]); z1 = Math.max(z1, q[1]); }
         for (let i = Math.floor(x0 / 64); i <= Math.floor(x1 / 64); i++) for (let k = Math.floor(z0 / 64); k <= Math.floor(z1 / 64); k++) {
-          const c = `${i},${k}`, l = this.roofGrid.get(c); if (l) l.push(b); else this.roofGrid.set(c, [b]);
+          const c = keyAt(i, k), l = this.roofGrid.get(c); if (l) l.push(b); else this.roofGrid.set(c, [b]);
         }
       }
     }
     let h = 0;
-    for (const b of this.roofGrid.get(`${Math.floor(x / 64)},${Math.floor(z / 64)}`) || []) if ((b.h || 0) > h && pointInPoly(x, z, b.p, b.hl)) h = b.h;
+    for (const b of this.roofGrid.get(keyAt(Math.floor(x / 64), Math.floor(z / 64))) || []) if ((b.h || 0) > h && pointInPoly(x, z, b.p, b.hl)) h = b.h;
     return h;
   }
 
@@ -2133,11 +2239,17 @@ export class RoadNetwork {
    */
   crossingCuts(R, rails) { // not on ramps (R.st.link): a vertex there broke the merge lanes (test/road-merges.mjs)
     const L = R.pp0.L, cuts = [];
-    for (let s = 0, was = false; s <= L; s += 1) {
-      const [x, z] = samplePolyline(R.pts, R.pp0, s), [ax, az] = samplePolyline(R.pts, R.pp0, Math.max(0, s - 0.5)), [bx, bz] = samplePolyline(R.pts, R.pp0, Math.min(L, s + 0.5)), l = Math.hypot(bx - ax, bz - az) || 1;
-      let hit = false;
-      this.footStreets.forEachNear(x, z, 0, (sg, t, lat) => { if (Math.abs(lat) <= sg.hw && !goesOn(R, sg, (bx - ax) / l, (bz - az) / l)) hit = true; });
-      if (!hit) rails.forEachNear(x, z, 0, (sg, t, lat) => { if (Math.abs(lat) <= sg.hw) hit = true; });
+    let hit = false, s = 0;
+    const street = (sg, t, lat) => {
+      if (hit || Math.abs(lat) > sg.hw) return;
+      const [ax, az] = samplePolyline(R.pts, R.pp0, Math.max(0, s - 0.5)), [bx, bz] = samplePolyline(R.pts, R.pp0, Math.min(L, s + 0.5)), l = Math.hypot(bx - ax, bz - az) || 1;
+      if (!goesOn(R, sg, (bx - ax) / l, (bz - az) / l)) hit = true;
+    }, track = (sg, t, lat) => { if (Math.abs(lat) <= sg.hw) hit = true; };
+    for (let was = false; s <= L; s += 1) {
+      const [x, z] = samplePolyline(R.pts, R.pp0, s);
+      hit = false;
+      this.footStreets.forEachNear(x, z, 0, street);
+      if (!hit) rails.forEachNear(x, z, 0, track);
       if (!hit) { const roof = this.roofAt(x, z); hit = roof > 0 && roof <= BRIDGE.lowRoof; }
       if (s > 0 && hit !== was) cuts.push(hit ? s - 1.5 : s + 0.5);
       was = hit;
@@ -2148,11 +2260,11 @@ export class RoadNetwork {
   /** Where another deck crosses R at an angle in one junction of decks: [[arc s on R, how far each side the two share paving]]. */
   deckCrossings(R, B) {
     const at = this._deckAt?.B === B ? this._deckAt.at : (this._deckAt = { B, at: new Map() }).at;
-    if (!at.size) for (const Q of B) if (!Q.st.link) Q.pts.forEach((p, i) => { const k = key(p), l = at.get(k); if (l) l.push([Q, i]); else at.set(k, [[Q, i]]); });
+    if (!at.size) for (const Q of B) if (!Q.st.link) Q.pts.forEach((p, i) => { const k = keyOf(p), l = at.get(k); if (l) l.push([Q, i]); else at.set(k, [[Q, i]]); });
     const dir = (Q, i) => { const a = Q.pts[Math.max(0, i - 1)], b = Q.pts[Math.min(Q.pts.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; };
     const out = [];
     R.pts.forEach((p, i) => {
-      const l = at.get(key(p)), d = dir(R, i);
+      const l = at.get(keyOf(p)), d = dir(R, i);
       if (!l || l.length < 3) return;
       let w = 0;
       for (const [Q, j] of l) { const q = dir(Q, j), c = Math.abs(d[0] * q[0] + d[1] * q[1]); if (Q !== R && c < 0.8 && (Q.st.base !== 'service' || R.st.base === 'service')) w = Math.max(w, Q.st.hw / Math.sqrt(1 - c * c)); }
@@ -2182,15 +2294,18 @@ export class RoadNetwork {
     const nodeIdx = new Map(), nodes = [];
     const rails = this.railHash();
     const nodeOf = (p) => {
-      const k = this.alias.get(key(p)) || key(p); // a ramp's gore vertices share the main road's deck height
+      const k = this.nodeKey(p); // a ramp's gore vertices share the main road's deck height
       let i = nodeIdx.get(k);
       if (i === undefined) { i = nodes.length; nodeIdx.set(k, i); nodes.push({ p, adj: [], target: -Infinity, grounded: false, g: 0 }); }
       return i;
     };
     const B = roads.filter((R) => R.bridge);
     // a deck vertex a street shares (a ramp meeting a street at grade, as a raised freeway's ramp may) is on the ground
-    const atGrade = new Set(roads.filter((Q) => !Q.bridge && !Q.st.minor && !Q.st.link && !/^(motorway|trunk)/.test(Q.st.cls)).flatMap((Q) => Q.pts.map(key)));
-    const onGround = new Set(roads.filter((Q) => !Q.bridge).flatMap((Q) => Q.pts.map(key)));
+    const atGrade = new Set(), onGround = new Set();
+    for (const Q of roads) if (!Q.bridge) {
+      const street = !Q.st.minor && !Q.st.link && !/^(motorway|trunk)/.test(Q.st.cls);
+      for (const p of Q.pts) { const k = keyOf(p); onGround.add(k); if (street) atGrade.add(k); }
+    }
     for (const R of B) {
       // the deck is subdivided finely inside a ramp-foot zone (footZones), with a vertex exactly where the zone
       // ends, so the climb starts at the carriageway edge
@@ -2216,9 +2331,9 @@ export class RoadNetwork {
       });
       if (R.gend[0]) nodes[R.dn[0]].grounded = true;
       if (R.gend[1]) nodes[R.dn[R.dn.length - 1]].grounded = true;
-      R.dpts.forEach((p, i) => { if (i && i < R.dn.length - 1 && atGrade.has(key(p))) nodes[R.dn[i]].grounded = true; });
+      R.dpts.forEach((p, i) => { if (i && i < R.dn.length - 1 && atGrade.has(keyOf(p))) nodes[R.dn[i]].grounded = true; });
       if (spans.length) R.ds.forEach((s, i) => { if (spans.some(([u, v]) => s > u - 0.1 && s < v + 0.1)) nodes[R.dn[i]].level = true; }); // (a street crosses it at grade there)
-      R.dpts.forEach((p, i) => { if (onGround.has(key(p))) nodes[R.dn[i]].street = true; }); // (a ground road meets it: easeChains)
+      R.dpts.forEach((p, i) => { if (onGround.has(keyOf(p))) nodes[R.dn[i]].street = true; }); // (a ground road meets it: easeChains)
     }
     // targets: a deck lies on the ground unless something passes under it (the clearance bounds below lift it).
     // A deck that crosses water, and every deck joined to it without touching the ground, keeps today's water
@@ -2349,10 +2464,7 @@ export class RoadNetwork {
     // continuation are exempt. A low building the map puts under a deck is cleared by BRIDGE.clear.roof. Footpaths do not lift a deck. A deck
     // on a lower layer is passed over like a street, at its solved height (a second pass, below).
     const clear = new Float64Array(N).fill(-Infinity);
-    const decks = new SegmentHash(32);
-    // what a street, service road or track under (x, z) needs: [[way, need]] in `on` (a bridge can swap with these);
-    // returns the need of what it cannot swap with (a lower deck, a roof: R.hard)
-    const mids = new Map(); let edges = true;
+    const mids = new Map();
     /** The freeway ways and ramps that pass under deck R's centre line, outside its ramp feet (not those only beside it). */
     const passing = (R) => {
       let m = mids.get(R); if (m) return m;
@@ -2367,31 +2479,59 @@ export class RoadNetwork {
       }
       return m;
     };
-    const under = (R, x, z, s, exA, exB, on, ux, uz) => {
-      const ly = R.r.ly || 1, d = deckDepth(R);
-      const ex = s < exA || s > exB, street = !/^(motorway|trunk)/.test(R.st.cls) && !R.st.link;
-      let need = -Infinity;
+    /** The places deck R is asked what passes under it: fn(its segment, x, z, arc length, near a grounded end, ux, uz along it). */
+    const places = (R, fn) => {
+      // (an end on another deck's last metres beside a cutting, bridgeOver's reach past its edge, is as good as on the ground)
+      const Lp = R.pp0.L, foot = (i) => !!this.cut && (at.get(i) || []).some((Q) => Q !== R && Q.pp0.L < CUT.over + 1 && (Q.gend[0] || Q.gend[1]));
+      const exA = R.gend[0] ? R.zone[0] + 30 : foot(R.dn[0]) ? 27 : -1, exB = R.gend[1] ? Lp - R.zone[1] - 30 : foot(R.dn[R.dn.length - 1]) ? Lp - 27 : Lp + 1;
+      for (let i = 0; i + 1 < R.dpts.length; i++) {
+        const a = R.dpts[i], b = R.dpts[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        if (L < 1e-6) continue;
+        const n = Math.max(1, Math.ceil(L / 3 - 1e-6)); // (a whole 6 m between two crossing cuts is 2 at any origin)
+        for (let k = 0; k <= n; k++) { const t = k / n, s = R.ds[i] + L * t; fn(i, a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, s, s < exA || s > exB, (b[0] - a[0]) / L, (b[1] - a[1]) / L); }
+      }
+    };
+    // both ends of the segment over the crossing get the full bound: the deck is level over what it crosses
+    const bound = (R, i, need) => { if (need > clear[R.dn[i]]) clear[R.dn[i]] = need; if (need > clear[R.dn[i + 1]]) clear[R.dn[i + 1]] = need; };
+    /** What passes under deck R: fn(its segment, x, z, [way, need, way, need, ...] of what a bridge can swap with, the need of what it cannot, ux, uz). */
+    const under = (R, fn) => {
+      const d = deckDepth(R), own = isFreeway(R.src), street = !/^(motorway|trunk)/.test(R.st.cls) && !R.st.link, on = [];
+      let x = 0, z = 0, ex = false, ux = 0, uz = 0;
       // (a street's deck over a cutting is a street deck's depth, a trunk's too: the cutting is cut for it, CUT.depth)
       // near a grounded end only a freeway under a street's deck counts (a street never lands on a freeway; with
       // cuttings, any freeway or ramp passing under a street's deck, not ending there: it is lowered); a freeway's paving
       // stops at its way's end (the way going on from it is a segment of its own)
-      streets.forEachNear(x, z, 0, (sg, tt, lat) => { if ((!ex || (((street && sg.road.st.cls === 'motorway') || (this.cut && !isFreeway(R.src) && isFreeway(sg.road.src) && !sg.road.pts.some((p, i, P) => (i === 0 || i === P.length - 1) && Math.hypot(p[0] - x, p[1] - z) < 15))) && pastEnd(sg, x, z) <= 0.5)) && Math.abs(lat) <= sg.hw && !goesOn(R, sg, ux, uz)) on.push([sg.road.src, this.gh(x, z) + (sg.road.st.base === 'service' ? CL.service : CL.road) + (this.cut && !isFreeway(R.src) && isFreeway(sg.road.src) ? DEPTH.other : d)]); });
-      if (ex) return -Infinity;
-      // (with cuttings: a freeway or a ramp that passes under it clears its two edges as well, where the land rises across
-      // it; not in the probe pass, which decides what is a bridge at all)
-      if (this.cut && edges) {
-        const w = profileAt(R, s), mid = passing(R);
-        if (mid.size) for (const q of [w[0] - R.st.hw - w[1], w[0] + R.st.hw + w[2]]) {
-          const px = x - uz * q, pz = z + ux * q;
-          streets.forEachNear(px, pz, 0, (sg, t, lat) => { if (mid.has(sg.road) && Math.abs(lat) <= sg.hw) on.push([sg.road.src, this.gh(px, pz) + CL.road + (isFreeway(R.src) ? d : DEPTH.other)]); });
+      const road = (sg, tt, lat) => {
+        if (Math.abs(lat) > sg.hw) return;
+        const low = this.cut && !own && isFreeway(sg.road.src);
+        if (ex && !(((street && sg.road.st.cls === 'motorway') || (low && !sg.road.pts.some((p, i, P) => (i === 0 || i === P.length - 1) && Math.hypot(p[0] - x, p[1] - z) < 15))) && pastEnd(sg, x, z) <= 0.5)) return;
+        if (!goesOn(R, sg, ux, uz)) on.push(sg.road.src, this.gh(x, z) + (sg.road.st.base === 'service' ? CL.service : CL.road) + (low ? DEPTH.other : d));
+      }, track = (sg, t, lat) => { if (Math.abs(lat) <= sg.hw) on.push(sg.r, this.gh(x, z) + CL.rail + d); };
+      places(R, (i, px, pz, s, near, vx, vz) => {
+        x = px; z = pz; ex = near; ux = vx; uz = vz; if (on.length) on.length = 0;
+        streets.forEachNear(x, z, 0, road);
+        let need = -Infinity;
+        if (!ex) {
+          rails.forEachNear(x, z, 0, track);
+          const roof = this.roofAt(x, z);
+          if (roof > 0 && roof <= BRIDGE.lowRoof) { need = this.gh(x, z) + roof + CL.roof + d; R.hard = true; }
         }
-      }
-      decks.forEachNear(x, z, 0, (sg, t, lat) => { if (Math.abs(lat) <= sg.hw && sg.ly < ly && !sg.road.dn.some((d) => R.dnSet.has(d))) need = Math.max(need, sg.ha + (sg.hb - sg.ha) * t + CL.road); });
-      rails.forEachNear(x, z, 0, (sg, t, lat) => { if (Math.abs(lat) <= sg.hw) on.push([sg.r, this.gh(x, z) + CL.rail + d]); });
-      const roof = this.roofAt(x, z);
-      if (roof > 0 && roof <= BRIDGE.lowRoof) need = Math.max(need, this.gh(x, z) + roof + CL.roof);
-      if (need > -Infinity) R.hard = true;
-      return need + d;
+        if (on.length || need > -Infinity) fn(i, x, z, on, need, ux, uz);
+      });
+    };
+    // with cuttings: a freeway or a ramp that passes under a deck clears its two edges as well, where the land rises
+    // across it (not in the probe pass, which decides what is a bridge at all)
+    const edges = (R) => {
+      const mid = passing(R); if (!mid.size) return;
+      const d = isFreeway(R.src) ? deckDepth(R) : DEPTH.other;
+      places(R, (i, x, z, s, ex, ux, uz) => {
+        if (ex) return;
+        const w = profileAt(R, s);
+        for (const q of [w[0] - R.st.hw - w[1], w[0] + R.st.hw + w[2]]) {
+          const px = x - uz * q, pz = z + ux * q;
+          streets.forEachNear(px, pz, 0, (sg, t, lat) => { if (mid.has(sg.road) && Math.abs(lat) <= sg.hw) bound(R, i, this.gh(px, pz) + CL.road + d); });
+        }
+      });
     };
     // decide (standard 2.1b): a structure (pieces joined in the air) that cannot climb over a crossing within maxGrade
     // of its grounded ends anywhere: comp maps each piece to its structure's set of such ways (probe pass)
@@ -2408,40 +2548,31 @@ export class RoadNetwork {
       nodes.forEach((n, i) => { if (n.grounded) reach[i] = n.g; });
       relaxDown(reach, null, maxGrade);
     }
+    // what passes under never changes while the heights are solved: read once (the probe's pass keeps its bounds for the one after it)
+    let read = false;
     const lift = (probe) => {
       if (!this.rules) return; // not opted in: what passes under does not lift a deck over its mapped layer
-      edges = !probe;
       for (const R of B) {
-        const Lp = R.pp0.L;
-        // (an end on another deck's last metres beside a cutting, bridgeOver's reach past its edge, is as good as on the ground)
-        const foot = (i) => !!this.cut && (at.get(i) || []).some((Q) => Q !== R && Q.pp0.L < CUT.over + 1 && (Q.gend[0] || Q.gend[1]));
-        const exA = R.gend[0] ? R.zone[0] + 30 : foot(R.dn[0]) ? 27 : -1, exB = R.gend[1] ? Lp - R.zone[1] - 30 : foot(R.dn[R.dn.length - 1]) ? Lp - 27 : Lp + 1;
-        for (let i = 0; i + 1 < R.dpts.length; i++) {
-          const a = R.dpts[i], b = R.dpts[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
-          if (L < 1e-6) continue;
-          let gm = 1;
-          for (const e of nodes[R.dn[i]].adj) if (e[0] === R.dn[i + 1]) gm = e[2] || 1;
-          const n = Math.max(1, Math.ceil(L / 3 - 1e-6)); // (a whole 6 m between two crossing cuts is 2 at any origin)
-          for (let k = 0; k <= n; k++) {
-            const t = k / n, x = a[0] + (b[0] - a[0]) * t, z = a[1] + (b[1] - a[1]) * t;
-            // both ends of the segment over the crossing get the full bound: the deck is level over what it crosses
-            const on = [];
-            let need = under(R, x, z, R.ds[i] + L * t, exA, exB, on, (b[0] - a[0]) / L, (b[1] - a[1]) / L);
-            if (probe) {
-              const c = comp.get(R), street = !isFreeway(R.src);
-              for (const [w, v] of on) {
-                // a city with cuttings lowers the freeway under a street's deck instead (standard 2.1c)
-                if (this.cut && street && isFreeway(w)) { this.cutReq.push({ w, x, z, ext: R.st.hw + 3, ux: (b[0] - a[0]) / L, uz: (b[1] - a[1]) / L }); continue; }
-                c.all.add(w); if (v > need && v > Math.max(reach[R.dn[i]], reach[R.dn[i + 1]]) + 0.05) c.cant.add(w);
-              }
-              continue;
+        if (!read) {
+          const c = comp.get(R), street = !isFreeway(R.src);
+          under(R, (i, x, z, on, need, ux, uz) => {
+            for (let k = 0; k < on.length; k += 2) {
+              const w = on[k], v = on[k + 1];
+              bound(R, i, v);
+              if (!probe) continue;
+              // a city with cuttings lowers the freeway under a street's deck instead (standard 2.1c)
+              if (this.cut && street && isFreeway(w)) { this.cutReq.push({ w, x, z, ext: R.st.hw + 3, ux, uz }); continue; }
+              c.all.add(w); if (v > need && v > Math.max(reach[R.dn[i]], reach[R.dn[i + 1]]) + 0.05) c.cant.add(w);
             }
-            for (const [, v] of on) need = Math.max(need, v);
-            if (need > clear[R.dn[i]]) clear[R.dn[i]] = need;
-            if (need > clear[R.dn[i + 1]]) clear[R.dn[i + 1]] = need;
-          }
+            bound(R, i, need);
+          });
         }
+        if (!probe && this.cut) edges(R);
       }
+      read = true;
+      if (!probe) raised();
+    };
+    const raised = () => { // the decks up to their bounds; false when none had to rise
       let any = false;
       for (let i = 0; i < N; i++) if (clear[i] > h[i] + 0.05 && !fixed[i] && !nodes[i].grounded) { lo[i] = Math.max(lo[i], clear[i]); any = true; }
       if (any) {
@@ -2463,7 +2594,7 @@ export class RoadNetwork {
       // freeway ways that touch: a shared point (a gore aliases a ramp to its road), or a ramp's end beside another's
       // carriageway (a merge the map left unjoined)
       const adj = new Map(), link = (a, b) => { if (a === b) return; for (const [x, y] of [[a, b], [b, a]]) (adj.get(x) || adj.set(x, new Set()).get(x)).add(y); };
-      const pt = new Map(), H = new SegmentHash(32), k = (p) => this.alias.get(key(p)) || key(p);
+      const pt = new Map(), H = new SegmentHash(32), k = (p) => this.nodeKey(p);
       const F = roads.filter((R) => isFreeway(R.src) && !wet(R.src));
       for (const R of F) {
         for (const p of R.pts) { const l = pt.get(k(p)); if (l) { for (const q of l) link(q, R.src); l.push(R.src); } else pt.set(k(p), [R.src]); }
@@ -2509,11 +2640,23 @@ export class RoadNetwork {
       for (const R of P) R.why = why;
     }
     // decks over decks: the lower deck's solved height, one pass per layer above the first (a raised freeway is 0.5)
+    let over = null; // (every place of a deck with a lower one under it: the deck, its segment, the lower one's two nodes, the place between them)
     const stack = () => { // false when no deck had to rise
-      if (!B.some((R) => (R.r.ly || 1) !== 1)) return false;
-      decks.segs.length = 0; decks.cells.clear();
-      for (const R of B) for (let i = 0; i + 1 < R.dpts.length; i++) decks.add({ ax: R.dpts[i][0], az: R.dpts[i][1], bx: R.dpts[i + 1][0], bz: R.dpts[i + 1][1], ha: h[R.dn[i]], hb: h[R.dn[i + 1]], hw: R.st.hw, ly: R.r.ly || 1, road: R });
-      return lift();
+      if (!this.rules || !B.some((R) => (R.r.ly || 1) !== 1)) return false;
+      if (!over) {
+        over = [];
+        const H = new SegmentHash(32), least = B.reduce((m, R) => Math.min(m, R.r.ly || 1), Infinity);
+        for (const R of B) for (let i = 0; i + 1 < R.dpts.length; i++) H.add({ ax: R.dpts[i][0], az: R.dpts[i][1], bx: R.dpts[i + 1][0], bz: R.dpts[i + 1][1], hw: R.st.hw, ly: R.r.ly || 1, road: R, i });
+        for (const R of B) {
+          const ly = R.r.ly || 1;
+          if (ly > least) places(R, (i, x, z, s, ex) => { if (!ex) H.forEachNear(x, z, 0, (sg, t, lat) => { if (Math.abs(lat) <= sg.hw && sg.ly < ly && !sg.road.dn.some((d) => R.dnSet.has(d))) over.push(R, i, sg.road.dn[sg.i], sg.road.dn[sg.i + 1], t); }); });
+        }
+      }
+      for (let k = 0; k < over.length; k += 5) {
+        const R = over[k], ha = h[over[k + 2]], need = ha + (h[over[k + 3]] - ha) * over[k + 4] + CL.road;
+        if (need > -Infinity) { R.hard = true; bound(R, over[k + 1], need + deckDepth(R)); }
+      }
+      return raised();
     };
     for (let pass = 0; pass < 3 && stack(); pass++);
     // a deck between two things it passes over does not sag between them (standard 2.4): along each chain of pieces
@@ -2524,17 +2667,17 @@ export class RoadNetwork {
     // chain's height to the edge instead of diving to the ground
     const bx = this.bounds, cut = (p) => bx && Math.min(p[0] - bx.minX, bx.maxX - p[0], p[1] - bx.minZ, bx.maxZ - p[1]) < 3;
     const free = chains.map((d) => [d[0], d[d.length - 1]].filter((i) => touch.get(i) === 1 && !nodes[i].grounded && !fixed[i] && cut(nodes[i].p)));
+    const between = chains.map((d) => Float64Array.from({ length: Math.max(0, d.length - 1) }, (_, k) => { const a = nodes[d[k]].p, b = nodes[d[k + 1]].p; return Math.hypot(b[0] - a[0], b[1] - a[1]); })); // (m from each node of a chain to the next)
+    const most = chains.reduce((m, d) => Math.max(m, d.length), 0), L = new Float64Array(most), Rr = new Float64Array(most);
     const fill = () => { // a chain raised where it shares nodes with another (a ramp's gore on the main road) moves the other: again
       if (!this.rules) return false; // not opted in: no sag rule, a deck keeps its own heights
       chains.forEach((d, c) => { if (free[c].length) { const top = Math.max(...d.map((i) => h[i])); for (const i of free[c]) h[i] = top; } });
       for (let pass = 0, moved = true; pass < 4 && moved; pass++) {
         moved = false;
-        for (const d of chains) {
-          const n = d.length, hard = (k) => nodes[d[k]].grounded || fixed[d[k]];
-          const len = (k) => { const a = nodes[d[k]].p, b = nodes[d[k + 1]].p; return Math.hypot(b[0] - a[0], b[1] - a[1]); };
-          const L = new Float64Array(n), Rr = new Float64Array(n);
-          for (let k = 0; k < n; k++) L[k] = k && !hard(k) ? Math.max(h[d[k]], L[k - 1] - grade * len(k - 1)) : h[d[k]];
-          for (let k = n - 1; k >= 0; k--) Rr[k] = k < n - 1 && !hard(k) ? Math.max(h[d[k]], Rr[k + 1] - grade * len(k)) : h[d[k]];
+        for (let c = 0; c < chains.length; c++) {
+          const d = chains[c], len = between[c], n = d.length, hard = (k) => nodes[d[k]].grounded || fixed[d[k]];
+          for (let k = 0; k < n; k++) L[k] = k && !hard(k) ? Math.max(h[d[k]], L[k - 1] - grade * len[k - 1]) : h[d[k]];
+          for (let k = n - 1; k >= 0; k--) Rr[k] = k < n - 1 && !hard(k) ? Math.max(h[d[k]], Rr[k + 1] - grade * len[k]) : h[d[k]];
           for (let k = 0; k < n; k++) if (!hard(k) && Math.min(L[k], Rr[k]) > h[d[k]] + 1e-6) { h[d[k]] = Math.min(L[k], Rr[k]); moved = true; }
           // where it cannot touch down it stays level: each run in the air rises to the lower of its highest points
           const up = (k) => !hard(k) && h[d[k]] - nodes[d[k]].g > 0.25;
@@ -2692,7 +2835,7 @@ export class RoadNetwork {
         const P = [R.dpts[0]], F = [R.dflags[0]], S = [R.ds[0]], Z = [R.dzone[0]], H = [R.hs[0]], G = [R.hg[0]];
         for (let k = 0; k + 1 < R.dn.length; k++) {
           const a = R.dpts[k], b = R.dpts[k + 1];
-          for (const [t, y] of ease.get(`${R.dn[k]},${R.dn[k + 1]}`) || []) {
+          for (const [t, y] of ease.get(pairKey(R.dn[k], R.dn[k + 1])) || []) {
             P.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]); F.push(0); S.push(R.ds[k] + (R.ds[k + 1] - R.ds[k]) * t);
             Z.push(R.dzone[k] && R.dzone[k + 1]); H.push(y); G.push(R.hg[k] + (R.hg[k + 1] - R.hg[k]) * t);
           }
@@ -2761,7 +2904,7 @@ export class RoadNetwork {
    * higher, else only part of the way (the solved and the eased heights blended, along the whole chain or only where it
    * is too steep or high: whichever leaves the smaller change of grade over a car length). A deck beside its twin (side:
    * twinNodes) is rounded from the same heights as the twin. The free nodes get their
-   * eased height in h; returns Map(`${i},${j}` -> [[t, height]]): the vertices to add between consecutive nodes i and j
+   * eased height in h; returns Map(pairKey(i, j) -> [[t, height]]): the vertices to add between consecutive nodes i and j
    * (the curve to within 3 mm).
    */
   easeChains(chains, nodes, h, fixed, low, B, side = new Set()) {
@@ -2772,15 +2915,15 @@ export class RoadNetwork {
     // seg: the piece between two nodes and their places in it (the length between them along the deck drawn: a merge's
     // lane frame puts a node's own point metres off it)
     // (a merging ramp shares its road's last nodes: there the road's own piece counts)
-    for (const R of [...B].sort((a, b) => b.st.link - a.st.link)) R.dn.forEach((i, k) => { if (R.st.link) links.add(i); if (k) seg.set(`${R.dn[k - 1]},${i}`, [R, k - 1, k]).set(`${i},${R.dn[k - 1]}`, [R, k, k - 1]); });
+    for (const R of [...B].sort((a, b) => b.st.link - a.st.link)) R.dn.forEach((i, k) => { if (R.st.link) links.add(i); if (k) seg.set(pairKey(R.dn[k - 1], i), [R, k - 1, k]).set(pairKey(i, R.dn[k - 1]), [R, k, k - 1]); });
     const along = (j, i, t) => { // the deck drawn a share t of the way from node j to node i: [x, z, its paved half width, the length from j to i, the piece, the place on it]
-      const [R, a, b] = seg.get(`${j},${i}`), p = R.dpts[a], q = R.dpts[b], [f, eL, eR] = R.prof ? profileAt(R, R.ds[a] + (R.ds[b] - R.ds[a]) * t) : [0, 0, 0];
+      const [R, a, b] = seg.get(pairKey(j, i)), p = R.dpts[a], q = R.dpts[b], [f, eL, eR] = R.prof ? profileAt(R, R.ds[a] + (R.ds[b] - R.ds[a]) * t) : [0, 0, 0];
       const dx = q[0] - p[0], dz = q[1] - p[1], l = Math.hypot(dx, dz) || 1;
       return [p[0] + dx * t, p[1] + dz * t, R.st.hw + Math.max(0, eL, eR) + Math.abs(f), Math.abs(R.ds[b] - R.ds[a]), R, R.ds[a] + (R.ds[b] - R.ds[a]) * t];
     };
     // a fork's trunk (solveBridges, R.join) is one chain
     const D = chains.map((d) => d.slice()), endOf = (d, e) => {
-      const g = seg.get(e ? `${d[d.length - 1]},${d[d.length - 2]}` : `${d[0]},${d[1]}`);
+      const g = seg.get(e ? pairKey(d[d.length - 1], d[d.length - 2]) : pairKey(d[0], d[1]));
       return g && (g[1] === 0 ? g[0].end[0] : g[1] === g[0].dn.length - 1 ? g[0].end[1] : null);
     };
     for (let more = true; more;) {
@@ -2937,14 +3080,15 @@ export class RoadNetwork {
       for (let q = 0; q + 1 < s.length; q++) { const a = O[q], b = O[q + 1]; if (a && b) laid.add({ ax: a[0], az: a[1], bx: b[0], bz: b[1], ha: S[q], hb: S[q + 1], hw: Math.max(a[2], b[2]), c: d }); }
       for (let k = 0; k + 1 < n; k++) { // the vertices between nodes k and k + 1: the curve to within 3 mm
         const a = node[k], b = node[k + 1], v = [];
-        if (b <= a || out.has(`${d[k]},${d[k + 1]}`)) continue;
+        if (b <= a || out.has(pairKey(d[k], d[k + 1]))) continue;
         for (let p = a; p < b;) {
           let q = p + 1;
-          while (q < b && [...Array(q - p)].every((_, r) => Math.abs(S[p + r + 1] - S[p] - ((S[q + 1] - S[p]) * (s[p + r + 1] - s[p])) / (s[q + 1] - s[p])) < 0.003)) q++;
+          const near = () => { for (let r = p + 1; r <= q; r++) if (!(Math.abs(S[r] - S[p] - ((S[q + 1] - S[p]) * (s[r] - s[p])) / (s[q + 1] - s[p])) < 0.003)) return false; return true; };
+          while (q < b && near()) q++;
           if (q < b) v.push([(s[q] - s[a]) / (s[b] - s[a]), S[q]]);
           p = q;
         }
-        if (v.length) { out.set(`${d[k]},${d[k + 1]}`, v); out.set(`${d[k + 1]},${d[k]}`, v.map(([t, y]) => [1 - t, y]).reverse()); }
+        if (v.length) { out.set(pairKey(d[k], d[k + 1]), v); out.set(pairKey(d[k + 1], d[k]), v.map(([t, y]) => [1 - t, y]).reverse()); }
       }
     }
     return out;
@@ -2965,8 +3109,8 @@ export class RoadNetwork {
    */
   footZones(roads) {
     const groundKeys = new Set();
-    for (const R of roads) if (!R.bridge && !R.st.minor) for (const p of R.pts) groundKeys.add(key(p));
-    for (const [k, m] of this.alias) if (groundKeys.has(m)) groundKeys.add(k); // a ramp landing beside a ground road
+    for (const R of roads) if (!R.bridge && !R.st.minor) for (const p of R.pts) groundKeys.add(keyOf(p));
+    for (const [k, m] of this._alias) if (groundKeys.has(m)) groundKeys.add(k); // a ramp landing beside a ground road
     const streets = new SegmentHash(32);
     for (const G of roads) {
       if (G.bridge || G.st.minor) continue;
@@ -2974,11 +3118,13 @@ export class RoadNetwork {
     }
     this.footStreets = streets;
     this.footZoneCount = 0;
+    const gores = new Map(); // way -> the ground ramps' gores on its line (footZone: asked once a deck end, not over every road)
+    for (const G of this.roads) for (const g of (!G.bridge && G.gores) || []) for (const R of new Set(g.chain.segs.map((q) => q.R))) { const l = gores.get(R); if (l) l.push(g); else gores.set(R, [g]); }
     for (const R of roads) {
       if (!R.bridge) continue;
       const g = R.r.g || [0, 0], L = R.pp0.L;
-      R.gend = [!!(g[0] || groundKeys.has(key(R.pts[0]))), !!(g[1] || groundKeys.has(key(R.pts[R.pts.length - 1])))];
-      R.zone = [R.gend[0] ? this.footZone(R, streets, 0) : 0, R.gend[1] ? this.footZone(R, streets, 1) : 0];
+      R.gend = [!!(g[0] || groundKeys.has(keyOf(R.pts[0]))), !!(g[1] || groundKeys.has(keyOf(R.pts[R.pts.length - 1])))];
+      R.zone = [R.gend[0] ? this.footZone(R, streets, 0, gores.get(R)) : 0, R.gend[1] ? this.footZone(R, streets, 1, gores.get(R)) : 0];
       // zone outlines for the raster (one quad per segment of the zone's part of the centre line)
       R.zonePolys = [];
       const spans = [];
@@ -2995,9 +3141,9 @@ export class RoadNetwork {
     }
   }
 
-  footZone(R, streets, end) {
+  footZone(R, streets, end, gores) {
     const pts = R.pts, pp = R.pp0, L = pp.L, nm = R.r.n || '', street = !/^(motorway|trunk)/.test(R.st.cls) && !R.st.link, main = this.cut && R.st.cls === 'motorway';
-    const fp = end ? pts[pts.length - 1] : pts[0], fk = key(fp);
+    const fp = end ? pts[pts.length - 1] : pts[0], fk = keyOf(fp);
     const d = end ? pp.d[pp.d.length - 1] : pp.d[0];
     let last = -1;
     for (let u = 0; u <= Math.min(L, FOOT_MAX) + 1e-9; u += FOOT_STEP) {
@@ -3011,9 +3157,9 @@ export class RoadNetwork {
         // a street never lands on a freeway; with cuttings (standard 2.1c) a freeway's own bridge rides its deck over the
         // street, raised with the freeway around it: a main line's bridge tag starting just short of a street it crosses
         // (Atlanta's viaduct over Auburn Avenue, 15 m in) is no foot on that street (it lay on the ground, the street through it)
-        if ((nm && (G.r.n || '') === nm) || (G.st.cls === 'motorway' && street) || (main && !/^motorway/.test(G.st.cls) && !G.pts.some((p) => key(p) === fk))) return;
+        if ((nm && (G.r.n || '') === nm) || (G.st.cls === 'motorway' && street) || (main && !/^motorway/.test(G.st.cls) && !G.pts.some((p) => keyOf(p) === fk))) return;
         if (gap > FOOT_GAP && G.st.base !== 'service') return;
-        if (key([sg.ax, sg.az]) === fk || key([sg.bx, sg.bz]) === fk) {
+        if (keyOf([sg.ax, sg.az]) === fk || keyOf([sg.bx, sg.bz]) === fk) {
           const l = Math.hypot(sg.bx - sg.ax, sg.bz - sg.az) || 1;
           if (Math.abs(((sg.bx - sg.ax) * d[0] + (sg.bz - sg.az) * d[1]) / l) > 0.7) return;
         }
@@ -3024,8 +3170,7 @@ export class RoadNetwork {
     // a ground ramp's exit or entrance whose gore lies on this deck near its foot (a main road climbing from the node a ramp leaves):
     // the deck stays on the ground to the gore's nose, so the exit lane and the gore are on the ground with the ramp
     // (it climbed from the node with them on it and hung over the ramp's lane)
-    if (!R.st.link) for (const G of this.roads) for (const g of (!G.bridge && G.gores) || []) {
-      if (!g.chain.segs.some((q) => q.R === R)) continue;
+    if (!R.st.link) for (const g of gores || []) {
       const [x, z] = g.chain.at(g.pts[g.pts.length - 1].c); // the nose's point on the main road's line
       let best = Infinity, sn = 0;
       for (let i = 0; i + 1 < pts.length; i++) {

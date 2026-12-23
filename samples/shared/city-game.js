@@ -92,7 +92,7 @@
 // placeCar, hideCar, setCar, input, rig, hud, sound, audio, sfx, loose, shell, harness, dress, Q, S, desk, lookName,
 // params, flag, held, street).
 import { Vector3 } from 'three';
-import { Engine, createBenchHarness, readBenchParams, resolveQuality, defineTier, loadJobsSettled, clearGarbage } from '@vibe/engine/core';
+import { Engine, createBenchHarness, readBenchParams, resolveQuality, defineTier, loadJob, lateJob, loadJobsSettled, clearGarbage } from '@vibe/engine/core';
 import { DEFAULT_SUN, PostFX, TextureSets, TextureCompress, compressTextures } from '@vibe/engine/render';
 import { VehicleInput, VEHICLE_ACTIONS, PAD_BUTTONS as B } from '@vibe/engine/input';
 import { ChaseRig } from '@vibe/engine/camera';
@@ -733,25 +733,38 @@ async function boot(game, tag) {
   if (D && D.memTrim) D.memTrim.sweep();
   if (bp.enabled) engine.start = () => engine;
   const wallStates = world.walls?.near ? [() => world.walls.warmCaster()] : [];
-  // the other side of the day, warmed up first (by day the night's lamps, lights and the programs they make; by night the
-  // day's): an hour crossing dusk or dawn in play then compiles nothing. A warm-up of its own: the engine's warm-up states
-  // compile a material as it is after them, and the hour changes defines and the light set (not on a bench page)
-  if (!bp.enabled) {
-    const h = atmo.hours;
-    setHour(atmo.darkness > 0.3 ? 'noon' : 'night');
-    // Both batches use the same context. Let the GPU keep working while the CPU switches
-    // back to the chosen hour. The fence in shell.ready covers both sets of draws.
-    await engine.warmUp({ waitForGPU: false, states: wallStates });
-    if (clock.running) atmo.horizonTable();
-    setHour(h);
-  }
   // warm-up states: motion blur on; the sun's lens flare on screen (its programs draw only when the sun is in view:
   // Atlanta linked three of them 32 s into a drive); the look's own (dress `warm`)
   const states = [...wallStates, ...((D && D.warm) || [])];
   if (blur) states.push(() => { blurOn(true); return () => blurOn(false); });
   if (atmo.flare) states.push(() => { const f = atmo.flare, p = f.position.clone(), v = f.visible; f.position.copy(camera.position).addScaledVector(camera.getWorldDirection(new Vector3()), 1000); f.visible = true; f.updateMatrixWorld(); return () => { f.position.copy(p); f.visible = v; f.updateMatrixWorld(); }; });
-  // a big city's load garbage collected under the loading bar (core/clearGarbage.js), where there is the memory for it
-  const last = city.clearLoad && game.desk && !bp.enabled && (navigator.deviceMemory ?? 8) >= 8 ? () => clearGarbage().then((r) => { game.cleared = r; }) : undefined;
+  // the other side of the day, warmed up first (by day the night's lamps, lights and the programs they make; by night the
+  // day's): an hour crossing dusk or dawn in play then compiles nothing. A warm-up of its own: the engine's warm-up states
+  // compile a material as it is after them, and the hour changes defines and the light set (not on a bench page)
+  if (!bp.enabled) {
+    const h = atmo.hours, horizon = atmo.horizon; // (its colour given to both changes: a read back would wait for all the GPU has queued)
+    const table = clock.running ? atmo.horizonTable(undefined, { later: true }) : null;
+    table?.catch(() => {}); // (loadJob, below, says it if it fails)
+    await loadJobsSettled();
+    // this hour's programs sent off first, so that the driver links both sides at once, beside the load's last work here
+    engine.linkAhead({ states });
+    setHour(atmo.darkness > 0.3 ? 'noon' : 'night', { horizon });
+    // Both batches use the same context. Let the GPU keep working while the CPU switches
+    // back to the chosen hour. The fence in shell.ready covers both sets of draws.
+    await engine.warmUp({ waitForGPU: false, states: wallStates });
+    if (table) loadJob(table);
+    setHour(h, { horizon });
+  }
+  // a big city's load garbage collected under the loading bar (core/clearGarbage.js), where there is the memory for it:
+  // once everything is uploaded, while the GPU works off the warm frames (the spare jobs still to run, core/LoadJobs.js,
+  // hand back what they are done with themselves)
+  let last;
+  if (city.clearLoad && game.desk && !bp.enabled && (navigator.deviceMemory ?? 8) >= 8) {
+    let cleared = null;
+    const clear = () => { cleared ||= clearGarbage().then((r) => { game.cleared = r; }); };
+    lateJob(clear);
+    last = () => { clear(); return cleared; };
+  }
   await shell.ready({ ...(states.length && { states }), last });
   if (bp.enabled) { delete engine.start; harness.freeze(); }
   const warm = shell.warm || {};

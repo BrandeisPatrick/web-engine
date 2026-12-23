@@ -6,6 +6,7 @@
 // verges, the trees' bark, the facades and the building kit).
 //
 //   const micro = createMicroDetail(renderer);   // { texture, uniforms: { uMicro, uMicroF, uMicroT } }, one per renderer
+//   (prepareMicroDetail(renderer), early in a load: a promise; the texels read back without a wait for the GPU, there for it)
 //   applyPatches(material, [microDetail(micro, { layer: 'grain' })]);   // any standard material
 //   GLSL in a shader of its own (GLSL_MICRO; the uniforms in its uniforms):
 //     vec3 qx = dFdx(-vViewPosition), qy = dFdy(-vViewPosition); vec2 dx = dFdx(uv), dy = dFdy(uv); // uv in metres
@@ -23,14 +24,14 @@
 // branch; inside it one filtered read, the mip level from the same footprint. A glossy pixel keeps less of the relief
 // (microGloss: a wet street's water film, a polish fill it).
 import * as THREE from 'three';
-import { synthMicro, disposeSynth } from './MaterialSynth.js';
+import { synthMicro, synthMicroLater, disposeSynth } from './MaterialSynth.js';
 import { makeDataArrayTexture } from './TextureSets.js';
 
 /** Layer indices of the micro array. */
 export const MICRO = Object.freeze({ grain: 0, grass: 1, bark: 2, wood: 3 });
 /** Metres each layer's texture spans (bark: along a trunk; across, a fifth of its girth). */
 export const MICRO_TILES = Object.freeze([0.5, 0.5, 0.5, 0.5]);
-const KINDS = ['grain', 'blades', 'bark', 'wood'];
+const LAYERS = ['grain', 'blades', 'bark', 'wood'].map((kind, i) => ({ kind, size: MICRO_TILES[i] }));
 
 /** The fade's defaults (uMicroF.xy): full detail up to 4 mm a pixel, none from 9 mm (on a wall facing a 1440 px tall
  *  view with a 62 degree lens, 5 and 11 m away; on the ground ahead of a driver, a few metres), so the layers' coarsest
@@ -86,15 +87,33 @@ const made = new WeakMap();
  * @param {{ size?: number, fade?: number[] }} [o]  size: texels a layer's edge (512); fade: uMicroF.xy
  */
 export function createMicroDetail(renderer, { size = 512, fade = MICRO_FADE } = {}) {
-  let m = made.get(renderer);
+  const m = made.get(renderer);
   if (m) return m;
-  const t0 = performance.now(), data = synthMicro(renderer, size, KINDS.map((kind, i) => ({ kind, size: MICRO_TILES[i] })));
+  const t0 = performance.now(), data = synthMicro(renderer, size, LAYERS);
   disposeSynth(renderer);
-  const texture = makeDataArrayTexture(data, size, KINDS.length, false, renderer, { own: true }); // mipmapped, repeating
+  return keep(renderer, data, size, fade, t0);
+}
+
+/**
+ * createMicroDetail begun early in a load and not waited for by the main thread: drawn now, read back once the GPU is
+ * done; createMicroDetail(renderer) then has it.
+ * @param {THREE.WebGLRenderer} renderer
+ * @param {{ size?: number, fade?: number[] }} [o]
+ */
+export async function prepareMicroDetail(renderer, { size = 512, fade = MICRO_FADE } = {}) {
+  if (made.has(renderer)) return made.get(renderer);
+  const t0 = performance.now(), texels = synthMicroLater(renderer, size, LAYERS);
+  disposeSynth(renderer);
+  const data = await texels;
+  return made.get(renderer) || keep(renderer, data, size, fade, t0);
+}
+
+function keep(renderer, data, size, fade, t0) {
+  const texture = makeDataArrayTexture(data, size, LAYERS.length, false, renderer, { own: true }); // mipmapped, repeating
   texture.name = 'microDetail';
-  m = { texture, uniforms: { uMicro: { value: texture }, uMicroF: { value: new THREE.Vector4(fade[0], fade[1], 1, 0) }, uMicroT: { value: new THREE.Vector4(...MICRO_TILES) } } };
+  const m = { texture, uniforms: { uMicro: { value: texture }, uMicroF: { value: new THREE.Vector4(fade[0], fade[1], 1, 0) }, uMicroT: { value: new THREE.Vector4(...MICRO_TILES) } } };
   made.set(renderer, m);
-  console.info(`[MicroDetail] ${KINDS.length} layers of ${size} px drawn in ${Math.round(performance.now() - t0)} ms`);
+  console.info(`[MicroDetail] ${LAYERS.length} layers of ${size} px ready after ${Math.round(performance.now() - t0)} ms`);
   return m;
 }
 

@@ -107,7 +107,7 @@ const _impostorBounds = new THREE.Box3();
 function byCell(P, n, cell, arrays) {
   const cells = new Map(), of = new Uint32Array(n), at = [];
   for (let i = 0; i < n; i++) {
-    const k = Math.floor(P[i * 4] / cell) + ',' + Math.floor(P[i * 4 + 2] / cell);
+    const k = Math.floor(P[i * 4] / cell) * 4194304 + Math.floor(P[i * 4 + 2] / cell); // (a cell's number: cells are tens of metres)
     let c = cells.get(k);
     if (c === undefined) { cells.set(k, c = at.length); at.push(0); }
     at[of[i] = c]++;
@@ -387,7 +387,7 @@ export function buildTreeMeshes(placements, { groundAt = () => 0, colliders = nu
     // ground: lowest of 5 samples around the trunk (trunks are buried 0.6 m, so this never floats)
     const rr = Math.max(0.4, mdl.trunkR * sxz * 1.4);
     let y0 = groundAt(x, z);
-    for (const [ox, oz] of [[rr, 0], [-rr, 0], [0, rr], [0, -rr]]) { const g = groundAt(x + ox, z + oz); if (Number.isFinite(g) && g < y0) y0 = g; }
+    for (let k = 0; k < 4; k++) { const g = groundAt(k > 1 ? x : k ? x - rr : x + rr, k < 2 ? z : k > 2 ? z - rr : z + rr); if (Number.isFinite(g) && g < y0) y0 = g; }
     if (!Number.isFinite(y0)) y0 = 0;
     const yaw = hue * Math.PI * 14 + r3 * 6.28;
     const tilt = sp === 'palm' ? 0.07 : 0.025;
@@ -417,7 +417,7 @@ export function buildTreeMeshes(placements, { groundAt = () => 0, colliders = nu
   };
   for (const i of parkTrees) {
     const p = placements[i], x = IP[i * 4], z = IP[i * 4 + 2], yRef = IP[i * 4 + 1];
-    const interior = parkGrid.count(x, z, 16, 3) >= 2;
+    const interior = parkGrid.count(x, z, 16, 2) >= 2;
     const pk = p.ctx && p.ctx.park, wild = undergrowth && pk === 'wood'; // undergrowth: a freeway verge's woods in shrub masses and tall grass
     const pShrub = wild ? 0.95 : pk === 'garden' ? 0.7 : 0.45;
     if (rnd() < pShrub && SH.length < MAX_SHRUBS * 5) {

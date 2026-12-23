@@ -14,7 +14,7 @@
 const ROW = 8, CELL = 16, PAST = 12; // PAST: m the line goes on straight past its ends (a floor piece there is cut whole)
 
 export class MedianFloor {
-  constructor() { this.F = new Float32Array(0); this.cells = new Map(); this.n = 0; }
+  constructor() { this.F = new Float32Array(0); this.cells = new Map(); this.n = 0; this.k = NaN; this.l = undefined; } // (k, l: the cell asked last and its segments: most points have none near, and come in rows)
 
   /** A stretch of line: `rows` in order along it; reach: m it goes on straight past its ends, letting go. @param {number[][]} rows */
   add(rows, reach = PAST) {
@@ -23,7 +23,7 @@ export class MedianFloor {
     const past = (p, q) => { const l = Math.hypot(p[0] - q[0], p[1] - q[1]) || 1, r = p.slice(); r[0] += ((p[0] - q[0]) / l) * reach; r[1] += ((p[1] - q[1]) / l) * reach; r[7] = 0; return r; };
     const all = [past(a, b), ...rows, past(y, z)], F = new Float32Array(this.F.length + ROW * all.length), n0 = this.F.length / ROW;
     F.set(this.F); all.forEach((r, i) => F.set(r, ROW * (n0 + i)));
-    this.F = F; this.n += rows.length;
+    this.F = F; this.n += rows.length; this.k = NaN;
     for (let i = 0; i + 1 < all.length; i++) { // segment i in every cell its floor reaches
       const p = all[i], q = all[i + 1], w = Math.max(p[6] + 1.5, q[6] + 1.5, 8), id = n0 + i;
       const x0 = Math.floor((Math.min(p[0], q[0]) - w) / CELL), x1 = Math.floor((Math.max(p[0], q[0]) + w) / CELL), z0 = Math.floor((Math.min(p[1], q[1]) - w) / CELL), z1 = Math.floor((Math.max(p[1], q[1]) + w) / CELL);
@@ -33,14 +33,19 @@ export class MedianFloor {
 
   /** The nearest segment at (x, z): [m off the line (+ where n points), segment, share along it], or null. */
   _near(x, z) {
-    const l = this.cells.get(Math.floor(x / CELL) * 65536 + Math.floor(z / CELL)); if (!l) return null;
-    const F = this.F; let best = null, bd = Infinity;
+    const k = Math.floor(x / CELL) * 65536 + Math.floor(z / CELL); if (k !== this.k) { this.k = k; this.l = this.cells.get(k); }
+    const l = this.l; if (!l) return null;
+    const F = this.F; let best = -1, bd = Infinity, b2 = Infinity, bx = 0, bz = 0, bt = 0, bu = 0;
     for (const id of l) {
       const a = ROW * id, b = a + ROW, dx = F[b] - F[a], dz = F[b + 1] - F[a + 1], L = dx * dx + dz * dz || 1, u = ((x - F[a]) * dx + (z - F[a + 1]) * dz) / L, t = Math.min(1, Math.max(0, u));
-      const px = x - F[a] - dx * t, pz = z - F[a + 1] - dz * t, d = Math.hypot(px, pz);
-      if (d < bd - 1e-9) { bd = d; best = [px * (F[a + 2] + (F[b + 2] - F[a + 2]) * t) + pz * (F[a + 3] + (F[b + 3] - F[a + 3]) * t), a, t, u < -1e-6 || u > 1 + 1e-6]; }
+      const px = x - F[a] - dx * t, pz = z - F[a + 1] - dz * t;
+      if (px * px + pz * pz > b2) continue; // (further than the best by more than the rounding)
+      const d = Math.hypot(px, pz);
+      if (d < bd - 1e-9) { bd = d; b2 = d * d * (1 + 1e-9); best = a; bx = px; bz = pz; bt = t; bu = u; }
     }
-    return best;
+    if (best < 0) return null;
+    const a = best, b = a + ROW, t = bt;
+    return [bx * (F[a + 2] + (F[b + 2] - F[a + 2]) * t) + bz * (F[a + 3] + (F[b + 3] - F[a + 3]) * t), a, t, bu < -1e-6 || bu > 1 + 1e-6];
   }
   /** m from the line to (x, z), + where its n points; NaN where no line is near. */
   side(x, z) { const q = this._near(x, z); return q ? q[0] : NaN; }

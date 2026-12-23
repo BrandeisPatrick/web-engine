@@ -129,8 +129,11 @@ engine.start();
   (Miami's building tiles) registers its promise with `loadJob(promise)` and lets the load go on; `warmUp` waits for
   `loadJobsSettled()` before it compiles, so the work overlaps the rest of the load and still lands under the loading
   screen. A job that rejects is logged and dropped. `lateJob(fn)`: work of the main thread's own that play needs done
-  and the first frame does not (the traffic's detail cars): run while the GPU works off the warm frames, which `warmUp`
-  waits for anyway. `core/WorkerPool.js` is the queue in front of a few workers that `MapWorld`, the photo sets and the
+  and the first frame does not (the traffic's detail cars): run while the driver links the precompile's programs and while
+  the GPU works off the warm frames, both of which `warmUp` waits for anyway; one that returns `true` is called again, so
+  a long one goes in steps between looks at what is awaited. `spareJob(fn)`: the same in steps of a few ms for work the
+  game can start without (packing the far colliders and raster pages): what is left of it goes on a few ms a frame
+  behind the start card. `core/WorkerPool.js` is the queue in front of a few workers that `MapWorld`, the photo sets and the
   texture compressor share; every job of theirs has its in-thread path, the same code. `await nextTask()` pauses a long
   job for whatever waits, without `setTimeout`'s 4 ms.
 - `await clearGarbage()` (`core/clearGarbage.js`): a big load's garbage collected behind the loading screen. V8 clears it
@@ -1527,11 +1530,13 @@ lamps, the moon's near shadow schedule (`shadows.nearEvery`) and the shadow cach
 tier without clustered lamps by day (Atlanta, Chicago) makes the cluster anyway and switches its lamps with the hour
 (`game.lampSwitch`, `world.setLightMode`: the pool by day with the headlights' one spot light, the cluster after dark
 with the headlights a cluster spot). The other side of the day (night by day, day by night) is drawn under the loading
-bar by a warm-up of its own (its defines and lights are not an `engine.warmUp` state's), so crossing dusk or dawn
+bar by a warm-up of its own (its defines and lights are not an `engine.warmUp` state's; `engine.linkAhead({ states })`
+before it sends the start hour's programs to the driver, so both sides link at once), so crossing dusk or dawn
 compiles nothing (`test/browser/played-frame.mjs` counts it). The clock moves the sky, sun and fog every 1/120 h
 (`Atmosphere.setTime(h, { async: true })`, 0.1 to 0.3 ms: the horizon colour from `atmo.horizonTable()`, every quarter
-hour read back once under the loading bar or when the clock is switched on; any read back in play waits for every
-frame queued before it, 15 to 25 ms and 300 ms with vsync off, even behind a fence) and makes the environment map
+hour read back once under the loading bar, there with `{ later: true }`, a promise that waits for no GPU work
+(`render/readLater.js`), or when the clock is switched on; a plain read back in play waits for every frame queued
+before it, 15 to 25 ms and 300 ms with vsync off, even behind a fence) and makes the environment map
 again every 8th step (about 4 ms; PMREM's background program is kept in use, so it links nothing). New York's
 night (the sun 12 to 20 degrees down and lower) adds a few stars and takes the sky's share of its facade light to 0.3,
 in play too (`followHour`, `samples/nyc-night/dress.js`); its `duskLooks` carries the night keyframes from -20

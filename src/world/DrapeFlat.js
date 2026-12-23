@@ -39,6 +39,44 @@ function convexPieces(outer, holes) {
   return faces.filter(Boolean).map((f) => f.map((v) => all[v]));
 }
 
+const SMALL = 64, PREV = new Uint8Array(SMALL), NEXT = new Uint8Array(SMALL), EARS = new Uint8Array(3 * SMALL);
+/**
+ * A small ring's triangles as THREE.ShapeUtils.triangulateShape cuts them (earcut 3's first pass, the same tests in the
+ * same order), without its objects: how many, their corners in EARS; -1 where that pass alone does not finish (or the
+ * ring is large, or ends on its first point): ask it.
+ */
+export function earsOf(r) {
+  const n = r.length; if (n < 3 || n > SMALL || (r[0][0] === r[n - 1][0] && r[0][1] === r[n - 1][1])) return -1;
+  let sum = 0; for (let i = 0, j = n - 1; i < n; j = i++) sum += (r[j][0] - r[i][0]) * (r[i][1] + r[j][1]);
+  const on = sum > 0 ? 1 : n - 1; // (round the ring as it is, or the other way)
+  for (let i = 0; i < n; i++) { NEXT[i] = (i + on) % n; PREV[i] = (i + n - on) % n; }
+  let ear = sum > 0 ? n - 1 : 0, stop = ear, m = 0;
+  while (PREV[ear] !== NEXT[ear]) {
+    const p = PREV[ear], q = NEXT[ear];
+    if (isEar(r, p, ear, q)) { EARS[m++] = p; EARS[m++] = ear; EARS[m++] = q; NEXT[p] = q; PREV[q] = p; ear = stop = NEXT[q]; continue; }
+    ear = q; if (ear === stop) return -1;
+  }
+  return m / 3;
+}
+/** earcut's isEar. */
+function isEar(r, a, b, c) {
+  const ax = r[a][0], ay = r[a][1], bx = r[b][0], by = r[b][1], cx = r[c][0], cy = r[c][1];
+  if ((by - ay) * (cx - bx) - (bx - ax) * (cy - by) >= 0) return false;
+  const x0 = Math.min(ax, bx, cx), y0 = Math.min(ay, by, cy), x1 = Math.max(ax, bx, cx), y1 = Math.max(ay, by, cy);
+  for (let p = NEXT[c]; p !== a; p = NEXT[p]) {
+    const x = r[p][0], y = r[p][1];
+    if (!(x >= x0 && x <= x1 && y >= y0 && y <= y1) || (ax === x && ay === y)) continue;
+    if (!((cx - x) * (ay - y) >= (ax - x) * (cy - y) && (ax - x) * (by - y) >= (bx - x) * (ay - y) && (bx - x) * (cy - y) >= (cx - x) * (by - y))) continue;
+    const u = r[PREV[p]], v = r[NEXT[p]];
+    if ((y - u[1]) * (v[0] - x) - (x - u[0]) * (v[1] - y) >= 0) return false;
+  }
+  return true;
+}
+
+// The ground at the corners met last, by their exact place: x, z, height, normal. The blocks round a lattice point and the
+// pieces on both sides of a cut meet in the same corners.
+const MET = 1024, met = new Float64Array(6 * MET);
+
 /** Whether the lattice's points of a block of m x m cells at (i, k) lie within tol of their best plane. */
 function isPlane(at, i, k, m, tol) {
   const n = m + 1, c = m / 2; let sum = 0, su = 0, sv = 0, uu = 0;
@@ -80,7 +118,13 @@ export function drapeFlat(surface, outer, holes, yOff, sink, tol = 0.015) {
   for (let k = k0 - (k0 % BLOCK); k <= k1; k += BLOCK) for (let i = i0 - (i0 % BLOCK); i <= i1; i += BLOCK) split(i, k, BLOCK);
 
   const P = [], nrm = [0, 1, 0]; let tris = 0;
-  const vert = (x, z) => { surface.normalAt(x, z, nrm); const v = sink.vert(x, sampleLevel(l, x, z) + yOff, z, nrm); P[v] = [x, z]; return v; };
+  met.fill(NaN);
+  const vert = (x, z) => {
+    const q = 6 * ((Math.imul((x * 64) | 0, 0x9e3779b1) ^ Math.imul((z * 64) | 0, 0x85ebca6b)) >>> 22);
+    if (met[q] === x && met[q + 1] === z) { nrm[0] = met[q + 3]; nrm[1] = met[q + 4]; nrm[2] = met[q + 5]; }
+    else { surface.normalAt(x, z, nrm); met[q] = x; met[q + 1] = z; met[q + 2] = sampleLevel(l, x, z); met[q + 3] = nrm[0]; met[q + 4] = nrm[1]; met[q + 5] = nrm[2]; }
+    const v = sink.vert(x, met[q + 2] + yOff, z, nrm); P[v] = [x, z]; return v;
+  };
   const tri = (a, b, d) => {
     const A = P[a], B = P[b], D = P[d], up = (B[1] - A[1]) * (D[0] - A[0]) - (B[0] - A[0]) * (D[1] - A[1]);
     if (Math.abs(up) < 1e-9) return;
@@ -106,13 +150,18 @@ export function drapeFlat(surface, outer, holes, yOff, sink, tol = 0.015) {
   const fill = (ring) => {
     const ids = ring.map((p) => vert(p[0], p[1]));
     if (ids.length === 3) { tri(ids[0], ids[1], ids[2]); return; }
+    const n = earsOf(ring);
+    if (n >= 0) { for (let q = 0; q < 3 * n; q += 3) tri(ids[EARS[q]], ids[EARS[q + 1]], ids[EARS[q + 2]]); return; }
     for (const f of THREE.ShapeUtils.triangulateShape(ring.map((p) => new THREE.Vector2(p[0], p[1])), [])) tri(ids[f[0]], ids[f[1]], ids[f[2]]);
   };
+  const box = new Float64Array(4 * pieces.length); // each piece's, a hair larger: what misses a block is not cut by it
+  pieces.forEach((p, q) => { const xs = p.map((v) => v[0]), zs = p.map((v) => v[1]); box[4 * q] = Math.min(...xs) - NEAR; box[4 * q + 1] = Math.min(...zs) - NEAR; box[4 * q + 2] = Math.max(...xs) + NEAR; box[4 * q + 3] = Math.max(...zs) + NEAR; });
   for (const [i, k, m, plane] of blocks) {
     const X0 = l.x0 + i * c, Z0 = l.z0 + k * c, X1 = X0 + m * c, Z1 = Z0 + m * c;
     const parts = plane ? [[[X0, Z0], [X1, Z0], [X1, Z1], [X0, Z1]]] : [[[X0, Z0], [X1, Z0], [X1, Z1]], [[X0, Z0], [X1, Z1], [X0, Z1]]]; // (the lattice's diagonal)
-    for (const T of parts) for (const piece of pieces) {
-      const ring = clipConvex(piece, T);
+    for (const T of parts) for (let q = 0; q < pieces.length; q++) {
+      if (box[4 * q] > X1 || box[4 * q + 2] < X0 || box[4 * q + 1] > Z1 || box[4 * q + 3] < Z0) continue;
+      const ring = clipConvex(pieces[q], T);
       if (Math.abs(areaOf(ring)) >= 1e-4) fill(cornered(ring, i, k, m));
     }
   }

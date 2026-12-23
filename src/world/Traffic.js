@@ -279,11 +279,12 @@ export class Traffic {
     const sim = this._sim = new TrafficSim({
       roads: TrafficSim.roadsFrom(this.net),
       signals: buildSignalInfos({ props: this.props }),
-      groundAt: W && W.getGroundHeight ? (x, z, y) => W.getGroundHeight(x, z, y) : null,
+      groundAt: W && W.groundAlong ? W.groundAlong() : W && W.getGroundHeight ? (x, z, y) => W.getGroundHeight(x, z, y) : null,
       spawn,
       seed: this.seed, count: this.target, density: this.density, mix: this.mix, ...(this.area || {}),
     });
     if (!sim.build()) { this._sim = null; return null; }
+    sim.groundAt = null; // (read by its bake only: a run's squares and hashes behind it)
     this.count = sim.count;
     this.stats = sim.stats;
     const N = sim.vehicles.length;
@@ -603,9 +604,10 @@ export class Traffic {
     const H = this.hd, pre = this._pre = new Map(), want = [];
     TYPES.forEach((T, ti) => { if (this._ringOk[ti]) want.push([T.name, 'hd', this._cap[ti][0]], [T.name, 'mid', this._cap[ti][1]]); });
     if (this._pk) for (const nm of new Set(this._pk.names)) if (VEHICLE_HD_TYPES.includes(nm)) want.push([nm, 'hd', H.count], [nm, 'mid', H.midCount]);
-    lateJob(() => {
-      for (const [nm, lod, cap] of want) if (cap && !pre.has(`${nm}:${lod}`)) pre.set(`${nm}:${lod}`, makeVehicleGeometry(nm, { lod }));
+    lateJob(() => { // (a shape a step)
+      while (want.length) { const [nm, lod, cap] = want.shift(), k = `${nm}:${lod}`; if (cap && !pre.has(k)) { pre.set(k, makeVehicleGeometry(nm, { lod })); return true; } }
       if (H.releaseCpu) this._sendGeometry(pre.values());
+      return false;
     });
     const ti = this._ringOk.findIndex(Boolean), name = ti < 0 ? null : TYPES[ti].name;
     if (!name) return;

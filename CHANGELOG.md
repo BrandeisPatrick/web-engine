@@ -1,6 +1,15 @@
 # Changelog
 
 ## Unreleased
+- Atlanta's first load on the desktop tier takes 23.6 s instead of 32.9 (Apple M2, production build, a fresh Chrome
+  profile, means of three), with the same city: every vertex, instance and collider is bit for bit what it was. The road,
+  terrain, bridge and street furniture passes look things up by number instead of by text, keep what they read twice and
+  make fewer short-lived arrays; the sky's horizon table and the made textures are read back without waiting for the GPU
+  (`render/readLater.js`); the shader programs of both sides of the day go to the driver at once
+  (`engine.linkAhead({ states })`), 16 fewer than before (shadow programs that never drew).
+- `spareJob(fn)` (core): work in steps of a few ms that a game can start without, done while the load waits for the GPU
+  and then behind the start card (packing the colliders and raster pages far from the start). A frame that did some of it
+  does not count for the adaptive resolution.
 - Atlanta stands on its real hills: ground heights from USGS elevation data under the whole metro map (`terrain.bin.gz`,
   `tools/atlanta-metro/terrain.mjs`), streets, bridges, houses and trees on them. `?noterrain` shows the city flat.
 - Atlanta's freeways have more on them: shoulders with rumble strips, planted medians and beds behind their own barriers,
@@ -22,7 +31,7 @@
   over from the sun, which lit trees in a tower's shade at once, and its shadows and the haze's shafts fade
   (`Atmosphere` `twilightKey: { soft }`, off by default).
 - `?phone` on an Atlanta link loads on a computer what an Android phone loads (`npm run perf -- atlanta-drive-mobile --query=phone`).
-- The larger Atlanta loads in 24 s on the desktop tier (Apple M4; the smaller map before it: 18.5 s), two thirds of what it
+- The larger Atlanta loaded in 24 s on the desktop tier (Apple M4, before the first item above; the smaller map: 18.5 s), two thirds of what it
   first took: repeated height, cutting and nearest-road reads are kept or ruled out early, and what needs no scene is made in workers (`core/WorkerPool.js`,
   `world/load.worker.js`: procedural texels, the verge's bare ground, the road tiles at the start, the split into tiles;
   photo layers and texture blocks in their own). `lateJob` (core): work done while the GPU finishes the warm frames.
