@@ -458,7 +458,7 @@ export class MapWorld {
       if (M.installLightVolumeChunks()) this.lightVolume = new M.LightVolume({ ...o.lightVolume, offset: this.offset });
     }
     // the freeway kit (Roadside.js): its roads get no engine lamp poles, its own lights join the lamp pool
-    const RS = o.roadside && o.roadside.kit ? new Roadside({ exits: !!o.verge, ...o.roadside, reach: o.reach || 1, net: this.net, raster: this.raster, raised: this.raised, walls: this.walls, beds: this.beds, exitSigns: exitSigns(data, this.offset) }) : null;
+    const RS = o.roadside && o.roadside.kit ? new Roadside({ exits: !!o.verge, ...o.roadside, reach: o.reach || 1, net: this.net, raster: this.raster, raised: this.raised, walls: this.walls, beds: this.beds, exitSigns: exitSigns(data, this.offset), buildings: data.buildings }) : null;
     this.props = new Props({
       net: this.net, raster: this.raster, colliders: this.colliders, data, isLand: (x, z) => this.isLand(x, z), groundAt: (x, z) => this._groundAt(x, z),
       reserve: PO.reserve && ((x, z, r) => PO.reserve(x + this.offset.x, z + this.offset.z, r)),
@@ -470,7 +470,7 @@ export class MapWorld {
       kit: o.street ? o.street.kit : null, city: o.street ? o.street.city : null, lots: this.lots, bedded: this.beds, plant: this.edges ? [...this.edges.plant, ...((this.verge && this.verge.plant) || [])] : this.verge && this.verge.plant, // (the tree line before the bare ground's: past the cap the last are left out)
     });
     this.group.add(this.props.build());
-    if (RS) { this.roadside = RS; this.group.add(RS.build({ colliders: this.colliders, lampHeads: this.props.lampHeads })); }
+    if (RS) { this.roadside = RS; this.group.add(RS.build({ colliders: this.colliders, lampHeads: this.props.lampHeads, trees: this.props.trunks || (this.props.trees && this.props.trees.placements) })); }
     if (this.edges) this.group.add(this.edges.build(this.colliders));
     this._buildDecals();
     // what stands in and lies on the street surface (RoadPieces.js): covers and inlets with roads.relief, leaves and

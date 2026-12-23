@@ -8,6 +8,8 @@ import fs from 'node:fs';
 import * as THREE from 'three';
 import { MapWorld, parseStreetKit, FURNITURE_TYPES, FURNITURE_META, RBIT } from '@vibe/engine/world';
 import { crossingZones, pieceColliders } from '../src/world/StreetKit.js';
+import { NEIGHBOURHOOD } from '../src/world/standard.js';
+import { samplePolyline } from '../src/world/RoadNetwork.js';
 import { mapCities } from './helpers/cities.mjs';
 
 let failures = 0;
@@ -71,7 +73,7 @@ function edgeBays(city, w) {
 const list = (w) => [...w.props.F.types].map(([t, L]) => [t, L.map((i) => [i.x, i.y, i.z, i.yaw])]);
 const SIGNALS = new Set(['mastPole', 'mastArm', 'pedPole', 'sigHead', 'pedHead']);
 const MOUNTED = new Set(['signBracket', 'signBladeBracket', 'standpipe']);
-const SOLID = new Set(['hydrant', 'bollard', 'cabinetTelecom', 'mailbox', 'cobra', 'cobraRes', 'utilityPole', 'utilityPoleTx', 'mastPole', 'pedPole', 'payStation', 'busStopPole', 'lotLight', 'loadingZonePole', 'bikeDockKiosk', 'dumpster', 'wheeledBin', 'barricade', 'transitShelter', 'medianPlanter', 'palmRing']);
+const SOLID = new Set(['hydrant', 'bollard', 'cabinetTelecom', 'mailbox', 'cobra', 'cobraRes', 'utilityPole', 'utilityPoleTx', 'mastPole', 'pedPole', 'payStation', 'busStopPole', 'lotLight', 'loadingZonePole', 'bikeDockKiosk', 'dumpster', 'wheeledBin', 'barricade', 'transitShelter', 'medianPlanter', 'palmRing', 'curbMailbox']);
 // each city's own pieces (StreetKit.js LOOKS) besides the common ones
 const OWN = { chicago: ['medianPlanter', 'ornateRailing', 'treeGuard'], miami: ['palmRing', 'coralWall', 'pastelBench'] };
 // the furniture's colliders stay off the carriageway (WORLD_STANDARD 1.11): no box on the ground reaches with a corner
@@ -105,29 +107,46 @@ function offRoad(city, w) {
   check(`${city}: no furniture collider reaches 0.25 m onto a carriageway`, n === 0, `${n} ${first}`);
 }
 
-// Spans are appended after the shared pieces. Check the batch after the
-// double-precision builders and their temporary float copies are gone.
+// Every span of wire is one instance of one model (Neighbourhood.js wireSpans): it starts at a pole's foot, turned to the
+// next pole, and ends at that one's.
 function wireBatch(city, P) {
   if (!P.counts.wireSpans) return;
-  const { mesh, lv } = P.furniture, n = P.counts.furniture.wires;
-  const index = mesh.geometry.index, pos = mesh.geometry.attributes.position;
-  let count = 0, valid = n > 0;
-  for (const level of lv.slice(-n)) {
-    const { vertexStart: v, vertexCount, indexStart: j } = mesh.getGeometryRangeAt(level.g[0]);
-    count += vertexCount;
-    for (let k = 0; k < vertexCount; k++) {
-      if (!Number.isFinite(pos.getY(v + k)) || (index && index.getX(j + k) !== v + k)) valid = false;
+  const spans = P.F.types.get('wireSpan') || [], at = new Map(), key = (x, z) => `${Math.floor(x)},${Math.floor(z)}`;
+  for (const t of ['utilityPole', 'utilityPoleTx']) for (const it of P.F.types.get(t) || []) { const k = key(it.x, it.z); (at.get(k) || at.set(k, []).get(k)).push(it); }
+  const pole = (x, y, z) => { for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) if ((at.get(key(x + i, z + j)) || []).some((p) => Math.hypot(p.x - x, p.y - y, p.z - z) < 0.02)) return true; return false; };
+  let loose = 0, longest = 0;
+  for (const it of spans) {
+    const { sz: L, pitch: p } = it.o, h = L * Math.cos(p);
+    longest = Math.max(longest, L);
+    if (!pole(it.x, it.y, it.z) || !pole(it.x - Math.sin(it.yaw) * h, it.y + L * Math.sin(p), it.z - Math.cos(it.yaw) * h)) loose++;
+  }
+  check(city + ': every span of wire hangs from one pole to the next', spans.length === P.counts.wireSpans && P.counts.furniture.wireSpan === spans.length && !loose && longest < 64, `${spans.length} spans, ${loose} loose, the longest ${longest.toFixed(1)} m`);
+}
+
+// A larger street's kerb never stands empty for long (Neighbourhood.js arterialKerbs), and the locating paint lies on roads.
+function kerbs(city, P, net, r) {
+  if (!P.counts.arterialKerbs) return;
+  const have = new Set(), at = (x, z) => `${Math.floor(x / 8)},${Math.floor(z / 8)}`;
+  for (const t of NEIGHBOURHOOD.arterial.counts) for (const it of P.F.types.get(t) || []) have.add(at(it.x, it.z));
+  let runs = 0, long = 0, worst = 0;
+  for (const R of net.list) {
+    const st = R.st; if (R.filler || R.bridge || st.minor || st.link || !/^(primary|secondary|tertiary)$/.test(st.base)) continue;
+    let last = 0; for (let s = 0; s <= R.pp.L; s += 4) {
+      const [x, z, dx, dz] = samplePolyline(R.pts, R.pp, s), o = st.hw + 1.5; let any = false;
+      for (const d of [o, -o]) for (const e of [-1.5, 1.5]) if (have.has(at(x - dz * (d + e), z + dx * (d + e)))) any = true;
+      if (any || s + 4 > R.pp.L) { runs++; worst = Math.max(worst, s - last); if (s - last > 60) long++; last = s; }
     }
   }
-  // Eight straight sections per cable, three faces of two triangles each.
-  const expected = P.counts.wireSpans * FURNITURE_META.utilityPole.wires.length * 8 * 3 * 6;
-  check(city + ': utility wire positions and indices survive batching', valid && count === expected && !P.wireChunks.size, count + ' vertices');
+  check(`${city}: along the larger streets hardly a stretch over 60 m has neither kerb dressed`, long <= runs * 0.01, `${long} of ${runs}, the longest ${worst} m; ${P.counts.arterialKerbs} pieces and ${P.counts.arterialStops} stops added`);
+  const off = P.decals.filter((d) => /^mark/.test(d.a) && !(r.get(d.x, d.z) & RBIT.ROAD)).length;
+  check(`${city}: the locating paint lies on the road`, P.counts.utilityMarks > 0 && !off, `${P.counts.utilityMarks} marks, ${off} off it`);
 }
 
 for (const { city, map } of mapCities(['atlanta', 'nyc', 'chicago', 'miami'])) {
   const name = city === 'nyc' ? 'new-york' : city;
   const w = await build(map, { kit, city: name }), P = w.props, r = w.raster, net = w.net;
   wireBatch(city, P);
+  kerbs(city, P, net, r);
   if (city === 'atlanta') {
     // Every visible sign keeps its own front, back and glow across long teleports and a return.
     const m = P.panelMesh, U = m.geometry.attributes, n = m.instanceMatrix.count;
@@ -192,8 +211,10 @@ for (const { city, map } of mapCities(['atlanta', 'nyc', 'chicago', 'miami'])) {
   const off = await build(map, undefined);
   wireBatch(city + ' (kit off)', off.props);
   const types = [...off.props.F.types.keys()];
-  check(`${city}: with the kit off only Furniture.js types are placed`, types.every((t) => FURNITURE_TYPES.includes(t)), types.filter((t) => !FURNITURE_TYPES.includes(t)).join(' '));
-  check(`${city}: with the kit off nothing is kept out and one level is drawn`, !off.props.keep && off.props.furniture.lv.every((L) => L.g[0] === L.g[1] && L.g[1] === L.g[2]) && !off.props.furniture.glass);
+  // (the wires between the poles are made in code at three levels, kit or not: Neighbourhood.js)
+  const wire = types.indexOf('wireSpan'), own = types.filter((t) => t !== 'wireSpan');
+  check(`${city}: with the kit off only Furniture.js types are placed`, own.every((t) => FURNITURE_TYPES.includes(t)), own.filter((t) => !FURNITURE_TYPES.includes(t)).join(' '));
+  check(`${city}: with the kit off nothing is kept out and one level is drawn`, !off.props.keep && off.props.furniture.lv.every((L, i) => i === wire || (L.g[0] === L.g[1] && L.g[1] === L.g[2])) && !off.props.furniture.glass);
   offRoad(`${city} (kit off)`, off);
 }
 // Chicago and Miami on phones: Props's own furniture (no kit), the same rule for its colliders
