@@ -1,6 +1,6 @@
 {
- "about": "Hand-built landmarks of the Miami map (tools/blender/landmarks/landmarks.py). Frame: the bake frame of map/city.json (x east, z south), metres, y up; a model is placed at its origin on the ground with no rotation and stands in for every map record with the name in replaces.",
- "ground": "y = 0 is the ground at the origin; walls run on to y = -2",
+ "about": "Hand-built landmarks of the Miami map (tools/blender/landmarks/landmarks.py). Frame: the bake frame of map/city.json (x east, z south), metres, y up; a model is placed at its origin on the ground with no rotation and stands in for every map record with the name in replaces, and for every record inside the ring of its site; site.solid are its colliders.",
+ "ground": "y = 0 is the ground at the origin; walls run on to y = -2, or to the landmark's skirt",
  "switch": {
   "mid": 400,
   "far": 1200,
@@ -182,6 +182,206 @@
     "far": 166
    },
    "bytes": 34316
+  },
+  "tower-sail": {
+   "file": "tower-sail.glb",
+   "nodes": {
+    "near": "tower-sail",
+    "mid": "tower-sail.mid",
+    "far": "tower-sail.far"
+   },
+   "origin": [
+    368.4,
+    1181.8
+   ],
+   "origin_is": "centre of the footprint's bounding box",
+   "height": 130.0,
+   "replaces": {
+    "name": "Continuum at South Beach II",
+    "records": 1
+   },
+   "footprint_radius": 24.5,
+   "triangles": {
+    "near": 2444,
+    "mid": 210,
+    "far": 114
+   },
+   "bytes": 45592
+  },
+  "tower-steps": {
+   "file": "tower-steps.glb",
+   "nodes": {
+    "near": "tower-steps",
+    "mid": "tower-steps.mid",
+    "far": "tower-steps.far"
+   },
+   "origin": [
+    -394.0,
+    630.0
+   ],
+   "origin_is": "centre of the footprint's bounding box",
+   "height": 127.0,
+   "replaces": {
+    "name": "Murano Grande at Portofino",
+    "records": 1
+   },
+   "footprint_radius": 47.3,
+   "triangles": {
+    "near": 6205,
+    "mid": 703,
+    "far": 133
+   },
+   "bytes": 97604
+  },
+  "tower-disc": {
+   "file": "tower-disc.glb",
+   "nodes": {
+    "near": "tower-disc",
+    "mid": "tower-disc.mid",
+    "far": "tower-disc.far"
+   },
+   "origin": [
+    -109.2,
+    1107.0
+   ],
+   "origin_is": "centre of the footprint's bounding box",
+   "height": 119.4,
+   "replaces": {
+    "name": "Murano",
+    "records": 1
+   },
+   "footprint_radius": 40.6,
+   "triangles": {
+    "near": 4278,
+    "mid": 500,
+    "far": 111
+   },
+   "bytes": 68516
+  },
+  "tower-gateway": {
+   "file": "tower-gateway.glb",
+   "nodes": {
+    "near": "tower-gateway",
+    "mid": "tower-gateway.mid",
+    "far": "tower-gateway.far"
+   },
+   "origin": [
+    -663.6,
+    -690.2
+   ],
+   "origin_is": "centre of the footprint's bounding box",
+   "height": 116.2,
+   "replaces": {
+    "name": "The Waverly",
+    "records": 1
+   },
+   "footprint_radius": 68.6,
+   "triangles": {
+    "near": 1332,
+    "mid": 284,
+    "far": 140
+   },
+   "bytes": 31820
+  },
+  "tower-coral": {
+   "file": "tower-coral.glb",
+   "nodes": {
+    "near": "tower-coral",
+    "mid": "tower-coral.mid",
+    "far": "tower-coral.far"
+   },
+   "origin": [
+    -170.8,
+    958.5
+   ],
+   "origin_is": "centre of the footprint's bounding box",
+   "height": 105.1,
+   "replaces": {
+    "name": "The Yacht Club",
+    "records": 1
+   },
+   "footprint_radius": 34.2,
+   "triangles": {
+    "near": 808,
+    "mid": 96,
+    "far": 44
+   },
+   "bytes": 23024
+  },
+  "low-deco-trio": {
+   "file": "low-deco-trio.glb",
+   "nodes": {
+    "near": "low-deco-trio",
+    "mid": "low-deco-trio.mid",
+    "far": "low-deco-trio.far"
+   },
+   "origin": [
+    623.5,
+    -588.6
+   ],
+   "origin_is": "centre of the footprint's bounding box",
+   "height": 18.4,
+   "replaces": {
+    "name": "The Carlyle",
+    "records": 1
+   },
+   "footprint_radius": 22.6,
+   "triangles": {
+    "near": 1615,
+    "mid": 285,
+    "far": 197
+   },
+   "bytes": 38264
+  },
+  "low-deco-tee": {
+   "file": "low-deco-tee.glb",
+   "nodes": {
+    "near": "low-deco-tee",
+    "mid": "low-deco-tee.mid",
+    "far": "low-deco-tee.far"
+   },
+   "origin": [
+    491.9,
+    114.7
+   ],
+   "origin_is": "centre of the footprint's bounding box",
+   "height": 16.1,
+   "replaces": {
+    "name": "The Colony Hotel",
+    "records": 1
+   },
+   "footprint_radius": 20.7,
+   "triangles": {
+    "near": 936,
+    "mid": 80,
+    "far": 62
+   },
+   "bytes": 23944
+  },
+  "low-villa": {
+   "file": "low-villa.glb",
+   "nodes": {
+    "near": "low-villa",
+    "mid": "low-villa.mid",
+    "far": "low-villa.far"
+   },
+   "origin": [
+    588.2,
+    -392.2
+   ],
+   "origin_is": "centre of the footprint's bounding box",
+   "height": 17.4,
+   "replaces": {
+    "name": "The Villa Casa Casuarina",
+    "records": 1
+   },
+   "footprint_radius": 19.8,
+   "triangles": {
+    "near": 1906,
+    "mid": 298,
+    "far": 142
+   },
+   "bytes": 38416
   }
  },
  "night": {

@@ -91,8 +91,11 @@ export function prepareMiamiData(data) {
   return data;
 }
 
+// the sidewalks (world/Ground.js walkStyle): the island's pink-tinted concrete, scored in 5 ft squares, concrete kerbs
+const WALK = { flag: 1.524, kerb: 'concrete', tone: [0.46, 0.365, 0.325] };
+
 /** MapWorld look options for the tier (q = resolveQuality() settings; the city kit adds the map, traffic, streaming, lights). */
-export function miamiWorldOptions({ q, plugins, camera }) {
+export function miamiWorldOptions({ q, plugins, camera, flag = () => false }) {
   return {
     atmosphere: {
       sun: MIAMI_SUN, timePresets: MIAMI_PRESETS, camera,
@@ -103,8 +106,14 @@ export function miamiWorldOptions({ q, plugins, camera }) {
       twilightKey: { intensity: 0.9, elevation: 5 }, cloudStyle: 'lit', lowSunEnv: true,
     },
     pbrSize: q.textures.maxSize >= 2048 ? 1024 : 512,
-    roads: { bridgeRules: true }, // decks by the world standard (section 2); the map's designed places: map-edits.json
+    // decks by the world standard (section 2); the map's designed places: map-edits.json; a street surface with depth:
+    // lips at patches, manhole covers and kerb inlets as geometry (WORLD_STANDARD 10; ?norelief: flat)
+    roads: { bridgeRules: true, relief: !flag('norelief') },
     verge: true, // grass or concrete beside every road, kerbed islands behind the exits' gores (WORLD_STANDARD 6)
+    // the island's pink-tinted sidewalks with tree pits, mown lawns, car parks in bays, chipped kerbs, leaves and sand in
+    // the gutters (WORLD_STANDARD 7 and 10; ?noground, ?noworn, ?nolitter leave them out)
+    ground: { walk: WALK, lawn: true, lots: true, worn: !flag('noworn'), litter: !flag('nolitter') },
+    streaming: { far: true }, // the island past the streamed tiles as a box per building (world/FarBuildings.js; ?nofar)
     // Ocean Drive between 8th and 9th Street, northbound (bake frame: x east, z south), the deco district
     spawn: { at: { x: 550.4, z: -9.6, heading: -0.1948, name: 'Ocean Drive' } },
     // massing off: the district's buildings are buildings.js's (their own crowns, lobbies and roof plant); the engine's

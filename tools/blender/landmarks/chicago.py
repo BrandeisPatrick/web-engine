@@ -42,6 +42,7 @@ Heights (public figures where they are known; the map's are OpenStreetMap's):
 """
 import math
 
+import chicago_sites
 from mesh import Mesh, area, cells, circle, min_rect, outward, rect, simplify, tile, RECESS, SOFFIT, SKIRT
 from materials import PIER
 from models import GROUND, bbox_centre, edges, inside, local, records, turned
@@ -1168,7 +1169,10 @@ LANDMARKS = {
     'tower-diamond': dict(replaces=NAMES['tower-diamond'], height=177.4, kind='tower', build=tower_diamond,
                           origin_is='centre of the footprint\'s bounding box'),
 }
+ORIGINS.update(chicago_sites.ORIGINS)
+LANDMARKS.update(chicago_sites.LANDMARKS)
 # the pictures (pictures.py): the skyline from the lake, 1.1 km out from the shore at eye height, looking west; where
 # each near view's camera stands (x east, y north; else south-south-west)
 PICTURES = dict(skyline=dict(eye=(2600.0, -250.0), look=(-1000.0, 0.0), lens=24),
-                near_from={'tower-clock': (0.6, -0.8), 'tower-diamond': (0.7, -0.7), 'tower-deco-pyramid': (0.0, 1.0)})
+                near_from={'tower-clock': (0.6, -0.8), 'tower-diamond': (0.7, -0.7), 'tower-deco-pyramid': (0.0, 1.0),
+                           **chicago_sites.PICTURES})

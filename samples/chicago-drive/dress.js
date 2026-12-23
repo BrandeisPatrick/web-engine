@@ -23,8 +23,11 @@ function clearLooks() {
   return DEFAULT_LOOKS.map((k) => (k.el < 9 ? k : { ...k, turb: k.turb * 0.82, haze: k.haze * 0.55, mist: k.mist * 0.45, cover: 0.12, cirrus: 0.16 }));
 }
 
+// the sidewalks (world/Ground.js walkStyle): 5 ft flags of pale concrete, concrete kerbs, tree pits
+const WALK = { flag: 1.524, kerb: 'concrete', tone: [0.39, 0.385, 0.37] };
+
 /** MapWorld's look options: the sun, the river level, the buildings. */
-export function chicagoWorld({ camera, S, params }) {
+export function chicagoWorld({ camera, S, params, flag = (k) => params.has(k) }) {
   return {
     filler: !params.has('nofiller'),
     // Navy Pier and the water works' park east of the box: open, so the context ring builds no lots there (bake frame)
@@ -36,8 +39,14 @@ export function chicagoWorld({ camera, S, params }) {
     // the Loop: older masonry (the commercial-style blocks, terracotta) beside steel and glass, no Victorian rows;
     // shop fronts on most street-facing ground floors
     buildings: { style: { oldProb: () => 0.5, victorianProb: () => 0.01, storeProb: { prewar: 0.85, other: 0.7, curtain: 0.6 } } },
-    roads: CHI_ROADS, // bridges by the standard; worn roads (the city kit applies wear on the desktop tier)
+    // bridges by the standard; worn roads (the city kit applies wear on the desktop tier) with depth: lips at patches,
+    // potholes, manhole covers and kerb inlets as geometry (WORLD_STANDARD 10; ?norelief: flat)
+    roads: { ...CHI_ROADS, relief: !flag('norelief') },
     verge: true, // grass or concrete beside every road, kerbed islands behind the exits' gores (WORLD_STANDARD 6)
+    // concrete flags and tree pits, mown lawns, car parks in bays, chipped kerbs, leaves and grit in the gutters
+    // (WORLD_STANDARD 7 and 10; ?noground, ?noworn, ?nolitter leave them out)
+    ground: { walk: WALK, lawn: true, lots: true, worn: !flag('noworn'), litter: !flag('nolitter') },
+    streaming: { far: true }, // the city past the streamed tiles as a box per building (world/FarBuildings.js; ?nofar)
   };
 }
 

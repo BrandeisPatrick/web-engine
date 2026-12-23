@@ -80,14 +80,14 @@ startCity({
   textures: ({ desk }) => ({ base: desk ? `${BASE}miami/textures/` : `${BASE}miami/textures-lite/`, basisPath: `${BASE}miami/basis/` }),
   // ---------------------------------------------------------------- the city
   map: { url: MIAMI_MAP_URL, prepare: prepareMiamiData },
-  landmarks: `${BASE}miami/landmarks/`, // the six hand-built buildings, windows lit with the city's (samples/shared/city-landmarks.js)
+  landmarks: `${BASE}miami/landmarks/`, // the fourteen hand-built buildings, windows lit with the city's (samples/shared/city-landmarks.js)
   signs: `${BASE}miami/signs/`, // its brands and places (names.json; world/Signs.js): crowns on the towers, LED screens on Collins Avenue (dress.js)
   time: 'dusk',
   // Miami's Blender cars (fleet.js) in the desktop traffic and on the car cards (phones keep the code-built fleet and
   // the hero car and skip their downloads; the mix ignores a type that is not loaded)
   models: ({ desk }) => (desk ? MIAMI_FLEET.types : []),
   traffic: () => ({ mix: MIAMI_FLEET.mix() }),
-  world: async (game) => miamiWorldOptions({ q: game.S, camera: game.camera, plugins: await miamiPlugins(game) }),
+  world: async (game) => miamiWorldOptions({ q: game.S, camera: game.camera, flag: game.flag, plugins: await miamiPlugins(game) }),
   lightSlots: 128, // neon 0..95, the car 100..106
   load: loadMiami,
   postfx: miamiPostFX,

@@ -1,4 +1,4 @@
-"""Six Midtown landmarks for the New York drive, each built from code at three levels from its baked records in
+"""Midtown landmarks for the New York drive: the first six (eight more in newyork_sites.py), each built from code at three levels from its baked records in
 samples/public/nyc/map/city.json (models.use('nyc'); the shared helpers: models.py, shapes.py). The massing, the
 setbacks and the tapers are the map's parts; on them the detail a driver sees at night: lit lobbies behind posts,
 canopies, bands of plant, lit rims and crowns, masts on their bases, a rod screen standing off its glass, piers,
@@ -771,8 +771,12 @@ _ORIGIN_IS = {'tower-wedge-screens': 'centre of the bounding box of its two part
 LANDMARKS = {n: dict(replaces=NAMES[n], height=HEIGHTS[n], kind='tower', build=_BUILD[n],
                      origin_is=_ORIGIN_IS.get(n, 'centre of the bounding box of the tower\'s tall parts'))
              for n in NAMES}
+import newyork_sites                                  # noqa: E402  (it uses this module's kit)
+
+ORIGINS.update(newyork_sites.ORIGINS)
+LANDMARKS.update(newyork_sites.LANDMARKS)
 # the night layer (landmarks.night_layer): windows lit by the city's night factor; `frac` scales its lit share
 LIT = dict(frac=0.85, gain=0.6)
-DOWNLOAD = 1_000_000
+DOWNLOAD = 1_600_000
 # the pictures: the skyline from the west end of 42nd Street at eye height looking east; near views from the south
-PICTURES = dict(skyline=dict(eye=(-740.0, 420.0), look=(700.0, -100.0), lens=24), near_from={})
+PICTURES = dict(skyline=dict(eye=(-740.0, 420.0), look=(700.0, -100.0), lens=24), near_from=newyork_sites.PICTURES)

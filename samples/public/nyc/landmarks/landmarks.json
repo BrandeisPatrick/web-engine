@@ -1,6 +1,6 @@
 {
- "about": "Hand-built landmarks of the Nyc map (tools/blender/landmarks/landmarks.py). Frame: the bake frame of map/city.json (x east, z south), metres, y up; a model is placed at its origin on the ground with no rotation and stands in for every map record with the name in replaces.",
- "ground": "y = 0 is the ground at the origin; walls run on to y = -2",
+ "about": "Hand-built landmarks of the Nyc map (tools/blender/landmarks/landmarks.py). Frame: the bake frame of map/city.json (x east, z south), metres, y up; a model is placed at its origin on the ground with no rotation and stands in for every map record with the name in replaces, and for every record inside the ring of its site; site.solid are its colliders.",
+ "ground": "y = 0 is the ground at the origin; walls run on to y = -2, or to the landmark's skirt",
  "switch": {
   "mid": 400,
   "far": 1200,
@@ -176,6 +176,206 @@
     "far": 280
    },
    "bytes": 135080
+  },
+  "tower-arched-tiers": {
+   "file": "tower-arched-tiers.glb",
+   "nodes": {
+    "near": "tower-arched-tiers",
+    "mid": "tower-arched-tiers.mid",
+    "far": "tower-arched-tiers.far"
+   },
+   "origin": [
+    495.3,
+    223.8
+   ],
+   "origin_is": "centre of the bounding box of the tower's tall parts",
+   "height": 309.5,
+   "replaces": {
+    "name": "520 5th Avenue",
+    "records": 23
+   },
+   "footprint_radius": 23.2,
+   "triangles": {
+    "near": 2395,
+    "mid": 756,
+    "far": 111
+   },
+   "bytes": 52164
+  },
+  "tower-braced-wedge": {
+   "file": "tower-braced-wedge.glb",
+   "nodes": {
+    "near": "tower-braced-wedge",
+    "mid": "tower-braced-wedge.mid",
+    "far": "tower-braced-wedge.far"
+   },
+   "origin": [
+    703.9,
+    -588.7
+   ],
+   "origin_is": "centre of the footprint's bounding box",
+   "height": 320.0,
+   "replaces": {
+    "name": "53 West 53",
+    "records": 1
+   },
+   "footprint_radius": 35.6,
+   "triangles": {
+    "near": 2618,
+    "mid": 548,
+    "far": 48
+   },
+   "bytes": 55520
+  },
+  "tower-sweep": {
+   "file": "tower-sweep.glb",
+   "nodes": {
+    "near": "tower-sweep",
+    "mid": "tower-sweep.mid",
+    "far": "tower-sweep.far"
+   },
+   "origin": [
+    322.4,
+    201.6
+   ],
+   "origin_is": "centre of the footprint's bounding box",
+   "height": 192.0,
+   "replaces": {
+    "name": "W. R. Grace Building",
+    "records": 4
+   },
+   "footprint_radius": 42.6,
+   "triangles": {
+    "near": 2990,
+    "mid": 342,
+    "far": 84
+   },
+   "bytes": 46992
+  },
+  "tower-green-tiers": {
+   "file": "tower-green-tiers.glb",
+   "nodes": {
+    "near": "tower-green-tiers",
+    "mid": "tower-green-tiers.mid",
+    "far": "tower-green-tiers.far"
+   },
+   "origin": [
+    -427.6,
+    -116.8
+   ],
+   "origin_is": "centre of the bounding box of the tower's tall parts",
+   "height": 152.0,
+   "replaces": {
+    "name": "McGraw-Hill Building",
+    "records": 10
+   },
+   "footprint_radius": 42.8,
+   "triangles": {
+    "near": 1606,
+    "mid": 614,
+    "far": 124
+   },
+   "bytes": 40040
+  },
+  "tower-four-blades": {
+   "file": "tower-four-blades.glb",
+   "nodes": {
+    "near": "tower-four-blades",
+    "mid": "tower-four-blades.mid",
+    "far": "tower-four-blades.far"
+   },
+   "origin": [
+    -10.0,
+    -165.4
+   ],
+   "origin_is": "centre of the bounding box of the tower's tall parts",
+   "height": 227.0,
+   "replaces": {
+    "name": "One Astor Place",
+    "records": 11
+   },
+   "footprint_radius": 68.0,
+   "triangles": {
+    "near": 2208,
+    "mid": 913,
+    "far": 286
+   },
+   "bytes": 59060
+  },
+  "tower-dark-gold": {
+   "file": "tower-dark-gold.glb",
+   "nodes": {
+    "near": "tower-dark-gold",
+    "mid": "tower-dark-gold.mid",
+    "far": "tower-dark-gold.far"
+   },
+   "origin": [
+    230.0,
+    410.4
+   ],
+   "origin_is": "centre of the bounding box of the tower's tall parts",
+   "height": 103.0,
+   "replaces": {
+    "name": "Bryant Park Hotel",
+    "records": 14
+   },
+   "footprint_radius": 42.0,
+   "triangles": {
+    "near": 2953,
+    "mid": 808,
+    "far": 178
+   },
+   "bytes": 71680
+  },
+  "tower-slim-gothic": {
+   "file": "tower-slim-gothic.glb",
+   "nodes": {
+    "near": "tower-slim-gothic",
+    "mid": "tower-slim-gothic.mid",
+    "far": "tower-slim-gothic.far"
+   },
+   "origin": [
+    73.9,
+    168.8
+   ],
+   "origin_is": "centre of the footprint's bounding box",
+   "height": 132.0,
+   "replaces": {
+    "name": "Bush Tower",
+    "records": 1
+   },
+   "footprint_radius": 30.8,
+   "triangles": {
+    "near": 1659,
+    "mid": 485,
+    "far": 67
+   },
+   "bytes": 43656
+  },
+  "low-marquee-hall": {
+   "file": "low-marquee-hall.glb",
+   "nodes": {
+    "near": "low-marquee-hall",
+    "mid": "low-marquee-hall.mid",
+    "far": "low-marquee-hall.far"
+   },
+   "origin": [
+    609.2,
+    -369.3
+   ],
+   "origin_is": "centre of the footprint's bounding box",
+   "height": 30.0,
+   "replaces": {
+    "name": "Radio City Music Hall",
+    "records": 1
+   },
+   "footprint_radius": 50.1,
+   "triangles": {
+    "near": 1234,
+    "mid": 274,
+    "far": 108
+   },
+   "bytes": 32440
   }
  },
  "night": {

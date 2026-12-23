@@ -754,11 +754,14 @@ _BUILD = {'tower-tiered-crown': tower_tiered_crown, 'tower-oval-glass': tower_ov
 LANDMARKS = {n: dict(replaces=NAMES[n], height=HEIGHTS[n], kind='tower', build=_BUILD[n],
                      origin_is='centre of the footprint\'s bounding box' if n != 'slab-trio' else
                      'centre of the bounding box of the four parts') for n in NAMES}
+import miami_sites                                      # noqa: E402  (its walls are this file's helpers)
+ORIGINS.update(miami_sites.ORIGINS)
+LANDMARKS.update(miami_sites.LANDMARKS)
 # the night layer: the share of the generated buildings' lit share that the landmarks' windows take (a home's windows
 # light together, materials._lit_homes, and a quarter of the homes never do), and their brightness
 LIT = dict(frac=0.8, gain=0.6)
-DOWNLOAD = 1_000_000
+DOWNLOAD = 1_600_000
 # the pictures: the skyline from the bay west of the island at eye height looking east; near views from the south
 # west but the two deco buildings, seen from their street
 PICTURES = dict(skyline=dict(eye=(-1250.0, 300.0), look=(800.0, 0.0), lens=24),
-                near_from={'low-deco-fin': (0.92, 0.38), 'tower-deco-hall': (0.9, -0.44)})
+                near_from={'low-deco-fin': (0.92, 0.38), 'tower-deco-hall': (0.9, -0.44), **miami_sites.PICTURES})

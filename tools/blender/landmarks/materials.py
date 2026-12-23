@@ -171,6 +171,30 @@ MATS = {
     # the diamond-topped tower: pale granite piers, 3 m bays and 3.9 m floors; its sloped top in glass
     'GranitePale':    dict(tile='piers', tu=6.0, tv=7.8, color=(0.62, 0.62, 0.64)),
     'GranitePaleTrim': dict(color=(0.62, 0.62, 0.64), cell=(1, 0), tu=4.0, tv=4.0),
+    # Chicago's second set (chicago_sites.py). The white slab: 3 m bays, 4.1 m floors; the chevron tower: blue-grey
+    # granite; the three stems by the river mouth: teal glass in three tones; the wave tower: white slabs, 3.2 m floors;
+    # the lantern: rose concrete under a glass drum; the pinnacled tower: umber granite, paler with height; the swept
+    # slab: buff granite, 2.9 m bays; the river's curve: green mirror glass, 4.1 m floors, on a striped stone foot
+    'GraniteWhite':   dict(tile='piers', tu=6.1, tv=8.2, color=(0.86, 0.85, 0.82)),
+    'GraniteWhiteTrim': dict(color=(0.86, 0.85, 0.82), cell=(1, 0), tu=4.0, tv=4.0),
+    'GraniteSlate':   dict(tile='piers', tu=6.0, tv=8.0, color=(0.52, 0.52, 0.55)),
+    'GraniteSlateTrim': dict(color=(0.52, 0.52, 0.55), cell=(1, 0), tu=4.0, tv=4.0),
+    'GlassTealDeep':  dict(tile='curtain', tu=3.0, tv=6.4, color=(0.17, 0.36, 0.43)),
+    'GlassTeal':      dict(tile='curtain', tu=3.0, tv=6.4, color=(0.28, 0.50, 0.57)),
+    'GlassTealPale':  dict(tile='curtain', tu=3.0, tv=6.4, color=(0.45, 0.65, 0.70)),
+    'WaveDecks':      dict(tile='balconies', tu=14.4, tv=12.8, color=(0.92, 0.92, 0.90)),
+    'ConcreteRose':   dict(tile='piers', tu=6.0, tv=7.8, color=(0.66, 0.55, 0.49)),
+    'ConcreteRoseTrim': dict(color=(0.66, 0.55, 0.49), cell=(1, 0), tu=4.0, tv=4.0),
+    'GlassLantern':   dict(tile='curtain', tu=4.0, tv=8.0, color=(0.74, 0.78, 0.78)),
+    'GraniteUmber':   dict(tile='piers', tu=6.0, tv=8.0, color=(0.52, 0.38, 0.31)),
+    'GraniteUmberHigh': dict(tile='piers', tu=6.0, tv=8.0, color=(0.62, 0.50, 0.42)),
+    'GraniteUmberTrim': dict(color=(0.56, 0.43, 0.36), cell=(1, 0), tu=4.0, tv=4.0),
+    'GraniteBuff':    dict(tile='piers', tu=5.8, tv=8.2, color=(0.63, 0.57, 0.49)),
+    'GraniteBuffTrim': dict(color=(0.63, 0.57, 0.49), cell=(1, 0), tu=4.0, tv=4.0),
+    'LimestoneMart':  dict(tile='piers', tu=6.0, tv=7.4, color=(0.80, 0.74, 0.64)),       # the mart: 3 m bays, 3.7 m floors
+    'LimestoneMartTrim': dict(color=(0.80, 0.74, 0.64), cell=(1, 0), tu=4.0, tv=4.0),
+    'GlassRiver':     dict(tile='curtain', tu=3.0, tv=8.2, color=(0.24, 0.50, 0.43)),
+    'MarbleGreen':    dict(color=(0.12, 0.20, 0.17), cell=(1, 0), tu=4.0, tv=4.0),
     # New York (newyork.py): office glass on the office tile, 1.5 m panes and 4.2 m floors (pale, crystal, blue-grey,
     # smoked behind the rod screen); on the fluted tile the deco slab's limestone piers (1.7 m bays, 3.8 m floors), a
     # grey masonry and the pale rod screen (the tile on its side: tu is eight floors, tv four lengths of slot); steel;
@@ -183,6 +207,22 @@ MATS = {
     'GlassRodScreen': dict(tile='fluted', tu=33.6, tv=14.0, color=(0.80, 0.79, 0.74)),
     'LimestoneSlab':  dict(tile='fluted', tu=13.6, tv=15.2, color=(0.70, 0.66, 0.58)),
     'MasonryGrey':    dict(tile='fluted', tu=14.4, tv=16.0, color=(0.56, 0.55, 0.53)),
+    # its second set (newyork_sites.py): ivory, buff and black brick and travertine ribs on the fluted tile; sea-green
+    # terracotta between ribbon windows on the office tile, 3.8 m floors; their trims, gilt, a verdigris roof
+    'BrickIvory':     dict(tile='fluted', tu=13.6, tv=15.6, color=(0.80, 0.73, 0.60)),
+    'BrickBuff':      dict(tile='fluted', tu=12.0, tv=15.2, color=(0.60, 0.47, 0.34)),
+    'BrickBlack':     dict(tile='fluted', tu=11.2, tv=14.8, color=(0.115, 0.105, 0.10)),
+    'StonePier':      dict(tile='fluted', tu=14.4, tv=15.6, color=(0.66, 0.63, 0.58)),
+    'TravertineRib':  dict(tile='fluted', tu=23.2, tv=16.0, color=(0.84, 0.80, 0.73)),
+    'TerracottaSea':  dict(tile='office', tu=12.0, tv=15.2, color=(0.27, 0.50, 0.46)),
+    'TrimIvory':      dict(color=(0.80, 0.73, 0.60), cell=(1, 0), tu=4.0, tv=4.0),
+    'TrimBuff':       dict(color=(0.66, 0.56, 0.43), cell=(1, 0), tu=4.0, tv=4.0),
+    'TrimBlack':      dict(color=(0.10, 0.092, 0.088), cell=(1, 0), tu=4.0, tv=4.0),
+    'TrimSea':        dict(color=(0.24, 0.47, 0.43), cell=(1, 0), tu=4.0, tv=4.0),
+    'Travertine':     dict(color=(0.84, 0.80, 0.73), cell=(1, 0), tu=4.0, tv=4.0),
+    'LimestoneTrimNY': dict(color=(0.66, 0.62, 0.54), cell=(1, 0), tu=4.0, tv=4.0),
+    'GiltTrim':       dict(color=(0.80, 0.56, 0.20), cell=(0, 1), tu=4.0, tv=4.0),
+    'RoofVerdigris':  dict(color=(0.25, 0.42, 0.36), cell=(1, 0), tu=4.0, tv=4.0),
     'ScreenE':        dict(color=(0.15, 0.85, 0.72), cell=(1, 1), tu=4.0, tv=4.0),
     'ScreenF':        dict(color=(0.72, 0.25, 0.95), cell=(1, 1), tu=4.0, tv=4.0),
     'SteelGrey':      dict(color=(0.55, 0.56, 0.58), cell=(0, 1), tu=4.0, tv=4.0),
@@ -198,6 +238,10 @@ MATS = {
     'StuccoTrim':     dict(color=(0.88, 0.84, 0.72), cell=(1, 0), tu=4.0, tv=4.0),
     'DecoBlue':       dict(color=(0.30, 0.55, 0.78), cell=(1, 0), tu=4.0, tv=4.0),
     'NeonBlue':       dict(color=(0.20, 0.55, 1.00), cell=(1, 1), tu=4.0, tv=4.0),
+    'NeonGreen':      dict(color=(0.25, 1.00, 0.55), cell=(1, 1), tu=4.0, tv=4.0),
+    'DecoMint':       dict(color=(0.62, 0.84, 0.76), cell=(1, 0), tu=4.0, tv=4.0),
+    'TrimCoral':      dict(color=(0.86, 0.60, 0.50), cell=(1, 0), tu=4.0, tv=4.0),
+    'BalconyCoral':   dict(tile='balconies', tu=14.4, tv=12.4, color=(0.90, 0.74, 0.66)),
     'NeonPink':       dict(color=(1.00, 0.25, 0.60), cell=(1, 1), tu=4.0, tv=4.0),
     # its detail pass. The uvs of these come from the model (miami.py: whole bays an edge, a floor a row), so tu is
     # only the bay the model aims at (four a tile) and tv four floors

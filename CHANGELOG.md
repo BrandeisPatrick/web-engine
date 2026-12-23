@@ -1,6 +1,12 @@
 # Changelog
 
 ## Unreleased
+- Chicago, Miami and New York brought up to Atlanta's level: 15, 14 and 14 hand-built landmarks in place of six each
+  (`tools/blender/landmarks/{chicago,miami,newyork}_sites.py` on shared pieces, `towers.py`), the street surface with depth
+  (`roads.relief`, `ground.worn`, `ground.litter`), the buildings past the streamed tiles (`streaming.far`), and in Chicago
+  and Miami sidewalks, lawns and car parks of their own (their walk styles in the demos' own files), in Chicago cars on the
+  lakefront drive past the simulated ones. `?norelief`, `?noworn`, `?nolitter`, `?nofar` and `?noground` leave a part out.
+  Chicago's mart, whose body the map lacks, stands again. Their streets stay flat (Atlanta's hills need ground heights).
 - Atlanta stands on its real hills: ground heights from USGS elevation data under the whole metro map (`terrain.bin.gz`,
   `tools/atlanta-metro/terrain.mjs`), streets, bridges, houses and trees on them. `?noterrain` shows the city flat.
 - Atlanta's freeways have more on them: shoulders with rumble strips, planted medians and beds behind their own barriers,
