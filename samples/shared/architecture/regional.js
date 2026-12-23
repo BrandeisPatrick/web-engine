@@ -1,7 +1,8 @@
 // The nine house types that give each side of town its own streets. Every
 // form has a plan() (door, floor, garage, for the planting mask as well) and a
 // draw() that writes the shell to the low tile and the trim to the near level.
-import { REGIONAL } from './layout.js';
+import { REGIONAL, floors } from './layout.js';
+import { ells } from './ells.js';
 import { chart, pick } from './palettes.js';
 import { shotgun, queenAnne, folkCottage } from './cottages.js';
 import { splitLevel, suburban, estate } from './suburbs.js';
@@ -11,7 +12,7 @@ const forms = [shotgun, queenAnne, folkCottage, splitLevel, suburban, estate, mo
 
 export const regionalPlan = m => forms[m.form - REGIONAL].plan(m);
 
-export function regional(m, b, g, light) {
+export function regional(m, b, g, light, form = forms[m.form - REGIONAL], p = form.plan(m)) {
   const T = chart(m),
     s = m.seed;
   const c = {
@@ -24,6 +25,8 @@ export function regional(m, b, g, light) {
     trim: pick(T.trim, s >>> 8),
   };
   c.gable = c.boards;
-  const form = forms[m.form - REGIONAL];
-  form.draw({ b, g, m, c, light, steep: T.steep }, form.plan(m));
+  const h = { b, g, m, c, light, steep: T.steep };
+  form.draw(h, p);
+  // skin: the wall the wings of a real house carry on, where it is not the boards.
+  if (m.wings) ells(h, p, floors(m), form.skin?.(m, c) || c.boards);
 }

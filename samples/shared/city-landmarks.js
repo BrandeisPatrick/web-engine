@@ -26,8 +26,18 @@
 //     one mesh per tile, the cut where every piece's error is under the tier's `lod.error` pixels, 2 desktop, 1.5
 //     phones, frustum-culled per cluster, chosen every world update); phones load the whole hierarchy and draw its cut,
 //     the desktop a landmark's `dense` hierarchy where it has one; `?noclod`: the three levels, `?nodense`: no dense one
+//   - a landmark with `lazy` (landmarks.json, metres from its footprint; a clustered set's only): not loaded with the city.
+//     Its claims, its colliders and its foundation are there from the start; its file is fetched when the camera comes
+//     that near, one landmark at a time, the nearest first, then parsed and built LAZY_MS a frame, its new tile pictures
+//     uploaded one a frame, and added as a ClusterLODBatch of its own on the loaded tiles' materials, so no shader
+//     program is made in play (a tile only it uses gets a material of the same kind, hence the same program). Past the
+//     range it is hidden, not freed. One the start lies near is a load job of the loading screen; a jump on the map
+//     awaits prewarm(x, z) (metro/travel.js); `pending` counts what is on its way (the bench's settle waits for it)
+//   - `signs` (landmarks.json): a landmark's blank sign boards; hang(signs) gives them to the city's sign layer
+//     (world/Signs.js: invented brands from its atlas, inside its one draw call), city-game.js calls it
 //   - the claimed records' outlines as static colliders (kind 1, as the generated buildings had); of a landmark with a
-//     `site` only its solids; from 1 m under the ground, or from the landmark's `skirt`, which its walls run down to
+//     `site` only its solids; from 1 m under the ground, or from the landmark's `skirt`, which its walls run down to, or
+//     from the solid's own `from` (metres over the landmark's ground: a bridge's deck, with the street under it)
 //   - on a hilly map: at the ground of its `entrance` (landmarks.json, [x, z] in the bake frame), else near the highest
 //     ground along its outline (standOn: cut into the slope from the street), with a plain foundation where the
 //     ground beside a wall lies lower than the wall reaches (foundation)
@@ -39,16 +49,19 @@
 //   const set = await loadLandmarks(url, { anisotropy });   // manifest now, set.marks: Promise of the parsed models
 //   claimLandmarks(map, set.manifest)                        // pure, on city.json in the bake frame (Node: the test)
 //   const lm = await cityLandmarks(url, game);  city.map.prepare = lm.prepare(city.map.prepare);  ...  await lm.place(game)
-//   game.landmarks.levels() -> { id: 'near' | 'mid' | 'far' | 'clusters' };  game.landmarks.clusters: the
-//   ClusterLODBatch of a clustered set (its .stats: clusters, triangles, uploads and ms of the last update), else null
+//   game.landmarks.levels() -> { id: 'near' | 'mid' | 'far' | 'clusters' | 'away' (lazy, not loaded) };
+//   game.landmarks.clusters: the ClusterLODBatch of a clustered set (its .stats: clusters, triangles, uploads and ms of
+//   the last update), else null;  game.landmarks.lazy: the distance-loaded ones (its .marks: { id, range, batch, ms, msMax })
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { loadJob } from '@vibe/engine/core';
 import { polygonToBoxes } from '@vibe/engine/physics';
 import { ClusterLODBatch, markMaterialMaps, readClusterLOD, releaseStaticGeometry } from '@vibe/engine/render';
 import { pointInRing } from '@vibe/engine/world';
 
 const LODS = ['near', 'mid', 'far'];
+const LAZY_MS = 2, LAZY_OUT = 1.15, LAZY_RETRY = 8000; // a distance-loaded landmark: ms a frame of its build, hidden past this times its range, ms before a failed fetch is tried again
 const centre = (p) => { let x = 0, z = 0; for (const q of p) { x += q[0]; z += q[1]; } return [x / p.length, z / p.length]; };
 
 /**
@@ -73,7 +86,7 @@ export function claimLandmarks(map, manifest) {
       if (!b._lm && (own.has(b) || (x >= x0 && x <= x1 && z >= z0 && z <= z1 && rings.some((p) => pointInRing(x, z, p))))) b._lm = id;
     });
     out[id] = B.filter((b) => b._lm === id && !b.solid).length;
-    if (L.site && !B.some((b) => b._lm === id && b.solid)) for (const s of L.site.solid) map.buildings.push({ p: s.p.map((q) => [...q]), h: s.h, t: 'landmark', _lm: id, solid: 1 });
+    if (L.site && !B.some((b) => b._lm === id && b.solid)) for (const s of L.site.solid) map.buildings.push({ p: s.p.map((q) => [...q]), h: s.h, t: 'landmark', _lm: id, solid: 1, ...(s.from !== undefined && { from: s.from, mh: s.from }) }); // (`mh`: MapWorld keeps the street under a raised part)
   }
   return out;
 }
@@ -83,7 +96,8 @@ export function claimLandmarks(map, manifest) {
  * nodes with their children), triangles, lod (a clustered file's: readClusterLOD's model, else null) }], their materials
  * shared per tile across the files (one texture each). `clusters` (default true): load the cluster LOD files of a set
  * whose landmarks all have them (set.clustered); `dense` too: a landmark's denser hierarchy where it has one (`dense`
- * in landmarks.json: tessellated, for the desktop).
+ * in landmarks.json: tessellated, for the desktop). A clustered set's `lazy` landmarks come without their model (scene,
+ * lod null, `lazy`: the metres): set.read(id) loads one, as { ...the mark, fresh: the materials only it uses }.
  */
 export async function loadLandmarks(base, { anisotropy = 1, clusters = true, dense = false } = {}) {
   const r = await fetch(`${base}landmarks.json`);
@@ -101,15 +115,24 @@ export async function loadLandmarks(base, { anisotropy = 1, clusters = true, den
     },
   }));
   const clustered = clusters && Object.values(manifest.landmarks).every((L) => L.clusters);
-  const marks = Promise.all(Object.entries(manifest.landmarks).map(async ([id, L]) => {
+  const facts = (id, L) => ({ id, x: L.origin[0], z: L.origin[1], h: L.height, r: L.footprint_radius, site: !!L.site, skirt: L.skirt ?? -1, entrance: L.entrance, triangles: L.triangles });
+  const read = async (id) => {
+    const L = manifest.landmarks[id], fresh = [];
     const gltf = await loader.loadAsync(base + (!clustered ? L.file : dense && L.dense ? L.dense.file : L.clusters.file)), levels = {};
     if (!clustered) for (const [lod, node] of Object.entries(L.nodes)) levels[lod] = gltf.scene.getObjectByName(THREE.PropertyBinding.sanitizeNodeName(node));
-    gltf.scene.traverse((o) => { if (o.isMesh) o.material = materials[o.material.name] ||= o.material; }); // one per tile
-    markMaterialMaps(gltf.scene);
+    gltf.scene.traverse((o) => { // one per tile
+      if (!o.isMesh) return;
+      const name = o.material.name;
+      if (!materials[name]) { materials[name] = o.material; fresh.push(o.material); }
+      o.material = materials[name];
+    });
     const lod = clustered ? (await readClusterLOD(gltf))[0] : null;
-    return { id, x: L.origin[0], z: L.origin[1], h: L.height, r: L.footprint_radius, site: !!L.site, skirt: L.skirt ?? -1, entrance: L.entrance, scene: gltf.scene, levels, lod, triangles: L.triangles };
-  }));
-  return { manifest, marks, materials, clustered };
+    if (lod) for (const p of lod.prims) p.material = materials[p.material.name];
+    return { ...facts(id, L), scene: gltf.scene, levels, lod, fresh };
+  };
+  const marks = Promise.all(Object.entries(manifest.landmarks).map(([id, L]) => (clustered && L.lazy ? { ...facts(id, L), scene: null, levels: {}, lod: null, lazy: L.lazy }
+    : read(id).then((m) => { markMaterialMaps(m.scene); return m; }))));
+  return { manifest, marks, materials, clustered, read };
 }
 
 // the night layer's shader: an emissive term from the tile's mask (tiles.<t>.lit, tools/blender/landmarks/materials.py
@@ -128,7 +151,7 @@ const LIT_FRAG = `{
   float lmFar = clamp(max(lmW.x, lmW.y) * 3.0 - 0.5, 0.0, 1.0), lmP = uLitFrac * uLmFrac;
   float lmOn = mix(step(lmH, lmP), lmP, lmFar);
   vec3 lmC = mix(mix(vec3(1.0, 0.7, 0.4), vec3(0.78, 0.86, 1.0), step(0.5, lmM.b)) * (0.5 + 0.9 * fract(lmH * 7.31)), vec3(0.85, 0.68, 0.45), lmFar);
-  vec3 lmE = mix(lmC * lmOn * uNight * uWinGain * uLmGain, vColor.rgb * (0.3 + 1.2 * uNight), step(0.9, lmM.b));
+  vec3 lmE = mix(lmC * lmOn * uNight * uWinGain * uLmGain, diffuseColor.rgb * (0.3 + 1.2 * uNight), step(0.9, lmM.b)); // always on: in the texel's own colour (the plain tile is white: the vertex colour's)
   totalEmissiveRadiance += lmE * lmM.r;
 }`;
 
@@ -144,9 +167,10 @@ export async function lightLandmarks(set, base, U = {}) {
   if (!night) return null;
   const u = { uNight: U.uNight || { value: 0 }, uLitFrac: U.uLitFrac || { value: 0.3 }, uWinGain: U.uWinGain || { value: 1.3 },
     uLmFrac: { value: night.frac ?? 1.3 }, uLmGain: { value: night.gain ?? 0.9 } };
-  const loader = new THREE.TextureLoader();
-  await Promise.all(Object.entries(set.manifest.tiles).filter(([name, t]) => t.lit && set.materials[name]).map(async ([name, t]) => {
-    const mat = set.materials[name], tex = await loader.loadAsync(base + t.lit);
+  const loader = new THREE.TextureLoader(), T = set.manifest.tiles;
+  // (set.light: the same for the materials a landmark loaded later brings)
+  set.light = (mats) => Promise.all(mats.filter((mat) => T[mat.name]?.lit).map(async (mat) => {
+    const tex = await loader.loadAsync(base + T[mat.name].lit);
     tex.flipY = false; tex.colorSpace = THREE.NoColorSpace; tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
     const lit = { value: tex };
     mat.onBeforeCompile = (sh) => {
@@ -159,11 +183,12 @@ export async function lightLandmarks(set, base, U = {}) {
     mat.customProgramCacheKey = () => 'landmark-lit-1';
     mat.needsUpdate = true;
   }));
+  await set.light(Object.values(set.materials));
   return u;
 }
 
 // the outlines a landmark's walls stand on (world frame): its claimed records, of a `site` only its solids
-const outlines = (world, m) => world.data.buildings.filter((b) => b && b._lm === m.id && b.p && (!m.site || b.solid));
+const outlines = (world, m) => world.data.buildings.filter((b) => b && b._lm === m.id && b.p && b.from === undefined && (!m.site || b.solid));
 
 /**
  * How a building of one height stands on a slope: y, the height four fifths of the ground along its outlines lies under
@@ -217,8 +242,74 @@ function addColliders(world, marks, ground, low) {
     if (!b || !b._lm || !b.p) continue;
     const i = marks.findIndex((m) => m.id === b._lm);
     if (i < 0 || (marks[i].site && !b.solid)) continue;
-    for (const bx of polygonToBoxes(b.p, b.hl)) P.addStaticBox(bx[0], Math.min(ground[i] + marks[i].skirt, low[i] - 0.5), bx[2], ground[i] + (b.h || 10), bx[1], bx[3], 1);
+    const foot = b.from === undefined ? Math.min(ground[i] + marks[i].skirt, low[i] - 0.5) : ground[i] + b.from; // (`from`: a deck over a street)
+    for (const bx of polygonToBoxes(b.p, b.hl)) P.addStaticBox(bx[0], foot, bx[2], ground[i] + (b.h || 10), bx[1], bx[3], 1);
   }
+}
+
+/**
+ * The distance-loaded landmarks of a clustered set (`lazy`, the header): marks [{ id, x, z (world), y (the ground), r,
+ * lazy }]. update(cam, camera, height) every world update; prewarm(x, z): what a place needs, loaded whole; pending: how
+ * many are on their way. options: ClusterLODBatch's. trim(group): the CPU arrays, once uploaded. shadows(box): new casters.
+ */
+export function lazyLandmarks(set, marks, { scene, renderer = null, options = {}, trim = null, shadows = null, now = () => performance.now() }) {
+  const list = marks.map((m) => ({ ...m, range: m.lazy + m.r, batch: null, job: null, retry: 0, ms: 0, msMax: 0 }));
+  const away = (m, x, z) => Math.hypot(m.x - x, m.z - z);
+  let busy = null; // the landmark being loaded and what is left to do: { m, work (a generator), done }
+
+  // the steps on the main thread once the file is parsed: its new pictures to the GPU one a step, its corners, the scene
+  function* build(m, mark) {
+    const maps = new Set(mark.fresh.flatMap((t) => [t.map, t.normalMap, t.roughnessMap, t.metalnessMap, t.aoMap]));
+    maps.delete(null);
+    if (renderer) for (const t of maps) { renderer.initTexture(t); yield 'frame'; }
+    const batch = new ClusterLODBatch(options);
+    batch.add(mark.lod, new THREE.Matrix4().makeTranslation(m.x, m.y, m.z));
+    yield* batch.steps();
+    batch.group.name = `landmark-${m.id}`;
+    if (trim) trim(batch.group);
+    batch.group.visible = false; // until its first cut is chosen
+    scene.add(batch.group);
+    m.batch = batch;
+    if (shadows) shadows(new THREE.Box3(new THREE.Vector3(m.x - m.r, m.y - 50, m.z - m.r), new THREE.Vector3(m.x + m.r, m.y + m.h, m.z + m.r)));
+  }
+  // the job of one landmark: its file, then its steps, done by update() a few ms a frame (whole: at once)
+  function load(m) {
+    m.job ||= set.read(m.id).then(async (mark) => { if (set.light) await set.light(mark.fresh); return mark; }).then((mark) => new Promise((done, fail) => { m.work = { steps: build(m, mark), done, fail }; if (m.whole) step(m, Infinity); }))
+      .catch((e) => { m.work = m.job = null; m.retry = now() + LAZY_RETRY; console.warn(`[landmarks] ${m.id} did not load`, e); });
+    return m.job;
+  }
+  function step(m, budget) {
+    const t0 = now(), { steps, done, fail } = m.work;
+    try {
+      for (;;) {
+        const s = steps.next();
+        if (s.done) { m.work = null; done(); break; }
+        if (budget !== Infinity && (s.value === 'frame' || now() - t0 > budget)) break;
+      }
+    } catch (e) { m.work = null; fail(e); }
+    const ms = now() - t0;
+    m.ms += ms; m.msMax = Math.max(m.msMax, ms);
+  }
+  return {
+    marks: list,
+    get pending() { return list.filter((m) => m.job && !m.batch).length; },
+    /** Load what stands within its range of (x, z) now, without waiting for frames; resolves when it is in the scene. */
+    prewarm(x, z) {
+      return Promise.all(list.filter((m) => !m.batch && away(m, x, z) < m.range).map((m) => { m.whole = true; if (m.work) step(m, Infinity); return load(m); }));
+    },
+    update(cam, camera, height) {
+      if (busy && (busy.batch || !busy.job)) busy = null;
+      if (!busy) { // the nearest one in range
+        const t = now();
+        for (const m of list) if (!m.batch && t >= m.retry && away(m, cam.x, cam.z) < m.range && (!busy || away(m, cam.x, cam.z) - m.r < away(busy, cam.x, cam.z) - busy.r)) busy = m;
+        if (busy) load(busy);
+      } else if (busy.work) step(busy, LAZY_MS);
+      for (const m of list) if (m.batch) {
+        m.batch.group.visible = away(m, cam.x, cam.z) < m.range * LAZY_OUT;
+        if (m.batch.group.visible && camera) m.batch.update(camera, height);
+      }
+    },
+  };
 }
 
 /** A level's meshes (of one material; null: all, positions only) as one float geometry (the files are quantized). */
@@ -274,25 +365,36 @@ export async function cityLandmarks(base, game) {
         }
       }
       const at = marks.map(({ id, x, z }) => ({ id, x, z })); // the parsed files are let go
+      // the boards of its shop fronts (landmarks.json `signs`: [x, y, z, nx, nz, w, h, kind, the brand it asks for] from its origin)
+      const hang = (signs) => { at.forEach((m, i) => { const S = manifest.landmarks[m.id].signs; if (S) signs.add(`landmark:${m.id}`, S.map(([x, y, z, nx, nz, w, h, kind, wants]) => ({ x: m.x - o.x + x, y: ground[i] + y, z: m.z - o.z + z, nx, nz, w, h, kind, wants }))); }); };
       if (set.clustered) { // cluster LOD: one batch over every landmark, its cut chosen every world update
-        const batch = new ClusterLODBatch({ threshold: (game.S.lod && game.S.lod.error) || (desk ? 2 : 1.5), shadow: desk });
-        marks.forEach((m, i) => batch.add(m.lod, new THREE.Matrix4().makeTranslation(m.x - o.x, ground[i], m.z - o.z)));
-        const group = batch.build(), size = new THREE.Vector2();
+        const options = { threshold: (game.S.lod && game.S.lod.error) || (desk ? 2 : 1.5), shadow: desk }, batch = new ClusterLODBatch(options);
+        marks.forEach((m, i) => { if (m.lod) batch.add(m.lod, new THREE.Matrix4().makeTranslation(m.x - o.x, ground[i], m.z - o.z)); });
+        const group = batch.build(), size = new THREE.Vector2(), eye = new THREE.Vector3();
         group.name = 'landmarks';
         if (!q.has('keepcpu')) releaseStaticGeometry(group); // (the index buffers are rewritten and stay)
         scene.add(group);
         addColliders(world, marks, ground, low);
         set.marks = null;
+        const far = marks.map((m, i) => ({ id: m.id, x: m.x - o.x, y: ground[i], z: m.z - o.z, r: m.r, h: m.h, lazy: m.lazy })).filter((m) => m.lazy);
+        const lazy = far.length ? lazyLandmarks(set, far, { scene, renderer: world.renderer, options, trim: q.has('keepcpu') ? null : releaseStaticGeometry,
+          shadows: (box) => world.atmo.shadowCache && world.atmo.shadowCache.invalidate('landmarks', box) }) : null;
+        if (lazy) loadJob(lazy.prewarm(0, 0)); // the start (the world's origin) beside one: under the loading screen
         const plugin = world.landmarks = {
-          name: 'landmarks', group, marks: at, clusters: batch,
+          name: 'landmarks', group, marks: at, clusters: batch, lazy,
+          get pending() { return lazy ? lazy.pending : 0; },
+          prewarm: (x, z) => lazy && lazy.prewarm(x, z),
+          hang,
           update() {
             const cam = world.atmo.camera;
             if (lit && !facade) lit.uNight.value = world.atmo.windowGlow;
             if (!cam) return;
             cam.updateMatrixWorld();
-            batch.update(cam, world.renderer.getDrawingBufferSize(size).y);
+            const height = world.renderer.getDrawingBufferSize(size).y;
+            batch.update(cam, height);
+            if (lazy) lazy.update(cam.getWorldPosition(eye), cam, height);
           },
-          levels: () => Object.fromEntries(at.map((m) => [m.id, 'clusters'])),
+          levels: () => Object.fromEntries(at.map((m) => { const l = lazy && lazy.marks.find((q) => q.id === m.id); return [m.id, l && !l.batch ? 'away' : 'clusters']; })),
         };
         world.plugins.push(plugin);
         return plugin;
@@ -364,6 +466,7 @@ export async function cityLandmarks(base, game) {
           for (let i = 0; i < at.length; i++) changed = show(i, pick(level[i], Math.hypot(cam.x - (at[i].x - o.x), cam.z - (at[i].z - o.z)))) || changed;
           if (changed) for (const m of meshes) m.userData.show(level);
         },
+        hang,
         levels: () => Object.fromEntries(at.map((m, i) => [m.id, level[i]])),
       };
       world.plugins.push(plugin);

@@ -9,7 +9,7 @@ import { glazing } from '../samples/atlanta-drive/glazing.js';
 import { panorama } from '../samples/atlanta-drive/panorama.js';
 import { PRINTS, tireSpray, waterAt } from '../samples/atlanta-drive/spray.js';
 import { graniteDome } from '../samples/atlanta-drive/metro/mountain.js';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { registerVehicleModel } from '../src/world/VehicleModel.js';
 import { makeVehicleParts } from '../src/world/Vehicles.js';
 import { finishCar } from '../samples/atlanta-drive/coachwork.js';
@@ -23,7 +23,7 @@ for(const [id,type] of [['v8-coupe','coupe'],['pickup-crew','pickup-crew'],['cro
     const a=readFileSync(new URL(path+name+'.glb',import.meta.url));
     return a.buffer.slice(a.byteOffset,a.byteOffset+a.byteLength);
   };
-  await registerVehicleModel(type,{hero:data('hero'),...(type==='pickup-crew'?{player:data('player')}:{})});
+  await registerVehicleModel(type,{hero:data('hero'),...(existsSync(new URL(path+'player.glb',import.meta.url))?{player:data('player')}:{})});
   const g=makeVehicleParts(type,{lod:'player'}).body;
   const b=new THREE.InstancedMesh(g,new THREE.MeshStandardMaterial(),1);
   const p={def:{id},visual:{body:b}};

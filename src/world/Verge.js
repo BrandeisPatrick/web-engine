@@ -1,8 +1,8 @@
 // Verge: the ground beside the roads and the islands of the freeway's exits and entrances (docs/WORLD_STANDARD.md
 // section 6, figures in standard.js VERGE). Built by MapWorld (option `verge`) after the road network, read from it:
 //   - the verge class: over the city's box, a texel every VERGE.cell m saying grass or concrete by context (concrete
-//     under and beside a deck, in a built-up block, on a pier, round a building's foot; grass elsewhere: embankments,
-//     open land, the islands). The ground material (Shore.js createGroundMaterial) draws it in place of its base
+//     under and beside a deck, in a built-up block, on a pier, round a building's foot, but not for houses with a
+//     `garden`; grass elsewhere: embankments, open land, the islands). The ground material (Shore.js createGroundMaterial) draws it in place of its base
 //     ground, so no road looks onto the bare base; nothing is added to the scene for it. Past the city's box it leaves
 //     the context ring's painted streets and yards alone (they are the ground there).
 //   - the bare ground (section 8, standard.js LAND): by the map's land use (`uses`), concrete aprons, gravel, and on
@@ -115,7 +115,7 @@ function landUse(world, grid) {
     covers: COVER.flatMap((L) => (d[L] || []).filter((o) => o && o.p && o.p.length > 2).map(rings)),
     rails: (d.rail || []).map((t) => t.p).filter(Boolean),
     outline: one ? outline.rings : null, within: outline && !one ? (x, z) => outline.has(x, z) : null,
-    raster: r || null, bits: { building: RBIT.BUILDING, road: RBIT.ROAD | RBIT.SERVICE },
+    raster: r || null, bits: { building: RBIT.BUILDING, garden: RBIT.SETBACK, road: RBIT.ROAD | RBIT.SERVICE },
   };
 }
 
@@ -179,31 +179,39 @@ export function buildVerge(world, ahead = null) {
   // each smoothed 1-2-1 (rounded corners, no stair steps), linear filtering
   const u = world.mat && world.mat.ground && world.mat.ground.userData.u;
   if (u && u.uVerge) {
-    // Factor the 3 x 3 filter into two 1-2-1 passes. Retain only three
-    // unrounded scanlines and normalise once, including the cropped borders.
-    const px = new Uint8Array(nx * nz * 4), last = nx - 1;
-    const rows = Array.from({ length: 3 }, () => new Uint16Array(nx));
-    [data, grav, rough, own].forEach((A, ch) => {
-      rows[2].fill(0);
-      const some = [false, false, false]; // whether a scanline has anything in it (most of a map's box has nothing)
-      for (let k = 0; k <= nz; k++) {
-        const j = k % 3, below = rows[j], mid = rows[(k+2) % 3], above = rows[(k+1) % 3], offset = k * nx;
-        let on = 0;
-        if (k < nz) for (let i = 1, a = A[offset], b = a, c; i <= nx; i++, a = b, b = c) { // (a, b, c: the cells at i - 2, i - 1, i)
-          c = i < nx ? A[offset+i] : 0;
-          on |= below[i-1] = (i > 1 ? a : 0) + 2 * b + c;
-        }
-        else below.fill(0);
-        some[j] = on !== 0;
-        if (!k || !(some[0] || some[1] || some[2])) continue;
-        const height = 2 + (k > 1 ? 1 : 0) + (k < nz ? 1 : 0);
-        for (let i = 0, o = (offset - nx) * 4 + ch; i < nx; i++, o += 4) {
-          const sum = above[i] + 2 * mid[i] + below[i];
-          if (!sum) continue;
-          px[o] = height === 4 && i > 0 && i < last ? (sum + 8) >> 4 : Math.round(sum / ((2 + (i > 0 ? 1 : 0) + (i < last ? 1 : 0)) * height));
+    // The 3 x 3 filter as two 1-2-1 passes, all four channels in one go down the map: R and B in the halves of one whole
+    // number, G and A in another (a sum is at most 16 x 255). Only three unrounded scanlines are kept, and each cell is
+    // normalised once, the cropped borders' by themselves.
+    const px = new Uint8Array(nx * nz * 4), word = new Uint32Array(px.buffer), last = nx - 1;
+    const RB = [0, 1, 2].map(() => new Int32Array(nx)), GA = [0, 1, 2].map(() => new Int32Array(nx));
+    // most of a map's box has nothing: the scanlines' stretches of 16 columns that hold something, and the masks four cells at a time
+    const held = [0, 1, 2].map(() => new Uint8Array((nx >> 4) + 1)), four = (A) => new Uint32Array(A.byteOffset & 3 ? A.slice().buffer : A.buffer, A.byteOffset & 3 ? 0 : A.byteOffset, A.length >> 2);
+    const D4 = four(data), G4 = four(grav), R4 = four(rough), O4 = four(own);
+    for (let k = 0; k <= nz; k++) {
+      const j = k % 3, m = (k + 2) % 3, u = (k + 1) % 3, rb = RB[j], ga = GA[j], h = held[j], offset = k * nx;
+      rb.fill(0); ga.fill(0); h.fill(0);
+      if (k < nz) {
+        let a = 0, b = 0, c = data[offset] | (rough[offset] << 16), d = 0, e = 0, f = grav[offset] | (own[offset] << 16); // (the cells at i - 1, i, i + 1)
+        for (let i = 0, o = offset + 1; i < nx; i++, o++) {
+          a = b; b = c; d = e; e = f;
+          if (!(a | b | d | e)) while (!(o & 3) && i + 4 < nx && !(D4[o >> 2] | G4[o >> 2] | R4[o >> 2] | O4[o >> 2])) { i += 4; o += 4; }
+          if (i + 1 < nx) { c = data[o] | (rough[o] << 16); f = grav[o] | (own[o] << 16); } else c = f = 0;
+          if (a | b | c | d | e | f) { rb[i] = a + 2 * b + c; ga[i] = d + 2 * e + f; h[i >> 4] = 1; }
         }
       }
-    });
+      if (!k) continue;
+      const rb0 = RB[u], rb1 = RB[m], ga0 = GA[u], ga1 = GA[m], height = 2 + (k > 1 ? 1 : 0) + (k < nz ? 1 : 0);
+      for (let i = 0, o = offset - nx; i < nx; i++, o++) {
+        if (!(i & 15) && !(held[0][i >> 4] | held[1][i >> 4] | held[2][i >> 4])) { i += 15; o += 15; continue; }
+        const p = rb0[i] + 2 * rb1[i] + rb[i], q = ga0[i] + 2 * ga1[i] + ga[i];
+        if (!(p | q)) continue;
+        if (height === 4 && i > 0 && i < last) word[o] = (((p + 0x80008) >> 4) & 0xff00ff) | ((((q + 0x80008) >> 4) & 0xff00ff) << 8);
+        else {
+          const n = (2 + (i > 0 ? 1 : 0) + (i < last ? 1 : 0)) * height;
+          px[4 * o] = Math.round((p & 0xffff) / n); px[4 * o + 1] = Math.round((q & 0xffff) / n); px[4 * o + 2] = Math.round((p >> 16) / n); px[4 * o + 3] = Math.round((q >> 16) / n);
+        }
+      }
+    }
     const tx = new THREE.DataTexture(px, nx, nz, THREE.RGBAFormat, THREE.UnsignedByteType);
     tx.userData.ownPixels = true;
     tx.magFilter = tx.minFilter = THREE.LinearFilter; tx.generateMipmaps = false; tx.unpackAlignment = 1; tx.needsUpdate = true;

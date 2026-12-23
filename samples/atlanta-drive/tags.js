@@ -3,8 +3,11 @@
 // and the brushed-metal trim level badge in its lower half.
 import { CanvasTexture, SRGBColorSpace } from 'three';
 
+// Plate, county, trim, then the word's height, the badge's x and y and the
+// height of the seams drawn round the parking sensors (reflections.js; -1: none,
+// the pickup's are modelled elsewhere on its bumper).
 const MARKS = {
-  'pickup-crew': ['ATL 404', 'FULTON', '4x4', [0, .656, 1.25, .626]],
+  'pickup-crew': ['ATL 404', 'FULTON', '4x4', [0, .656, 1.25, -1]],
   'v8-coupe': ['V8  285', 'DEKALB', 'GT 8', [.957, .536, .798, .591]],
   saloon: ['GA  400', 'FULTON', 'T6', [.991, .508, .766, .571]],
   crossover: ['OAK 85', 'DEKALB', 'AWD', [1.054, .527, .774, .599]],

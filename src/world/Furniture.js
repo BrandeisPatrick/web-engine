@@ -453,6 +453,7 @@ const ICON = {
   bus: [1184, 0, 140, 240], back: [1340, 8, 56, 56], manhole: [1420, 0, 240, 240], drain: [1680, 0, 300, 140],
   poster0: [0, 256, 168, 248], poster1: [176, 256, 168, 248], poster2: [352, 256, 168, 248], poster3: [528, 256, 168, 248],
   poster4: [704, 256, 168, 248], poster5: [880, 256, 168, 248],
+  speed35: [1064, 256, 120, 150], markG: [1200, 256, 384, 120], markE: [1600, 256, 384, 120], markW: [1200, 384, 384, 120], markC: [1600, 384, 384, 120],
 };
 const toUV = ([x, y, w, h], inset = 1) => [(x + inset) / AW, 1 - (y + h - inset) / AH, (w - 2 * inset) / AW, (h - 2 * inset) / AH];
 
@@ -526,9 +527,19 @@ function drawIcons(ctx, ST = DEFAULT_SIGN_STYLE) {
     ctx.fillStyle = '#b3121b'; oct(w / 2 / Math.cos(Math.PI / 8) - 9); ctx.fill();
     ctx.fillStyle = '#ffffff'; fitText(ctx, 'STOP', cx, cy + 3, w * 0.8, 74);
   }
+  // a locating crew's spray paint on the road: a line with arrows and the letter of what lies under it, worn through
+  for (const [k, t, c] of [['markG', 'G', '#c9a92c'], ['markE', 'E', '#b8433a'], ['markW', 'W', '#4d7fb5'], ['markC', 'C', '#c8743a']]) {
+    const [x, y, w, h] = ICON[k], m = y + h / 2;
+    ctx.save(); ctx.strokeStyle = ctx.fillStyle = c; ctx.lineWidth = 15; ctx.lineCap = 'round'; ctx.beginPath();
+    for (const s of [-1, 1]) { const e = x + w / 2 + s * 172; ctx.moveTo(x + w / 2 + s * 58, m + s * 3); ctx.lineTo(e, m); ctx.moveTo(e - s * 34, m - 30); ctx.lineTo(e, m); ctx.lineTo(e - s * 34, m + 30); }
+    ctx.stroke(); fitText(ctx, t, x + w / 2, m + 4, 80, 104);
+    ctx.globalCompositeOperation = 'destination-out'; // (alpha-tested: worn spots are holes)
+    for (let i = 0, q = t.charCodeAt(0); i < 260; i++) { q = (q * 16807) % 2147483647; const a = q / 2147483647; q = (q * 16807) % 2147483647; ctx.beginPath(); ctx.arc(x + a * w, y + (q / 2147483647) * h, 2 + (i % 5), 0, 7); ctx.fill(); }
+    ctx.restore();
+  }
   const rect = (r, bg, border, bw = 6) => { const [x, y, w, h] = r; ctx.fillStyle = border; ctx.fillRect(x, y, w, h); ctx.fillStyle = bg; ctx.fillRect(x + bw, y + bw, w - 2 * bw, h - 2 * bw); };
   { const r = ICON.allway; rect(r, '#b3121b', '#f2f2f2', 5); ctx.fillStyle = '#fff'; fitText(ctx, 'ALL WAY', r[0] + r[2] / 2, r[1] + r[3] / 2 + 2, r[2] - 30, 46); }
-  for (const [k, n] of [['speed25', '25'], ['speed30', '30']]) {
+  for (const [k, n] of [['speed25', '25'], ['speed30', '30'], ['speed35', '35']]) {
     const r = ICON[k]; rect(r, '#f4f4f0', '#111', 5); ctx.fillStyle = '#111';
     fitText(ctx, 'SPEED', r[0] + r[2] / 2, r[1] + 26, r[2] - 20, 22); fitText(ctx, 'LIMIT', r[0] + r[2] / 2, r[1] + 50, r[2] - 20, 22);
     fitText(ctx, n, r[0] + r[2] / 2, r[1] + 102, r[2] - 16, 70);

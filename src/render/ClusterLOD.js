@@ -24,6 +24,7 @@
 //   const batch = new ClusterLODBatch({ threshold: 2, shadow: true }); // tier: 2 px desktop, 1.5 px phones; shadowError 4
 //   batch.add(lods[0], matrix); ...; scene.add(batch.build());
 //   per frame, after the camera moved: batch.update(camera, heightInPixels)   -> stats
+//   a model that arrives in play: const work = batch.steps(); work.next() until done, a few ms a frame, then batch.group
 //   batch.stats: { clusters, triangles (drawn in view), casterTriangles (the shadow's cut), uploads (indices written),
 //                  ms (this update), msMax }
 import * as THREE from 'three';
@@ -57,6 +58,26 @@ export async function readClusterLOD(gltf) {
     });
   }
   return out;
+}
+
+const STEP = 2048; // corners copied or welded in one step of the build
+
+// corners welded by position: at(x, y, z) -> the position's number, a new one added to `pos` (count: how many so far). An
+// open hash on the floats' bits: a string per corner took several times as long, and a landmark loaded in play has a frame's time
+function welder(corners) {
+  const size = 2 << Math.ceil(Math.log2(Math.max(corners, 1))), slot = new Int32Array(size).fill(-1), pos = new Float32Array(corners * 3);
+  const f = new Float32Array(3), b = new Int32Array(f.buffer), W = { pos, count: 0, at };
+  function at(x, y, z) {
+    f[0] = x + 0; f[1] = y + 0; f[2] = z + 0; // (-0 is 0)
+    let h = Math.imul(b[0], 0x9e3779b1) ^ Math.imul(b[1], 0x85ebca6b) ^ Math.imul(b[2], 0xc2b2ae35);
+    h ^= h >>> 15;
+    for (let i = h & (size - 1); ; i = (i + 1) & (size - 1)) {
+      const w = slot[i];
+      if (w < 0) { slot[i] = W.count; pos.set(f, W.count * 3); return W.count++; }
+      if (pos[w * 3] === f[0] && pos[w * 3 + 1] === f[1] && pos[w * 3 + 2] === f[2]) return w;
+    }
+  }
+  return W;
 }
 
 const _m = new THREE.Matrix4(), _n = new THREE.Matrix3(), _i = new THREE.Matrix3(), _f = new THREE.Frustum(), _v = new THREE.Vector3(), _s = new THREE.Vector3();
@@ -99,6 +120,13 @@ export class ClusterLODBatch {
 
   /** The meshes (one per material, and the shadow caster): a Group to add to the scene. The models' geometries are copied and let go. */
   build() {
+    const work = this.steps();
+    while (!work.next().done);
+    return this.group;
+  }
+
+  /** build() in steps of STEP corners (well under a millisecond each), for a model that arrives while the game runs: next() until done. */
+  * steps() {
     const slots = new Map(); // material -> { parts: [[object, prim]], ... }
     for (const o of this.objects) {
       o.slot = o.prims.map(({ material }) => { if (!slots.has(material)) slots.set(material, { material, parts: [] }); return slots.get(material); });
@@ -119,15 +147,21 @@ export class ClusterLODBatch {
       for (const [o, m] of s.parts) {
         const geo = o.prims[m].geometry, n = geo.attributes.position.count, idx = geo.index.array;
         const turned = !_n.getNormalMatrix(o.matrix).equals(_i); // normals kept bit for bit under a translation
+        const normals = _n.clone();
         for (const k in g.attributes) {
           const a = geo.attributes[k], dst = g.attributes[k], w = a.itemSize;
-          for (let j = 0; j < n; j++) for (let c = 0; c < w; c++) dst.setComponent(v + j, c, a.getComponent(j, c));
-          if (k === 'position') for (let j = 0; j < n; j++) { _v.fromBufferAttribute(dst, v + j).applyMatrix4(o.matrix); dst.setXYZ(v + j, _v.x, _v.y, _v.z); }
-          if (k === 'normal' && turned) for (let j = 0; j < n; j++) { _v.fromBufferAttribute(dst, v + j).applyMatrix3(_n).normalize(); dst.setXYZ(v + j, _v.x, _v.y, _v.z); }
+          for (let from = 0; from < n; from += STEP) {
+            const to = Math.min(n, from + STEP);
+            for (let j = from; j < to; j++) for (let c = 0; c < w; c++) dst.setComponent(v + j, c, a.getComponent(j, c));
+            if (k === 'position') for (let j = from; j < to; j++) { _v.fromBufferAttribute(dst, v + j).applyMatrix4(o.matrix); dst.setXYZ(v + j, _v.x, _v.y, _v.z); }
+            if (k === 'normal' && turned) for (let j = from; j < to; j++) { _v.fromBufferAttribute(dst, v + j).applyMatrix3(normals).normalize(); dst.setXYZ(v + j, _v.x, _v.y, _v.z); }
+            yield;
+          }
         }
         for (let j = 0; j < idx.length; j++) src[i + j] = idx[j] + v;
         (o.base ||= [])[m] = i;
         v += n; i += idx.length;
+        yield;
       }
       g.setIndex(new THREE.BufferAttribute(new Index(ni), 1).setUsage(THREE.DynamicDrawUsage));
       g.setDrawRange(0, 0);
@@ -139,19 +173,18 @@ export class ClusterLODBatch {
       this.group.add(mesh);
     }
     if (this.shadow) { // the caster: every slot's positions welded (flat shading repeats each corner), one index
-      const at = new Map(), pos = [], src = new Uint32Array(casterI);
+      const src = new Uint32Array(casterI), weld = welder(this.slots.reduce((n, s) => n + s.mesh.geometry.attributes.position.count, 0));
       for (const s of this.slots) {
         const p = s.mesh.geometry.attributes.position, remap = new Uint32Array(p.count);
         for (let j = 0; j < p.count; j++) {
-          const key = `${p.getX(j)},${p.getY(j)},${p.getZ(j)}`;
-          let w = at.get(key);
-          if (w === undefined) { w = pos.length / 3; at.set(key, w); pos.push(p.getX(j), p.getY(j), p.getZ(j)); }
-          remap[j] = w;
+          remap[j] = weld.at(p.getX(j), p.getY(j), p.getZ(j));
+          if (j % STEP === STEP - 1) yield;
         }
         for (let j = 0; j < s.src.length; j++) src[s.casterI + j] = remap[s.src[j]];
+        yield;
       }
-      const g = new THREE.BufferGeometry(), Index = pos.length / 3 > 65535 ? Uint32Array : Uint16Array;
-      g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3));
+      const g = new THREE.BufferGeometry(), Index = weld.count > 65535 ? Uint32Array : Uint16Array;
+      g.setAttribute('position', new THREE.BufferAttribute(weld.pos.slice(0, weld.count * 3), 3));
       g.setIndex(new THREE.BufferAttribute(new Index(casterI), 1).setUsage(THREE.DynamicDrawUsage));
       g.setDrawRange(0, 0);
       const mesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }));
@@ -164,7 +197,6 @@ export class ClusterLODBatch {
       this.group.add(mesh);
     }
     for (const o of this.objects) o.prims = null; // copied: the loaded geometries are let go
-    return this.group;
   }
 
   /**

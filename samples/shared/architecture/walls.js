@@ -4,6 +4,7 @@
 import { PBR, FACADE } from '@vibe/engine/world';
 import { finish, dim, flags, foundation, shade, iron, chalk } from './masonry.js';
 import { sash } from './openings.js';
+import { part } from './parts.js';
 
 // The opening each window layer paints, as fractions of a bay.
 const opening = {
@@ -15,6 +16,20 @@ const opening = {
 };
 const tar = finish(0x6d6a64, PBR.ROOF_TAR);
 const terracotta = finish(0xc9845d);
+
+// The side of a corner house towards its second street, m.flank { turn: 1 right, 2 back, 3 left, room: metres to the walk },
+// is dressed like the front: casings, courses, a chimney or a bay, planting (metro/architecture/sites.js sets it).
+export const seen = (m, turn) => m?.flank?.turn === turn;
+/** The boards or courses across such a wall, len wide from the middle: over the footing, between the storeys, under the eaves. */
+export function courses({ g, c, light }, len, y, fh, n, { trim = c.trim, belt = trim, corners = true, teeth = false } = {}) {
+  if (!g || light) return;
+  const top = y + n * fh;
+  g.box(0, y - 0.1, 0.03, len, 0.16, 0.1, belt, 'ftb');
+  for (let j = 1; j < n; j++) g.box(0, y + j * fh - 0.13, 0.025, len, 0.22, 0.07, belt, 'ftb');
+  g.box(0, top - 0.26, 0.035, len, 0.22, 0.09, trim, 'fb');
+  if (corners) for (const s of [-1, 1]) g.box(s * (len / 2 - 0.07), y, 0.02, 0.15, n * fh - 0.2, 0.07, trim, 'flr');
+  if (teeth) for (let i = 0, k = Math.floor(len / 0.36); i < k; i++) g.fine.box(((i + 0.5) / k - 0.5) * len, top - 0.38, 0.05, 0.15, 0.12, 0.1, trim, 'fl');
+}
 
 export const shift = (h, u, v, turn = 0) => ({ ...h, b: h.b?.at(u, v, turn), g: h.g?.at(u, v, turn) });
 
@@ -56,14 +71,16 @@ export function mass(h, x, z, w, d, o) {
       out = (turn % 2 ? w : d) / 2;
     const dx = turn === 1 ? out : turn === 3 ? -out : 0,
       dz = turn === 0 ? out : turn === 2 ? -out : 0;
-    const front = turn === 0;
+    const front = turn === 0,
+      side = seen(h.m, turn);
+    if (side) courses(shift(h, x + dx, z + dz, turn), across, o.y, o.fh, o.n || 1, { trim: o.trim || h.c.trim });
     wall(shift(h, x + dx, z + dz, turn), {
       ...o,
       w: across,
       turn,
       num: front ? o.num : (turn === 2 && o.rear) || o.sides || 0,
       layer: front ? o.layer : (o.sideLayer ?? o.layer),
-      trim: front ? o.trim : null,
+      trim: front || side ? o.trim : null,
       skip: o.skip && ((i, j, u) => o.skip(turn, i, j, u)),
       paint: front ? o.paint : o.side || o.paint,
       upper: front ? o.upper || o.paint : o.sideUpper || o.side || o.upper || o.paint,
@@ -131,13 +148,16 @@ export function posts(h, list, y, head, style = 'square') {
       g?.box(x, y + 0.92, z, 0.62, 0.1, 0.62, flags);
       continue;
     }
-    const width = style === 'turned' ? 0.125 : 0.2;
+    // The modelled post is turned thinner than the plain shaft that stands for it at a distance.
+    const width = style === 'turned' ? (light ? 0.125 : 0.064) : 0.2;
     b?.box(x, y, z, width, tall - 0.08, width, c.trim, 'flrb');
     if (!g) continue;
-    if (style === 'turned') {
-      g.box(x, y, z, 0.19, light ? 0.2 : 0.78, 0.19, c.trim, 'flrt');
-      if (!light) for (const v of [0.86, 1.05, tall - 0.5]) g.box(x, y + v, z, 0.185, 0.06, 0.185, c.trim, 'flrtu');
-    } else g.box(x, y, z, 0.28, 0.14, 0.28, c.trim, 'flrt');
+    if (style === 'turned' && !light) {
+      part(g, 'turned', x, y, z, { trim: c.trim }, { h: tall });
+      continue;
+    }
+    if (style === 'turned') g.box(x, y, z, 0.19, 0.2, 0.19, c.trim, 'flrt');
+    else g.box(x, y, z, 0.28, 0.14, 0.28, c.trim, 'flrt');
     g.box(x, head - 0.3, z, width + 0.09, 0.14, width + 0.09, c.trim, 'flru');
   }
 }
@@ -157,11 +177,14 @@ export function lace(h, x0, x1, y, z) {
   const { g, c, light } = h;
   if (!g) return;
   const w = x1 - x0;
-  for (const s of [-1, 1]) bracket(g, s < 0 ? x0 + 0.07 : x1 - 0.07, y - (light ? 0.1 : 0.3), z, s < 0 ? 1 : -1, 0.42, c.trim);
+  for (const s of [-1, 1])
+    if (light) bracket(g, s < 0 ? x0 + 0.07 : x1 - 0.07, y - 0.1, z, s < 0 ? 1 : -1, 0.42, c.trim);
+    else part(g, 'scroll', s < 0 ? x0 + 0.04 : x1 - 0.04, y - 0.3, z - 0.04, { trim: c.trim }, { sx: -s });
   if (light) return;
   g.box((x0 + x1) / 2, y - 0.31, z, w, 0.045, 0.05, c.trim, 'fu');
-  const n = Math.max(2, Math.round(w / 0.24));
-  for (let i = 0; i < n; i++) g.panel(x0 + ((i + 0.5) * w) / n, y - 0.27, z, 0.05, 0.27, c.trim);
+  const n = Math.max(2, Math.round(w / 0.24)),
+    close = g.fine;
+  for (let i = 0; i < n; i++) close.panel(x0 + ((i + 0.5) * w) / n, y - 0.27, z, 0.05, 0.27, c.trim);
 }
 
 export function rail(h, x0, x1, y, z, paint = h.c.trim) {
@@ -171,8 +194,9 @@ export function rail(h, x0, x1, y, z, paint = h.c.trim) {
   g.box((x0 + x1) / 2, y + 0.84, z, w, 0.075, 0.1, paint, 'ftb');
   if (light) return;
   g.box((x0 + x1) / 2, y + 0.13, z, w, 0.06, 0.07, paint, 'ft');
-  const n = Math.max(2, Math.round(w / 0.17));
-  for (let i = 0; i < n; i++) g.panel(x0 + ((i + 0.5) * w) / n, y + 0.19, z, 0.042, 0.65, paint);
+  const n = Math.max(2, Math.round(w / 0.17)),
+    close = g.fine;
+  for (let i = 0; i < n; i++) close.panel(x0 + ((i + 0.5) * w) / n, y + 0.19, z, 0.042, 0.65, paint);
 }
 
 // A flat roof behind a parapet. The band outside is part of the wall below it.
@@ -192,13 +216,15 @@ export function parapet(h, x, z, w, d, y, tall, paint, coping = chalk, lip = 0.0
   }
 }
 
-export function chimney(h, x, z, y, top, w = 0.78, d = 1.05) {
-  const { b, g, c } = h;
-  b?.box(x, y, z, w, top - y, d, c.red);
-  b?.box(x, top - 0.13, z, w + 0.16, 0.18, d + 0.17, c.red);
-  if (!g) return;
-  g.box(x, top + 0.05, z, w + 0.24, 0.085, d + 0.25, flags, 'flrtb');
-  g.box(x, top + 0.13, z, 0.32, 0.27, 0.32, terracotta, 'flrtb');
+export function chimney(h, x, z, y, top, w = 0.78, d = 1.05, pots = 1) {
+  const { b, g, c, light } = h;
+  b?.box(x, y, z, w, top - y, d, c.red, 'flrtb');
+  if (g && !light) {
+    const paints = { brick: c.red, stone: flags, clay: terracotta, dark: shade };
+    part(g, 'stack', x, top, z, paints, { w, d });
+    for (let i = 0; i < pots; i++) part(g, 'pot', x + (w > d ? i - (pots - 1) / 2 : 0) * 0.36, top + 0.08, z + (w > d ? 0 : i - (pots - 1) / 2) * 0.36, paints);
+  }
+  b?.box(x, top - 0.2, z, w + 0.15, 0.13, d + 0.15, c.red, 'flrtbu'); // inside the modelled courses
 }
 
 // Doors roll up into the wall, so the leaf sits behind a thin frame.

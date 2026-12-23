@@ -4,7 +4,8 @@
 // -Z, origin mid-length, tyres on y = 0), the four wheels are found at the spec's axles and track with the tyre's radius,
 // lamps and paint are where they belong, the type joins the traffic at share 0 until a mix names it, and the files stay
 // under 1.5 MB per car; a car with a level of its own for the driven car (player.glb): its budget, its measurements,
-// its wheels, and its hero level's surfaces from the atlas by the materials' extras. createCarVisual on these types (hubs under the controller's wheels, a 10 s drive) is checked by
+// its wheels in the hero's place and size, its surfaces from the atlas by the materials' extras (on the pickup the hero
+// level has them too). createCarVisual on these types (hubs under the controller's wheels, a 10 s drive) is checked by
 // test/car-visual.mjs, which registers them the same way. Run: node test/vehicle-model.mjs
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { registerVehicleModel } from '../src/world/VehicleModel.js';
@@ -42,8 +43,12 @@ for (const type of types) {
     const pl = makeVehicleParts(type, { lod: 'player' }), hdP = makeVehicleParts(type, { lod: 'hd' });
     check(`${type}: the player level is its own geometry (more vertices than the hero's)`, pl.body.attributes.position.count, hdP.body.attributes.position.count + 1, Infinity);
     check(`${type}: player level four wheels`, Object.keys(pl.wheels || {}).length, 4, 4);
-    const tiles = new Set(); { const t = hdP.body.attributes.aUvT; for (let i = 0; i < t.count; i++) tiles.add(Math.round(t.getZ(i)) % 32 - 1); }
-    check(`${type}: hero body surfaces from the atlas by material extras (tiles of 7 grain, 11 liner, 13 mesh)`, [7, 11, 13].filter((k) => tiles.has(k)).length, 3, 3);
+    for (const k of Object.keys(pl.wheels || {})) check(`${type}: player caliper ${k} is a part of its own (in the wheel it would spin; triangles)`, pl.calipers[k].index.count / 3, 1, 2000);
+    for (const [k, p] of Object.entries(pl.pivots || {})) check(`${type}: player wheel ${k} at the hero's (distance)`, Math.hypot(p.x - hdP.pivots[k].x, p.y - hdP.pivots[k].y, p.z - hdP.pivots[k].z), 0, 0.002, 'm');
+    const tilesOf = (parts) => { const t = parts.body.attributes.aUvT, s = new Set(); for (let i = 0; i < t.count; i++) s.add(Math.round(t.getZ(i)) % 32 - 1); return s; };
+    const mine = tilesOf(pl), hero = tilesOf(hdP);
+    check(`${type}: player body surfaces from the atlas by material extras (tiles of 5 prisms, 7 grain)`, [5, 7].filter((k) => mine.has(k)).length, 2, 2);
+    if (type === 'pickup-crew') check(`${type}: hero body surfaces from the atlas by material extras (tiles of 7 grain, 11 liner, 13 mesh)`, [7, 11, 13].filter((k) => hero.has(k)).length, 3, 3);
   }
 
   // the far level: one geometry, paint, head lamps at the front and tail lamps at the back, on the ground

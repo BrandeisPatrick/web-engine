@@ -33,6 +33,7 @@ import { planSteps, stepBoxes } from './FreewaySteps.js';
 import { rampFences } from './FreewayFurniture.js';
 import { clamp, pointInRing } from './geom.js';
 import { DRAW_LATE } from './drawOrder.js';
+import { computeBounds } from '../render/Bounds.js';
 
 const FAR = 14; // m the distance fields reach
 const hash = (a, b, k) => { let h = Math.imul(a | 0, 374761393) + Math.imul(b | 0, 668265263) + Math.imul(k | 0, 1442695041) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
@@ -163,9 +164,6 @@ function each(F, x0, z0, x1, z1, fn) {
   for (let k = k0; k <= k1; k++) for (let i = i0; i <= i1; i++) if (B.open(i, k)) fn(i, k, B.x0 + i, B.z0 + k);
 }
 
-/** Every lattice point of the pages, page by page; F given: not on the pages where neither it nor its next page along x, z or both was written. */
-function all(B, fn, F = null) { for (const [i0, k0] of B.pages) if (!F || F.wrote(i0, k0)) for (let k = k0; k < Math.min(k0 + 64, B.nz); k++) for (let i = i0; i < Math.min(i0 + 64, B.nx); i++) fn(i, k); }
-
 /**
  * Lower F (FAR at most everywhere) to the distance from the strip a -> b, its half widths la, ra at a and lb, rb at b
  * (left, right of the way it runs). Row by row, only the points it can reach: FAR past its ends and its widest side.
@@ -227,15 +225,15 @@ function opened(F, r) {
 /** The connected parts of F > 0: part(list of [i, k]) -> keep it? Those not kept are set to -1. Returns their count. */
 function parts(F, keep) {
   const B = F.B, seen = new Field(B, 0), st = []; let n = 0;
-  all(B, (i0, k0) => {
-    if (!(F.get(i0, k0) > 0) || seen.get(i0, k0)) return;
+  B.pages.forEach(([pi, pk], p) => { const P = F.pages[p]; if (P) for (let k0 = pk; k0 < Math.min(pk + 64, B.nz); k0++) for (let i0 = pi, c = (k0 & 63) << 6; i0 < Math.min(pi + 64, B.nx); i0++, c++) {
+    if (!(P[c] > 0) || seen.get(i0, k0)) continue;
     const cells = []; st.push(i0, k0); seen.set(i0, k0, 1);
     while (st.length) {
       const k = st.pop(), i = st.pop(); cells.push(i, k);
       for (let j = 0; j < 4; j++) { const a = i + (j === 0 ? 1 : j === 1 ? -1 : 0), b = k + (j === 2 ? 1 : j === 3 ? -1 : 0); if (F.has(a, b) && F.get(a, b) > 0 && !seen.get(a, b)) { seen.set(a, b, 1); st.push(a, b); } }
     }
     if (keep(cells)) n++; else for (let j = 0; j < cells.length; j += 2) F.set(cells[j], cells[j + 1], -1);
-  }, F);
+  } });
   return n;
 }
 
@@ -356,11 +354,15 @@ export function planBeds(net, { cut, top, raster = null, chains, of, freeway = n
     }
   }
   for (const b of net.piers) if (near(b[0], b[4])) { const r = (b[2] - b[0]) / 2, z = (b[4] + b[5]) / 2; strip(pierF, b[0] + 0.01, z, b[2] - 0.01, z, (b[5] - b[4]) / 2, (b[5] - b[4]) / 2, (b[5] - b[4]) / 2, (b[5] - b[4]) / 2); void r; }
-  all(B, (i, k) => { // outside the floor: solid
-    const x = x0 + i, z = z0 + k;
-    if (rim[(k >> 6) * pw + (i >> 6)] && !cut.inside(x, z)) { solid.set(i, k, -Math.min(solid.get(i, k), FAR)); rimF.set(i, k, -Math.min(rimF.get(i, k), FAR)); return; }
-    if (!(i & 1) && !(k & 1)) { B.block(B.floor, i, k, 4); B.block(B.floor, i, k, 2, 2); }
-    if (raster && raster.any(x, z, 1, RBIT.BUILDING | RBIT.WATER)) { solid.set(i, k, Math.min(solid.get(i, k), 0)); }
+  pages.forEach(([i0, k0], n) => { // outside the floor: solid
+    const edge = rim[(k0 >> 6) * pw + (i0 >> 6)] === 1, k1 = Math.min(k0 + 64, nz), i1 = Math.min(i0 + 64, nx);
+    let S = solid.pages[n], R = rimF.pages[n];
+    for (let k = k0; k < k1; k++) for (let i = i0, c = (k & 63) << 6, z = z0 + k; i < i1; i++, c++) {
+      const x = x0 + i;
+      if (edge && !cut.inside(x, z)) { S ||= solid.page(n); R ||= rimF.page(n); S[c] = -Math.min(S[c], FAR); R[c] = -Math.min(R[c], FAR); continue; }
+      if (!(i & 1) && !(k & 1)) { B.block(B.floor, i, k, 4); B.block(B.floor, i, k, 2, 2); }
+      if (raster && raster.any(x, z, 1, RBIT.BUILDING | RBIT.WATER)) { S ||= solid.page(n); S[c] = Math.min(S[c], 0); }
+    }
   });
 
   // ---- medians up to I.median m wide: one barrier on the middle line, no region; where the gap opens the region's
@@ -428,20 +430,26 @@ export function planBeds(net, { cut, top, raster = null, chains, of, freeway = n
 
   // ---- regions and beds
   const reg0 = new Field(B, -1), bed0 = new Field(B, -1);
-  all(B, (i, k) => {
-    const p = paveF.get(i, k); if (p < 0.5) return;
-    const w = Math.min(solid.get(i, k), lowF.get(i, k)); if (w < -1) return;
-    const r = rimF.get(i, k), g = gapF.get(i, k), c = pierF.get(i, k);
-    let v = Math.min(p - I.line, w + wallIn, r - I.rim, g);
-    if (c < 1.2 && p > 0.9) v = Math.max(v, Math.min(0.55 - c, p - 0.75, w + wallIn)); // (out round a column that stands nearer the road)
-    reg0.set(i, k, v);
-    bed0.set(i, k, bedAt(i, k));
+  const none = new Float32Array(4096).fill(FAR); // (a page nothing was written to)
+  pages.forEach(([i0, k0], n) => {
+    const at = (F) => F.pages[n] || none, P = at(paveF), S = at(solid), L = at(lowF), R = at(rimF), G = at(gapF), C = at(pierF), D = at(deckF), k1 = Math.min(k0 + 64, nz), i1 = Math.min(i0 + 64, nx);
+    let reg = null, bed = null;
+    for (let k = k0; k < k1; k++) for (let i = i0, q = (k & 63) << 6; i < i1; i++, q++) {
+      const p = P[q]; if (p < 0.5) continue;
+      const w = Math.min(S[q], L[q]); if (w < -1) continue;
+      const r = R[q], g = G[q], c = C[q];
+      let v = Math.min(Math.min(p - I.line, w + wallIn), Math.min(r - I.rim, g));
+      if (c < 1.2 && p > 0.9) v = Math.max(v, Math.min(0.55 - c, p - 0.75, w + wallIn)); // (out round a column that stands nearer the road)
+      if (!reg) { reg = reg0.page(n); bed = bed0.page(n); }
+      reg[q] = v;
+      bed[q] = Math.min(Math.min(p - I.set, w + wallIn, r - I.rim - 0.7), Math.min(g - 0.7, D[q] - I.under, c - I.pier)); // (bedAt)
+    }
   });
   const bedF = opened(bed0, I.width / 2);
   const bedN = parts(bedF, (c) => c.length / 2 >= I.area);
   const regF = opened(reg0, I.sliver);
   const regN = parts(regF, (c) => { for (let j = 0; j < c.length; j += 2) if (bedF.get(c[j], c[j + 1]) > 0) return true; return false; });
-  all(B, (i, k) => { if (bedF.get(i, k) > 0 && !(regF.get(i, k) > 0)) bedF.set(i, k, -1); }, bedF);
+  bedF.pages.forEach((P, n) => { const R = regF.pages[n]; if (P) for (let q = 0; q < 4096; q++) if (P[q] > 0 && !(R && R[q] > 0)) P[q] = -1; });
 
   // ---- the barrier's lines: the regions' outlines, but not along a wall
   const lines = [];
@@ -500,7 +508,7 @@ export function planBeds(net, { cut, top, raster = null, chains, of, freeway = n
   beds.steps = steps; beds.twins = []; beds.twinM = twins(net, chains, of, beds.twins);
   beds.fences = rampFences(net, chains);
   beds.plant(raster);
-  let area = 0; all(B, (i, k) => { if (bedF.get(i, k) > 0) area++; });
+  let area = 0; for (const P of bedF.pages) if (P) for (let q = 0; q < 4096; q++) if (P[q] > 0) area++;
   beds.stats = { beds: bedN, regions: regN, area, lines: lines.length, lineM: Math.round(lines.reduce((s, l) => s + l.length, 0)), singleM, stepM: Math.round(stepM), twinM: beds.twinM, trees: beds.trees.length, shrubs: beds.shrubs.length, ms: Math.round(performance.now() - t0) };
   return beds;
 }
@@ -779,7 +787,7 @@ export class FreewayBeds {
    */
   geometry() {
     const { B, bedF: F, paveF, solid, deckF, light } = this, floor = (x, z) => this.level(x, z), step = 2, K = I.kerb;
-    const pos = [], nor = [], uv = [], att = [], idx = [], fine = [], at = new Map(), W = B.nx + 2;
+    const pos = [], nor = [], uv = [], att = [], idx = [], fine = [], nodes = new Map(), cuts = new Map(), W = B.nx + 2;
     const height = (x, z, h) => floor(x, z) + this._rise(h, paveF.at(x, z) - I.set, deckF.at(x, z) - I.under);
     const v = (x, y, z, n, a) => { pos.push(x, y, z); nor.push(...n); uv.push((x + 0.8 * y) / 4, (z + 0.8 * y) / 4); att.push(...a); return pos.length / 3 - 1; };
     const ground = (x, z, h) => { // a point of the bed's surface: its normal from the heights round it, what grows there
@@ -787,10 +795,10 @@ export class FreewayBeds {
       const steep = smooth(0.94, 0.82, n[1] / l), w = solid.at(x, z), patch = noise(x / 31, z / 31, 3), ivy = Math.max(smooth(3.2, 1.4, w), smooth(0.62, 0.7, patch), steep), grit = Math.max(smooth(0.5, 0.15, h) * 0.8, smooth(0.78, 0.85, noise(x / 23, z / 23, 9)) * (1 - ivy)) * (1 - steep);
       return v(x, height(x, z, h), z, n.map((q) => q / l), [ivy, grit, 0]);
     };
-    const node = (i, k) => { const q = 'n' + (k * W + i); let id = at.get(q); if (id === undefined) at.set(q, (id = ground(B.x0 + i, B.z0 + k, F.get(i, k)))); return id; };
+    const node = (i, k) => { const q = k * W + i; let id = nodes.get(q); if (id === undefined) nodes.set(q, (id = ground(B.x0 + i, B.z0 + k, F.get(i, k)))); return id; };
     const cut = (i, k, e) => { // where the outline crosses the lattice edge from (i, k) along x (e 0) or z (e 1)
-      const q = 'e' + ((k * W + i) * 2 + e); let id = at.get(q);
-      if (id === undefined) { const a = F.get(i, k), b = e ? F.get(i, k + step) : F.get(i + step, k), t = clamp(a / (a - b), 0.02, 0.98); at.set(q, (id = ground(B.x0 + i + (e ? 0 : t * step), B.z0 + k + (e ? t * step : 0), 0))); }
+      const q = (k * W + i) * 2 + e; let id = cuts.get(q);
+      if (id === undefined) { const a = F.get(i, k), b = e ? F.get(i, k + step) : F.get(i + step, k), t = clamp(a / (a - b), 0.02, 0.98); cuts.set(q, (id = ground(B.x0 + i + (e ? 0 : t * step), B.z0 + k + (e ? t * step : 0), 0))); }
       return id;
     };
     const kerbV = new Map(); // the outline's points: [inner top, outer top, outer face top, outer face foot]
@@ -806,10 +814,10 @@ export class FreewayBeds {
       const ax = pos[3 * a], az = pos[3 * a + 2]; if ((pos[3 * b + 2] - az) * (pos[3 * c] - ax) - (pos[3 * b] - ax) * (pos[3 * c + 2] - az) > 0) to.push(a, b, c); else to.push(a, c, b);
     };
     for (const [i0, k0] of B.pages) for (let k = k0; k < k0 + 64; k += step) for (let i = i0; i < i0 + 64; i += step) {
-      const f = [F.get(i, k), F.get(i + step, k), F.get(i + step, k + step), F.get(i, k + step)], c = f.map((q) => (q > 0 ? 1 : 0)), n = c[0] + c[1] + c[2] + c[3];
+      const f0 = F.get(i, k), f1 = F.get(i + step, k), f2 = F.get(i + step, k + step), f3 = F.get(i, k + step), n = (f0 > 0 ? 1 : 0) + (f1 > 0 ? 1 : 0) + (f2 > 0 ? 1 : 0) + (f3 > 0 ? 1 : 0);
       if (!n) continue;
-      const N = [() => node(i, k), () => node(i + step, k), () => node(i + step, k + step), () => node(i, k + step)];
-      if (n === 4) { const q = N.map((g) => g()); tri(q[0], q[1], q[2]); tri(q[0], q[2], q[3]); continue; }
+      if (n === 4) { const a = node(i, k), b = node(i + step, k), c = node(i + step, k + step), d = node(i, k + step); tri(a, b, c); tri(a, c, d); continue; }
+      const f = [f0, f1, f2, f3], c = f.map((q) => (q > 0 ? 1 : 0)), N = [() => node(i, k), () => node(i + step, k), () => node(i + step, k + step), () => node(i, k + step)];
       const E = [() => cut(i, k, 0), () => cut(i + step, k, 1), () => cut(i, k + step, 0), () => cut(i, k, 1)];
       const rims = [], poly = (list) => { for (let j = 1; j + 1 < list.length; j++) tri(list[0], list[j], list[j + 1]); };
       const split = c[0] === c[2] && c[1] === c[3] && c[0] !== c[1] && f[0] + f[1] + f[2] + f[3] <= 0;
@@ -829,18 +837,25 @@ export class FreewayBeds {
     }
     void light;
     { // ---- a coarse sheet a little under the floor by a wall or where the floor bends: what a crack between two pieces of paving or at a wall's foot shows
-      const U = 16, low = new Map(), corner = (x, z) => {
-        const q = `${x},${z}`; let id = low.get(q);
-        if (id === undefined) { let y = Infinity; for (let a = -U; a <= U; a += 4) for (let b = -U; b <= U; b += 4) y = Math.min(y, floor(x + a, z + b)); low.set(q, (id = y)); }
-        return id;
-      }, at2 = new Map(), vert = (x, z) => { const q = `${x},${z}`; let id = at2.get(q); if (id === undefined) at2.set(q, (id = v(x, corner(x, z) - 0.22, z, [0, 1, 0], [0, 0, 1]))); return id; }; // (each corner under the lowest floor of the four cells round it: never through the paving)
+      // the floor every 4 m, each point asked by up to nine squares: kept by pages of 64 m with the exact place it was
+      // worked out at (x0 + i is rounded: the same point can come out a hair apart by another way)
+      const U = 16, P4 = Math.ceil(B.nx / 64) + 3, seen4 = new Map(), low4 = (x, z) => {
+        const i = Math.round((x - B.x0) / 4) + 16, k = Math.round((z - B.z0) / 4) + 16, p = (k >> 4) * P4 + (i >> 4), q = 3 * (((k & 15) << 4) | (i & 15));
+        let P = seen4.get(p); if (!P) seen4.set(p, (P = new Float64Array(768).fill(NaN)));
+        if (P[q] !== x || P[q + 1] !== z) { P[q] = x; P[q + 1] = z; P[q + 2] = floor(x, z); }
+        return P[q + 2];
+      };
+      const kept = (M, x, z, make) => { let C = M.get(x); if (!C) M.set(x, (C = new Map())); let w = C.get(z); if (w === undefined) C.set(z, (w = make(x, z))); return w; };
+      const lowest = (x, z) => { let y = Infinity; for (let a = -U; a <= U; a += 4) for (let b = -U; b <= U; b += 4) y = Math.min(y, low4(x + a, z + b)); return y; };
+      const low = new Map(), corner = (x, z) => kept(low, x, z, lowest);
+      const at2 = new Map(), sheet = (x, z) => v(x, corner(x, z) - 0.22, z, [0, 1, 0], [0, 0, 1]), vert = (x, z) => kept(at2, x, z, sheet); // (each corner under the lowest floor of the four cells round it: never through the paving)
       const wall = new Set(); for (const { run } of this.steps || []) for (const p of run) for (let a = -8; a <= 8; a += 8) for (let b = -8; b <= 8; b += 8) wall.add(`${Math.floor((p[0] + a - B.x0) / U)},${Math.floor((p[1] + b - B.z0) / U)}`);
       for (const [i0, k0] of B.pages) for (let k = k0; k < k0 + 64; k += U) for (let i = i0; i < i0 + 64; i += U) {
         const x = B.x0 + i, z = B.z0 + k; let hit = false;
         for (let a = 0; a <= U && !hit; a += 2) for (let b = 0; b <= U && !hit; b += 2) hit = this.cut.inside(x + a, z + b);
         let by = wall.has(`${i / U},${k / U}`); if (hit) for (let a = 0; a <= U && !by; a += 4) for (let b = 0; b <= U && !by; b += 4) by = solid.at(x + a, z + b) < 2;
         if (hit && !by) { // (a floor sloping by more than a road's own grade)
-          let hi = -Infinity; for (let a = 0; a <= U; a += 4) for (let b = 0; b <= U; b += 4) hi = Math.max(hi, floor(x + a, z + b));
+          let hi = -Infinity; for (let a = 0; a <= U; a += 4) for (let b = 0; b <= U; b += 4) hi = Math.max(hi, low4(x + a, z + b));
           hit = hi - Math.min(corner(x, z), corner(x + U, z), corner(x + U, z + U), corner(x, z + U)) > 2.4;
         }
         if (hit) { const q = [vert(x, z), vert(x + U, z), vert(x + U, z + U), vert(x, z + U)]; tri(q[0], q[1], q[2], fine); tri(q[0], q[2], q[3], fine); }
@@ -919,7 +934,7 @@ export class FreewayBeds {
   /** The beds as one mesh (MapWorld splits it into tiles, MeshChunker). */
   mesh(material) {
     const g = this.geometry(); if (!g.index.count) return null;
-    g.computeBoundingSphere();
+    computeBounds(g);
     const m = new THREE.Mesh(g, material); m.name = 'freeway-beds'; m.renderOrder = DRAW_LATE.road; m.receiveShadow = true; m.castShadow = false; m.matrixAutoUpdate = false;
     this.stats.tris = g.index.count / 3;
     return m;

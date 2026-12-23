@@ -1,11 +1,12 @@
 """suv: a compact five-door crossover (proportions of the best-selling American family crossovers), built from code.
 
   blender -b --factory-startup -P tools/blender/cars/suv.py -- --out tools/blender/out/suv
-      [--no-render] [--views front34,side,nose] [--no-export] [--beauty | --beauty-draft]
+      [--player] [--no-render] [--views front34,side,nose] [--no-export] [--beauty | --beauty-draft]
       (views: the five defaults, the kit's close-ups, and close_views(): nose, tail, lamp, taillamp, mirror, spoiler, under)
 
 Writes suv.blend, suv_<view>.png previews (EEVEE), suv.glb and stats.json, then checks the glb against the car
-contract (tools/blender/README.md). Built the way the saloon is (read saloon.py's header):
+contract (tools/blender/README.md). --player builds the driven car's level, as saloon.py's does. Built the way the
+saloon is (read saloon.py's header):
 
   1. build_body_shell(): one half shell lofted from suv_shape.section(y), closed at nose and tail by end_ring(),
      creased (shoulder, sill step, bonnet ridges and leading edge, spoiler lip, D-pillar edge, tailgate top),
@@ -39,6 +40,7 @@ from lib.loft import grid_mesh, lerp, smoothstep  # noqa: E402
 from lib import studio, export, cut, kit, wheel  # noqa: E402
 from lib.cut import View  # noqa: E402
 from lib.kit import M  # noqa: E402
+import fine_detail as fd  # noqa: E402
 import suv_detail as detail  # noqa: E402
 from suv_detail import fillet_open, guides  # noqa: E402
 
@@ -183,7 +185,7 @@ def build_body_shell():
     mir.use_mirror_merge = True
     mir.merge_threshold = 0.0005
     sub = ob.modifiers.new('Subdivision', 'SUBSURF')
-    sub.levels = sub.render_levels = 1
+    sub.levels = sub.render_levels = kit.fine(2, 1)
     return ob
 
 
@@ -446,7 +448,7 @@ def cut_panels(shell, skin):
     bm.from_mesh(me)
     bm.normal_update()
     clad = bm.faces.layers.int.new(CLAD)
-    c = cut.Cutter(bm)
+    c = cut.Cutter(bm, snap=kit.fine(0.0025, 0.005))
     bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.calc_center_median().x < 0], context='FACES')
     for f in bm.faces:                                   # the lip round the bottom edge: cladding, flat under its fold
         f[clad] = int(f.material_index == SLOT['Trim Black'])
@@ -583,7 +585,7 @@ def measure(root, wheels):
 
 def build():
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    kit.materials(MAT_SPEC)
+    kit.materials(fd.materials(MAT_SPEC))
     root = bpy.data.objects.new(NAME, None)
     bpy.context.scene.collection.objects.link(root)
     shell = apply_modifiers(build_body_shell())
@@ -593,7 +595,8 @@ def build():
     parts += detail.build_exterior(skin, max(dlo_outline()), HANDLES, belt_z) + detail.build_underside()
     parts += detail.build_cabin([(TOP, screen_outline(0.03), ()), (REAR, rear_screen_outline(0.03), ()),
                                  (SIDE, cut.offset(dlo_outline(), DLO_BAND), pillar_bars())])
-    wheels = [wheel.build_wheel(k, c, spec=SUV_WHEEL, caliper_at=a) for k, c, a in (
+    spec = kit.fine(wheel.fine_spec(SUV_WHEEL), SUV_WHEEL)
+    wheels = [wheel.build_wheel(k, c, spec=spec, caliper_at=a) for k, c, a in (
         ('WheelFrontL', (-TRACK / 2, Y_FA, TYRE_R), 165), ('WheelFrontR', (TRACK / 2, Y_FA, TYRE_R), 165),
         ('WheelRearL', (-TRACK / 2, Y_RA, TYRE_R), 15), ('WheelRearR', (TRACK / 2, Y_RA, TYRE_R), 15))]
     for p in parts + wheels:
@@ -619,6 +622,7 @@ def close_views():
 
 def main():
     argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
+    kit.FINE = '--player' in argv
     out, render, do_export, views, beauty = 'tools/blender/out/' + NAME, True, True, None, None
     i = 0
     while i < len(argv):
@@ -648,7 +652,7 @@ def main():
         glb = export.export_glb(os.path.join(out, NAME + '.glb'))
         st = export.stats(glb, os.path.join(out, 'stats.json'))
         print('triangles', st['triangles']['total'], 'glb bytes', st['glb_bytes'])
-        export.check_contract(glb)
+        export.check_contract(glb, tri_max=kit.fine(export.PLAYER_MAX, export.TRI_MAX))
         print('contract OK')
     if beauty:
         studio.render_beauty(out, NAME, draft=beauty == '--beauty-draft')

@@ -380,13 +380,30 @@ function paintBarkPalm(ctx, R, rnd) {
 
 // CPU post-processing + mip chain: engine render/MipChain.js (fillTransparent, buildMipChain, dataTextureFromMips)
 
-// Baked twig cards (tools/blender/vegetation/leaf_cards.py): 2 x 2 square tiles that replace these leaf regions, and a
+// Baked branches (tools/blender/vegetation/leaf_cards.py): 2 x 2 square tiles that replace these leaf regions, and a
 // bark strip to their right (if the image is wider) that replaces 'barkDark'
 const LEAF_TILES = [['plane', 0, 0], ['small', 1, 0], ['cypress', 0, 1], ['pine', 1, 1]];
 
+// The seven sprays of a baked broadleaf tile (the pine's is one flat bough, not cut up), each alone inside a kite (leaf_cards.py SPRAYS, the same table): [y, heading, length,
+// half-width] in tile units: it starts on the stem at (0.5, y) from the tile's bottom, turned `heading` (0 up, positive
+// left), and is widest at LEAF_KITE of its length. The hero level's trees draw them as cards of their own (VegModels.js).
+export const LEAF_KITE = 0.52;
+export const LEAF_SPRAYS = [
+  [0.523, -0.011, 0.456, 0.15], [0.495, 1.102, 0.538, 0.18], [0.456, -1.04, 0.55, 0.179], [0.304, 1.069, 0.32, 0.098],
+  [0.265, -1.192, 0.393, 0.125], [0.134, 1.386, 0.487, 0.157], [0.152, -1.687, 0.332, 0.106],
+];
+
+/** A 2D context that takes every call and draws nothing. */
+function dryContext(ctx) {
+  const dry = {}, none = () => {};
+  for (const k in ctx) if (typeof ctx[k] === 'function') dry[k] = none;
+  dry.createLinearGradient = dry.createRadialGradient = () => ({ addColorStop: none });
+  return dry;
+}
+
 /**
  * Paint + post-process the atlas. Returns { texture, levels } or null without a DOM (headless builds).
- * leaves (optional): an image of 2 x 2 baked twig cards drawn over the 'plane', 'small', 'cypress' and 'pine' regions
+ * leaves (optional): an image of 2 x 2 baked branches drawn over the 'plane', 'small', 'cypress' and 'pine' regions
  * (top-left, top-right, bottom-left, bottom-right), and a bark strip to their right drawn over 'barkDark'.
  * @param {number} [seed]
  * @param {CanvasImageSource|null} [leaves]
@@ -396,12 +413,13 @@ export function makeVegAtlas(seed = 7, leaves = null) {
   const S = VEG_ATLAS_SIZE, R = VEG_REGIONS;
   const cv = makeCanvas(S), ctx = ctx2d(cv);
   const rnd = mulberry32(seed);
+  const under = leaves ? dryContext(ctx) : ctx; // the regions the cards replace: drawn nowhere, for the numbers their painters take from rnd
   // London plane: big palmate leaves, mid green
-  paintLeafCluster(ctx, R.plane, rnd, { shape: 'palmate', count: 720, size: 66, hue: [78, 98], sat: [34, 48], light: [30, 43], twigW: 7, erx: 0.48, ery: 0.47 });
+  paintLeafCluster(under, R.plane, rnd, { shape: 'palmate', count: 720, size: 66, hue: [78, 98], sat: [34, 48], light: [30, 43], twigW: 7, erx: 0.48, ery: 0.47 });
   // small elliptic leaves (ficus / Brisbane box / coast live oak): darker, glossier
-  paintLeafCluster(ctx, R.small, rnd, { shape: 'oval', count: 2500, size: 34, aspect: 0.5, hue: [86, 112], sat: [32, 46], light: [25, 38], twigW: 5, erx: 0.48, ery: 0.47 });
-  paintCypress(ctx, R.cypress, rnd);
-  paintPine(ctx, R.pine, rnd);
+  paintLeafCluster(under, R.small, rnd, { shape: 'oval', count: 2500, size: 34, aspect: 0.5, hue: [86, 112], sat: [32, 46], light: [25, 38], twigW: 5, erx: 0.48, ery: 0.47 });
+  paintCypress(under, R.cypress, rnd);
+  paintPine(under, R.pine, rnd);
   paintLeafCluster(ctx, R.shrub, rnd, { shape: 'oval', count: 700, size: 30, aspect: 0.55, hue: [84, 125], sat: [28, 46], light: [15, 33], twigW: 4, ecy: 0.5, erx: 0.47, ery: 0.46 });
   paintGrass(ctx, R.grass, rnd);
   paintFrond(ctx, R.frond, rnd);

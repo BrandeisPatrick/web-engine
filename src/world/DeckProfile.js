@@ -15,43 +15,53 @@
  * @returns {Float64Array} the eased heights
  */
 export function easeProfile(s, P, pin, lb, len, over = false) {
-  const n = s.length, mu = 1 / len ** 4, fix = Uint8Array.from(pin), val = Float64Array.from(P);
-  let S = Float64Array.from(P);
+  const n = s.length, mu = 1 / len ** 4, fix = Uint8Array.from(pin), val = Float64Array.from(P), S = Float64Array.from(P);
+  const M = normal(s, P, mu);
   for (let round = 0; round < (over ? 60 : 12); round++) {
-    S = solve(s, P, fix, val, mu);
+    solve(M, fix, val, S);
     let more = false;
-    if (over && round < 48) { const g = pull(s, P, S, mu); for (let i = 0; i < n; i++) if (fix[i] && !pin[i] && g[i] < -1e-12) { fix[i] = 0; more = true; } }
+    if (over && round < 48) { const g = pull(M, P, S); for (let i = 0; i < n; i++) if (fix[i] && !pin[i] && g[i] < -1e-12) { fix[i] = 0; more = true; } }
     for (let i = 0; i < n; i++) if (!fix[i] && S[i] < lb[i] - 1e-4) { fix[i] = 1; val[i] = lb[i]; more = true; }
     if (!more) break;
   }
   return S;
 }
 
-// the slope of that sum at every sample: below zero, the curve would rather pass higher there
-function pull(s, P, S, mu) {
-  const n = s.length, g = new Float64Array(n);
+// least squares: sum over inner samples of w (change of grade per metre)^2 + mu w (S - P)^2, the fixed samples held;
+// the normal equations are a band of width 2 (d0, d1, d2; b), solved by a banded Cholesky. They are the same for every
+// round of a profile but for the samples it holds. k0 .. k2: the change of grade at a sample from the three heights round
+// it, w its share of the length, m = mu w. The arrays are kept from one profile to the next (room: samples)
+const ROWS = ['w', 'm', 'k0', 'k1', 'k2', 'd0', 'd1', 'd2', 'b', 'e0', 'e1', 'e2', 'c', 'l0', 'l1', 'l2', 'y', 'g'], M = { n: 0, room: 0 };
+function normal(s, P, mu) {
+  const n = M.n = s.length;
+  if (M.room < n) { M.room = 2 * n; for (const r of ROWS) M[r] = new Float64Array(M.room); }
+  const { w, m, k0, k1, k2, d0, d1, d2, b } = M;
+  d0.fill(0, 0, n); d1.fill(0, 0, n); d2.fill(0, 0, n);
   for (let i = 0; i < n; i++) {
-    const w = ((i + 1 < n ? s[i + 1] - s[i] : 0) + (i ? s[i] - s[i - 1] : 0)) / 2;
-    g[i] += mu * w * (S[i] - P[i]);
+    const v = w[i] = ((i + 1 < n ? s[i + 1] - s[i] : 0) + (i ? s[i] - s[i - 1] : 0)) / 2;
+    m[i] = mu * v; d0[i] += m[i]; b[i] = m[i] * P[i];
     if (i === 0 || i === n - 1) continue;
-    const a = s[i] - s[i - 1], c = s[i + 1] - s[i], k = [2 / (a * (a + c)), -2 / (a * c), 2 / (c * (a + c))], v = w * (k[0] * S[i - 1] + k[1] * S[i] + k[2] * S[i + 1]);
-    for (let p = 0; p < 3; p++) g[i - 1 + p] += v * k[p];
+    const a = s[i] - s[i - 1], c = s[i + 1] - s[i], p = k0[i] = 2 / (a * (a + c)), q = k1[i] = -2 / (a * c), r = k2[i] = 2 / (c * (a + c));
+    d0[i - 1] += v * p * p; d1[i] += v * q * p; d0[i] += v * q * q; d2[i + 1] += v * r * p; d1[i + 1] += v * r * q; d0[i + 1] += v * r * r;
+  }
+  return M;
+}
+
+// the slope of that sum at every sample: below zero, the curve would rather pass higher there
+function pull({ n, w, m, k0, k1, k2, g }, P, S) {
+  g.fill(0, 0, n);
+  for (let i = 0; i < n; i++) {
+    g[i] += m[i] * (S[i] - P[i]);
+    if (i === 0 || i === n - 1) continue;
+    const v = w[i] * (k0[i] * S[i - 1] + k1[i] * S[i] + k2[i] * S[i + 1]);
+    g[i - 1] += v * k0[i]; g[i] += v * k1[i]; g[i + 1] += v * k2[i];
   }
   return g;
 }
 
-// least squares: sum over inner samples of w (change of grade per metre)^2 + mu w (S - P)^2, the fixed samples held;
-// the normal equations are a band of width 2, solved by a banded Cholesky
-function solve(s, P, fix, val, mu) {
-  const n = s.length, d0 = new Float64Array(n), d1 = new Float64Array(n), d2 = new Float64Array(n), b = new Float64Array(n);
-  const add = (i, j, v) => { if (i === j) d0[i] += v; else if (i - j === 1) d1[i] += v; else if (i - j === 2) d2[i] += v; };
-  for (let i = 0; i < n; i++) {
-    const w = ((i + 1 < n ? s[i + 1] - s[i] : 0) + (i ? s[i] - s[i - 1] : 0)) / 2;
-    d0[i] += mu * w; b[i] += mu * w * P[i];
-    if (i === 0 || i === n - 1) continue;
-    const a = s[i] - s[i - 1], c = s[i + 1] - s[i], k = [2 / (a * (a + c)), -2 / (a * c), 2 / (c * (a + c))], idx = [i - 1, i, i + 1];
-    for (let p = 0; p < 3; p++) for (let q = 0; q <= p; q++) add(idx[p], idx[q], w * k[p] * k[q]);
-  }
+function solve(M, fix, val, x) {
+  const { n, d0: m0, d1: m1, d2: m2, b: mb, e0: d0, e1: d1, e2: d2, c: b, l0, l1, l2, y } = M;
+  for (let i = 0; i < n; i++) { d0[i] = m0[i]; d1[i] = m1[i]; d2[i] = m2[i]; b[i] = mb[i]; }
   // fixed samples: their rows become S = val, their columns move to the right-hand side
   for (let i = 0; i < n; i++) {
     if (fix[i]) continue;
@@ -65,7 +75,6 @@ function solve(s, P, fix, val, mu) {
     if (i + 1 < n) d1[i + 1] = 0;
     if (i + 2 < n) d2[i + 2] = 0;
   }
-  const l0 = new Float64Array(n), l1 = new Float64Array(n), l2 = new Float64Array(n), y = new Float64Array(n), x = new Float64Array(n);
   for (let i = 0; i < n; i++) {
     l2[i] = i >= 2 ? d2[i] / l0[i - 2] : 0;
     l1[i] = i >= 1 ? (d1[i] - l2[i] * (i >= 2 ? l1[i - 1] : 0)) / l0[i - 1] : 0;
@@ -73,5 +82,4 @@ function solve(s, P, fix, val, mu) {
     y[i] = (b[i] - (i >= 1 ? l1[i] * y[i - 1] : 0) - (i >= 2 ? l2[i] * y[i - 2] : 0)) / l0[i];
   }
   for (let i = n - 1; i >= 0; i--) x[i] = (y[i] - (i + 1 < n ? l1[i + 1] * x[i + 1] : 0) - (i + 2 < n ? l2[i + 2] * x[i + 2] : 0)) / l0[i];
-  return x;
 }

@@ -9,8 +9,8 @@
 //          - first matching rule wins; none by default (every street uses the per-class mixes).
 //   mix (optional): overrides of the species mixes (MIX keys: residential, minor, major, osm, forest, park, garden, open)
 //   species (optional, default 'default'): the species set, 'default' or 'southeast' (VegModels.js; its own mixes)
-//   leaves (optional): an image of baked twig cards for the atlas's leaf regions (VegTextures.js makeVegAtlas)
-//   hero (optional, 'southeast' only): a hero level within HERO_FADE of the camera (VegModels.js heroOf), cross-faded
+//   leaves (optional): an image of baked branches for the atlas's leaf regions (VegTextures.js makeVegAtlas)
+//   hero (optional, 'southeast' only): a hero level within HERO_FADE of the camera (VegModels.js crown), cross-faded
 //          with the regular level by complementary dither
 //   leafTint (optional): a species' own leaf colour where it has no season tint, { round: [r, g, b, weight] }: like the
 //          season tints, the leaf's luminance x rgb x 2.4 mixed in by weight (a city's climate or light: Miami's dusk)
@@ -107,7 +107,7 @@ const _impostorBounds = new THREE.Box3();
 function byCell(P, n, cell, arrays) {
   const cells = new Map(), of = new Uint32Array(n), at = [];
   for (let i = 0; i < n; i++) {
-    const k = Math.floor(P[i * 4] / cell) + ',' + Math.floor(P[i * 4 + 2] / cell);
+    const k = Math.floor(P[i * 4] / cell) * 4194304 + Math.floor(P[i * 4 + 2] / cell); // (a cell's number: cells are tens of metres)
     let c = cells.get(k);
     if (c === undefined) { cells.set(k, c = at.length); at.push(0); }
     at[of[i] = c]++;
@@ -387,7 +387,7 @@ export function buildTreeMeshes(placements, { groundAt = () => 0, colliders = nu
     // ground: lowest of 5 samples around the trunk (trunks are buried 0.6 m, so this never floats)
     const rr = Math.max(0.4, mdl.trunkR * sxz * 1.4);
     let y0 = groundAt(x, z);
-    for (const [ox, oz] of [[rr, 0], [-rr, 0], [0, rr], [0, -rr]]) { const g = groundAt(x + ox, z + oz); if (Number.isFinite(g) && g < y0) y0 = g; }
+    for (let k = 0; k < 4; k++) { const g = groundAt(k > 1 ? x : k ? x - rr : x + rr, k < 2 ? z : k > 2 ? z - rr : z + rr); if (Number.isFinite(g) && g < y0) y0 = g; }
     if (!Number.isFinite(y0)) y0 = 0;
     const yaw = hue * Math.PI * 14 + r3 * 6.28;
     const tilt = sp === 'palm' ? 0.07 : 0.025;
@@ -417,7 +417,7 @@ export function buildTreeMeshes(placements, { groundAt = () => 0, colliders = nu
   };
   for (const i of parkTrees) {
     const p = placements[i], x = IP[i * 4], z = IP[i * 4 + 2], yRef = IP[i * 4 + 1];
-    const interior = parkGrid.count(x, z, 16, 3) >= 2;
+    const interior = parkGrid.count(x, z, 16, 2) >= 2;
     const pk = p.ctx && p.ctx.park, wild = undergrowth && pk === 'wood'; // undergrowth: a freeway verge's woods in shrub masses and tall grass
     const pShrub = wild ? 0.95 : pk === 'garden' ? 0.7 : 0.45;
     if (rnd() < pShrub && SH.length < MAX_SHRUBS * 5) {
@@ -480,7 +480,7 @@ export function buildTreeMeshes(placements, { groundAt = () => 0, colliders = nu
     drawnFrame = f; drawnTime = t;
   };
   const treeMat = createVegMaterial(atlas.texture, U, { ...TREE_FADE, wind: 1, drop: 0.1, near: heroOn ? HERO_FADE : null });
-  const heroMat = heroOn ? createVegMaterial(atlas.texture, U, { ...HERO_FADE, wind: 1, drop: 0 }) : null;
+  const heroMat = heroOn ? createVegMaterial(atlas.texture, U, { ...HERO_FADE, wind: 1, drop: 0.1 }) : null; // (the same boughs dropped as treeMat's: VegModels.js crown)
   const shrubMat = createVegMaterial(atlas.texture, U, { ...SHRUB_FADE, wind: 1, drop: 0.12 });
   const grassMat = createVegMaterial(atlas.texture, U, { ...GRASS_FADE, wind: 1, drop: 0 });
   for (const m of [treeMat, heroMat, shrubMat, grassMat]) if (m) applyFoliageLighting(m, foliageLight);

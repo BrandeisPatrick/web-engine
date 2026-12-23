@@ -1,12 +1,12 @@
 """Atlanta's second set of landmarks, beside the six of atlanta.py (which merges this module's tables into its own):
-the midtown tower with the copper pyramid, the theatre with the onion dome, the mail-order warehouse, the wheel by the
+the midtown tower with the copper pyramid, the theatre with the onion dome, the wheel by the
 park, the pair of office towers in the north, the wedge at the five-way corner and the white museum.
 
 How they differ from the six:
 - Their walls run DEEP (6 m) below the ground: the map's ground has real relief, and some of them stand on a slope.
   What stands at the street (doors, steps, shop windows) starts from a plinth or a riser that runs into the ground, and
   a door's steps go on down below it, so a frontage that falls by up to 0.4 m still meets the pavement.
-- Several stand where the map has no building, or only a part of one (the warehouse: the roof of its tower). Those give
+- Several stand where the map has no building, or only a part of one. Those give
   a `site`: the ring whose generated buildings they stand in for, and what the car hits (landmarks.py).
 - Each has four levels (LV): far, mid, near and `detail`. Near is the phone's (the game builds its cluster hierarchy
   from it); detail is the desktop's (`<id>-dense.clod.glb`): the same building with what a driver sees from the street
@@ -20,7 +20,7 @@ parts that file leaves out the same data's Georgia extract. What was taken from 
 """
 import math
 
-from materials import BANDS, MILL
+from materials import BANDS
 from mesh import Front, Mesh, area, circle, offset, opening, outline, outward, rect, scale, simplify, tile, cells, RECESS, SOFFIT
 from models import GROUND, bbox_centre, edges, inside, local, records, turned
 from shapes import facing, loft, massing, side, up_poly
@@ -643,215 +643,7 @@ def minaret(m, base, y0, y1, r, up, dome, mat, q):
     cupola(m, c, r * 0.98, y1 + up, dome, 12 if fine else 8 if near else 6, 'TileTurquoise', 1.2)
 
 
-# ---------------------------------------------------------------- 3. the mail-order warehouse
-# From words (Wikipedia): built in 1926 as a mail-order house, about 2.1 million square feet, one of the largest brick
-# buildings in the south, now shops, flats and offices. From photographs (Commons): nine floors of red brick piers and
-# wide steel windows, pale stone caps where the piers end, a square tower in the middle of the avenue's front that goes
-# up five floors more to a white arcaded storey under a shallow pale green roof, stair towers that stand above the
-# parapets, a long wing to the south beside a court, timber water tanks on the roof. Map: only the tower's roof is in
-# map/city.json; the outline below is the building's in the same data's extract (ten levels, the tower's eaves at 70 m).
-# The detail pass. Near: the street floor's piers and lintels in coursed brick (the brick tile's own pier and spandrel,
-# bricks()), a riser and a transom in every shop bay, hung steel canopies along the avenue, the tower's doorway, a
-# pilaster between the white storey's arches, two water tanks. Detail: sashes, doors and steps in the shop bays, a
-# loading dock on the east street, stone sills and brick spandrels with depth on the floor over the street,
-# frames, keystones, a balustrade and eaves brackets on the white storey, the tanks' hoops and legs, the bare steel
-# frame of the roof sign (no letters).
-MILL_RING = [(2194.3, -1306.9), (2230.1, -1304.4), (2233.9, -1358.4), (2308.3, -1353.1), (2299.5, -1230.6), (2360.6, -1226.3),
-             (2361.4, -1237.9), (2370.8, -1237.2), (2377.4, -1329.0), (2367.4, -1329.8), (2371.8, -1391.5), (2318.5, -1395.3),
-             (2301.6, -1396.6), (2201.2, -1403.8)]
-
-
-def bricks(F, s0, s1, y0, y1, d0, d1, sides='flr', band=False, k=1.0):
-    """A box of the warehouse's brick, as Front.slab, laid on the brick tile: a pier (to 1 m across a face) on the
-    tile's pier with its courses at their true heights, or with `band` a level strip (to 1 m high) on its spandrel."""
-    m, tu, tv = F.m, 12.0, 8.4
-
-    def uv(a, y, w, h):                             # a metres across the face (w wide), y up it (h high)
-        if band:
-            return (a / tu, (0.945 * tv / 2 + (y - y0) * min(1.0, 1.0 / max(h, 1e-6))) / tv)
-        return ((a - w / 2) * min(1.0, 1.0 / max(w, 1e-6)) / tu, y / tv)
-    for c in sides:
-        if c in 'flrk':
-            (sa, da), (sb, db), sh = {'f': ((s0, d0), (s1, d0), 1.0), 'l': ((s0, d1), (s0, d0), 0.85),
-                                      'r': ((s1, d0), (s1, d1), 0.85), 'k': ((s1, d1), (s0, d1), 0.7)}[c]
-            w, a0 = math.hypot(sb - sa, db - da), sa if c == 'f' and band else 0.0
-            with m.shaded(k * sh):
-                m.face([F.P(sa, da, y0), F.P(sb, db, y0), F.P(sb, db, y1), F.P(sa, da, y1)], 'BrickPier',
-                       [uv(a0, y0, w, y1 - y0), uv(a0 + w, y0, w, y1 - y0), uv(a0 + w, y1, w, y1 - y0), uv(a0, y1, w, y1 - y0)])
-        else:
-            y, pts = (y1, ((s0, d0), (s1, d0), (s1, d1), (s0, d1))) if c == 't' else (y0, ((s0, d1), (s1, d1), (s1, d0), (s0, d0)))
-            with m.shaded(k * (1.0 if c == 't' else SOFFIT)):
-                m.face([F.P(s, d, y) for s, d in pts], 'BrickPier', [(s / tu, (0.945 * tv / 2 + min(d - d0, 1.0)) / tv) for s, d in pts])
-
-
-def mill_foot(m, F, y1, y2, depth, cell, q, kind=None, skirt=True):
-    """The street floor of one front of the warehouse: glass `depth` behind brick piers that stand under the piers of
-    the floors above (MILL of a bay wide), a brick lintel from y1 to y2. kind(k) says what stands in bay k: 'shop',
-    'door', 'dock' (a loading dock: a shutter over a platform), None (plain glass over a riser)."""
-    n, fine = max(1, round(F.L / cell)), q == 3
-    cell = F.L / n
-    w = MILL * cell
-    with m.shaded(RECESS):
-        F.sheet([(0.0, DEEP), (F.L, DEEP), (F.L, y1), (0.0, y1)], depth, 'GlassDark')
-    ss = [min(max(k * cell - w / 2, 0.0), F.L - w) for k in range(n + 1)]
-    for s in ss:
-        bricks(F, s, s + w, DEEP, y1, 0.0, depth)
-        if fine:                                    # a stone base block, a soldier course under the lintel
-            F.slab(s - 0.05, s + w + 0.05, DEEP, 0.5, -0.06, 0.0, 'StoneTrim', 'ft')
-    lo = y1
-    while lo < y2 - 1e-6:                           # the lintel, in strips the spandrel of the tile can carry
-        hi = min(y2, lo + 1.0)
-        bricks(F, 0.0, F.L, lo, hi, 0.0, depth, 'fb' if lo == y1 else 'f', band=True)
-        lo = hi
-    for k in range(n):
-        a, b, what = ss[k] + w, ss[k + 1], kind(k) if kind else None
-        if what == 'dock':
-            F.slab(a, b, DEEP, 1.1, -1.6 if fine else depth - 0.2, depth, 'Concrete2', 'fltr')
-            F.slab(a + 0.2, b - 0.2, 1.1, y1 - 0.5, depth - 0.12, depth, 'ScreenSteel', 'f')
-            if fine:
-                F.slab(a, b, 0.75, 0.95, -1.72, -1.6, 'PaintBlack', 'flr')
-        else:
-            shop(F, a, b, 0.55, y1, depth, q, door=what == 'door', sash='SteelSash', riser='SteelSash')
-    return ss, w
-
-
-def tank(m, c, r, y0, h, q):
-    """A timber water tank on a steel stand: staves under a low cone; in the detail its hoops and the stand's legs."""
-    fine, segs = q == 3, 14 if q == 3 else 8 if q == 2 else 6
-    yb = y0 + 2.4
-    for i, j in ((-1, -1), (1, -1), (1, 1), (-1, 1)) if q >= 2 else ():
-        p = (c[0] + i * r * 0.6, c[1] + j * r * 0.6)
-        m.beam((p[0], y0, p[1]), (p[0], yb, p[1]), 0.22, 'SteelSash')
-    if q >= 2:
-        m.cap(outward(circle(c, r, segs)), yb, 'TankWood', up=False)
-    m.lathe([(r, yb if q >= 2 else y0), (r, yb + h)], c, segs, 'TankWood', smooth=q >= 2, close_top=False)
-    m.lathe([(r * 1.06, yb + h), (0.0, yb + h + r * 0.55)], c, segs, 'SteelSash', smooth=False)
-    for f in (0.12, 0.38, 0.64, 0.9) if fine else ():
-        y = yb + h * f
-        m.lathe([(r + 0.03, y), (r + 0.03, y + 0.1)], c, segs, 'SteelSash', close_top=False)
-    if fine:
-        rod(m, (c[0] + r + 0.1, yb - 2.2, c[1]), (c[0] + r + 0.1, yb + h, c[1]), 0.07, 'SteelSash')
-        rod(m, (c[0] + r + 0.1, yb - 2.2, c[1] + 0.45), (c[0] + r + 0.1, yb + h, c[1] + 0.45), 0.07, 'SteelSash')
-
-
-def warehouse(lod):
-    O = ORIGINS['warehouse']
-    q = LV[lod]
-    near, far, fine = q >= 2, q == 0, q == 3
-    M, R, FL = 'BrickMill', 'BrickRed', 4.2
-    FOOT, WALL, ROOF, EAVES, TOP = FL, 9 * FL, 39.4, 70.0, 77.0
-    m = Mesh()
-    m.grade = (0.0, 0.84, 40.0, 1.0)
-    ring = outward(local(MILL_RING, O))
-    tower = outward(local(records('Ponce City Market')[0]['p'], O))
-    E = edges(ring)
-    behind = {i for i, e in enumerate(E) if math.dist(e[3], (0.0, 0.0)) < 9.0}        # the edge the tower covers
-    kw = dict(share=MILL)
-    # the ground floor: open shop windows between piers on the avenue and along the east
-    street = {i for i, e in enumerate(E) if e[4][1] < -0.7 or e[4][0] > 0.7} - behind
-    if near:
-        m.wall(ring, DEEP, 0.0, R, mats=[None if i in street | behind else R for i in range(len(E))])
-        bays(m, ring, 0.0, FOOT, M, R, 6.1, 0.35, skip=street | behind, **kw)
-        bays(m, ring, FOOT, WALL, M, R, 6.1, 0.35, skip=behind, **kw)
-        m.ledge(ring, FOOT - 0.25, FOOT + 0.25, 0.2, 'StoneTrim', skip=behind)
-        for i in sorted(street):
-            F, north = Front(m, E[i][0], E[i][1]), E[i][4][1] < -0.7
-            long = F.L > 30
-            kind = (lambda k: 'door' if k % 3 == 1 else 'shop') if north else (lambda k: 'dock' if long and 3 <= k % 8 <= 5 else 'shop')
-            ss, w = mill_foot(m, F, FOOT - 0.7, FOOT - 0.25, 0.8, 6.1, q, kind)
-            n = len(ss) - 1
-            for k in range(n):
-                a, b = ss[k] + w, ss[k + 1]
-                if north and long and k % 3 == 1:   # a hung canopy over every door on the avenue
-                    hung(F, a - 0.5, b + 0.5, FOOT - 0.9, 1.9, 'SteelSash', 0.2, 1.7 if fine else 0)
-                elif not north and long and k % 8 == 4 and k + 2 <= n:
-                    hung(F, ss[k - 1] + w - 0.3, ss[k + 2] + 0.3, FOOT - 0.3, 2.6, 'SteelSash', 0.22, 2.2 if fine else 0)
-                elif fine and north and k % 3 != 1:
-                    fascia(F, a, b, FOOT - 1.45, FOOT - 0.7, ('PaintBlack', 'BoardIvory', 'CanvasGreen')[k % 3])
-                if fine:                            # the floor over the street: a stone sill, the spandrel proud of the glass
-                    bricks(F, a, b, FOOT + 0.25, FL + 0.945, 0.17, 0.35, 'f', band=True)
-                    F.slab(a - 0.04, b + 0.04, FL + 0.945, FL + 1.1, 0.08, 0.35, 'StoneTrim', 'ftb')
-    else:
-        m.wall(ring, DEEP, 0.0, R, mats=[None if i in behind else R for i in range(len(E))])
-        bays(m, ring, 0.0, WALL, M, R, 6.1, skip=behind, **kw)
-    m.wall(ring, WALL, ROOF, R, mats=[None if i in behind else R for i in range(len(E))])
-    m.cap(ring, ROOF, 'Roof')
-    if not far:
-        m.ledge(ring, ROOF - 0.35, ROOF, 0.18, 'StoneTrim', skip=behind)
-    if near:                                        # pale caps on every other pier of the avenue's front and the court
-        for i in street | {i for i, e in enumerate(E) if e[2] > 60}:
-            if i in behind:
-                continue
-            F, n = Front(m, E[i][0], E[i][1]), max(1, round(E[i][2] / 6.1))
-            for k in range(0, n + 1, 2):
-                s = min(max(F.L * k / n, 0.7), F.L - 0.7)
-                F.slab(s - 0.7, s + 0.7, ROOF - 1.7, ROOF + 0.8, -0.24, 0.5, 'StoneTrim', 'fltr')
-    # stair and lift towers above the parapet, the water tanks, the bare frame of the roof sign
-    T = turned(math.atan2(12.3, 170.6))
-    for x, z, hx, hz, h in ((-88.0, 6.0, 4.6, 4.0, 45.6), (-38.0, 6.0, 4.6, 4.0, 46.4), (38.0, 7.0, 4.6, 5.0, 45.6), (54.0, 58.0, 5.2, 4.4, 46.4),
-                            (30.0, 140.0, 6.0, 4.4, 45.4), (-92.0, 74.0, 4.4, 5.0, 44.6), (-60.0, 26.0, 8.0, 4.0, 42.6), (28.0, 90.0, 5.0, 11.0, 42.4)):
-        b = outward([T(x + i * hx, z + j * hz) for i, j in ((-1, -1), (1, -1), (1, 1), (-1, 1))])
-        m.prism(b, ROOF, h, R, top='Roof')
-        if near:
-            m.ledge(b, h - 0.4, h, 0.15, 'StoneTrim')
-    for x, z, r, h in ((-66.0, 12.0, 2.6, 4.6), (58.0, 16.0, 2.3, 4.0)) if not far else ():
-        tank(m, T(x, z), r, ROOF, h, q)
-    if fine:
-        a, b = T(-30.0, -7.6), T(-74.0, -7.6)
-        for f in range(12):
-            p = (a[0] + (b[0] - a[0]) * f / 11, a[1] + (b[1] - a[1]) * f / 11)
-            rod(m, (p[0], ROOF, p[1]), (p[0], ROOF + 6.4, p[1]), 0.14, 'SteelSash')
-            p2 = T(-30.0 - 44.0 * f / 11, -4.0)
-            rod(m, (p2[0], ROOF, p2[1]), (p[0], ROOF + 4.6, p[1]), 0.1, 'SteelSash')
-        for y in (ROOF + 2.0, ROOF + 4.2, ROOF + 6.4):
-            rod(m, (a[0], y, a[1]), (b[0], y, b[1]), 0.12, 'SteelSash')
-    # the tower: brick to 63.8 m, the white arcade, the shallow roof
-    ARC, WH = 15.2 * FL, 'GlazedWhite'
-    if near:
-        for a, b, L, mid, o in edges(tower):
-            F = Front(m, a, b)
-            front = o[1] < -0.7
-            ss, w = mill_foot(m, F, 2 * FL - 1.6, 2 * FL, 1.0, 5.8, q, (lambda k: 'door') if front else None)
-            if front:                               # the doorway: steps that run into the ground, a canopy, a blank board over it
-                c = F.L / 2
-                steps(F, c - 1.6, c + 1.6, 0.12, 0.55, 2)
-                hung(F, c - 2.6, c + 2.6, 3.9, 2.4, 'SteelSash', 0.24, 2.0 if fine else 0)
-                if fine:
-                    fascia(F, ss[1] + w, ss[2], 4.6, 5.7, 'PaintBlack')
-        m.pier_wall(tower, 2 * FL, ARC, M, 5.8, 0.35, **kw)
-        m.ledge(tower, ARC - 0.5, ARC + 0.4, 0.45, 'StoneTrim')
-        for a, b, L, mid, o in edges(tower):
-            F = Front(m, a, b)
-            holes = [opening(L * (k + 0.5) / 5 - 1.1, L * (k + 0.5) / 5 + 1.1, ARC + 1.0, EAVES - 1.2, True, 8 if fine else 6) for k in range(5)]
-            F.wall(ARC, EAVES, WH, holes)
-            for k, h in enumerate(holes):
-                c = L * (k + 0.5) / 5
-                if fine:
-                    F.frame(h, 0.24, 0.1, WH)
-                    F.slab(c - 0.2, c + 0.2, EAVES - 1.5, EAVES - 0.8, -0.2, 0.0, WH, 'flrtb')
-                    F.slab(c - 1.2, c + 1.2, ARC + 1.0, ARC + 1.75, 0.3, 0.42, WH, 'ft')
-                    F.bars(h, 0.6, 'SteelSash', [c], [ARC + 2.6, EAVES - 2.4], 0.08, 0.1)
-                F.reveal(h, -0.1 if fine else 0.0, 0.6, WH, 'GlassDark')
-            for k in range(6):                      # a pilaster between the arches and at the corners
-                s = min(max(L * k / 5, 0.3), L - 0.3)
-                F.slab(s - 0.3, s + 0.3, ARC + 0.4, EAVES - 0.5, -0.16, 0.0, WH, 'flr')
-                if fine:
-                    F.slab(s - 0.36, s + 0.36, EAVES - 0.5, EAVES, -0.5, 0.0, WH, 'flrb')
-            F.slab(0.0, L, EAVES - 0.5, EAVES - 0.3, -0.2, 0.0, WH, 'fb')
-    else:
-        m.wall(tower, DEEP, 2 * FL, R)
-        m.pier_wall(tower, 2 * FL, ARC, M, 5.8, **kw)
-        m.wall(tower, ARC, EAVES, WH)
-        for a, b, L, mid, o in edges(tower):
-            F = Front(m, a, b)
-            for k in range(0 if far else 5):
-                s = L * (k + 0.5) / 5
-                F.sheet(outline(opening(s - 1.1, s + 1.1, ARC + 1.0, EAVES - 1.2, True, 4)), -0.04, 'GlassDark')
-    eaves = offset(tower, 0.9)
-    m.prism(eaves, EAVES, EAVES + 0.6, 'StoneTrim', bottom=True)
-    pointed(m, eaves, EAVES + 0.6, TOP - 1.6, 'CopperPale')
-    m.lathe([(0.5, TOP - 2.2), (0.35, TOP - 1.2), (0.0, TOP)], (0.0, 0.0), 6, 'CopperGreen')
-    return m
+# ---------------------------------------------------------------- 3. the mail-order warehouse: atlanta_ponce.py
 
 
 # ---------------------------------------------------------------- 4. the wheel
@@ -1554,7 +1346,6 @@ diamond = lambda c, r: [(c[0], c[1] - r), (c[0] + r, c[1]), (c[0], c[1] + r), (c
 ORIGINS = {
     'tower-copper': bbox_centre('One Atlantic Center'),
     'theatre': bbox_centre('Fox Theatre'),
-    'warehouse': bbox_centre('Ponce City Market'),
     'wheel': bbox_centre('SkyView Atlanta'),
     'tower-squares': KING,
     'tower-arches': QUEEN,
@@ -1566,9 +1357,6 @@ LANDMARKS = {
                          origin_is='centre of the footprint\'s bounding box'),
     'theatre': dict(replaces='Fox Theatre', height=36.0, kind='large', build=theatre, skirt=DEEP, detail=16000,
                     origin_is='centre of the bounding box of its parts'),
-    'warehouse': dict(replaces='Ponce City Market', height=77.0, kind='large', build=warehouse, skirt=DEEP, detail=14000,
-                      site=dict(ring=MILL_RING, solid=[dict(p=MILL_RING, h=39.4), dict(p=records('Ponce City Market')[0]['p'], h=70.0)]),
-                      origin_is='centre of the tower on the avenue'),
     'wheel': dict(replaces='SkyView Atlanta', height=61.0, kind='tower', build=wheel, skirt=DEEP, detail=9000,
                   site=dict(ring=None, solid=None), origin_is='under the hub'),
     'tower-squares': dict(replaces=[], height=168.6, kind='tower', build=lambda lod: twin_of_the_north(lod, True), skirt=DEEP, detail=6500,
@@ -1582,7 +1370,7 @@ LANDMARKS = {
     'museum': dict(replaces=['High Museum of Art', 'Hill Auditorium', 'Wieland Pavilion', 'Anne Cox Chambers Wing'], height=22.6,
                    kind='large', build=museum, skirt=DEEP, detail=7000, origin_is='between the building of 1983 and the pavilions of 2005'),
 }
-PICTURES = {'theatre': (0.25, -0.97), 'warehouse': (-0.35, 0.94), 'wheel': (-0.85, 0.53), 'wedge': (0.95, -0.1), 'museum': (0.95, 0.25)}
+PICTURES = {'theatre': (0.25, -0.97), 'wheel': (-0.85, 0.53), 'wedge': (0.95, -0.1), 'museum': (0.95, 0.25)}
 
 
 def _wheel_site():

@@ -89,13 +89,14 @@ Names here are the real ones, to find the building; in the game every one gets a
 | S10 | The towers across the 17th Street bridge | [(-664, -3351)](https://www.google.com/maps/@33.79070,-84.39767,17z) 176 m, [(-478, -3446)](https://www.google.com/maps/@33.79156,-84.39566,17z) 113 m | Backdrop shells west of the bridge |
 | S11 | The arts campus on Peachtree at 15th to 16th Street (white museum, theatre halls) | [(560, -3230)](https://www.google.com/maps/@33.78962,-84.38445,17z) | A low white group on the west side of Peachtree Street; the landmark model `museum` (the halls beside it are still generated) |
 | S12 | The cauldron tower at Fulton Street and Capitol Avenue | about [(250, 2110)](https://www.google.com/maps/@33.74165,-84.38780,17z) | A slender tower at the corner; a landmark model later. Its exact place needs a look |
-| S13 | The great brick market building on Ponce de Leon Avenue | about [(2310, -1340)](https://www.google.com/maps/@33.77264,-84.36554,17z) | A long brick block of about nine floors on the north side of Ponce with a tower on the avenue; the landmark model `warehouse`, on its mapped outline |
+| S13 | The great brick market building on Ponce de Leon Avenue | about [(2310, -1340)](https://www.google.com/maps/@33.77264,-84.36554,17z) | A long block of nine floors of dark red brick on the south side of Ponce with a tower on the avenue, stepped parapets and a red neon blade; the landmark model `warehouse`, on its mapped outline. Round it, loaded when the player comes near, `warehouse-yard`: the court and its hall, the roof's fairground, the goods shed, and the trail's plate girder bridge over Ponce at (2397, -1420) with 4.6 m under it |
 | S14 | The technical campus west of the Connector | [(-400, -1900)](https://www.google.com/maps/@33.77767,-84.39482,17z) | Backdrop: brick and glass blocks of 4 to 12 floors west of Techwood Drive from North Avenue to 10th Street |
 | S15 | The campus quarter on 5th Street east of the bridge | [(225, -1760)](https://www.google.com/maps/@33.77641,-84.38807,17z) | Mid-rise brick and glass at Spring and West Peachtree, a 119 m tower at [(225, -1659)](https://www.google.com/maps/@33.77550,-84.38807,17z) |
 | S16 | The striped theatre with the onion dome, Peachtree at Ponce de Leon Avenue | (456, -1338) | The landmark model `theatre`; its canopy and upright sign face Peachtree Street, its long flank Ponce |
 | S17 | The observation wheel by the park | (-125, 197), 61 m | The landmark model `wheel`; only its deck is solid |
 | S18 | The wedge at the five-way corner | (146, 525), 50 m | The landmark model `wedge`; its rounded point looks up Peachtree Street |
 | S19 | The pair of white towers by Georgia 400 | (1740, -9500) 169 m and (1856, -9497) 174 m | The landmark models `tower-squares` (west) and `tower-arches` (east), in place of the suburbs' plots there, with a low parking deck between them; seen from Georgia 400 and Hammond Drive |
+| S20 | The shopping strip of 1939, Ponce de Leon Avenue at North Highland Avenue | (3466, -1433) | The landmark model `marquee-row`, loaded when the player comes near: one storey of streamlined shops behind a row of parking, a picture house with a marquee in the middle, a corner diner at the west end |
 
 ### The street pattern
 
@@ -299,7 +300,9 @@ ramps. All four agree with OpenStreetMap.
 - Whether the 17th Street ramp really passes under the 14th Street bridge beside the carriageway, and what the 5th
   Street bridge looks like from below.
 - The old rail line, now a trail, that crosses Ponce de Leon Avenue beside the market building and passes the
-  parkway near (2330, -170): OpenStreetMap shows no track there, and the trail's bridges were not looked at.
+  parkway near (2330, -170): OpenStreetMap shows no track there. Its bridge over Ponce was drawn from photographs (`warehouse-yard`): the
+  map's trail stops at the two kerbs and the ground has no bank there, so the ramps up to it are ours, steeper and shorter
+  than the real bank. The bridges by the parkway were not looked at.
 - Lane counts were read but not designed: the map gives 5 to 8 lanes a carriageway and changes every few hundred
   metres.
 

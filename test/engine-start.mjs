@@ -123,6 +123,15 @@ globalThis.cancelAnimationFrame = globalThis.cancelAnimationFrame || (() => {});
     r.frames === 4 && JSON.stringify(c[1]) === '["base","fast"]' && undone === 6 && e.log.filter((x) => x[0] === 'draw').every((x) => x[1] === 'base'), JSON.stringify(c));
 }
 {
+  // the programs sent ahead: compiled, nothing drawn, nothing waited for; the warm-up after it does its own work as ever
+  const e = fakeEngine(fakeGL()); e.linkAhead();
+  check('linkAhead: 12 dry frames at dt 0, compiled at once, nothing drawn', count(e.log, 'render') === 12 && e.log.every((x) => x[0] !== 'render' || x[1] === 0) && count(e.log, 'compile') === 2 && count(e.log, 'draw') === 0, `${count(e.log, 'render')} frames, ${count(e.log, 'compile')} compiles`);
+  const r = await e.warmUp();
+  check('linkAhead: the next warmUp compiles and draws as without it', r.frames === 4 && r.fence === 'signaled' && count(e.log, 'compile') === 4 && count(e.log, 'draw') === 5 && e._ahead === false);
+  const old = fakeEngine(fakeGL(), { compileAsync: false }); old.linkAhead();
+  check('linkAhead: nothing without compileAsync', old.log.length === 0);
+}
+{
   const e = fakeEngine(fakeGL());
   const r = await e.warmUp({ frames: 2, systems: false, compile: false });
   check('warmUp({ systems: false }): renderFn only', r.frames === 2 && count(e.log, 'render') === 2 && count(e.log, 'update') === 0 && count(e.log, 'early') === 0 && count(e.log, 'late') === 0);

@@ -1,61 +1,15 @@
 // Atlanta's residential kit is laid out in the map's original metre frame.
 // Resolve the front before MapWorld rebases the city to the selected start.
 // A tile can then be evicted and rebuilt with exactly the same plan.
-import { roadStyle } from '@vibe/engine/world';
+import { faced, facedStreets as streets } from '@vibe/engine/world';
 import { clamp, hash } from '../../../shared/architecture/layout.js';
 import { TONES } from '../../../shared/architecture/palettes.js';
+import { residencePlan } from '../../../shared/architecture/residences.js';
+import { gardenPaths } from '../../../shared/architecture/gardens.js';
 import { regionalHome } from './regions.js';
+import { GARAGE, GARDEN, REMOTE, lotOf, addWings, sideRoom } from './homes.js';
 
-const tile = 72;
-const bin = (x, z) => Math.floor(x / tile) * 65536 + Math.floor(z / tile);
-// The ways a house can face.
-export const faced = r => !r.b && !r.filler && /^(residential|unclassified|living_street|road|tertiary|secondary|primary|trunk)$/.test(r.c);
-export function streets(roads) {
-  const index = new Map();
-  for (const r of roads) {
-    if (!faced(r)) continue;
-    const st = roadStyle(r);
-    for (let i = 1; i < r.p.length; i++) {
-      const [x, z] = r.p[i - 1],
-        [u, v] = r.p[i];
-      const len = Math.hypot(u - x, v - z);
-      if (len < 0.25) continue;
-      const s = { x, z, dx: (u - x) / len, dz: (v - z) / len, len, hw: st.hw, walk: st.sidewalk || 0 };
-      for (let a = Math.floor(Math.min(x, u) / tile); a <= Math.floor(Math.max(x, u) / tile); a++)
-        for (let b = Math.floor(Math.min(z, v) / tile); b <= Math.floor(Math.max(z, v) / tile); b++) {
-          const key = a * 65536 + b;
-          let slots = index.get(key);
-          if (!slots) index.set(key, (slots = []));
-          slots.push(s);
-        }
-    }
-  }
-  return (x, z) => {
-    let closest,
-      reach = tile * tile,
-      px,
-      pz;
-    const key = bin(x, z);
-    for (let a = -1; a <= 1; a++)
-      for (let b = -1; b <= 1; b++) {
-        const candidates = index.get(key + a * 65536 + b);
-        if (!candidates) continue;
-        for (const s of candidates) {
-          const t = clamp((x - s.x) * s.dx + (z - s.z) * s.dz, 0, s.len);
-          const u = s.x + t * s.dx,
-            v = s.z + t * s.dz;
-          const q = (x - u) ** 2 + (z - v) ** 2;
-          if (q < reach) {
-            reach = q;
-            px = u;
-            pz = v;
-            closest = s;
-          }
-        }
-      }
-    return closest && { s: closest, px, pz, dist: Math.sqrt(reach) };
-  };
-}
+export { faced, streets };
 
 // Pick the long axis even on the older, stepped footprints in town. Avoid
 // filling a courtyard or the empty half of an L-shaped building with a box.
@@ -97,6 +51,7 @@ function rectangle(ring) {
     k = Math.sqrt(Math.min(1, coverage));
   return { x: u * dx - v * dz, z: u * dz + v * dx, w: w * k, d: d * k, nx: -dz, nz: dx };
 }
+
 export function faceHome(m, street) {
   if (!street) return;
   const u = street.px - m.x,
@@ -111,16 +66,74 @@ export function faceHome(m, street) {
   }
 }
 
+/** Metres from the front wall to the walk of this street, and its slant. False if the front does not look at it. */
+function walkUp(m, street) {
+  if (!street) return false;
+  const { s, dist, px, pz } = street,
+    dot = Math.abs(m.nz * s.dx - m.nx * s.dz),
+    u = m.nx * (px - m.x) + m.nz * (pz - m.z);
+  if (dot <= 0.75 || dist >= 52 || u <= dist * 0.81) return false;
+  m.setback = Math.max(0, (dist - s.hw - s.walk + 0.12) / dot - m.d * 0.5);
+  m.skew = (s.dx * m.nx + s.dz * m.nz) / (s.dx * m.nz - s.dz * m.nx);
+  return true;
+}
+
+/**
+ * The side of a house that looks at a second street, or at the only one: { turn: 1 right, 2 back, 3 left, room: metres to
+ * the sidewalk }. shared/architecture/walls.js seen() dresses it like the front.
+ */
+function sideStreet(m, nearest) {
+  let best;
+  for (const turn of [1, 2, 3]) {
+    const [nx, nz] = turn === 2 ? [-m.nx, -m.nz] : turn === 1 ? [m.nz, -m.nx] : [-m.nz, m.nx],
+      half = (turn % 2 ? m.w : m.d) / 2,
+      q = nearest(m.x + nx * (half + 8), m.z + nz * (half + 8));
+    if (!q) continue;
+    const u = q.px - m.x,
+      v = q.pz - m.z,
+      out = u * nx + v * nz,
+      room = out - half - q.s.hw - q.s.walk;
+    if (out < half || room > 16 || Math.abs(nx * q.s.dz - nz * q.s.dx) < 0.7) continue;
+    if (Math.abs(u * nz - v * nx) < (turn % 2 ? m.d : m.w) / 2 + 3 && !(best?.room < room)) best = { turn, room };
+  }
+  return best;
+}
+
+/** A tree or two in each garden without a house, behind the hedge along its walk, where none stands yet. */
+function orchards(hedges, trees) {
+  const cell = 16,
+    key = (x, z) => Math.floor(x / cell) * 65536 + Math.floor(z / cell),
+    taken = new Set();
+  for (const [x, z] of trees) taken.add(key(x, z));
+  for (const { atl: m } of hedges) {
+    const seed = hash(Math.round(m.x * 10), Math.round(m.z * 10)),
+      side = seed & 128 ? -1 : 1;
+    for (const [u, v, kind] of [
+      [side * m.w * 0.27, -4.5 - (seed % 7) * 0.2, 'garden'],
+      seed & 0x300 ? [] : [-side * m.w * 0.24, -8.5, seed & 0x400 ? 'park' : 'wood'],
+    ]) {
+      if (!kind) continue;
+      const x = m.x + u * m.nz + v * m.nx,
+        z = m.z - u * m.nx + v * m.nz;
+      if (taken.has(key(x, z))) continue;
+      taken.add(key(x, z));
+      trees.push([x, z, kind]);
+    }
+  }
+}
+
 export function prepareArchitecture(map) {
   const nearest = streets(map.roads);
   const sites = [];
   for (const b of map.buildings) {
     const hall =
       b.college || (b.t === 'university' && b.p?.length && Math.hypot(b.p[0][0] - 4860, b.p[0][1] + 2840) < 715);
-    if (!hall && !/^(house|detached|terrace|semidetached_house|bungalow)$/.test(b.t)) continue;
+    const shed = b.home && b.t === 'garage',
+      plot = b.t === GARDEN;
+    if (!hall && !shed && !plot && !/^(house|detached|terrace|semidetached_house|bungalow)$/.test(b.t)) continue;
     if (!b.p || b.hl?.length || b.mh > 0 || b.lod || b.h > (hall ? 34 : 13.5)) continue;
-    const m = rectangle(b.p);
-    if (!m || (!hall && (m.w * m.d > 480 || Math.max(m.w, m.d) > 31))) continue;
+    const m = b.home ? lotOf(b.home.row) : rectangle(b.p);
+    if (!m || (!hall && !plot && (m.w * m.d > 480 || Math.max(m.w, m.d) > 31))) continue;
     const street = nearest(m.x, m.z);
     if (b.college) {
       const { yaw, w, d } = b.college;
@@ -128,33 +141,47 @@ export function prepareArchitecture(map) {
       m.nz = Math.cos(yaw);
       m.w = w;
       m.d = d;
-    } else faceHome(m, street);
+    } else if (!b.home?.front && !plot) faceHome(m, street);
     m.seed = hash(Math.round(m.x * 10), Math.round(m.z * 10));
     m.campus = !!hall;
-    if (hall) {
+    if (b.home) addWings(m, b.home.row, b.home.wings);
+    if (shed || plot) {
+      m.form = GARAGE;
+      m.tone = regionalHome(m, 6).tone;
+    } else if (hall) {
       m.form = b.college?.form ?? (m.w < 18 ? 2 : m.seed % 3);
       m.tone = 0;
     } else {
-      const { form, tone } = regionalHome(m, b.h);
+      const { form, tone } = regionalHome(m, b.h, !!b.home);
       m.form = form;
       m.tone = tone;
     }
     m.sign = m.seed & 0x400 ? 1 : -1;
     m.setback = 0;
     m.skew = 0;
-    if (street && !b.college) {
-      const { s, dist, px, pz } = street,
-        dot = Math.abs(m.nz * s.dx - m.nx * s.dz);
-      const u = m.nx * (px - m.x) + m.nz * (pz - m.z);
-      if (dot > 0.75 && dist < 52 && u > dist * 0.81) {
-        m.setback = Math.max(0, (dist - s.hw - s.walk + 0.12) / dot - m.d * 0.5);
-        m.skew = (s.dx * m.nx + s.dz * m.nz) / (s.dx * m.nz - s.dz * m.nx);
+    if (!b.college && !shed && !plot && !walkUp(m, street) && b.home?.front) {
+      // A corner house: the nearest street is the one beside it. The one before its door, then.
+      const out = m.d / 2 + 14,
+        s = nearest(m.x + m.nx * out, m.z + m.nz * out)?.s;
+      if (s) {
+        const t = (m.x - s.x) * s.dx + (m.z - s.z) * s.dz,
+          px = s.x + t * s.dx,
+          pz = s.z + t * s.dz;
+        if (t > -6 && t < s.len + 6) walkUp(m, { s, px, pz, dist: Math.hypot(px - m.x, pz - m.z) });
       }
+    }
+    // A house in the middle of a block, on a street the map does not have, is only seen from afar: residences.js.
+    if (b.home && !shed && !plot) {
+      if (!m.setback && (!street || street.dist > 58)) m.setback = REMOTE;
+      else m.flank = sideStreet(m, nearest);
     }
     b.atl = m;
     b.garden = true;
-    sites.push(m);
+    if (!shed && !plot) sites.push(m);
   }
+  sideRoom(map, residencePlan, gardenPaths);
+  if (map.buildings.some(b => b.gone)) map.buildings = map.buildings.filter(b => !b.gone);
+  if (map.trees) orchards(map.buildings.filter(b => b.t === GARDEN), map.trees);
   return sites;
 }
 
@@ -179,6 +206,7 @@ const yards = {
 export function plantGardens(map, sites) {
   for (const m of sites) {
     const { seed, w, d, x, z, nx, nz, setback } = m;
+    if (setback < 0 && seed & 3) continue;
     const east = x > 3450 && x < 5570 && z > -3340 && z < -845;
     const put = (u, v, kind) => map.trees.push([x + u * nz + v * nx, z - u * nx + v * nz, kind]);
     const side = seed & 128 ? -1 : 1;

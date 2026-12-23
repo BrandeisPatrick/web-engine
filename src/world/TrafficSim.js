@@ -214,6 +214,18 @@ export function sampleLane(L, s, out) {
   if (sl > 1e-6) { out.dx = dx / sl; out.dz = dz / sl; }
   return out;
 }
+/** sampleLane's point and direction for samples that only go up the lane: the search starts at piece i (the last call's, 0 at first). @returns {number} its piece */
+function stepLane(L, s, out, i) {
+  const c = L.cum, n = c.length, xs = L.x, zs = L.z;
+  if (n < 2) { out.x = xs[0]; out.z = zs[0]; return 0; }
+  if (s <= 0) { i = 0; s = 0; } else if (s >= L.len) { i = n - 2; s = L.len; } else while (i < n - 2 && c[i + 1] <= s) i++;
+  const sl = c[i + 1] - c[i];
+  const t = sl > 1e-6 ? (s - c[i]) / sl : 0;
+  const dx = xs[i + 1] - xs[i], dz = zs[i + 1] - zs[i];
+  out.x = xs[i] + dx * t; out.z = zs[i] + dz * t;
+  if (sl > 1e-6) { out.dx = dx / sl; out.dz = dz / sl; }
+  return i;
+}
 /** Baked ground height of lane L at arc length s (linear between the samples). */
 function laneY(L, s) {
   const h = L.hy, n = h.length;
@@ -891,19 +903,29 @@ export class TrafficSim {
     for (const L of this.lanes) {
       if (L.off) continue;
       const c = L.rank >= 5 ? 0 : 1;
-      for (let s = 2; s < L.len; s += 4) {
-        sampleLane(L, s, P0);
-        if (!c) { const k = ckey(Math.floor(P0.x / 16), Math.floor(P0.z / 16)); let a = F.get(k); if (!a) F.set(k, (a = [])); a.push(P0.x, P0.z, P0.dx, P0.dz, L.id, s); }
+      if (c && L.conn) continue;
+      for (let s = 2, p = 0, kf = NaN, kg = NaN, f = null, g = null; s < L.len; s += 4) { // (f, g: the last samples' cells, mostly this one's)
+        p = stepLane(L, s, P0, p);
+        if (!c) { const k = ckey(Math.floor(P0.x / 16), Math.floor(P0.z / 16)); if (k !== kf) { kf = k; f = F.get(k); if (!f) F.set(k, (f = [])); } f.push(P0.x, P0.z, P0.dx, P0.dz, L.id, s); }
         if (L.conn) continue;
-        const k = ckey(Math.floor(P0.x / 64), Math.floor(P0.z / 64)); let a = G.get(k); if (!a) G.set(k, (a = [0, 0])); a[c] += 4;
+        const k = ckey(Math.floor(P0.x / 64), Math.floor(P0.z / 64)); if (k !== kg) { kg = k; g = G.get(k); if (!g) G.set(k, (g = [0, 0])); } g[c] += 4;
       }
     }
     const R = this.recycleR, r = Math.ceil(R / 64), O = this._areaOff = [];
     for (let i = -r; i <= r; i++) for (let k = -r; k <= r; k++) if ((i * 64) ** 2 + (k * 64) ** 2 <= R * R) O.push(i, k);
     const d = this.density;
     if (!d) return;
-    let most = 0;
-    for (const key of G.keys()) { const lk = this._laneKm(Math.floor(key / 8192) - KEY_OFF, (key % 8192) - KEY_OFF); most = Math.max(most, d.freeway * lk[0] + d.street * lk[1]); }
+    // the busiest cell's _laneKm: every cell's, so from a table of the cells (their numbers + 1), the same sums in the same order
+    let i0 = Infinity, i1 = -Infinity, k0 = Infinity, k1 = -Infinity, n = 0, most = 0;
+    for (const key of G.keys()) { const i = Math.floor(key / 8192), k = key % 8192; i0 = Math.min(i0, i); i1 = Math.max(i1, i); k0 = Math.min(k0, k); k1 = Math.max(k1, k); }
+    const w = k1 - k0 + 1 + 2 * r, T = new Int32Array(G.size ? (i1 - i0 + 1 + 2 * r) * w : 0), at = new Int32Array(G.size), km = new Float64Array(2 * G.size + 2), to = new Int32Array(O.length / 2);
+    for (const [key, a] of G) { at[n] = (Math.floor(key / 8192) - i0 + r) * w + (key % 8192) - k0 + r; km[2 * n + 2] = a[0] / 1000; km[2 * n + 3] = a[1] / 1000; T[at[n]] = ++n; }
+    for (let j = 0; j < to.length; j++) to[j] = O[2 * j] * w + O[2 * j + 1];
+    for (const c of at) {
+      let f = 0, s = 0;
+      for (let j = 0; j < to.length; j++) { const q = T[c + to[j]]; if (q) { f += km[2 * q]; s += km[2 * q + 1]; } }
+      most = Math.max(most, d.freeway * f + d.street * s);
+    }
     this.target = Math.ceil(Math.max(most, this.minCars) * 1.15) + 8;
   }
 
@@ -1078,9 +1100,9 @@ export class TrafficSim {
     if (!G) { h.fill(0); return; }
     const e = L.conn ? null : L.edge, ref = e && (bridge || e.onDeck) && e.hs ? e : null;
     let prev = L.conn ? laneY(this.lanes[L.src], this.lanes[L.src].len) : NaN;
-    for (let k = 0; k < n; k++) {
+    for (let k = 0, p = 0; k < n; k++) {
       const s = n > 1 ? Math.min(L.len, k / L.hk) : 0;
-      sampleLane(L, s, P2);
+      p = stepLane(L, s, P2, p);
       // the height a vehicle at the previous sample would query (Traffic.js before the bake: getGroundHeight(x, z, y)
       // on bridges, (x, z, y - 1.5) on ground lanes so decks overhead are ignored)
       let yRef;

@@ -600,6 +600,7 @@ export class GameShell {
     this.pauseButton.classList.toggle('show', playing && (pbo === true || (pbo === 'auto' && this._touch)));
     // the clock and the sound
     const clock = this.engine && this.engine.clock, a = this.audio;
+    if (this.engine) this.engine.spareMs = playing ? 3 : 16; // (nobody drives behind a card: what is left of the load is done there)
     if (paused) {
       if (clock && !clock.paused) { clock.pause(); this._pausedClock = true; }
       if (a && typeof a.setPaused === 'function') { try { a.setPaused(true); } catch { /* not started */ } }

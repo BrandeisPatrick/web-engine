@@ -8,6 +8,7 @@
 | Standpipe connection | twin 2.5 in inlets, centre at 0.75 m, 0.30 m out from the wall | NFPA 14: fire department connections 18-48 in above grade |
 | Front-load dumpster | 1.83 wide x 1.55 high x 1.60 deep at the top (6 cu yd), sloped front, fork pockets | 6 ft wide, 5 ft 6 in deep, 5 ft tall 6-yard containers |
 | Wheeled bin | 0.58 x 1.07 x 0.73, wheels 0.20 dia | EN 840 240-litre cart: 580 x 1070 x 740 mm |
+| Kerbside mailbox | box 0.17 x 0.22 x 0.49, its bottom at 1.04 on a 90 mm timber post | rural-type box 6.5 x 8.5 x 19 in, 41-45 in to its bottom, 4 x 4 in post |
 | Rubbish bags | three bags about 0.55 dia x 0.6 | 30-40 gal bags |
 | Pallet | 1.22 x 0.12 x 1.02, 7 top boards, 3 stringers, 3 bottom boards | GMA 48 x 40 in stringer pallet, 5/8 in boards, 1.5 x 3.5 in stringers |
 | Crates | 0.33 x 0.28 x 0.33 each, two and one on top | 13 x 11 x 13 in plastic dairy crates |
@@ -30,7 +31,7 @@ import math
 
 from mathutils import Vector
 
-from kit import (BRASS, DGREEN, DGREY, GREEN, GREY, ORANGE, UP, WHITE, YELLOW, beam, bezel, blk, blob, bolt, card, cbox, cext,
+from kit import (BRASS, DGREEN, DGREY, GREEN, GREY, ORANGE, RED, UP, WHITE, YELLOW, beam, bezel, blk, blob, bolt, card, cbox, cext,
                  crect, hoop, inset, obox, piece, plate, prism_x, screw, seg, slat, spline, tint, turned)
 from poles import post_cap, sign_clamp
 
@@ -1015,3 +1016,53 @@ def stall_sign(P):
         return
     P.lathe([(0.03, 0.0), (0.03, 2.1)], GALV, seg(P, 8))
     plate(P, 0.3, 0.45, (0, 1.77, 0.04))
+
+
+# ---------------------------------------------------------------- the kerbside mailbox of a house
+MBOX_W, MBOX_H, MBOX_D, MBOX_Y = 0.17, 0.22, 0.49, 1.06      # the box; the bottom of it (41-45 in: carriers' height)
+
+
+def mbox_arch(w, h, n):
+    """The box's section (x, y from its bottom): upright sides under a half round."""
+    r = w / 2
+    return [(-r, 0.0), (r, 0.0)] + [(r * math.cos(math.pi * i / n), h - r + r * math.sin(math.pi * i / n)) for i in range(n + 1)]
+
+
+@piece('curbMailbox', 'service', (110, 0), 900, place='residential streets, 0.45 m behind the kerb by a house; door (-Z) to '
+       'the street (neutral colours, no marks)')
+def curb_mailbox(P):
+    n = 10 if P.near else 5
+    s0 = len(P.faces)                                # the post, its arm and brace
+    if P.near:
+        cext(P, crect(-0.045, -0.045, 0.045, 0.045, 0.006), 0.0, MBOX_Y - 0.02, TIMBER, axis='y', r=0.004)
+        slat(P, -0.21, 0.17, (0.0, MBOX_Y - 0.045), 0.09, 0.05, TIMBER, axis='z', r=0.004)
+        beam(P, (0, 0.80, -0.045), (0, MBOX_Y - 0.075, -0.19), 0.05, 0.04, TIMBER, up=(1, 0, 0))
+    else:
+        blk(P, (-0.045, 0.0, -0.045), (0.045, MBOX_Y - 0.02, 0.045), TIMBER)
+        blk(P, (-0.045, MBOX_Y - 0.07, -0.21), (0.045, MBOX_Y - 0.02, 0.17), TIMBER, True)
+    tint(P, s0, (0.20, 0.155, 0.11))
+    z0, z1 = -MBOX_D / 2 - 0.02, MBOX_D / 2 - 0.02
+    prof = [(x, MBOX_Y - 0.02 + y) for x, y in mbox_arch(MBOX_W, MBOX_H, n)]
+    s0 = len(P.faces)
+    P.loft([[(x, y, z) for x, y in prof] for z in (z0 + 0.012, z1)], PAINT, smooth=60)
+    tint(P, s0, DGREY)
+    s0 = len(P.faces)                                # the door: a lipped lid over the front, its pull
+    if P.near:
+        c = MBOX_Y - 0.02 + MBOX_H / 2
+        lid = [(x * 1.05, c + (y - c) * 1.03) for x, y in prof]
+        P.loft([[(x, y, z) for x, y in q] for q, z in ((lid, z0 + 0.03), (lid, z0 + 0.004), ([(x * 0.93, c + (y - c) * 0.94) for x, y in lid], z0 - 0.002))],
+               PAINT, smooth=45)
+        cbox(P, (-0.018, MBOX_Y + 0.155, z0 - 0.022), (0.018, MBOX_Y + 0.175, z0), PAINT, r=0.004, bottom=True)
+    else:
+        P.face([(x, y, z0) for x, y in prof], PAINT, toward=(0, 0, -1))
+    tint(P, s0, (0.10, 0.105, 0.11))
+    s0 = len(P.faces)                                # the red flag, lying down along the box's side
+    x = MBOX_W / 2 + 0.004
+    if P.near:
+        cbox(P, (x, MBOX_Y + 0.055, -0.06), (x + 0.004, MBOX_Y + 0.07, 0.10), PAINT, r=0.001, bottom=True)
+        cbox(P, (x, MBOX_Y + 0.045, 0.10), (x + 0.004, MBOX_Y + 0.105, 0.17), PAINT, r=0.001, bottom=True)
+    else:
+        card(P, [(x, MBOX_Y + 0.045, 0.02), (x, MBOX_Y + 0.045, 0.17), (x, MBOX_Y + 0.10, 0.17), (x, MBOX_Y + 0.10, 0.02)], PAINT)
+    tint(P, s0, RED)
+    if P.near:
+        turned(P, [(0.012, 0.0), (0.012, 0.008), (0.004, 0.012)], (x, MBOX_Y + 0.062, -0.055), (1, 0, 0), GALV, 8)

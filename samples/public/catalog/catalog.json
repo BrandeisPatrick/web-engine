@@ -26,11 +26,11 @@
   "sound": "Sound"
  },
  "counts": {
-  "total": 230,
+  "total": 231,
   "byCategory": {
    "vehicle": 21,
    "character": 3,
-   "building": 52,
+   "building": 53,
    "prop": 56,
    "vegetation": 10,
    "boat": 5,
@@ -47,12 +47,12 @@
    "sound": 3
   },
   "byKind": {
-   "file": 70,
+   "file": 71,
    "code": 160
   },
   "byScope": {
    "engine": 74,
-   "demo": 156
+   "demo": 157
   },
   "notReusable": 10
  },
@@ -179,7 +179,8 @@
     "files": [
      "samples/public/vehicles/coupe/hero.glb",
      "samples/public/vehicles/coupe/mid.glb",
-     "samples/public/vehicles/coupe/far.glb"
+     "samples/public/vehicles/coupe/far.glb",
+     "samples/public/vehicles/coupe/player.glb"
     ]
    },
    "usedBy": [],
@@ -193,10 +194,10 @@
     "url": "https://github.com/BrandeisPatrick/web-engine",
     "creditsFile": "samples/public/vehicles/CREDITS.md"
    },
-   "bytes": 430796,
+   "bytes": 1175704,
    "facts": {
     "type": "coupe",
-    "levels": "hero.glb: 45270 triangles; mid.glb: 13846 triangles; far.glb: 1443 triangles",
+    "levels": "hero.glb: 45268 triangles; mid.glb: 13836 triangles; far.glb: 1446 triangles; player.glb: 146294 triangles",
     "triangles": 51974
    },
    "tags": [
@@ -211,7 +212,7 @@
    "thumb": "catalog/thumbs/vehicle-model-coupe.jpg",
    "preview3d": true,
    "description": "A car modelled in Blender from code (tools/blender/cars/), registered as vehicle type 'coupe' by loadVehicleModel (src/world/VehicleModel.js): from then on createCarVisual('coupe') drives it as the player's car (wheels that steer and roll, head / tail / brake / reverse lamps, setColor, visual.spec for VehicleController) and a traffic mix ({ coupe: share }) draws its far level instanced and its mid and hero levels in the near rings. Faces -Z, origin on the ground at the middle of the body's length, like every engine vehicle. samples/dev/vehicles.html shows it on a turntable.",
-   "snippet": "import { loadVehicleModel, createCarVisual } from '@vibe/engine/world';\nawait loadVehicleModel('coupe', { base: import.meta.env.BASE_URL + 'vehicles/' });   // hero.glb, mid.glb, far.glb\nconst visual = createCarVisual('coupe', { color: 0x1f3f7c });\nscene.add(visual.root);\nvisual.update(0, null, { darkness: 0 });",
+   "snippet": "import { loadVehicleModel, createCarVisual } from '@vibe/engine/world';\nawait loadVehicleModel('coupe', { base: import.meta.env.BASE_URL + 'vehicles/', player: true });   // player.glb, hero.glb, mid.glb, far.glb\nconst visual = createCarVisual('coupe', { color: 0x1f3f7c });\nscene.add(visual.root);\nvisual.update(0, null, { darkness: 0 });",
    "preview": {
     "az": 140,
     "el": 16
@@ -229,7 +230,8 @@
     "files": [
      "samples/public/vehicles/crossover/hero.glb",
      "samples/public/vehicles/crossover/mid.glb",
-     "samples/public/vehicles/crossover/far.glb"
+     "samples/public/vehicles/crossover/far.glb",
+     "samples/public/vehicles/crossover/player.glb"
     ]
    },
    "usedBy": [],
@@ -243,10 +245,10 @@
     "url": "https://github.com/BrandeisPatrick/web-engine",
     "creditsFile": "samples/public/vehicles/CREDITS.md"
    },
-   "bytes": 438536,
+   "bytes": 1167488,
    "facts": {
     "type": "crossover",
-    "levels": "hero.glb: 43822 triangles; mid.glb: 13818 triangles; far.glb: 1442 triangles",
+    "levels": "hero.glb: 43824 triangles; mid.glb: 13822 triangles; far.glb: 1443 triangles; player.glb: 137442 triangles",
     "triangles": 49981
    },
    "tags": [
@@ -261,7 +263,7 @@
    "thumb": "catalog/thumbs/vehicle-model-crossover.jpg",
    "preview3d": true,
    "description": "A car modelled in Blender from code (tools/blender/cars/), registered as vehicle type 'crossover' by loadVehicleModel (src/world/VehicleModel.js): from then on createCarVisual('crossover') drives it as the player's car (wheels that steer and roll, head / tail / brake / reverse lamps, setColor, visual.spec for VehicleController) and a traffic mix ({ crossover: share }) draws its far level instanced and its mid and hero levels in the near rings. Faces -Z, origin on the ground at the middle of the body's length, like every engine vehicle. samples/dev/vehicles.html shows it on a turntable.",
-   "snippet": "import { loadVehicleModel, createCarVisual } from '@vibe/engine/world';\nawait loadVehicleModel('crossover', { base: import.meta.env.BASE_URL + 'vehicles/' });   // hero.glb, mid.glb, far.glb\nconst visual = createCarVisual('crossover', { color: 0x1f3f7c });\nscene.add(visual.root);\nvisual.update(0, null, { darkness: 0 });",
+   "snippet": "import { loadVehicleModel, createCarVisual } from '@vibe/engine/world';\nawait loadVehicleModel('crossover', { base: import.meta.env.BASE_URL + 'vehicles/', player: true });   // player.glb, hero.glb, mid.glb, far.glb\nconst visual = createCarVisual('crossover', { color: 0x1f3f7c });\nscene.add(visual.root);\nvisual.update(0, null, { darkness: 0 });",
    "preview": {
     "az": 140,
     "el": 16
@@ -402,10 +404,10 @@
     "url": "https://github.com/BrandeisPatrick/web-engine",
     "creditsFile": "samples/public/vehicles/CREDITS.md"
    },
-   "bytes": 852060,
+   "bytes": 997720,
    "facts": {
     "type": "pickup-crew",
-    "levels": "hero.glb: 50378 triangles; mid.glb: 13815 triangles; far.glb: 1448 triangles; player.glb: 65499 triangles",
+    "levels": "hero.glb: 50378 triangles; mid.glb: 13815 triangles; far.glb: 1448 triangles; player.glb: 88556 triangles",
     "triangles": 78002
    },
    "tags": [
@@ -440,7 +442,8 @@
     "files": [
      "samples/public/vehicles/saloon/hero.glb",
      "samples/public/vehicles/saloon/mid.glb",
-     "samples/public/vehicles/saloon/far.glb"
+     "samples/public/vehicles/saloon/far.glb",
+     "samples/public/vehicles/saloon/player.glb"
     ]
    },
    "usedBy": [
@@ -457,10 +460,10 @@
     "url": "https://github.com/BrandeisPatrick/web-engine",
     "creditsFile": "samples/public/vehicles/CREDITS.md"
    },
-   "bytes": 431176,
+   "bytes": 1188960,
    "facts": {
     "type": "saloon",
-    "levels": "hero.glb: 46066 triangles; mid.glb: 13743 triangles; far.glb: 1445 triangles",
+    "levels": "hero.glb: 46068 triangles; mid.glb: 13739 triangles; far.glb: 1440 triangles; player.glb: 146294 triangles",
     "triangles": 54342
    },
    "tags": [
@@ -475,7 +478,7 @@
    "thumb": "catalog/thumbs/vehicle-model-saloon.jpg",
    "preview3d": true,
    "description": "A car modelled in Blender from code (tools/blender/cars/), registered as vehicle type 'saloon' by loadVehicleModel (src/world/VehicleModel.js): from then on createCarVisual('saloon') drives it as the player's car (wheels that steer and roll, head / tail / brake / reverse lamps, setColor, visual.spec for VehicleController) and a traffic mix ({ saloon: share }) draws its far level instanced and its mid and hero levels in the near rings. Faces -Z, origin on the ground at the middle of the body's length, like every engine vehicle. samples/dev/vehicles.html shows it on a turntable.",
-   "snippet": "import { loadVehicleModel, createCarVisual } from '@vibe/engine/world';\nawait loadVehicleModel('saloon', { base: import.meta.env.BASE_URL + 'vehicles/' });   // hero.glb, mid.glb, far.glb\nconst visual = createCarVisual('saloon', { color: 0x1f3f7c });\nscene.add(visual.root);\nvisual.update(0, null, { darkness: 0 });",
+   "snippet": "import { loadVehicleModel, createCarVisual } from '@vibe/engine/world';\nawait loadVehicleModel('saloon', { base: import.meta.env.BASE_URL + 'vehicles/', player: true });   // player.glb, hero.glb, mid.glb, far.glb\nconst visual = createCarVisual('saloon', { color: 0x1f3f7c });\nscene.add(visual.root);\nvisual.update(0, null, { darkness: 0 });",
    "preview": {
     "az": 140,
     "el": 16
@@ -1387,6 +1390,10 @@
      "samples/public/atlanta/landmarks/wedge.clod.glb",
      "samples/public/atlanta/landmarks/museum.glb",
      "samples/public/atlanta/landmarks/museum.clod.glb",
+     "samples/public/atlanta/landmarks/warehouse-yard.glb",
+     "samples/public/atlanta/landmarks/warehouse-yard.clod.glb",
+     "samples/public/atlanta/landmarks/marquee-row.glb",
+     "samples/public/atlanta/landmarks/marquee-row.clod.glb",
      "samples/public/atlanta/landmarks/capitol-dense.clod.glb",
      "samples/public/atlanta/landmarks/tower-twin-dense.clod.glb",
      "samples/public/atlanta/landmarks/tower-copper-dense.clod.glb",
@@ -1397,6 +1404,8 @@
      "samples/public/atlanta/landmarks/tower-arches-dense.clod.glb",
      "samples/public/atlanta/landmarks/wedge-dense.clod.glb",
      "samples/public/atlanta/landmarks/museum-dense.clod.glb",
+     "samples/public/atlanta/landmarks/warehouse-yard-dense.clod.glb",
+     "samples/public/atlanta/landmarks/marquee-row-dense.clod.glb",
      "samples/public/atlanta/landmarks/tile_plain_lit.png",
      "samples/public/atlanta/landmarks/tile_piers_diff.jpg",
      "samples/public/atlanta/landmarks/tile_piers_nor.jpg",
@@ -1459,11 +1468,11 @@
     "url": "https://github.com/BrandeisPatrick/web-engine",
     "creditsFile": "samples/public/atlanta/landmarks/CREDITS.md"
    },
-   "bytes": 6879037,
+   "bytes": 7638444,
    "facts": {
-    "models": 14,
-    "levels": "tower-spire.glb: 4276 triangles; tower-spire.clod.glb: 6133 triangles; tower-stepped.glb: 7116 triangles; tower-stepped.clod.glb: 12079 triangles; tower-twin.glb: 27888 triangles; tower-twin.clod.glb: 9269 triangles; tower-cylinder.glb: 4878 triangles; tower-cylinder.clod.glb: 7619 triangles; capitol.glb: 10552 triangles; capitol.clod.glb: 17802 triangles; stadium.glb: 3810 triangles; stadium.clod.glb: 4982 triangles; tower-copper.glb: 12314 triangles; tower-copper.clod.glb: 7600 triangles; theatre.glb: 12616 triangles; theatre.clod.glb: 6983 triangles; warehouse.glb: 15240 triangles; warehouse.clod.glb: 9603 triangles; wheel.glb: 10150 triangles; wheel.clod.glb: 5623 triangles; tower-squares.glb: 8878 triangles; tower-squares.clod.glb: 4900 triangles; tower-arches.glb: 9004 triangles; tower-arches.clod.glb: 5013 triangles; wedge.glb: 7115 triangles; wedge.clod.glb: 2697 triangles; museum.glb: 7292 triangles; museum.clod.glb: 3603 triangles; capitol-dense.clod.glb: 70665 triangles; tower-twin-dense.clod.glb: 39968 triangles; tower-copper-dense.clod.glb: 15522 triangles; theatre-dense.clod.glb: 15038 triangles; warehouse-dense.clod.glb: 19725 triangles; wheel-dense.clod.glb: 11730 triangles; tower-squares-dense.clod.glb: 10268 triangles; tower-arches-dense.clod.glb: 10335 triangles; wedge-dense.clod.glb: 10388 triangles; museum-dense.clod.glb: 9296 triangles",
-    "clusterLod": "<id>.clod.glb: the near level as a cluster hierarchy (4 to 8 levels, 12 to 144 clusters of <= 128 triangles); capitol-dense.clod.glb: the capitol tessellated once (4x the triangles); <id>-dense.clod.glb for the twin tower and the eight of the second pass: their detail levels, the desktop's",
+    "models": 16,
+    "levels": "tower-spire.glb: 4276 triangles; tower-spire.clod.glb: 6133 triangles; tower-stepped.glb: 7116 triangles; tower-stepped.clod.glb: 12079 triangles; tower-twin.glb: 27888 triangles; tower-twin.clod.glb: 9269 triangles; tower-cylinder.glb: 4878 triangles; tower-cylinder.clod.glb: 7619 triangles; capitol.glb: 10552 triangles; capitol.clod.glb: 17802 triangles; stadium.glb: 3810 triangles; stadium.clod.glb: 4982 triangles; tower-copper.glb: 12314 triangles; tower-copper.clod.glb: 7600 triangles; theatre.glb: 12616 triangles; theatre.clod.glb: 6983 triangles; warehouse.glb: 15094 triangles; warehouse.clod.glb: 9083 triangles; wheel.glb: 10150 triangles; wheel.clod.glb: 5623 triangles; tower-squares.glb: 8878 triangles; tower-squares.clod.glb: 4900 triangles; tower-arches.glb: 9004 triangles; tower-arches.clod.glb: 5013 triangles; wedge.glb: 7115 triangles; wedge.clod.glb: 2697 triangles; museum.glb: 7292 triangles; museum.clod.glb: 3603 triangles; warehouse-yard.glb: 16202 triangles; warehouse-yard.clod.glb: 4802 triangles; marquee-row.glb: 3780 triangles; marquee-row.clod.glb: 993 triangles; capitol-dense.clod.glb: 70665 triangles; tower-twin-dense.clod.glb: 39968 triangles; tower-copper-dense.clod.glb: 15522 triangles; theatre-dense.clod.glb: 15038 triangles; warehouse-dense.clod.glb: 18967 triangles; wheel-dense.clod.glb: 11730 triangles; tower-squares-dense.clod.glb: 10268 triangles; tower-arches-dense.clod.glb: 10335 triangles; wedge-dense.clod.glb: 10388 triangles; museum-dense.clod.glb: 9296 triangles; warehouse-yard-dense.clod.glb: 25508 triangles; marquee-row-dense.clod.glb: 6033 triangles",
+    "clusterLod": "<id>.clod.glb: the near level as a cluster hierarchy (4 to 8 levels, 12 to 144 clusters of <= 128 triangles); capitol-dense.clod.glb: the capitol tessellated once (4x the triangles); <id>-dense.clod.glb for the twin tower, the eight of the second pass and the two loaded by distance: their detail levels, the desktop's",
     "nightLayer": "tile_plain_lit.png: the glow cell (the twin tower's lobbies, lanterns and crowns)",
     "bakedWith": "blender -b --factory-startup -P tools/blender/landmarks/landmarks.py; npm run landmarks:clusters",
     "triangles": 26503
@@ -1487,11 +1496,88 @@
    ],
    "thumb": "catalog/thumbs/atlanta-landmarks.jpg",
    "preview3d": true,
-   "description": "Fourteen of Atlanta's landmark buildings modelled in Blender from code (tools/blender/landmarks/), each at its place in atlanta/map/city.json and at its real height: a granite tower with an open gilded pyramid and obelisk, a stepped granite tower, a twin-shafted tower with an arched entrance front, a loggia and open arcaded crowns, a round glass hotel with a lift tube, the domed state capitol and a faceted stadium with a pinwheel roof; and, detailed in a second pass (street fronts, entrances, a marquee with a lit soffit, railings, crown lacing), a pink granite tower under a copper pyramid, a striped theatre with an onion dome and minarets, a brick mail-order warehouse with its tower, an observation wheel, a pair of banded towers with open crowns in the northern suburbs, a wedge-shaped office block of the 1890s and a white panelled museum. The models carry no lettering or marks: their crowns and boards come from the invented names in samples/atlanta-drive/names.json (docs/WORLD_STANDARD.md section 9). Each file holds three levels (nodes <name>, <name>.mid, <name>.far) in the bake frame with no rotation; landmarks.json gives each origin and the map records it stands in for, and for a building the map does not have, or only a part of, its site (the ring it claims and what the car hits). The near level has real depth (piers proud of the glass, colonnades, cornices, columns with capitals, the pyramid's open girders), the lower levels keep the same masses and leave the rest to small repeating tiles (wrap in u and v). A level is one material and one draw call for each tile it uses (two to five): each material's tint and a baked shade are in the vertex colours; landmarks.json also gives the distances the levels were built for. Beside each file, <id>.clod.glb is its near level built into a cluster hierarchy (tools/cluster-lod.mjs; capitol-dense.clod.glb the capitol tessellated once, for the desktop): the Atlanta drive draws those (render/ClusterLOD.js: one batch over all fourteen, the cut chosen by the error on screen, one draw call per tile, colliders from the outlines; ?noclod the three levels by distance); samples/dev/landmarks.html shows them under its sky.",
+   "description": "Sixteen models of Atlanta's landmark buildings and places modelled in Blender from code (tools/blender/landmarks/), each at its place in atlanta/map/city.json and at its real height: a granite tower with an open gilded pyramid and obelisk, a stepped granite tower, a twin-shafted tower with an arched entrance front, a loggia and open arcaded crowns, a round glass hotel with a lift tube, the domed state capitol and a faceted stadium with a pinwheel roof; and, detailed in a second pass (street fronts, entrances, a marquee with a lit soffit, railings, crown lacing), a pink granite tower under a copper pyramid, a striped theatre with an onion dome and minarets, a brick mail-order warehouse of nine floors with its tower, stepped parapets, neon blade and roof sign, an observation wheel, a pair of banded towers with open crowns in the northern suburbs, a wedge-shaped office block of the 1890s and a white panelled museum; and two fetched when the player comes near (lazy in landmarks.json): what lies round the warehouse (the court with its hall, the roof's fairground, the goods shed, the trail's plate girder bridge over the avenue between painted walls) and a streamlined shopping strip of 1939 with a picture house and a corner diner. The models carry no lettering or marks: their crowns and boards come from the invented names in samples/atlanta-drive/names.json (docs/WORLD_STANDARD.md section 9). Each file holds three levels (nodes <name>, <name>.mid, <name>.far) in the bake frame with no rotation; landmarks.json gives each origin and the map records it stands in for, and for a building the map does not have, or only a part of, its site (the ring it claims and what the car hits). The near level has real depth (piers proud of the glass, colonnades, cornices, columns with capitals, the pyramid's open girders), the lower levels keep the same masses and leave the rest to small repeating tiles (wrap in u and v). A level is one material and one draw call for each tile it uses (two to five): each material's tint and a baked shade are in the vertex colours; landmarks.json also gives the distances the levels were built for. Beside each file, <id>.clod.glb is its near level built into a cluster hierarchy (tools/cluster-lod.mjs; capitol-dense.clod.glb the capitol tessellated once, for the desktop): the Atlanta drive draws those (render/ClusterLOD.js: one batch over those that load with the city, the cut chosen by the error on screen, one draw call per tile, colliders from the outlines; ?noclod the three levels by distance); samples/dev/landmarks.html shows them under its sky.",
    "snippet": "import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';\nimport { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';\nconst loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);\nconst names = ['capitol', 'tower-twin', 'tower-spire', 'tower-stepped', 'tower-cylinder'];   // and 'stadium'\nfor (const [i, n] of names.entries()) {\n  const gltf = await loader.loadAsync(import.meta.env.BASE_URL + 'atlanta/landmarks/' + n + '.glb');\n  const near = gltf.scene.getObjectByName(n);           // n + '.mid', n + '.far': the other levels\n  near.position.x = i * 90 - 180;\n  scene.add(near);\n}",
    "preview": {
     "az": 20,
     "el": 10
+   }
+  },
+  {
+   "id": "atlanta-streets",
+   "name": "Atlanta shopping streets (Blender)",
+   "category": "building",
+   "categoryLabel": "Building",
+   "kind": "file",
+   "scope": "demo",
+   "demo": "atlanta-drive",
+   "where": {
+    "files": [
+     "samples/public/atlanta/landmarks/virginia-highland.glb",
+     "samples/public/atlanta/landmarks/virginia-highland.clod.glb",
+     "samples/public/atlanta/landmarks/virginia-highland-dense.clod.glb",
+     "samples/public/atlanta/landmarks/little-five-points.glb",
+     "samples/public/atlanta/landmarks/little-five-points.clod.glb",
+     "samples/public/atlanta/landmarks/little-five-points-dense.clod.glb",
+     "samples/public/atlanta/landmarks/inman-park.glb",
+     "samples/public/atlanta/landmarks/inman-park.clod.glb",
+     "samples/public/atlanta/landmarks/inman-park-dense.clod.glb",
+     "samples/public/atlanta/landmarks/tile_bond_diff.jpg",
+     "samples/public/atlanta/landmarks/tile_bond_nor.jpg",
+     "samples/public/atlanta/landmarks/tile_bond_arm.jpg",
+     "samples/public/atlanta/landmarks/tile_shops_diff.jpg",
+     "samples/public/atlanta/landmarks/tile_shops_nor.jpg",
+     "samples/public/atlanta/landmarks/tile_shops_arm.jpg",
+     "samples/public/atlanta/landmarks/tile_shops_lit.png"
+    ]
+   },
+   "usedBy": [
+    "atlanta-drive"
+   ],
+   "via": null,
+   "reusable": true,
+   "reason": null,
+   "credit": {
+    "source": "made for this repository",
+    "author": "the repository",
+    "licence": "MIT (the repository licence)",
+    "url": "https://github.com/BrandeisPatrick/web-engine",
+    "creditsFile": "samples/public/atlanta/landmarks/CREDITS.md"
+   },
+   "bytes": 1949727,
+   "facts": {
+    "models": 3,
+    "levels": "virginia-highland.glb: 17898 triangles; virginia-highland.clod.glb: 6367 triangles; virginia-highland-dense.clod.glb: 27358 triangles; little-five-points.glb: 16320 triangles; little-five-points.clod.glb: 6412 triangles; little-five-points-dense.clod.glb: 24024 triangles; inman-park.glb: 9851 triangles; inman-park.clod.glb: 3638 triangles; inman-park-dense.clod.glb: 15328 triangles",
+    "clusterLod": "<id>.clod.glb (near) and <id>-dense.clod.glb (detail)",
+    "loading": "lazy: 420 in landmarks.json: the game fetches a street when the camera comes within 420 m",
+    "nightLayer": "tile_shops_lit.png: the rooms behind the shop windows",
+    "bakedWith": "blender -b --factory-startup -P tools/blender/landmarks/landmarks.py -- --city atlanta --only virginia-highland,little-five-points,inman-park --game; npm run landmarks:clusters",
+    "triangles": 13557
+   },
+   "tags": [
+    "street",
+    "shops",
+    "storefront",
+    "brick",
+    "awning",
+    "cinema",
+    "marquee",
+    "fire station",
+    "patio",
+    "string lights",
+    "mural",
+    "glb",
+    "blender",
+    "lod",
+    "atlanta"
+   ],
+   "thumb": "catalog/thumbs/atlanta-streets.jpg",
+   "preview3d": true,
+   "description": "Three of Atlanta's shopping streets, building by building, modelled in Blender from code (tools/blender/landmarks/atlanta_streets.py): the crossing of North Highland and Virginia Avenue with its brick rows of the 1920s, the cut corner, the pub's row, two terraces with umbrellas and strings of bulbs, and the fire station of 1925 with its arched engine door; and Euclid Avenue at Little Five Points with its painted shops, the cinema of 1940 with a pylon and marquee, two murals and the plaza; and Inman Park's corner of Edgewood and Elizabeth with its patio and the streetcar barn of 1889. Every building stands on its real outline at its own floor height, so the rows step with the hill; the fronts have recessed doors, transom lights, display windows, awnings, corbelled, stepped, gabled or tiled parapets, lamps and blank sign boards (the game hangs invented brands on them). Heights and colours are likenesses, not a survey. Origin: a point on the middle of the street at its ground; x east, z south, metres.",
+   "snippet": "import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';\nimport { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';\nconst loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);\nconst n = 'virginia-highland';                                  // or 'little-five-points', 'inman-park'\nconst gltf = await loader.loadAsync(import.meta.env.BASE_URL + 'atlanta/landmarks/' + n + '.glb');\nscene.add(gltf.scene.children.find((c) => c.userData.name === n + '.detail')); // n, n + '.mid', n + '.far': the other levels",
+   "preview": {
+    "az": 160,
+    "el": 24
    }
   },
   {
@@ -1507,7 +1593,8 @@
      "samples/public/buildings/building-kit.glb",
      "samples/public/buildings/sheet_diff.jpg",
      "samples/public/buildings/sheet_nor.jpg",
-     "samples/public/buildings/sheet_arm.jpg"
+     "samples/public/buildings/sheet_arm.jpg",
+     "samples/public/buildings/shops.webp"
     ]
    },
    "usedBy": [
@@ -1526,7 +1613,7 @@
     "url": "https://github.com/BrandeisPatrick/web-engine",
     "creditsFile": "samples/public/buildings/CREDITS.md"
    },
-   "bytes": 4061316,
+   "bytes": 4394196,
    "facts": {
     "levels": "near (<piece>), mid (<piece>.mid), far (<piece>.far, absent where the shader facade carries it)",
     "sheet": "2048 x 2048, 256 px a metre (colour, normal, occlusion / roughness / metalness)",
@@ -1551,7 +1638,7 @@
    ],
    "thumb": "catalog/thumbs/building-kit.jpg",
    "preview3d": true,
-   "description": "A facade kit for the buildings Buildings.js generates, modelled in Blender from code (tools/blender/buildings/, the contract in its README.md): ground-floor bays (shop with a recessed door, display window, double door with canopy, office lobby, stoop, garage, loading dock, roller shutter, service door, blank bay, restaurant, corner entrance), sign fascia, blade sign, awnings, canopy, lamp; window units for every facade style with shutters, air conditioner, flower box and Juliet rail; balconies and fire-escape floors that stack; cornices, string course, coping, water table and their corners, quoins, pilaster, wall clutter; roof plant (air handler, condenser, cooling tower, water tank, bulkhead and lift overrun in plain or brick masonry, vents, duct, dish, mast, skylight, hatch, solar rack, billboard frame, plant screen); and pieces for New York, Chicago, Miami and Atlanta. Wall pieces sit on the wall face z = 0 looking +Z, +X to the right seen from the street, origin at their left end; bays and windows stretch by a stated rule. Each piece has a near level (chamfered edges, hardware and mouldings), a mid and a far one; plain named materials unwrapped on one painted texture sheet (sheet_*.jpg beside it; awning canvas has stripe-able UVs). The engine places it on the street walls near the car (world/BuildingKit.js, loadBuildingKit); Miami places its own pieces on its own buildings (samples/miami-drive/building-geometry.js). Sign faces are blank (SignFace, uv 0..1), glass a separate material for the engine to replace.",
+   "description": "A facade kit for the buildings Buildings.js generates, modelled in Blender from code (tools/blender/buildings/, the contract in its README.md): ground-floor bays (shop with a recessed door, display window, double door with canopy, office lobby, stoop, garage, loading dock, roller shutter, service door, blank bay, restaurant, corner entrance), sign fascia, blade sign, awnings, canopy, lamp; window units for every facade style with shutters, air conditioner, flower box and Juliet rail; balconies and fire-escape floors that stack; cornices, string course, coping, water table and their corners, quoins, pilaster, wall clutter; roof plant (air handler, condenser, cooling tower, water tank, bulkhead and lift overrun in plain or brick masonry, vents, duct, dish, mast, skylight, hatch, solar rack, billboard frame, plant screen); and pieces for New York, Chicago, Miami and Atlanta. Wall pieces sit on the wall face z = 0 looking +Z, +X to the right seen from the street, origin at their left end; bays and windows stretch by a stated rule. Each piece has a near level (chamfered edges, hardware and mouldings), a mid and a far one; plain named materials unwrapped on one painted texture sheet (sheet_*.jpg beside it; awning canvas has stripe-able UVs). The engine places it on the street walls near the car (world/BuildingKit.js, loadBuildingKit); Miami places its own pieces on its own buildings (samples/miami-drive/building-geometry.js). Sign faces are blank (SignFace, uv 0..1), glass a separate material for the engine to replace. shops.webp is what the engine shows behind the ground floors' glass: twelve small shops (clothing, grocer, bakery, cafe, books, flowers, barber, diner, office, hardware, bar, empty), a room and a window display each, modelled and rendered by tools/blender/buildings/shops.py (world/ShopWindows.js).",
    "snippet": "import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';\nimport { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';\nconst gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(import.meta.env.BASE_URL + 'buildings/building-kit.glb');\nconst piece = (n) => gltf.scene.children.find((o) => o.userData.name === n);   // '<piece>' near, '<piece>.mid', '<piece>.far'\nlet x = -5;\nfor (const n of ['shop-bay-door', 'display-bay', 'stoop-door', 'double-door-canopy']) {\n  const m = piece(n).clone();\n  m.position.x = x;\n  x += m.userData.W + 0.3;\n  scene.add(m);\n}",
    "preview": {
     "az": 0,
@@ -4115,10 +4202,10 @@
     "url": "https://github.com/BrandeisPatrick/web-engine",
     "creditsFile": "samples/public/roadside/CREDITS.md"
    },
-   "bytes": 2690053,
+   "bytes": 2813341,
    "facts": {
     "pieces": 22,
-    "levels": "kit-hero.glb: 9966 triangles; kit.glb: 3094 triangles; wall-kit.glb: 736 triangles",
+    "levels": "kit-hero.glb: 16003 triangles; kit.glb: 5215 triangles; wall-kit.glb: 736 triangles",
     "wallPieces": 30,
     "triangles": 2950
    },
@@ -4484,9 +4571,9 @@
     "url": "https://github.com/BrandeisPatrick/web-engine",
     "creditsFile": "samples/public/street/CREDITS.md"
    },
-   "bytes": 1213064,
+   "bytes": 1220652,
    "facts": {
-    "levels": "kit-near.glb: 95777 triangles; kit.glb: 15561 triangles",
+    "levels": "kit-near.glb: 96169 triangles; kit.glb: 15621 triangles",
     "bakedWith": "blender -b --factory-startup -P tools/blender/street/street_kit.py",
     "triangles": 1447
    },
@@ -7213,7 +7300,7 @@
     "url": "https://github.com/BrandeisPatrick/web-engine",
     "creditsFile": "samples/public/atlanta/CREDITS.md"
    },
-   "bytes": 3248186,
+   "bytes": 3279413,
    "facts": {
     "size": "2048 x 2048 (desktop) and 1024 x 1024 (phones) per city: WebP colour (lossy, quality 0.8; Chicago 0.6) and alpha (lossless), sRGB, joined and mipmapped at load (Atlanta, New York, Chicago); KTX2 UASTC + Zstd, sRGB, alpha, mips (Miami, whose page loads the Basis transcoder)",
     "cells": "every brand's sign, band, blade flag and neon tubes, every place's crown and board of the city's names.json, indexed in signs.json",
@@ -9260,7 +9347,7 @@
     "url": "https://github.com/BrandeisPatrick/web-engine",
     "creditsFile": "samples/public/atlanta/CREDITS.md"
    },
-   "bytes": 355774,
+   "bytes": 288624,
    "facts": {
     "size": "1280 x 1120: 2 x 2 tiles of 560 px and a 160 px bark strip",
     "tiles": "willow oak, water oak, southern magnolia, loblolly pine, furrowed bark",
@@ -9279,7 +9366,7 @@
    ],
    "thumb": "catalog/thumbs/atlanta-leaf-cards.jpg",
    "preview3d": false,
-   "description": "Twig clusters modelled leaf by leaf in Blender and rendered from above (EEVEE, transparent): makeVegAtlas draws them over the vegetation atlas's leaf regions, so the trees of buildTreeMeshes({ species: 'southeast', leaves }) and their impostors wear them. The Atlanta drive loads it in dress.js.",
+   "description": "Branches modelled leaf by leaf in Blender and rendered from above (EEVEE, transparent), seven sprays of leaves to a tile, each clear of the others so that a near tree can use it as a card of its own (the pine: one flat bough of needle brushes): makeVegAtlas draws them over the vegetation atlas's leaf regions, so the trees of buildTreeMeshes({ species: 'southeast', leaves }) and their impostors wear them. The Atlanta drive loads it in dress.js.",
    "snippet": "import * as THREE from 'three';\nimport { makeVegAtlas } from '@vibe/engine/world';\nconst leaves = new Image(); leaves.src = import.meta.env.BASE_URL + 'atlanta/trees/leaf-cards.webp'; await leaves.decode();\nconst atlas = makeVegAtlas(1, leaves);\nconst sheet = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.MeshBasicMaterial({ map: atlas.texture, transparent: true }));\nscene.add(sheet);",
    "preview": {
     "mode": "flat",
@@ -10855,6 +10942,7 @@
      "samples/public/atlanta/map/city.json",
      "samples/public/atlanta/map/designs.json",
      "samples/public/atlanta/map/metro.json.gz",
+     "samples/public/atlanta/map/homes.json.gz",
      "samples/public/atlanta/map/terrain.bin.gz",
      "samples/public/atlanta/map/sites.json"
     ]
@@ -10872,7 +10960,7 @@
     "url": "https://www.openstreetmap.org/copyright",
     "creditsFile": "samples/public/atlanta/CREDITS.md"
    },
-   "bytes": 2920310,
+   "bytes": 2987329,
    "facts": {
     "area": "Atlanta and connected neighborhoods, with outlying distances compressed for play",
     "bakedWith": "tools/bake-map.mjs --lat 33.7606 --lon -84.3905 --size 2800 --outer 9000 --bridge-ext 0,0 --keep-outlines 0.6"
@@ -10889,7 +10977,7 @@
    ],
    "thumb": "catalog/thumbs/atlanta-map.jpg",
    "preview3d": false,
-   "description": "Atlanta Drive uses baked OpenStreetMap streets, footprints, and the Downtown Connector. The metro.json.gz extension connects city streets with Emory, Stone Mountain, Buford Highway, and Sandy Springs. terrain.bin.gz is the ground under both: USGS elevation read from the public Terrain Tiles, smoothed and packed by tools/atlanta-metro/terrain.mjs. designs.json beside it, written in this repository and keyed by the map's names and positions, gives 70 real buildings of Peachtree Street and the Fairlie-Poplar district their own design (era, wall and colour, windows, ground floor, top), read by BuildingBuilder style.designs (ENGINE.md \"Building designs\"). sites.json, written by samples/atlanta-drive/tools/place-stores.mjs, places the gas stations, drive-throughs and large stores.",
+   "description": "Atlanta Drive uses baked OpenStreetMap streets, footprints, and the Downtown Connector. The metro.json.gz extension connects city streets with Emory, Stone Mountain, Buford Highway, and Sandy Springs. homes.json.gz has the real houses and garages of five intown neighborhoods as boxes with wings (tools/atlanta-metro/homes.mjs), loaded on the desktop tier. terrain.bin.gz is the ground under both: USGS elevation read from the public Terrain Tiles, smoothed and packed by tools/atlanta-metro/terrain.mjs. designs.json beside it, written in this repository and keyed by the map's names and positions, gives 70 real buildings of Peachtree Street and the Fairlie-Poplar district their own design (era, wall and colour, windows, ground floor, top), read by BuildingBuilder style.designs (ENGINE.md \"Building designs\"). sites.json, written by samples/atlanta-drive/tools/place-stores.mjs, places the gas stations, drive-throughs and large stores.",
    "snippet": "import { loadMapData } from '@vibe/engine/world';\nconst map = await loadMapData(import.meta.env.BASE_URL + 'atlanta/map/city.json');",
    "preview": {
     "mode": "card",

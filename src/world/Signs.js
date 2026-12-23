@@ -37,6 +37,7 @@ import { releaseArray } from '../core/arrays.js';
 import { ktx2Support, makeCanvas, ctx2d } from '../render/TextureSets.js';
 import { markCompressible } from '../render/TextureCompress.js';
 import { kitStretch } from './BuildingKit.js';
+import { SHOP_KINDS, shopKind } from './ShopWindows.js';
 import { hash2, mulberry32, pointInRing, signedArea } from './geom.js';
 
 /** How a face shows its cell and lights at night. */
@@ -179,21 +180,24 @@ export class Signs {
 
   /**
    * Free faces of a city's own (New York's sign boards): [{ x, y, z (centre), nx, nz (facing), w, h, kind: 'front' |
-   * 'blade' (both sides, its plane facing nx, nz), seed }]. Each gets a brand from a deal seeded by key; returns the
-   * faces with .brand and .light (the sign's colour, linear, for a light in front of it), or null where none fits.
+   * 'blade' (both sides, its plane facing nx, nz) | 'flag' (the same on a square panel) | 'tall' (one side, upright on a
+   * wall) | 'wall' (painted on brick: dark at night), seed, wants }]. Each gets the brand it `wants` where the atlas has
+   * its sign, else one from a deal seeded by key; returns the faces with .brand and .light (the sign's colour, linear,
+   * for a light in front of it), or null where none fits.
    * `neon`: the share of faces that take one of the neon brands (bars, diners, late shops) as tubes.
    */
   add(key, faces, { range = this.range, neon = 0 } = {}) {
     const deal = this.dealer(hashKey(key) ^ this.seed), out = [], D = this.deck, pick = (d) => d[Math.floor(deal.rnd() * d.length)];
     for (const f of faces) {
-      let b = null, s = null;
-      const tube = deal.rnd() < neon, blade = f.kind === 'blade', slot = blade ? 'tall' : 'front';
-      if (tube && (blade ? D.neonP : D.neon).length) { b = pick(blade ? D.neonP : D.neon); s = this.signOf(b, slot); }
+      let b = (f.wants && this.brands.get(f.wants)) || null;
+      const tube = deal.rnd() < neon, blade = f.kind === 'blade' || f.kind === 'flag', slot = f.kind === 'flag' ? 'flag' : blade || f.kind === 'tall' ? 'tall' : 'front';
+      let s = b && this.signOf(b, slot);
+      if (!s && tube && (blade ? D.neonP : D.neon).length) { b = pick(blade ? D.neonP : D.neon); s = this.signOf(b, slot); }
       for (let k = 0; k < 6 && !s; k++) { b = blade ? pick(D.tall) : deal.next(false); s = b && this.signOf(b, slot); }
       if (!s) { f.brand = null; continue; }
       const sd = f.seed ?? Math.floor(deal.rnd() * 1e9);
-      if (f.kind === 'blade') for (const g of [1, -1]) out.push(this._face(f.x + f.nx * 0.012 * g, f.y, f.z + f.nz * 0.012 * g, f.nz * g, -f.nx * g, f.w, f.h, s, sd, range, 1.2));
-      else out.push(this._face(f.x + f.nx * PROUD, f.y, f.z + f.nz * PROUD, f.nz, -f.nx, f.w, f.h, s, sd, range, 1.2));
+      if (blade) for (const g of [1, -1]) out.push(this._face(f.x + f.nx * 0.012 * g, f.y, f.z + f.nz * 0.012 * g, f.nz * g, -f.nx * g, f.w, f.h, s, sd, range, 1.2));
+      else out.push(this._face(f.x + f.nx * PROUD, f.y, f.z + f.nz * PROUD, f.nz, -f.nx, f.w, f.h, s, sd, range, f.kind === 'wall' ? 0 : 1.2));
       f.brand = b.id; f.light = s.light;
     }
     this.sets.set(key, out); this._dirty = true;
@@ -224,6 +228,13 @@ export class Signs {
     const fascia = pieces['sign-fascia'], blade = pieces['blade-sign'];
     for (const shop of shops) {
       const proj = shop.blades.length > 0, b = deal.next(proj);
+      if (shop.o >= 0 && this.kit.nameShop) { // the bays under the band sell what it says (ShopWindows.js); under a band without a brand every other shop is to let
+        const o = shop.o, w = 3.2 + A[o + 6], ox = A[o + 4], oz = A[o + 5];
+        this.kit.nameShop(plan, b ? shopKind(b.kind) : hash2(Math.round(A[o + 1] * 4), Math.round(A[o + 3] * 4)) < 0.5 ? SHOP_KINDS.indexOf('empty') : -1, (x, z, nx, nz) => {
+          const dx = x - A[o + 1], dz = z - A[o + 3], along = dx * oz - dz * ox;
+          return Math.abs(nx - ox) + Math.abs(nz - oz) < 0.01 && Math.abs(dx * ox + dz * oz) < 0.6 && along > 0 && along < w;
+        });
+      }
       if (!b) continue;
       const seed = Math.floor(deal.rnd() * 1e9);
       if (shop.o >= 0 && fascia && fascia.signFace) {

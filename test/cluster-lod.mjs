@@ -4,7 +4,7 @@
 // root and every camera's cut each part of the surface is drawn once (every edge inside the surface has its twin: no
 // crack where groups meet, no part drawn twice); the file keeps corners that coincide coinciding; the cut coarsens with
 // distance and holds still inside the hysteresis band; the shadow's own cut is coarser and sealed; frustum culling only
-// drops clusters.
+// drops clusters; on an atlas of pictures no level's uv runs into the next picture.
 // node test/cluster-lod.mjs
 import fs from 'node:fs';
 import * as THREE from 'three';
@@ -132,5 +132,19 @@ for (const [name, tess] of [['tower-spire', 0], ['stadium', 1]]) {
   cam.position.set(R * 1.2, 2, 0); cam.lookAt(0, R * 0.3, R * 0.9); cam.updateMatrixWorld();
   whole.update(cam, 1080); culled.update(cam, 1080);
   check(`${tag}: frustum culling draws a subset of the cut`, culled.stats.triangles > 0 && culled.stats.triangles < whole.stats.triangles && culled.stats.casterTriangles === 0, `${culled.stats.triangles} of ${whole.stats.triangles}`);
+}
+
+{ // Atlanta's shop pictures (windows, striped awnings repeated side by side): every level keeps the uvs the model has
+  const src = await readGlb(fs.readFileSync(new URL('little-five-points.glb', dir))), name = 'little-five-points.detail', shops = src.json.materials.findIndex((M) => M.name === 'shops');
+  const stray = (options) => {
+    const mesh = levelMesh(src, name), n = mesh.mat.length, key = (w) => `${mesh.uv[w * 2].toFixed(3)},${mesh.uv[w * 2 + 1].toFixed(3)}`, own = new Set();
+    for (let w = 0; w < n; w++) if (mesh.mat[w] === shops) own.add(key(w));
+    buildClusterLOD(mesh, options);
+    let out = 0;
+    for (let w = n; w < mesh.mat.length; w++) if (mesh.mat[w] === shops && !own.has(key(w))) out++;
+    return out;
+  };
+  const kept = stray({ pictures: [shops] }), welded = stray({});
+  check('an atlas of pictures: no level has a corner outside its picture', shops >= 0 && kept === 0 && welded > 0, `${kept} corners, ${welded} when welded by position alone`);
 }
 process.exit(failures ? 1 : 0);

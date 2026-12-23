@@ -169,8 +169,8 @@ function pickup({beam}) {
 function saloon({beam}){
   beam(carbon,0,1.067,2.285,1.401,.032,.101,.01,.017,.108);
   beam(alloy,0,1.081,2.319,1.373,.007,.016,.002,.016,.102);
-  beam(carbon,0,.395,2.311,1.37,.078,.093,.018,.024,.071);
-  for(const s of [-1,1])beam(alloy,s*.455,.401,2.327,.33,.013,.039,.005);
+  // Above the tail pipes, which stand free under it.
+  beam(carbon,0,.446,2.311,1.37,.044,.093,.014,.024,.071);
 }
 
 function crossover({beam}){

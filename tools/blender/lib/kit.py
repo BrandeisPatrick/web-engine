@@ -7,6 +7,8 @@ mesh(name, verts, faces, material)  an object from raw data
 box, sweep                 primitives: a box; a cross-section swept along a path
 join(objects, name)        one object from several; mirror_x(object) its mirror image; recalc, sharp_by_angle
 Skin(object)               a ray-cast view of a finished surface: skin.drop(view, u, v, lift) -> point, normal
+FINE, fine(a, b)           the level being built: a car script's --player sets FINE (the car the player drives, with its
+                           small parts and finer rounds); fine(a, b) is a there and b on the hero level
 """
 import math
 
@@ -16,6 +18,12 @@ from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
 M = {}
+FINE = False               # a car script's --player: the driven car's level
+
+
+def fine(a, b):
+    """a on the driven car's level, b on the hero level."""
+    return a if FINE else b
 
 
 def materials(spec):
@@ -90,6 +98,16 @@ def recalc(ob, inside=False, merge=1e-5):
         bmesh.ops.reverse_faces(bm, faces=bm.faces)
     bm.to_mesh(ob.data)
     bm.free()
+    return ob
+
+
+def face_to(ob, point):
+    """Turn every face of an open shell to look at `point`: the game draws a face from its front only."""
+    point = Vector(point)
+    for p in ob.data.polygons:
+        if p.normal.dot(point - p.center) < 0:
+            p.flip()
+    ob.data.update()
     return ob
 
 

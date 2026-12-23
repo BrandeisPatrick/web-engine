@@ -67,7 +67,7 @@ export {
   weathering, weatheringUniforms, weatheringAt, bakeWeathering, GLSL_WEATHERING, WEATHERING_DEFAULTS,
 } from './MaterialPatches.js';
 // micro detail near the camera (sand, blades, bark, grain): a small array drawn on the GPU at load, a patch and GLSL
-export { createMicroDetail, microDetail, GLSL_MICRO, MICRO, MICRO_TILES, MICRO_FADE } from './MicroDetail.js';
+export { createMicroDetail, prepareMicroDetail, microDetail, GLSL_MICRO, MICRO, MICRO_TILES, MICRO_FADE } from './MicroDetail.js';
 export { InstancedPool } from './InstancedPool.js';
 // CPU copies of GPU data (opt-in, one-way): static geometry arrays and data / compressed texture pixels after upload
 export { releaseStaticGeometry, releaseGeometry, releaseTextureData, createMemoryTrim } from './Memory.js';

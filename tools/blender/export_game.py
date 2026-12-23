@@ -10,7 +10,7 @@ Writes samples/public/vehicles/<type>/:
   mid.glb   the car a driver sees past the nearest few, at most 16,000 triangles; still the four wheel nodes
   far.glb   the car beyond that, at most 1,500 triangles joined into ONE mesh (wheels included)
   --player  writes only player.glb: the .blend as modelled (a car built with its fine parts, pickup.py --player), at
-            most PLAYER_MAX triangles; the engine draws it for the car the player drives (the desktop tier)
+            most export.PLAYER_MAX triangles; the engine draws it for the car the player drives (the desktop tier)
 Each file keeps the root node and its extras (the measured L, W, H, WB, track, wheelR, ohF), so every level carries
 the car's measurements. In hero.glb a rear wheel part identical to the front one on its side shares its mesh.
 
@@ -64,8 +64,8 @@ from lib.cut import GROOVE  # noqa: E402
 REPO = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
 GLTFPACK = ['node', os.environ.get('GLTFPACK') or os.path.join(REPO, 'node_modules', 'gltfpack', 'cli.js'),   # (GLTFPACK: its cli.js elsewhere)
             '-cc', '-kn', '-km', '-ke', '-kv', '-vpf', '-vtf']
+SAME_SIZE = 0.012                        # m: how far the driven car's level may measure from the hero level
 LEVELS = (('mid', 16000), ('far', 1500))
-PLAYER_MAX = 200000                      # the driven car's own level (--player)
 # the mid level: the share of its triangles a part keeps, by a word in its name (first match; 0: left out); the
 # shells take the rest
 MID = (('interior', 0), ('word', 0), ('tailgate', 0.25), ('glass', 0.3), ('headlamp', 0.6), ('taillamp', 1), ('fog', 0.5), ('marker', 1), ('lens', 1),
@@ -1121,7 +1121,10 @@ def main():
     share_wheels()
     if '--player' in argv:
         path = write(os.path.join(out, 'player.glb'))
-        export.check_contract(path, tri_max=PLAYER_MAX)
+        export.check_contract(path, tri_max=export.PLAYER_MAX)
+        size, hero = (export.read_glb(os.path.join(out, f))['root_extras'] for f in ('player.glb', 'hero.glb'))
+        off = {k: (size[k], hero[k]) for k in export.EXTRAS if abs(size[k] - hero[k]) > SAME_SIZE}
+        assert not off, f'player.glb does not measure as hero.glb does (player, hero): {off}'
         print(f'{car} player: {export.read_glb(path)["triangles"]} triangles, {compress(path)} bytes plain, '
               f'{os.path.getsize(path)} compressed')
         return

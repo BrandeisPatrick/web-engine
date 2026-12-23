@@ -36,7 +36,8 @@
 // so a 120 Hz screen keeps full resolution at 60 fps as before; with targetFps the budget is 1000 / min(targetFps,
 // max(refreshRate, 60)) ms, e.g. targetFps 120 on a 120 Hz display = 9.25 / 5.75 ms (chases 120 fps at lower
 // resolution), targetFps 60 anywhere = 18.5 / 11.5 ms. A reading under 60 Hz is not trusted for the budget (a scene
-// missing every other vsync from its first frame looks exactly like a 30 Hz screen).
+// missing every other vsync from its first frame looks exactly like a 30 Hz screen). The time a frame gave to the
+// load's spare jobs (core/LoadJobs.js: the first seconds, behind the start card) is not counted: fewer pixels do not shorten it.
 // Every step is judged at the next check. A step down that did not make the frame faster (EMA not 5 % below the one
 // before it: a frame held up by the main thread, or by a wait on the GPU, does not get faster with fewer pixels) is
 // undone, and the ratio does not go below the one it came back to for 30 s, doubling (to 240 s) while retries keep
@@ -68,12 +69,13 @@
 // warmUp({ frames = 4, systems = true, timeout = 15000, compile = true, states = [] }): one paint first (a label set
 // just before shows), then the precompile, then `frames` warm frames with a task between them, then a GPU fence
 // (fenceSync, polled with clientWaitSync(sync, 0, 0) on a timer, so the main thread stays free while the GPU finishes;
-// the load's late jobs run then, core/LoadJobs.js).
+// the load's late jobs, core/LoadJobs.js, run while the programs link and then).
 // The precompile compiles every program the frame will use, all at once (renderer.compileAsync: with
 // KHR_parallel_shader_compile the driver links them in parallel off the main thread; a program first used before it is
 // linked blocks the main thread, 0.7-1.2 s of the city demos' load before): 12 dry frames (warm frames whose draws are
 // recorded, not issued; whole 12s, so the schedules below stay in phase) give each draw's program inputs (material,
-// object, the render() scene and camera, the bound target: a program differs by target, lights, shadow pass), then one
+// object, the render() scene and camera, the bound target: a program differs by target, lights, fog, and a shadow pass
+// draws without the scene's fog), then one
 // compileAsync per group of them, and of the whole scene under each target a scene pass draws into (objects off screen
 // or hidden, e.g. every level of a model, compile too), then, once all are linked, each program's first use (three's
 // info-log check, which blocks until the link is done: 114 ms in play for a program no warm frame drew), then the upload
@@ -92,13 +94,15 @@
 // for every lit material: on a phone the first live frame would compile them again). `systems: false` draws renderFn
 // only, for a page whose state must not change before its captures (the bench harness's poses). 4 frames reach a
 // renderFn's every-2nd-, 3rd- and 4th-frame work at least once and end the 2- and 4-frame schedules in the phase they
-// started in; a multiple of 12 ends all three in phase (the demos' bench pages use 12). Not counted in frameCount, the
+// started in; a multiple of 12 ends all three in phase (the demos' bench pages use 12). A page that warms up twice (a
+// city's two sides of the day) calls linkAhead() first: the second warm-up's programs go to the driver then, not waited
+// for, so both sets link at once (that warmUp skips the paint: it would wait for the driver). Not counted in frameCount, the
 // profiler or adaptive resolution. Resolves { frames, ms, compileMs, fence: 'signaled' |
 // 'timeout' | 'none' (no fences) | 'lost', lost }; never rejects on a lost context (lost: true; onContextLost has
 // run). An error a frame throws rejects (the game's boot shows it). With adaptive resolution's scales below the current
 // one (`renderScales`, `onRenderScale` set) the LAST warm frame is drawn at the first of them and the scale is set back
-// right after it: TAA's upscaling variants (TAA, final pass, motion blur, DoF; compiled with everything else after the
-// last dry frame, which is at that scale: a quarter of a second of blocking links before) are drawn under it and the
+// right after it: TAA's upscaling variants (TAA, final pass, motion blur, DoF; compiled with everything else, after the
+// last dry frame but one, which is at that scale: a quarter of a second of blocking links before) are drawn under it and the
 // materials keep both programs, so a step in play compiles nothing (nyc-night: 4 compiles and 2 links, a missed frame,
 // before). The last frame, because the upscale define is then added after every other define, in the order a step in
 // play adds it (a program's cache key follows the define order: frame 1 compiled a variant play never used). The
@@ -123,7 +127,16 @@ import { Profiler, ProfilerOverlay } from './Profiler.js';
 import { Clock } from './Clock.js';
 import { recordContextLoss, bootHealthy, BOOT_HEALTHY_SECONDS } from './Quality.js';
 import { shadowPixelStore } from './PixelStoreShadow.js';
-import { loadJobsSettled, runLateJobs } from './LoadJobs.js';
+import { loadJobsSettled, runLateJobs, runSpareJobs } from './LoadJobs.js';
+
+/** Each scene a pass draws, of the precompile's groups: a camera and the targets it draws into. */
+const drawn = (groups) => {
+  const scenes = new Map();
+  for (const g of groups.values()) if (g.scene) { const e = scenes.get(g.sc) || { cam: g.cam, rts: new Set() }; e.rts.add(g.rt); scenes.set(g.sc, e); }
+  return scenes;
+};
+/** A scene as a shadow pass draws it (three hands renderBufferDirect no scene there): its lights, without its fog and environment, which are part of a program's key. */
+const plain = (sc) => Object.create(sc, { fog: { value: null }, environment: { value: null }, background: { value: null }, overrideMaterial: { value: null } });
 
 /** Every state of warmUp's `states` switched on at once (its undo: the last on first off); undefined for none. */
 const allOn = (states) => (states.length ? () => { const u = states.map((f) => f()); return () => { for (let k = u.length - 1; k >= 0; k--) if (typeof u[k] === 'function') u[k](); }; } : undefined);
@@ -253,6 +266,9 @@ export class Engine {
     this.overlay = o.overlay === false ? null : new ProfilerOverlay(this.profiler, o.overlayParent || document.body);
     this.maxPR = Math.min(window.devicePixelRatio || 1, o.maxPixelRatio ?? 2);
     this.adaptive = o.adaptiveResolution !== false;
+    /** What a frame may give the load's spare jobs (core/LoadJobs.js), ms: a GameShell raises it while a card covers the game. */
+    this.spareMs = 3;
+    this._spare = 0; // ms they took in the last frame
     /** Internal scales adaptive resolution tries before the pixel ratio (header); live. */
     this.renderScales = o.renderScales ? [...o.renderScales] : [];
     /** The internal scale adaptive resolution set last (1 until it steps one). */
@@ -408,12 +424,13 @@ export class Engine {
       out.fence = 'lost'; out.lost = true; out.ms = Math.round(now() - t0);
       return true;
     };
-    await nextPaint();
+    if (!this._ahead) await nextPaint(); // (after linkAhead the browser's paint would wait for the driver, seconds, and the label shows already)
+    this._ahead = false;
     await loadJobsSettled(); // work still running in workers (core/LoadJobs.js) lands first
     if (lost()) return out;
     // the last warm frame at the first scale below the current one adaptive resolution can step to (header "Start-up"):
     // the upscaling variants compile here, not at that step in play
-    const s0 = this.renderScale, up = this.onRenderScale ? this.renderScales.find((s) => s < s0) : undefined;
+    const s0 = this.renderScale, up = this._stepBelow();
     if (compile && typeof R.compileAsync === 'function') {
       const tc = now();
       let timer = 0;
@@ -441,6 +458,7 @@ export class Engine {
       const tf = now();
       out.fence = sync ? 'timeout' : 'none';
       while (sync && now() - tf < timeout) {
+        runSpareJobs(4);
         await sleep(4); // WebGL updates a sync's status only between tasks
         if (lost()) return out;
         const s = gl.clientWaitSync(sync, 0, 0);
@@ -453,40 +471,67 @@ export class Engine {
     return out;
   }
 
+  /**
+   * The programs of the frames as they are now sent to the driver, nothing waited for: it links them in its own threads while
+   * the page goes on, and the next warmUp() waits for them with its own. For a page that warms up in two looks one after the
+   * other (a city's day and night), which linked one after the other too. The same frames as warmUp's, at dt 0, none drawn.
+   * Call it once the load jobs have settled (`await loadJobsSettled()`): what lands later is not among its programs.
+   * @param {{ systems?: boolean, states?: Array<() => (void | (() => void))> }} [o]  as warmUp's
+   */
+  linkAhead({ systems = true, states = [] } = {}) {
+    if (this.contextLost || typeof this.renderer.compileAsync !== 'function') return;
+    this._ahead = true;
+    this._link(systems, states, this._stepBelow()).linked.catch(() => {});
+  }
+
+  /** The first scale below the current one adaptive resolution can step to (undefined: none). */
+  _stepBelow() { return this.onRenderScale ? this.renderScales.find((s) => s < this.renderScale) : undefined; }
+
   // the precompile (header "Start-up"): dry frames record every draw (renderBufferDirect swallowed) with the render()
   // call around it and the bound target; then per (render scene, camera, target) one compileAsync of the drawn
   // material / object pairs (a shadow pass's depth materials included), and of the whole scene for a scene pass (the
   // objects not drawn: off screen, hidden), every program at once
-  async _precompile(systems, states, up) {
+  _link(systems, states, up) {
     const R = this.renderer, s0 = this.renderScale, render = R.render, rbd = R.renderBufferDirect, outer = [];
     const groups = new Map(), hook = THREE.Material.prototype.onBeforeRender;
+    let casters = false; // only the shadow passes' draws recorded
     R.render = function (scene, camera) { outer.push(scene, camera); try { render.call(this, scene, camera); } finally { outer.length -= 2; } };
     R.renderBufferDirect = (camera, scene, geometry, material, object) => {
-      const sc = outer.at(-2), cam = outer.at(-1), rt = R.getRenderTarget();
-      if (sc === undefined) return;
-      const key = `${sc.id}:${cam.id}:${rt ? rt.texture.uuid : ''}`;
+      const sc = outer.at(-2), cam = outer.at(-1), rt = R.getRenderTarget(), shadow = scene === null;
+      if (sc === undefined || (casters && !shadow)) return;
+      const key = `${sc.id}:${cam.id}:${rt ? rt.texture.uuid : ''}:${shadow}`;
       let g = groups.get(key);
-      if (!g) groups.set(key, g = { sc, cam, rt, pairs: new Map(), scene: false });
+      if (!g) groups.set(key, g = { sc, cam, rt, pairs: new Map(), scene: false, shadow });
+      if (shadow) { // (three draws the casters with a few shared depth materials and sets what a program depends on for each)
+        const { side, map, alphaMap, alphaTest } = material, k = `${material.id}:${object.id}:${side}:${map ? map.id : ''}`;
+        if (!g.pairs.has(k)) g.pairs.set(k, Object.create(object, { material: { get() { return Object.assign(material, { side, map, alphaMap, alphaTest }); } } }));
+        return;
+      }
       g.pairs.set(`${material.id}:${object.id}`, Object.create(object, { material: { value: material } }));
       if (scene !== null && scene === sc && sc.isScene) g.scene = true;
     };
     const variants = [() => {}, ...states], scales = up === undefined ? [s0] : [s0, up];
-    const n = variants.length * scales.length, dry = 12 * Math.ceil(n / 12); // whole 12s: the schedules stay in phase
+    const n = variants.length * scales.length, dry = 12 * Math.ceil((n + (up === undefined ? 0 : 1)) / 12); // whole 12s: the schedules stay in phase
     const cur = R.getRenderTarget(), jobs = [];
     const compile = (g) => { // its draws' materials as they are now
       const proxies = [...g.pairs.values()], root = { traverse: (f) => { for (const p of proxies) f(p); }, traverseVisible() {} };
       R.setRenderTarget(g.rt);
-      jobs.push(R.compileAsync(root, g.cam, g.sc));
+      jobs.push(R.compileAsync(root, g.cam, g.shadow ? plain(g.sc) : g.sc));
     };
     try {
       for (let i = 0; i < dry; i++) {
-        const s = scales[i % scales.length], below = i === dry - 1 && s !== s0;
+        // (a pass picks its upscaling variant as it draws: the frame before the last is the one below, with every state on, and
+        // the last one is drawn as play starts, so that the passes are left in the variants compiled after it)
+        const below = up !== undefined && i === dry - 2, last = up !== undefined && i === dry - 1, s = below ? up : last ? s0 : scales[i % scales.length];
         if (s !== s0) this.setRenderScale(s);
         try {
-          this._warmFrame(systems, below ? allOn(states) : variants[Math.floor(i / scales.length) % variants.length]);
+          this._warmFrame(systems, below ? allOn(states) : variants[last ? 0 : Math.floor(i / scales.length) % variants.length]);
           if (below) { for (const g of groups.values()) if (!g.scene) compile(g); R.setRenderTarget(cur); } // the passes' upscaling variants
         } finally { if (s !== s0) this.setRenderScale(s0); }
       }
+      // the casters no dry frame drew (hidden, far off), as the upload below draws them
+      casters = true;
+      for (const [sc, e] of drawn(groups)) uploadScene(R, sc, e.cam, [...e.rts].slice(0, 1));
     } finally { R.render = render; R.renderBufferDirect = rbd; }
     for (const g of groups.values()) {
       compile(g);
@@ -498,16 +543,21 @@ export class Engine {
       jobs.push(R.compileAsync(g.sc, g.cam));
     }
     R.setRenderTarget(cur);
-    await Promise.all(jobs);
+    return { groups, linked: Promise.all(jobs) };
+  }
+
+  // _link, then all that is linking waited for, each program's first use, and the uploads
+  async _precompile(systems, states, up) {
+    const R = this.renderer, { groups, linked } = this._link(systems, states, up);
+    runLateJobs(() => !(R.info.programs || []).every((p) => p.isReady())); // (the main thread has nothing else to do until they are linked)
+    await linked;
     // first use of every program now (three's getUniforms: the info-log check and the uniform list): one not drawn in
     // the warm frames (a state, a hidden or off-screen object) blocked its first frame in play on it (114 ms, Miami's
     // motion blur at 22 m/s); first all linked (polled, the main thread free), then each use is cheap
     const progs = R.info.programs || [];
     while (!progs.every((p) => p.isReady())) await sleep(10);
     for (const p of progs) p.getUniforms();
-    const scenes = new Map(); // each scene a pass draws: a camera and the targets it draws into
-    for (const g of groups.values()) if (g.scene) { const e = scenes.get(g.sc) || { cam: g.cam, rts: new Set() }; e.rts.add(g.rt); scenes.set(g.sc, e); }
-    for (const [sc, e] of scenes) uploadScene(R, sc, e.cam, [...e.rts]);
+    for (const [sc, e] of drawn(groups)) uploadScene(R, sc, e.cam, [...e.rts]);
   }
 
   // a warm frame (header): the per-frame phases at dt 0, no fixed step, then the render (with `state` on: after the
@@ -604,6 +654,7 @@ export class Engine {
     if (dt > 0.25) dt = 0.25; // tab was hidden
     else if (!(dt >= 0)) dt = 0; // first rAF timestamp can precede start()
     try { this.tick(dt); } catch (e) { this._frameError(e); }
+    this._spare = runSpareJobs(this.spareMs); // (what is left of the load, core/LoadJobs.js: behind the start card, mostly)
     if (this._bootLeft > 0 && (this._bootLeft -= dt) <= 0) bootHealthy(); // a healthy run: its boot marker goes
   };
 
@@ -652,7 +703,7 @@ export class Engine {
     if (this.overlay) this.overlay.update(raw);
     P.frameEnd(raw);
     if (this._profileAt && clock.unscaledTime >= this._profileAt) { this._profileAt = 0; console.table(P.snapshot()); }
-    if (this.adaptive && raw < 0.2) this._adapt(raw);
+    if (this.adaptive && raw < 0.2) this._adapt(Math.max(0, raw - this._spare / 1000)); // (without the load's work the frame did too: that is not the picture's)
   }
 
   // adaptive resolution (header): the state, at start-up

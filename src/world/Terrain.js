@@ -282,7 +282,7 @@ export class GroundSurface {
 
   /** Smooth normal (central differences over one lattice cell). */
   normalAt(x, z, out = [0, 1, 0]) {
-    const e = this.cellAt(x, z), H = this.cut && this.cut.inside(x, z) ? (x, z) => this.cut.floorAt(x, z) : (x, z) => this.topAt(x, z);
+    const C = this.cut && this.cut.inside(x, z) ? this.cut : null, e = C ? C.level.cell : this.levelAt(x, z).cell, H = C ? (x, z) => C.floorAt(x, z) : (x, z) => this.topAt(x, z);
     const dx = (H(x + e, z) - H(x - e, z)) / (2 * e);
     const dz = (H(x, z + e) - H(x, z - e)) / (2 * e);
     const l = Math.hypot(dx, 1, dz);

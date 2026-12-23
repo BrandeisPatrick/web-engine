@@ -42,6 +42,12 @@ const KINDS = [
   { id: 'fuel', from: ['fuel'], plans: ['fuel-6', 'fuel-4'], brands: ['lodestar', 'amberway', 'trailhead'], reach: 90, apart: 260, brand: 900 },
   { id: 'burger', from: ['drive-through'], plans: ['burger'], brands: ['smashline'], reach: 120, apart: 1000 },
 ];
+// Beside the modelled shopping streets (tools/blender/landmarks/atlanta_streets.py) the small plan, so that the real
+// buildings next door keep their ground. These rows stand as they are, before anything is searched for.
+const FIXED = [
+  ['fuel', ['fuel-4', 'lodestar', 3350.81, -2453.07, -79.64, 3.1, 3.1]], // Virginia-Highland
+  ['fuel', ['fuel-4', 'amberway', 3810.39, -433.84, 89.76, 3.8, 3.8]], // Little Five Points
+];
 const MAIN = /^(trunk|primary|secondary|tertiary)$/;
 
 const delta = unpackMap(JSON.parse(gunzipSync(readFileSync(at('samples/public/atlanta/map/metro.json.gz')))));
@@ -84,6 +90,8 @@ for (const [id, raw] of map.roads.entries()) {
 const area = p => solids.add(p, p.map(q => q[0]), p.map(q => q[1]));
 for (const list of [map.water, map.parks, map.plazas, map.parking]) for (const o of list || []) if ((o.p || o).length > 2) area(o.p || o);
 for (const b of map.buildings) if (!b.metroPlot) area(b.p);
+// (the ground of a landmark the map has no building for, or only a part of: the great warehouse's front was free ground)
+for (const L of Object.values(JSON.parse(readFileSync(at('samples/public/atlanta/landmarks/landmarks.json'))).landmarks)) if (L.site) area(L.site.ring);
 for (const line of map.rail || []) for (let i = 1; i < line.p.length; i++) {
   const [a, b] = [line.p[i - 1], line.p[i]], s = { a, b, edge: 5, id: -1 };
   segments.add(s, [a[0], b[0]], [a[1], b[1]], 5);
@@ -156,6 +164,7 @@ function tryPlace(plan, brand, seg, t, side) {
 
 // ---- one place at a time, the rarest kinds first
 const pois = JSON.parse(readFileSync(store, 'utf8')), placed = [], tally = {};
+for (const [kind, row] of FIXED) placed.push({ kind, brand: row[1], row, s: placeStore(row), far: 0 });
 const spread = n => { const h = Math.sin(n * 127.1) * 43758.5453; return h - Math.floor(h); };
 for (const kind of KINDS) for (const from of kind.from) {
   const list = pois.filter(p => p[0] === from).map(([, x, z, dt]) => {

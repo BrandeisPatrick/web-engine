@@ -240,6 +240,20 @@ export const ROADSIDE = {
  * link on a ramp's parapet `over` m or more above another road, `past` m on at both ends, a run of `least` m or more;
  * median: where the two carriageways lie more than `level` m apart in height (from, fully) the one barrier between them
  * stands at the upper one's less `sunk` m, on a wall reaching `deep` m down where the floor falls away by more than `gap` m.
+ * corridor (Corridor.js; desktop): advance: an exit's panel over the road `at` so many m before its gore (up to 100 m on
+ * or back), `apart` m from the other signs over the road; wall: a noise wall where `dense` homes or more stand `homes` m
+ * off the right edge and `half` m along the road, `off` m off the edge (the first offset it can stand at), `clear` m
+ * from other roads, on ground within `level` m of the road's, a run of `run` m or more, none in the last `sight` m of a
+ * ramp; billboard: one in a `share` of the places `every` m apart (or `shift` m on or back), its column `off` m off the
+ * edge, `clear` m off every other carriageway, `apart` m from the next, on ground within `level` m of the road's, its faces turned `turn` rad to the road, no
+ * trunk within `open` m of the lines from the right lane `seen` m before; camera: a camera pole every so many m; meter:
+ * a pair of ramp meters `before` m short of an entrance's gore on a ramp with `room` m behind them, the warning sign
+ * `warn` m before; rule: regulatory signs between the speed limits, by the lanes (`wide`: 4 or more); service: a blue
+ * sign `before` m short of an exit on the right; tread: a shed tyre tread on the shoulder in a `share` of the places
+ * `every` m apart; ramp: signs on a ramp `least` m long or longer, m past its gore (speed) and before its street
+ * (ahead, wrong); fill: no carriageway goes `every` m past the last of these pieces without a route marker, a rule, a
+ * detector or a blue notice (`notice`); routes: the class and number of a freeway the map names otherwise (`ring`:
+ * signed by the way it heads just there, not by its number).
  */
 export const INTERSTATE = {
   line: 2.7, set: 3.35, median: 19, part: 24, width: 3.9, area: 70, sliver: 0.8, rim: 1.2, under: 1.8, pier: 0.8,
@@ -250,13 +264,25 @@ export const INTERSTATE = {
   step: { reach: 24, steep: 0.8, low: 0.3, end: 0.45, min: 1.2, bare: 0.5, run: 16, off: 0.7, plant: 2 },
   twin: { gap: [1, 19], run: 150, step: 6.5, clear: 4.6, thick: 0.35, wall: [0.3, 0.85], roof: 3.6 },
   gear: {
-    message: { w: 7.6, h: 2.3, first: 700, every: 1900 }, call: { first: 500, every: 1000 },
+    message: { w: 7.6, h: 2.3, first: 700, every: 1300 }, call: { first: 500, every: 1000 },
     inlet: { every: 45, gap: 0.05, tint: [0.62, 0.62, 0.62] }, reflector: { every: 24 }, glare: { h: 0.62, every: 3, tint: [0.1, 0.3, 0.16] },
     hov: { sign: 800 }, fence: { over: 2.5, past: 4, least: 8 }, median: { level: [0.2, 0.5], deep: 2.6, sunk: 0.08, gap: 0.13 },
     mast: { h: 30, lanes: 11, within: 75, every: 165, step: 10, edge: 3.6, line: 2.2, deck: 3, slope: 0.35, apart: 32 },
     // (what a fixture lights: NearestLights' optics)
     lamp: { power: 0.2, reach: 55, decay: 1, cosInner: 0.6, cosOuter: 0.2, near: 5, range: 260 },
     flood: { power: 0.11, reach: 115, decay: 1, cosInner: 0.45, cosOuter: 0.15, near: 8, range: 420 },
+  },
+  corridor: {
+    advance: { at: [[805, '1/2 MILE'], [1609, '1 MILE']], shift: [0, 30, -30, 60, -60, 100, -100], apart: 180 },
+    wall: { homes: [15, 35, 55, 75], half: 60, dense: 4, off: [6.2, 4.8, 3.6], clear: 3.4, level: 2.5, run: 60, least: 90, sight: 50, tint: [[1, 1, 1], [1.02, 0.95, 0.86], [0.93, 0.9, 0.86]] },
+    billboard: { every: 520, share: 0.75, off: [12, 15, 19, 24], shift: [0, 30, -30, 60, -60, 95, -95, 130, -130, 170, -170, 210], seen: [100, 55], open: 4, apart: 240, clear: 3.4, level: 3, turn: 0.1, tint: [0.62, 0.6, 0.56] },
+    camera: { every: 1300 }, meter: { before: 45, room: 70, warn: 45 },
+    rule: { first: 400, every: 500, wide: ['SLOWER|TRAFFIC|KEEP|RIGHT', 'TRUCKS|USE 2|RIGHT|LANES', 'NO|STOPPING|ON|SHOULDER', 'HANDS|FREE|STATE|LAW'], any: ['SLOWER|TRAFFIC|KEEP|RIGHT', 'NO|STOPPING|ON|SHOULDER', 'HANDS|FREE|STATE|LAW', 'LITTER|FINE|$1000'] },
+    service: { before: 560, text: ['GAS   FOOD|LODGING|NEXT RIGHT', 'FOOD   GAS|NEXT RIGHT', 'GAS   LODGING|NEXT RIGHT'] },
+    tread: { every: 80, share: 0.5, tint: [0.9, 0.88, 0.85] },
+    size: 1.35, ramp: { least: 110, speed: 45, ahead: 120, wrong: 24 },
+    fill: { every: 120, notice: ['DIAL 511|TRAVEL INFO', 'MOVE OVER|FOR STOPPED|VEHICLES', 'FINES DOUBLED|IN WORK ZONES', 'BUCKLE UP|STATE LAW', 'REPORT CRASHES|CALL 911'],
+      routes: { 'The Perimeter': ['INTERSTATE', '285', 'ring'], 'Ralph David Abernathy Freeway': ['INTERSTATE', '20'], 'Northeast Expressway': ['INTERSTATE', '85'], 'Downtown Connector': ['INTERSTATE', '75  85'], 'Georgia 400': ['GEORGIA', '400', 'ring'], 'Stone Mountain Freeway': ['U.S.', '78'], 'Langford Parkway': ['GEORGIA', '166'], 'John Lewis Freedom Parkway Northeast': ['GEORGIA', '10'] } },
   },
 };
 
@@ -361,4 +387,24 @@ export const PIECES = {
   drain: { every: 60, share: 0.6, shoulder: 0.45, in: 0.05, collar: 0.08 },
   sweep: { size: [4, 0.7], every: 9, share: 0.45, gore: 5, wide: 0.9 },
   far: { cover: 60, coverSq: 60, valve: 30, inlet: 70, drift: 45, loose: 20, grit: 25, joint: 120, grate: 60, sweep: 45 },
+};
+
+/**
+ * Section 7.10 of the standard: streets outside downtown (Neighbourhood.js; a city whose look asks for it). pole: timber
+ * utility poles along a `share` of the primary to tertiary streets (by name), one side, every `every` m or up to 9 m on
+ * or back (`shift`) where something stands, none among `core` or more buildings `tall` m or taller within about 200 m; a
+ * `transformer` share carry one; wires between poles up to `span` m apart, hanging `sag` m. kerb: per lot (`lot` m of
+ * street) with a building `deep` m behind the walk: a mailbox by a `mail` share, bins by an `out` share on the `day`
+ * share of streets whose collection day it is. arterial: on the larger streets a kerb with none of `counts` for `every`
+ * m gets one: a bus stop `stop` m or more from the last, before a building `deep` m behind the walk `news` boxes
+ * (colours), else a sign, a hydrant (`bonnets`) or a pedestal. marks: locating paint in a `share` of the places `every`
+ * m apart.
+ */
+export const NEIGHBOURHOOD = {
+  sag: 0.75,
+  pole: { every: 41, shift: [0, 3, -3, 6, -6, 9, -9], span: 62, share: 0.92, tall: 32, core: 2, transformer: 0.2 },
+  kerb: { lot: 20, deep: [5, 8, 11, 14, 18], mail: 0.55, day: 0.22, out: 0.6, colours: [0x2a2c2e, 0x2a2c2e, 0xd8d8d2, 0x5b6063, 0x25382c, 0x6b5a44], bins: [0x3a4a3c, 0x2f3d55, 0x3a4a3c, 0x33363a] },
+  arterial: { every: 40, stop: 260, deep: [1, 4, 7, 10], news: [0xc62026, 0x1f4fa8, 0xe8b81e, 0xf2f2ee, 0x1d6b3a, 0x161616], bonnets: [0xf2f2ee, 0xf2f2ee, 0x1f4fa8, 0xc62026, 0xe8b81e],
+    counts: ['signPost', 'hydrant', 'newsBox', 'mailbox', 'bench', 'trashCan', 'shelter', 'transitShelter', 'busStopPole', 'loadingZonePole', 'planter', 'bikeRack', 'bikeRackU', 'payStation', 'pedestalTelecom', 'utilityPole', 'utilityPoleTx', 'meter', 'curbMailbox'] },
+  marks: { every: 150, share: 0.3, kinds: ['markG', 'markE', 'markW', 'markW', 'markC'] },
 };

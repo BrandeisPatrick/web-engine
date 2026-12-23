@@ -107,8 +107,8 @@ const fixture = [
   ...HOUSES.map((_, i) => homes.find(b => b.atl.form === i && b.atl.w >= 9 && b.atl.d >= 8 && b.atl.setback > 8)),
   ...HALLS.map((_, i) => halls.find(b => b.college && b.atl.form === i)),
 ];
-function verify(buf, name) {
-  assert.ok(buf.tris > 70, name);
+function verify(buf, name, least = 70) {
+  assert.ok(buf.tris > least, `${name}: ${buf.tris} triangles`);
   const p = buf.pos.subarray(0, buf.n * 3),
     idx = buf.idx.subarray(0, buf.ni);
   assert.ok(p.every(Number.isFinite) && buf.fuv.subarray(0, buf.n * 2).every(Number.isFinite), name);
@@ -129,7 +129,8 @@ for (const light of [false, true])
     const offset = { x: m.x + 13, z: m.z - 19 };
     const b = { ...source, p: source.p.map(([x, z]) => [x - offset.x, z - offset.z]) };
     const model = m.campus ? college : residence;
-    const opts = { offset, groundAt: () => 7, style: { modelFor: () => out => model(out, light) } };
+    // The desktop has a third buffer, for the parts seen from across the street only (style.fineDist).
+    const opts = { offset, groundAt: () => 7, style: { fineDist: light ? 0 : 140, modelFor: () => out => model(out, light) } };
     const builds = [];
     for (const mode of ['full', 'low', 'near']) {
       const writer = new TileBuildingBuilder(region, opts, mode);
@@ -145,8 +146,13 @@ for (const light of [false, true])
       assert.ok(cell.keep, 'no detail slot in the low tile');
       if (mode !== 'near') verify(writer.tileBase, name);
       if (mode !== 'low') verify(cell.near, name);
-      builds.push([writer.tileBase, cell.near]);
+      const fine = cell.fine?.find(Boolean)?.buf;
+      assert.equal(!!fine, !light && mode !== 'low', name);
+      // (A modern house has a door and a lamp there, a Queen Anne two thousand triangles.)
+      if (fine && !m.campus) verify(fine, name, 8);
+      builds.push([writer.tileBase, cell.near, fine]);
     }
+    if (!light) assert.equal(builds[0][2].n, builds[2][2].n, name);
     for (const part of [0, 1]) {
       const full = builds[0][part],
         split = builds[1 + part][part];
@@ -169,6 +175,17 @@ for (const light of [false, true])
     const one = new BuildingBuilder(region, opts);
     assert.ok(one.add(b, () => 0.5));
     assert.equal(one.count, 1);
+    // The small parts are a level of their own in the near group, in the same place, without shadows.
+    const group = one.build({}).find(o => o.name === 'buildings-detail').levels[0].object,
+      level = group.children.find(o => o.name === 'buildings-fine');
+    assert.equal(!!level, !light && !m.campus, name);
+    if (level) {
+      const small = level.levels[0].object;
+      assert.equal(level.levels[1].distance, 140);
+      assert.ok(!small.castShadow && small.geometry);
+      const near = group.children.find(o => o.isMesh);
+      for (const k of ['x', 'y', 'z']) assert.ok(Math.abs(level.position[k] + small.position[k] - near.position[k]) < 1e-6, 'the small parts stand elsewhere');
+    }
   }
 // A street tile that also contains relief uses a different material for the
 // porch detail. Both materials need the same surface finish extension.

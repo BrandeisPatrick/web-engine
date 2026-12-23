@@ -1,11 +1,13 @@
 """saloon: a four-door executive sports saloon (proportions of the mid-size class), built from code.
 
   blender -b --factory-startup -P tools/blender/cars/saloon.py -- --out tools/blender/out/saloon
-      [--no-render] [--views front34,side,nose] [--no-export] [--beauty | --beauty-draft]
+      [--player] [--no-render] [--views front34,side,nose] [--no-export] [--beauty | --beauty-draft]
 
 Writes saloon.blend, saloon_<view>.png previews (EEVEE), saloon.glb and stats.json, then checks the glb against
 the car contract (tools/blender/README.md). --beauty adds saloon_beauty.png, the one Cycles render (Metal GPU);
 --beauty-draft renders the same set-up with EEVEE to saloon_beauty_draft.png.
+--player builds the level for the car the player drives (the same car with its small parts, fine_detail.py, and
+finer rounds, lib/kit.py FINE; export_game.py --player writes it as player.glb); without it, the hero level.
 
 Blender frame: x to the car's right, y forward, z up; the origin on the ground at mid-wheelbase. The glTF
 export turns this into +Y up with the car facing -Z.
@@ -38,6 +40,7 @@ from lib.loft import Curve, grid_mesh, lerp, smoothstep  # noqa: E402
 from lib import studio, export, cut, kit, wheel  # noqa: E402
 from lib.cut import View  # noqa: E402
 from lib.kit import M  # noqa: E402
+import fine_detail as fd  # noqa: E402
 import saloon_detail as detail  # noqa: E402
 
 from saloon_shape import *  # noqa: E402,F401,F403
@@ -159,7 +162,7 @@ def build_body_shell():
     mir.use_mirror_merge = True
     mir.merge_threshold = 0.0005
     sub = ob.modifiers.new('Subdivision', 'SUBSURF')
-    sub.levels = sub.render_levels = 1
+    sub.levels = sub.render_levels = kit.fine(2, 1)
     return ob
 
 
@@ -318,7 +321,7 @@ def cut_panels(shell):
     bm = bmesh.new()
     bm.from_mesh(me)
     bm.normal_update()
-    c = cut.Cutter(bm)
+    c = cut.Cutter(bm, snap=kit.fine(0.0025, 0.005))
     bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.calc_center_median().x < 0], context='FACES')
 
     def paint(faces, slot, only=None):
@@ -454,7 +457,7 @@ def reset():
 
 def build():
     reset()
-    kit.materials(MAT_SPEC)
+    kit.materials(fd.materials(MAT_SPEC))
     root = bpy.data.objects.new(NAME, None)
     bpy.context.scene.collection.objects.link(root)
     shell = apply_modifiers(build_body_shell())
@@ -467,7 +470,8 @@ def build():
     bands = [[(yc - h, 0.8), (yc + h, 0.8), (yc + h, 1.5), (yc - h, 1.5)] for yc, h in ((Y_B, B_HALF), (Y_C, C_HALF))]
     parts += detail.build_cabin([(TOP, screen_outline(True, 0.03), ()), (TOP, screen_outline(False, 0.03), ()),
                                  (SIDE, glass, bands)])
-    wheels = [wheel.build_wheel(k, c, caliper_at=a) for k, c, a in (
+    spec = kit.fine(wheel.fine_spec(wheel.ALLOY_19), wheel.ALLOY_19)
+    wheels = [wheel.build_wheel(k, c, spec, caliper_at=a) for k, c, a in (
         ('WheelFrontL', (-TRACK / 2, Y_FA, TYRE_R), 165), ('WheelFrontR', (TRACK / 2, Y_FA, TYRE_R), 165),
         ('WheelRearL', (-TRACK / 2, Y_RA, TYRE_R), 15), ('WheelRearR', (TRACK / 2, Y_RA, TYRE_R), 15))]
     for p in parts + wheels:
@@ -479,6 +483,7 @@ def build():
 
 def main():
     argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
+    kit.FINE = '--player' in argv
     out = 'tools/blender/out/' + NAME
     render, do_export, views, beauty = True, True, None, None
     i = 0
@@ -507,7 +512,7 @@ def main():
         glb = export.export_glb(os.path.join(out, NAME + '.glb'))
         st = export.stats(glb, os.path.join(out, 'stats.json'))
         print('triangles', st['triangles']['total'], 'glb bytes', st['glb_bytes'])
-        export.check_contract(glb)
+        export.check_contract(glb, tri_max=kit.fine(export.PLAYER_MAX, export.TRI_MAX))
         print('contract OK')
     if beauty:
         studio.render_beauty(out, NAME, draft=beauty == '--beauty-draft')

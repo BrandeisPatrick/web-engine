@@ -590,8 +590,8 @@ What stands on and beside a freeway, placed by `src/world/Roadside.js` from the 
 8. **Signs.** A speed limit sign (55 mph on a motorway, 45 on a trunk) 150 m into each main carriageway and every
    1,000 m after; a merge warning 60 m before each on-ramp's gore. Delineators every 12 m along ramp curves sharper
    than 300 m radius, on the outside where no rail stands (desktop tier only).
-9. **Not placed:** noise walls (no rule found that the map supports), manhole covers and drain grates (the road
-   shader's job).
+9. **Not placed:** manhole covers and drain grates (the road shader's job). Noise walls: only along an interstate
+   (rule 13).
 10. **Dressed signs and light** (`roadside: { dressed: true }`; Atlanta's `?pilot`, every Atlanta freeway):
     - an exit direction sign over the exit lane 10 m before each gore's start, from the same kit as rule 5's gantry
       (tried 15 and 30 m earlier, else none); its panel names the street the ramp leads to, "EXIT" and an arrow;
@@ -645,6 +645,36 @@ What stands on and beside a freeway, placed by `src/world/Roadside.js` from the 
       shoulders' rows. What draws a tile of the road holds numbers only, never a road or the planning's scope, and a
       tile streamed in later is the one the load would have drawn: it reads the beds by the cutting (`cut.beds`), as
       the network lets go of its own, and the plan rounds its distances to the steps play keeps them in.
+13. **An interstate's corridor** (rule 12's option, desktop tier only; `src/world/Corridor.js`, figures in
+    `INTERSTATE.corridor`): what stands between the barriers and the city. Each piece follows from the map and a hash
+    of its own place, so adding one moves nothing else; none in a gore, in a sight line at a ramp's street end, or
+    where a tree, a pole or a sign already stands, and on a deck only the last item's signs:
+    - **signs ahead of an exit:** its panel over the road half a mile and a mile before the gore, the distance on a
+      small panel beside it; the left tower stands on the median's barrier where there is one. At least 180 m from any
+      other sign over the road, up to 100 m on or back to find room, else none;
+    - **noise walls:** 5 m of precast panels between posts, where a neighbourhood lies beside the road (four homes or
+      more within 75 m of the right edge and 60 m along it, one within 25 m counting twice), 6.2 m off the paving or as
+      near as 3.6 m, 3.4 m or more from any other road, in runs of 60 m or more, each module level on the lowest
+      ground under it. Not in a cutting or on its rim (its walls do that; the ground within 2.5 m of the road's
+      level), before a bed, over a service road or a sidewalk. A collider all along;
+    - **camera poles** (15 m, a camera, a radar detector and a cabinet) about every 1,300 m;
+    - **ramp meters:** a signal each side of an entrance from a street, 45 m before its gore, where the ramp has 70 m
+      or more before it, and a warning sign ahead. Their lenses are dark: the meters are off;
+    - **billboards:** 14.6 x 4.3 m faces, one to each direction, 9.5 m up on one column 12 to 24 m off the right edge,
+      on three quarters of the places every 520 m, 240 m apart at least; none within about 30 m of a home, 9 m of a
+      tree or a pole, in a cutting or by a building, nor where trees hide it from the right lane 55 or 100 m before.
+      They name no business (rule 9): peaches, a plea to slow down;
+    - **signs beside the road** between the speed limits, every 500 m: lane use and keep-right rules in black on
+      white; before a right-hand exit a blue service sign in words (no names, no logos);
+    - **crash cushions** (6.4 m) at the free ends of the median barriers, in place of rule 3's sloped end;
+    - **on a ramp** of 110 m or more: the advised speed 45 m after the gore (25, 35 or 45 by its sharpest bend), a
+      signal ahead 120 m before its street and a wrong way sign turned to that street;
+    - **shed tyre treads** on the shoulders, about one in 160 m, never in a lane. No collider;
+    - **no empty stretch:** where a carriageway would pass none of the pieces above for 120 m (treads not counted), a
+      route marker (class, number and heading in plain plates, no shield), a rule, a detector pole or a blue notice, by
+      turns; on a deck a route marker or a rule on its parapet, within 60 m of the place. A place with no room stays
+      empty. In a cutting these signs stand at the wall's foot, in front of it, not up on its rim. The signs of
+      this rule are 1.35 times the kit's (a street's size).
 
 ## 6. Exits, entrances and the verge
 
@@ -665,7 +695,7 @@ marked, protected and fenced where a car could leave the road.
    building or water covers is drawn as one of two real surfaces, by context:
    - **concrete** (a paved apron): under a deck standing more than 1 m over the ground and 4 m beside its edges (slope
      paving under a bridge), in a built-up block (buildings cover a quarter of the 40 m square round the point), within
-     3 m of a building's foot, on a pier;
+     3 m of a building's foot, on a pier; a house the map marks with a `garden` counts for neither and keeps its lawn;
    - **mown grass** everywhere else: embankments, open land, yards, and the islands behind the exits' gores.
    The ground shader draws it from a texel every 4 m over the map's box and 80 m past it (no geometry, no draw call);
    in a city with a land class only its urban land is redrawn, natural land keeps its grass, scrub and rock, and past
@@ -760,6 +790,20 @@ concrete sidewalks (the walk material is desktop only); lawns, plazas and car pa
 9. **Flicker (rule 1.7).** Nothing new lies in one plane with another surface: the decals (accessible bays, tree
    pits) are 4 mm over what they mark with a polygon offset; the walk, the kerb and the aprons are drawn where the
    old sidewalk and ribbons were.
+10. **Wires and kerbs outside downtown** (`src/world/Neighbourhood.js`, figures in `NEIGHBOURHOOD`; a city whose look
+    asks for it: `StreetKit.js` LOOKS `wires`, `kerbs`; Atlanta). Timber utility poles with three conductors and a
+    telephone cable run along one side of 92 % of the primary, secondary and tertiary streets (by name), every 41 m,
+    as they always did along residential ones: 0.42 m behind the kerb, or behind the walk where something stands
+    there, up to 9 m on or back, never within 1.6 m of a trunk. None within about 200 m of two or more buildings of
+    32 m (the wires run underground), under a deck or on a bridge. The wires go on over a junction where the next pole of the same street
+    stands within 62 m in line. Each span is one instance of one model, so a line costs a matrix, not a mesh. A trunk
+    road that is no expressway (Ponce de Leon and Moreland Avenue) counts as one of these streets.
+    Before the houses of residential streets: a mailbox at the kerb, its door to the street, for about half the lots,
+    and wheeled bins on the fifth of the streets whose collection day it is. On the larger streets no kerb goes more
+    than about 40 m without a piece, lamps and signals not counted: a bus stop where the last one is 260 m off or
+    more, news boxes and a bin before a shop, else a parking sign, a hydrant, a speed sign or a telecom pedestal. On a
+    third of the places every 150 m a locating crew has left its paint in the outer lane (yellow gas, red power, blue
+    water, orange cable), a decal with holes worn in it. All stand off the walking line, with colliders. A low quality setting that drops the utility poles drops these poles too.
 
 ## 8. The bare ground between the mapped surfaces
 

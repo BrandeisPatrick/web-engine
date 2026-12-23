@@ -125,6 +125,8 @@ async function fetchJobs(jobs) {
 }
 /** The Overpass job for every road in the city's box: [name, query]. */
 export const roadsJob = () => job('roads', 'roads');
+/** The Overpass job for every building outline in the city's box: [name, query]. */
+export const buildingsJob = () => job('buildings', 'buildings');
 /** The Overpass job for every area that covers ground in the city's box (buildings, land use, parking, squares, water, rail): [name, query]. */
 export const groundJob = () => ['ground', `(${['building', 'landuse', 'leisure', 'amenity', 'natural', 'place', 'area:highway', 'railway', 'man_made', 'public_transport']
   .map((k) => `way["${k}"](${bbStr(CITY_BB)});relation["${k}"](${bbStr(CITY_BB)});`).join('')});out body geom;`];
