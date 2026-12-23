@@ -1,6 +1,11 @@
 # Changelog
 
 ## Unreleased
+- Shop windows show a shop. The display glass was a dark pane with a sky reflection over it; behind it now are twelve
+  small shops modelled in Blender (a cafe, a bakery, a barber, a book shop, an empty one with paper on its glass, ...),
+  lit by day under the awnings and at night, sliding behind the glass as the car passes, with an OPEN card on the door. The
+  shop fits the brand on the sign over it. One picture (`buildings/shops.webp`), no triangles and no draw calls
+  (`world/ShopWindows.js`; the desktop tier, with the building kit).
 - Atlanta's first load on the desktop tier takes 23.6 s instead of 32.9 (Apple M2, production build, a fresh Chrome
   profile, means of three), with the same city: every vertex, instance and collider is bit for bit what it was. The road,
   terrain, bridge and street furniture passes look things up by number instead of by text, keep what they read twice and

@@ -706,7 +706,7 @@ export class MapWorld {
     const pond = createWaterMaterial({ normalMap: T.water, noiseMap: null, pond: true, refraction });
     const G = (T.pbr && T.pbr.ground) || {};
     const bst = (this.opts.buildings || {}).style || {};
-    const fac = createFacadeMaterials(T.facade, T.pbr, { massing: !!bst.massing, relief: bst.kit === 'upper', micro }); // relief: what the kit replaces hides where it draws
+    const fac = createFacadeMaterials(T.facade, T.pbr, { massing: !!bst.massing, relief: bst.kit === 'upper', micro, shops: ((this.opts.buildings || {}).kit || {}).shops }); // relief: what the kit replaces hides where it draws
     const R = this.opts.roads || {};
     this.mat = {
       ground, water, pond,

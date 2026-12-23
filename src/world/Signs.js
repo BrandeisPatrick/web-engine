@@ -37,6 +37,7 @@ import { releaseArray } from '../core/arrays.js';
 import { ktx2Support, makeCanvas, ctx2d } from '../render/TextureSets.js';
 import { markCompressible } from '../render/TextureCompress.js';
 import { kitStretch } from './BuildingKit.js';
+import { SHOP_KINDS, shopKind } from './ShopWindows.js';
 import { hash2, mulberry32, pointInRing, signedArea } from './geom.js';
 
 /** How a face shows its cell and lights at night. */
@@ -224,6 +225,13 @@ export class Signs {
     const fascia = pieces['sign-fascia'], blade = pieces['blade-sign'];
     for (const shop of shops) {
       const proj = shop.blades.length > 0, b = deal.next(proj);
+      if (shop.o >= 0 && this.kit.nameShop) { // the bays under the band sell what it says (ShopWindows.js); under a band without a brand every other shop is to let
+        const o = shop.o, w = 3.2 + A[o + 6], ox = A[o + 4], oz = A[o + 5];
+        this.kit.nameShop(plan, b ? shopKind(b.kind) : hash2(Math.round(A[o + 1] * 4), Math.round(A[o + 3] * 4)) < 0.5 ? SHOP_KINDS.indexOf('empty') : -1, (x, z, nx, nz) => {
+          const dx = x - A[o + 1], dz = z - A[o + 3], along = dx * oz - dz * ox;
+          return Math.abs(nx - ox) + Math.abs(nz - oz) < 0.01 && Math.abs(dx * ox + dz * oz) < 0.6 && along > 0 && along < w;
+        });
+      }
       if (!b) continue;
       const seed = Math.floor(deal.rnd() * 1e9);
       if (shop.o >= 0 && fascia && fascia.signFace) {

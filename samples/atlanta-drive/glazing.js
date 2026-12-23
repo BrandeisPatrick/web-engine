@@ -24,6 +24,9 @@ const GLAZING = /* glsl */`
   vec2 size = max(fwidth(bay),vec2(.0001));
   float limit = max(size.x,size.y);
   bool retail = fMode == 0 && vFuv.y < 1. && vInfo.y >= 7.5 && vInfo.y < 8.5;
+#ifdef FACADE_SHOPS
+  retail = retail || (fMode == 2 && vInfo.x > 7.5 && vInfo.x < 8.5); // a shop window near the car: its shop and its light are painted (world/ShopWindows.js)
+#endif
   if (!retail && (curtain || fMode == 0 || fMode == 2)) {
     vec3 e = max(fEmis,vec3(0.));
     // Preserve the colour of a room as it gets brighter. The shoulder of
