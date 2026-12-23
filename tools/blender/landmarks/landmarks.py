@@ -70,6 +70,7 @@ PUBLIC = None            # samples/public/<city>/landmarks (main)
 LEVELS = ('near', 'mid', 'far')
 HEIGHT_TOL = 0.05
 SWITCH = (400, 1200)      # the distances the levels were built for: near to 400 m, mid to 1200 m, far beyond
+APART = dict(detail=0.025, near=0.025, mid=0.08, far=0.3)      # metres between faces laid over each other, for a landmark with `apart` (Mesh.apart)
 DOWNLOAD = 3_000_000
 LIT = None                # the city module's night layer settings (night_layer), if it has one
 
@@ -93,6 +94,8 @@ def build_all(mats):
         out[name] = {}
         for lod in levels_of(name):
             m = L['build'](lod)
+            if L.get('apart'):
+                print(f'{name} {lod}: {m.apart(APART[lod])} faces moved apart')
             if m.roofs_down():
                 raise ContractError(f'{name} {lod}: {m.roofs_down()} roof faces look down (wrong winding)')
             extras = dict(landmark=name, lod=lod, origin=list(models.ORIGINS[name]), height=L['height'],

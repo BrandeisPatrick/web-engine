@@ -432,9 +432,14 @@ def parking_deck(m, q):
             continue
         F = Front(m, a, b)
         with m.shaded(0.55):
-            F.sheet([(0.0, DEEP), (L, DEEP), (L, H), (0.0, H)], 0.9 if q else 0.0, 'ConcreteDark')
+            if q:
+                F.sheet([(0.0, DEEP), (L, DEEP), (L, H), (0.0, H)], 0.9, 'ConcreteDark')
+            else:                                       # from afar the open floors are bands between the parapets, all on one plane
+                for k in range(0, lv - 1, 3):
+                    F.sheet([(0.0, k * FL + 0.95), (L, k * FL + 0.95), (L, (k + 3) * FL - 0.35), (0.0, (k + 3) * FL - 0.35)], 0.0, 'ConcreteDark')
+                F.sheet([(0.0, (lv - 1) * FL + 0.95), (L, (lv - 1) * FL + 0.95), (L, H), (0.0, H)], 0.0, 'ConcreteDark')
         with m.shaded(0.78):
-            for k in range(0, lv + 1, 1 if q else 2):
+            for k in range(0, lv + 1, 1 if q else 3):
                 y = k * FL
                 F.slab(0.0, L, y - 0.35 if k else DEEP, y + 0.95, 0.0, 0.9, C, 'f' if q < 2 else 'ftb')
             n = max(1, round(L / 9.2))
@@ -1335,7 +1340,9 @@ def marquee_row(lod):
             y = floor(x0, x1)
             shop_row(m, F, S(x1), S(x0), n, y, q, seed)
             m.cap(outward([at(x0, ROW_Z), at(x1, ROW_Z), at(x1, ROW_B), at(x0, ROW_B)]), y + 5.2, 'Roof')
-            for x, dx in ((x0, -1), (x1, 1)):            # the step to the next roof
+            for x, dx in ((x0, -1), (x1, 1)):            # the step to the next roof (the last shop's end is the brick wall below)
+                if x == ROW_E:
+                    continue
                 G = Front(m, at(x, ROW_Z), at(x, ROW_B)) if dx < 0 else Front(m, at(x, ROW_B), at(x, ROW_Z))
                 G.sheet([(0.0, y + 2.0), (G.L, y + 2.0), (G.L, y + 5.6), (0.0, y + 5.6)], 0.0, CREAM)
         yd = floor(ROW_W, 3443.0)
@@ -1350,7 +1357,7 @@ def marquee_row(lod):
     marquee(m, Front(m, at(CINEMA[1], ROW_Z), at(CINEMA[0], ROW_Z)), y0, q)
     # the hall behind the front, the back and the east side in brick; the shops turn the east corner
     a = [at(3452.0, -1427.0), at(3478.0, -1427.0), at(3478.0, ROW_B), at(3452.0, ROW_B)]
-    m.prism(outward(a), y0 + 3.0, y0 + 7.4, BR, 'Roof')
+    m.prism(outward(a), y0 + (3.0 if q >= 2 else 5.4), y0 + 7.4, BR, 'Roof')
     if q >= 2:
         m.ledge(outward(a), y0 + 7.1, y0 + 7.4, 0.1, 'StoneTrim')
         B = Front(m, at(ROW_W, ROW_B), at(ROW_E, ROW_B))
@@ -1398,13 +1405,13 @@ ORIGINS = {
     'marquee-row': (3464.0, -1420.0),
 }
 LANDMARKS = {
-    'warehouse': dict(replaces='Ponce City Market', height=WAREHOUSE_TOP, kind='large', build=warehouse, skirt=DEEP, detail=14000,
+    'warehouse': dict(replaces='Ponce City Market', height=WAREHOUSE_TOP, kind='large', build=warehouse, skirt=DEEP, apart=True, detail=14000,
                       site=dict(ring=MILL_RING, solid=[dict(p=MILL_RING, h=39.4), dict(p=records('Ponce City Market')[0]['p'], h=69.0)]),
                       entrance=DOOR, origin_is='centre of the tower on the avenue'),
-    'warehouse-yard': dict(replaces=[], height=YARD_TOP, kind='large', build=warehouse_yard, skirt=DEEP, detail=16000, lazy=260,
+    'warehouse-yard': dict(replaces=[], height=YARD_TOP, kind='large', build=warehouse_yard, skirt=DEEP, apart=True, detail=16000, lazy=260,
                            site=dict(ring=[(2190.0, -1412.0), (2404.0, -1412.0), (2420.0, -1236.0), (2190.0, -1262.0)], solid=yard_solids()),
                            entrance=DOOR, origin_is='between the warehouse\'s wings and the trail'),
-    'marquee-row': dict(replaces='Plaza Theatre', height=ROW_TOP, kind='large', build=marquee_row, skirt=DEEP, detail=9000, lazy=260,
+    'marquee-row': dict(replaces='Plaza Theatre', height=ROW_TOP, kind='large', build=marquee_row, skirt=DEEP, apart=True, detail=9000, lazy=260,
                         site=dict(ring=[(3430.0, -1441.0), (3508.0, -1441.0), (3508.0, -1386.0), (3430.0, -1386.0)],
                                   solid=[dict(p=[(ROW_W, ROW_Z), (ROW_E, ROW_Z), (ROW_E, ROW_B), (ROW_W, ROW_B)], h=5.6)]),
                         entrance=(3464.0, -1440.0), origin_is='on the picture house\'s middle line, in the block'),

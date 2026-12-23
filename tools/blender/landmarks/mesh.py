@@ -195,6 +195,28 @@ def outline(hole):
     return _loop(hole[0] + hole[1][::-1])
 
 
+def _overlap(p, q):
+    """The area two flat outlines share: every triangle of p's fan cut to every triangle of q's."""
+    def cut(P, Q):
+        s = 1.0 if (Q[1][0] - Q[0][0]) * (Q[2][1] - Q[0][1]) > (Q[1][1] - Q[0][1]) * (Q[2][0] - Q[0][0]) else -1.0
+        for a, b in zip(Q, Q[1:] + Q[:1]):
+            side = [s * ((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) for c in P]
+            out = []
+            for i, c in enumerate(P):
+                k = (i + 1) % len(P)
+                if side[i] >= 0:
+                    out.append(c)
+                if side[i] * side[k] < 0:
+                    t = side[i] / (side[i] - side[k])
+                    out.append((c[0] + (P[k][0] - c[0]) * t, c[1] + (P[k][1] - c[1]) * t))
+            P = out
+            if len(P) < 3:
+                return 0.0
+        return abs(sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(P, P[1:] + P[:1]))) / 2
+    fan = lambda r: [[r[0], r[i], r[i + 1]] for i in range(1, len(r) - 1)]
+    return sum(cut(a, b) for a in fan(p) for b in fan(q))
+
+
 class Front:
     """One wall line a -> b (ground points, facing as an edge of an outward ring does) in coordinates of its own: s
     metres along it (a on the left, seen from outside), d metres behind it (negative: proud of it), y up. tu: metres
@@ -754,6 +776,55 @@ class Mesh:
         with self.shaded(0.62):
             for (s0, ya), (s1, yb) in zip(edge, edge[1:]):
                 self.poly([P(s0, 0, ya), P(s0, depth, ya), P(s1, depth, yb), P(s1, 0, yb)], mat)
+
+    def apart(self, step, min_area=0.02):
+        """Faces that lie on one plane (or nearer than `step` to it) and overlap flicker against each other in the game: the
+        depth buffer cannot tell a few millimetres apart from across the street. Moves the front one of each such pair out
+        along its normal until `step` metres lie between them. The front one is the one drawn further out; of two on the very
+        same plane, the one built later (paint goes on after the wall). -> how many faces moved."""
+        planes, moved = [], 0                                  # planes: (a normal, the faces that share it)
+        for k, f in enumerate(self.faces):
+            pts = [self.verts[i] for i in f[0]]
+            n = [0.0, 0.0, 0.0]
+            for a, b in zip(pts, pts[1:] + pts[:1]):
+                n[0] += (a[1] - b[1]) * (a[2] + b[2])
+                n[1] += (a[2] - b[2]) * (a[0] + b[0])
+                n[2] += (a[0] - b[0]) * (a[1] + b[1])
+            L = math.sqrt(sum(x * x for x in n))
+            if L / 2 < min_area or f[3]:                       # (a smooth face belongs to a round shape)
+                continue
+            n = tuple(x / L for x in n)
+            d = sum(x * y for x, y in zip(n, pts[0]))
+            if max(abs(sum(x * y for x, y in zip(n, q)) - d) for q in pts) > 0.002:
+                continue
+            n, group = next((e for e in planes if all(abs(x - y) < 6e-4 for x, y in zip(e[0], n))), (n, None))
+            if group is None:
+                planes.append((n, group := []))
+            d = sum(x * sum(q[a] for q in pts) / len(pts) for a, x in enumerate(n))
+            i, j = sorted(range(3), key=lambda c: abs(n[c]))[:2]
+            flat = [(q[i], q[j]) for q in pts]
+            box = (min(q[0] for q in flat), min(q[1] for q in flat), max(q[0] for q in flat), max(q[1] for q in flat))
+            c = max(abs(x) for x in n)
+            group.append([round(d, 3), k, n, flat, box, c, 0.0, (f[1], round(f[4][0], 3))])
+        for _, group in planes:
+            group.sort(key=lambda e: (e[0], e[1]))
+            for a, front in enumerate(group):
+                out = front[0]
+                for back in group[:a]:
+                    at = back[0] + back[6]
+                    if at + step <= out + 1e-4 or front[7] == back[7]:
+                        continue
+                    A, B = front[4], back[4]
+                    if A[0] >= B[2] or B[0] >= A[2] or A[1] >= B[3] or B[1] >= A[3]:
+                        continue
+                    if _overlap(front[3], back[3]) / front[5] > min_area:
+                        out = at + step
+                front[6] = out - front[0]
+                if front[6] > 0:
+                    moved += 1
+                    for i in self.faces[front[1]][0]:          # every face has corners of its own (_v)
+                        self.verts[i] = tuple(v + x * front[6] for v, x in zip(self.verts[i], front[2]))
+        return moved
 
     def merge(self, other, dx=0.0, dy=0.0, dz=0.0):
         base = len(self.verts)

@@ -8,7 +8,9 @@ these helpers and mesh.Mesh; use(city) loads the city's map and its module, afte
                        origin_is = how the origin was found; detail = a triangle budget: the landmark has a fourth
                        level, build('detail'), for a person at its foot; skirt = how deep its walls run below the
                        ground when not mesh.SKIRT; site = dict(ring, solid) for a landmark the map has no record of,
-                       or only a part of (landmarks.py; replaces is then [] or that part's name))
+                       or only a part of (landmarks.py; replaces is then [] or that part's name); apart = True: faces laid
+                       over each other (murals, shop pictures, bands) are kept a few centimetres apart (Mesh.apart), so
+                       that they do not flicker))
   ORIGINS              name -> (x, z): the model's origin in the bake frame (x east, z south), at ground level
   PICTURES             what pictures.py needs of the city: the skyline camera and where each near view stands
 

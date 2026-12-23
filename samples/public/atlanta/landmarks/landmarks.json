@@ -7,6 +7,43 @@
   "about": "metres from the origin where the mid and the far level take over: what their thin members were sized for"
  },
  "tiles": {
+  "curtain": {
+   "diff": "tile_curtain_diff.jpg",
+   "nor": "tile_curtain_nor.jpg",
+   "arm": "tile_curtain_arm.jpg"
+  },
+  "stone": {
+   "diff": "tile_stone_diff.jpg",
+   "nor": "tile_stone_nor.jpg",
+   "arm": "tile_stone_arm.jpg"
+  },
+  "ribbed": {
+   "diff": "tile_ribbed_diff.jpg",
+   "nor": "tile_ribbed_nor.jpg",
+   "arm": "tile_ribbed_arm.jpg"
+  },
+  "brick": {
+   "diff": "tile_brick_diff.jpg",
+   "nor": "tile_brick_nor.jpg",
+   "arm": "tile_brick_arm.jpg"
+  },
+  "plain": {
+   "diff": "tile_plain_diff.jpg",
+   "nor": "tile_plain_nor.jpg",
+   "arm": "tile_plain_arm.jpg",
+   "lit": "tile_plain_lit.png"
+  },
+  "bond": {
+   "diff": "tile_bond_diff.jpg",
+   "nor": "tile_bond_nor.jpg",
+   "arm": "tile_bond_arm.jpg"
+  },
+  "shops": {
+   "diff": "tile_shops_diff.jpg",
+   "nor": "tile_shops_nor.jpg",
+   "arm": "tile_shops_arm.jpg",
+   "lit": "tile_shops_lit.png"
+  },
   "piers": {
    "diff": "tile_piers_diff.jpg",
    "nor": "tile_piers_nor.jpg",
@@ -21,16 +58,6 @@
    "diff": "tile_mirror_diff.jpg",
    "nor": "tile_mirror_nor.jpg",
    "arm": "tile_mirror_arm.jpg"
-  },
-  "curtain": {
-   "diff": "tile_curtain_diff.jpg",
-   "nor": "tile_curtain_nor.jpg",
-   "arm": "tile_curtain_arm.jpg"
-  },
-  "stone": {
-   "diff": "tile_stone_diff.jpg",
-   "nor": "tile_stone_nor.jpg",
-   "arm": "tile_stone_arm.jpg"
   },
   "limestone": {
    "diff": "tile_limestone_diff.jpg",
@@ -52,16 +79,6 @@
    "nor": "tile_cushion_nor.jpg",
    "arm": "tile_cushion_arm.jpg"
   },
-  "ribbed": {
-   "diff": "tile_ribbed_diff.jpg",
-   "nor": "tile_ribbed_nor.jpg",
-   "arm": "tile_ribbed_arm.jpg"
-  },
-  "brick": {
-   "diff": "tile_brick_diff.jpg",
-   "nor": "tile_brick_nor.jpg",
-   "arm": "tile_brick_arm.jpg"
-  },
   "stripes": {
    "diff": "tile_stripes_diff.jpg",
    "nor": "tile_stripes_nor.jpg",
@@ -76,23 +93,6 @@
    "diff": "tile_bands_diff.jpg",
    "nor": "tile_bands_nor.jpg",
    "arm": "tile_bands_arm.jpg"
-  },
-  "plain": {
-   "diff": "tile_plain_diff.jpg",
-   "nor": "tile_plain_nor.jpg",
-   "arm": "tile_plain_arm.jpg",
-   "lit": "tile_plain_lit.png"
-  },
-  "bond": {
-   "diff": "tile_bond_diff.jpg",
-   "nor": "tile_bond_nor.jpg",
-   "arm": "tile_bond_arm.jpg"
-  },
-  "shops": {
-   "diff": "tile_shops_diff.jpg",
-   "nor": "tile_shops_nor.jpg",
-   "arm": "tile_shops_arm.jpg",
-   "lit": "tile_shops_lit.png"
   }
  },
  "landmarks": {
@@ -131,7 +131,7 @@
     },
     "rootError": 10.408,
     "bytes": 104720,
-    "ms": 111
+    "ms": 131
    }
   },
   "tower-stepped": {
@@ -169,7 +169,7 @@
     },
     "rootError": 53.603,
     "bytes": 206772,
-    "ms": 143
+    "ms": 228
    }
   },
   "tower-twin": {
@@ -213,7 +213,7 @@
     },
     "rootError": 35.144,
     "bytes": 135936,
-    "ms": 91
+    "ms": 121
    },
    "dense": {
     "file": "tower-twin-dense.clod.glb",
@@ -226,7 +226,7 @@
     },
     "rootError": 30.288,
     "bytes": 519988,
-    "ms": 384
+    "ms": 489
    }
   },
   "tower-cylinder": {
@@ -268,7 +268,7 @@
     },
     "rootError": 61.157,
     "bytes": 113684,
-    "ms": 72
+    "ms": 74
    }
   },
   "capitol": {
@@ -306,7 +306,7 @@
     },
     "rootError": 11.749,
     "bytes": 282660,
-    "ms": 170
+    "ms": 167
    },
    "dense": {
     "file": "capitol-dense.clod.glb",
@@ -320,7 +320,7 @@
     },
     "rootError": 13.141,
     "bytes": 581172,
-    "ms": 644
+    "ms": 649
    }
   },
   "stadium": {
@@ -399,7 +399,7 @@
     },
     "rootError": 56.638,
     "bytes": 126064,
-    "ms": 65
+    "ms": 66
    },
    "dense": {
     "file": "tower-copper-dense.clod.glb",
@@ -412,7 +412,7 @@
     },
     "rootError": 21.346,
     "bytes": 213788,
-    "ms": 137
+    "ms": 139
    }
   },
   "theatre": {
@@ -466,7 +466,7 @@
     },
     "rootError": 22.997,
     "bytes": 179296,
-    "ms": 132
+    "ms": 133
    }
   },
   "wheel": {
@@ -565,7 +565,7 @@
     },
     "rootError": 18.135,
     "bytes": 119836,
-    "ms": 114
+    "ms": 96
    }
   },
   "tower-squares": {
@@ -671,7 +671,7 @@
     },
     "rootError": 81.481,
     "bytes": 59700,
-    "ms": 48
+    "ms": 40
    },
    "dense": {
     "file": "tower-squares-dense.clod.glb",
@@ -685,7 +685,7 @@
     },
     "rootError": 70.967,
     "bytes": 113036,
-    "ms": 94
+    "ms": 99
    }
   },
   "tower-arches": {
@@ -770,7 +770,7 @@
     },
     "rootError": 79.34,
     "bytes": 60588,
-    "ms": 44
+    "ms": 45
    },
    "dense": {
     "file": "tower-arches-dense.clod.glb",
@@ -784,7 +784,7 @@
     },
     "rootError": 71.11,
     "bytes": 108060,
-    "ms": 85
+    "ms": 88
    }
   },
   "wedge": {
@@ -838,7 +838,7 @@
     },
     "rootError": 17.529,
     "bytes": 128552,
-    "ms": 90
+    "ms": 91
    }
   },
   "museum": {
@@ -897,7 +897,7 @@
     },
     "rootError": 11.924,
     "bytes": 119024,
-    "ms": 80
+    "ms": 81
    }
   },
   "warehouse": {
@@ -921,10 +921,10 @@
    "triangles": {
     "near": 4690,
     "mid": 702,
-    "far": 292,
+    "far": 298,
     "detail": 9404
    },
-   "bytes": 250544,
+   "bytes": 250564,
    "site": {
     "ring": [
      [
@@ -1081,25 +1081,25 @@
     "clusters": 74,
     "triangles": {
      "finest": 4690,
-     "all": 9167,
-     "roots": 378
+     "all": 9083,
+     "roots": 294
     },
-    "rootError": 93.225,
-    "bytes": 128932,
-    "ms": 79
+    "rootError": 59.121,
+    "bytes": 127544,
+    "ms": 78
    },
    "dense": {
     "file": "warehouse-dense.clod.glb",
     "levels": 7,
-    "clusters": 161,
+    "clusters": 154,
     "triangles": {
      "finest": 9404,
-     "all": 19643,
-     "roots": 589
+     "all": 18967,
+     "roots": 533
     },
     "rootError": 93.225,
-    "bytes": 243148,
-    "ms": 170
+    "bytes": 238448,
+    "ms": 165
    }
   },
   "warehouse-yard": {
@@ -1126,7 +1126,7 @@
     "far": 96,
     "detail": 13142
    },
-   "bytes": 204552,
+   "bytes": 204640,
    "site": {
     "ring": [
      [
@@ -2234,11 +2234,11 @@
     "clusters": 41,
     "triangles": {
      "finest": 2470,
-     "all": 4805,
-     "roots": 74
+     "all": 4802,
+     "roots": 73
     },
-    "rootError": 7.849,
-    "bytes": 58468,
+    "rootError": 6.607,
+    "bytes": 58464,
     "ms": 39
    },
    "dense": {
@@ -2247,12 +2247,12 @@
     "clusters": 209,
     "triangles": {
      "finest": 13142,
-     "all": 25681,
-     "roots": 96
+     "all": 25508,
+     "roots": 94
     },
-    "rootError": 8.17,
-    "bytes": 262288,
-    "ms": 222
+    "rootError": 6.105,
+    "bytes": 257956,
+    "ms": 221
    }
   },
   "marquee-row": {
@@ -2274,12 +2274,12 @@
    },
    "footprint_radius": 43.8,
    "triangles": {
-    "near": 532,
+    "near": 530,
     "mid": 128,
     "far": 76,
-    "detail": 3072
+    "detail": 3070
    },
-   "bytes": 57736,
+   "bytes": 57848,
    "site": {
     "ring": [
      [
@@ -2335,12 +2335,12 @@
     "levels": 4,
     "clusters": 11,
     "triangles": {
-     "finest": 532,
-     "all": 997,
+     "finest": 530,
+     "all": 993,
      "roots": 66
     },
-    "rootError": 6.498,
-    "bytes": 19524,
+    "rootError": 6.484,
+    "bytes": 19448,
     "ms": 9
    },
    "dense": {
@@ -2348,13 +2348,13 @@
     "levels": 6,
     "clusters": 48,
     "triangles": {
-     "finest": 3072,
-     "all": 6040,
-     "roots": 95
+     "finest": 3070,
+     "all": 6033,
+     "roots": 94
     },
     "rootError": 3.374,
-    "bytes": 72184,
-    "ms": 56
+    "bytes": 70764,
+    "ms": 52
    }
   },
   "virginia-highland": {
@@ -2381,7 +2381,7 @@
     "far": 368,
     "detail": 13557
    },
-   "bytes": 270128,
+   "bytes": 270016,
    "site": {
     "ring": [
      [
@@ -3868,28 +3868,28 @@
    "clusters": {
     "file": "virginia-highland.clod.glb",
     "levels": 5,
-    "clusters": 54,
+    "clusters": 56,
     "triangles": {
      "finest": 3287,
-     "all": 6363,
-     "roots": 206
+     "all": 6367,
+     "roots": 208
     },
     "rootError": 13.756,
     "bytes": 76124,
-    "ms": 65
+    "ms": 64
    },
    "dense": {
     "file": "virginia-highland-dense.clod.glb",
     "levels": 7,
-    "clusters": 225,
+    "clusters": 223,
     "triangles": {
      "finest": 13557,
-     "all": 27545,
-     "roots": 876
+     "all": 27358,
+     "roots": 928
     },
-    "rootError": 15.814,
-    "bytes": 280116,
-    "ms": 271
+    "rootError": 17.835,
+    "bytes": 278932,
+    "ms": 246
    }
   },
   "little-five-points": {
@@ -3916,7 +3916,7 @@
     "far": 428,
     "detail": 11862
    },
-   "bytes": 248952,
+   "bytes": 249516,
    "site": {
     "ring": [
      [
@@ -5731,28 +5731,28 @@
    "clusters": {
     "file": "little-five-points.clod.glb",
     "levels": 6,
-    "clusters": 54,
+    "clusters": 55,
     "triangles": {
      "finest": 3258,
-     "all": 6432,
-     "roots": 121
+     "all": 6412,
+     "roots": 104
     },
     "rootError": 15.359,
-    "bytes": 75792,
-    "ms": 71
+    "bytes": 75860,
+    "ms": 55
    },
    "dense": {
     "file": "little-five-points-dense.clod.glb",
-    "levels": 6,
-    "clusters": 192,
+    "levels": 8,
+    "clusters": 200,
     "triangles": {
      "finest": 11848,
-     "all": 23434,
-     "roots": 579
+     "all": 24024,
+     "roots": 550
     },
-    "rootError": 15.211,
-    "bytes": 247972,
-    "ms": 211
+    "rootError": 15.359,
+    "bytes": 250040,
+    "ms": 218
    }
   },
   "inman-park": {
@@ -5779,7 +5779,7 @@
     "far": 187,
     "detail": 7407
    },
-   "bytes": 158184,
+   "bytes": 158332,
    "site": {
     "ring": [
      [
@@ -6540,29 +6540,29 @@
    "detail": "inman-park.detail",
    "clusters": {
     "file": "inman-park.clod.glb",
-    "levels": 6,
-    "clusters": 35,
+    "levels": 5,
+    "clusters": 32,
     "triangles": {
      "finest": 1879,
-     "all": 3705,
-     "roots": 70
+     "all": 3638,
+     "roots": 117
     },
-    "rootError": 16.713,
-    "bytes": 48108,
-    "ms": 33
+    "rootError": 5.63,
+    "bytes": 47860,
+    "ms": 32
    },
    "dense": {
     "file": "inman-park-dense.clod.glb",
     "levels": 7,
-    "clusters": 126,
+    "clusters": 132,
     "triangles": {
      "finest": 7407,
-     "all": 15184,
-     "roots": 421
+     "all": 15328,
+     "roots": 396
     },
     "rootError": 16.713,
-    "bytes": 161208,
-    "ms": 136
+    "bytes": 161896,
+    "ms": 137
    }
   }
  },

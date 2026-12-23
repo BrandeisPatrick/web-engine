@@ -27,6 +27,8 @@
   on their real outlines (`tools/blender/landmarks/atlanta_streets.py`), with invented shops whose windows match their
   signs. A landmark with `lazy: <metres>` in `landmarks.json` is fetched when the camera comes near, not in the first
   load; `Signs.add` takes a brand a board asks for (`wants`) and the kinds 'flag', 'tall' and 'wall'.
+- A landmark with `apart: True` in its Blender module has the faces laid over each other (murals, shop pictures, bands) kept
+  2.5 cm apart near the camera and more in the far levels (`Mesh.apart`): on one plane they flicker against each other.
 - Atlanta's intown neighbourhoods have their real houses: 3,444 houses and 801 garages of Virginia-Highland, Inman Park,
   Little Five Points, Druid Hills and Ansley Park where they stand, with their real width, depth, wings and fronts, in
   place of boxes and invented lots (`map/homes.json.gz`, 67 KB, desktop only; `tools/atlanta-metro/homes.mjs`). The houses

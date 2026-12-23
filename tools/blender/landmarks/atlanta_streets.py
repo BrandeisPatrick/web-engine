@@ -1090,7 +1090,7 @@ def _record(name, lazy):
         alike = neighbours(st)
         assert not alike, f'neighbours with one window: {alike}'
         return st.signs
-    return dict(replaces=[], height=round(st.build('far').bounds()[1][1], 3), kind='street', build=st.build, skirt=st.skirt, detail=15000, lazy=lazy, entrance=list(st.stand), signs=signs,
+    return dict(replaces=[], height=round(st.build('far').bounds()[1][1], 3), kind='street', build=st.build, skirt=st.skirt, apart=True, detail=15000, lazy=lazy, entrance=list(st.stand), signs=signs,
                 site=dict(ring=RINGS[name], solid=[dict(p=[[x, z] for x, z, _ in s.ring], h=round(s.topy, 2)) for s in st.shops] + [dict(p=[[x, z] for x, z, _ in p], h=h) for p, h in st.more]),
                 origin_is='a point on the middle of the street; its zero is the ground at `entrance`')
 
