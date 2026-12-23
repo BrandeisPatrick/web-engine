@@ -28,6 +28,29 @@ const _m = new THREE.Matrix4(), _s = new THREE.Sphere(), _frustum = new THREE.Fr
 // in Atlanta (80 of them road tiles), a gigabyte of garbage a minute
 if (!('colorTexture' in THREE.BatchedMesh.prototype)) Object.defineProperty(THREE.BatchedMesh.prototype, 'colorTexture', { configurable: true, get() { return this._colorsTexture; } });
 
+// three works out a batched geometry's box and sphere through a Vector3 for every index of it (a third of a second at the
+// first frame of a big city): the same numbers off the arrays, both at once, for geometry as batches hold it; the rest as three does
+for (const name of ['getBoundingBoxAt', 'getBoundingSphereAt']) {
+  const own = THREE.BatchedMesh.prototype[name];
+  THREE.BatchedMesh.prototype[name] = function (id, target) { fillBounds(this, id); return own.call(this, id, target); };
+}
+function fillBounds(bm, id) {
+  const info = id < bm._geometryCount ? bm._geometryInfo[id] : null;
+  if (!info || info.boundingBox !== null || info.boundingSphere !== null || !(info.count > 0)) return;
+  const p = bm.geometry.attributes.position, A = p.array, I = bm.geometry.index && bm.geometry.index.array, e = info.start + info.count;
+  if (!(A instanceof Float32Array) || p.isInterleavedBufferAttribute || p.itemSize !== 3) return;
+  let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity, r2 = 0;
+  for (let i = info.start; i < e; i++) {
+    const o = 3 * (I ? I[i] : i), x = A[o], y = A[o + 1], z = A[o + 2];
+    if (!(x - x === 0 && y - y === 0 && z - z === 0)) return; // (not a number: three's own way)
+    if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if (z < z0) z0 = z; if (z > z1) z1 = z;
+  }
+  const cx = (x0 + x1) * 0.5, cy = (y0 + y1) * 0.5, cz = (z0 + z1) * 0.5;
+  for (let i = info.start; i < e; i++) { const o = 3 * (I ? I[i] : i), dx = cx - A[o], dy = cy - A[o + 1], dz = cz - A[o + 2], d = dx * dx + dy * dy + dz * dz; if (d > r2) r2 = d; }
+  info.boundingBox = new THREE.Box3(new THREE.Vector3(x0, y0, z0), new THREE.Vector3(x1, y1, z1));
+  info.boundingSphere = new THREE.Sphere(new THREE.Vector3(cx, cy, cz), Math.sqrt(r2));
+}
+
 const _none = new Int32Array(0);
 const MAX_LISTS = 16; // cameras remembered (view, cascades, probes); past that the lists start over
 

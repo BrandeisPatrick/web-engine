@@ -63,7 +63,7 @@ import { mulberry32, pointInPoly, ringBounds, signedArea } from './geom.js';
 import { GROUND } from './standard.js';
 
 /** Pieces whose main paint takes the instance colour (Props' bin, news box, board, chair and bench colours). */
-const TINT = new Set(['trashCan', 'newsBox', 'aframe', 'cafeSet', 'wheeledBin', 'pastelBench']);
+const TINT = new Set(['trashCan', 'newsBox', 'aframe', 'cafeSet', 'wheeledBin', 'pastelBench', 'curbMailbox']);
 const SEE = new Set(['Street Glass', 'Street Wire']);
 
 // ------------------------------------------------------------------ the cities' looks
@@ -74,10 +74,11 @@ const DARK = [['Street Galv', 0x222425, 0.45, 0.3]], PALE = [['Street Galv', 0xd
  * or the mast arms over wide approaches; bench and benchColors: the bench piece and its instance colours; bins: the
  * wheeled bins' colours; fence: a car park's street edge (else a low wall, chain-link or hedge by lot); guards: tree
  * guards on the grates; utilityPoles: false for none; median, river: the piece down a median, along a river's edge;
- * ring: the piece round a sidewalk tree where the walk is wide.
+ * ring: the piece round a sidewalk tree where the walk is wide; wires: utility poles along the larger streets outside
+ * downtown too, kerbs: mailboxes and bins before the houses (Neighbourhood.js).
  */
 export const LOOKS = {
-  atlanta: {},
+  atlanta: { wires: true, kerbs: true },
   'new-york': { fence: 'fenceIron', guards: true },
   chicago: {
     paint: {

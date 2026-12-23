@@ -36,13 +36,14 @@
 // but glass, lamps and sign faces, (stone and concrete take the
 // building's trim colour, brick trim its wall colour; paint, aluminium, timber, canvas and sign faces are the piece's own colour,
 // canvas striped with tint C every 0.42 m), the sheet
-// as its map once the file carries one; Glass a dark reflective pane, some with a lit room behind after dark (ROOM: a shop's has shelves), Emissive the lamps.
+// as its map once the file carries one; Glass a dark reflective pane, a ground-floor bay's with a shop behind it (ShopWindows.js), some of the others with a lit room after dark (ROOM), Emissive the lamps.
 // With the facades' micro uniforms (MapWorld `micro`, render/MicroDetail.js): grain and timber's wood near the camera.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { FACADE } from './FacadeTextures.js';
 import { KIT_MIX, SHOP, mixList, kitOrder } from './KitMix.js';
+import { GLSL_SHOPS, SHOP_ATLAS, SHOP_KINDS } from './ShopWindows.js';
 import { clamp } from './geom.js';
 import { releaseArray } from '../core/arrays.js';
 import { GBUFFER_CHUNK_TAILS } from '../render/GBuffer.js';
@@ -82,10 +83,12 @@ export async function loadBuildingKit(base) {
   const r = await fetch(`${base}building-kit.glb`);
   if (!r.ok) throw new Error(`loadBuildingKit: ${base}building-kit.glb: ${r.status}`);
   const L = new THREE.TextureLoader();
-  const [kit, ...sheet] = await Promise.all([r.arrayBuffer().then(parseBuildingKit), ...['sheet_diff', 'sheet_nor', 'sheet_arm'].map((f) => L.loadAsync(`${base}${f}.jpg`))]);
+  const [kit, shops, ...sheet] = await Promise.all([r.arrayBuffer().then(parseBuildingKit), ...['shops.webp', 'sheet_diff.jpg', 'sheet_nor.jpg', 'sheet_arm.jpg'].map((f) => L.loadAsync(`${base}${f}`))]);
   for (const t of sheet) { t.flipY = false; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; markCompressible(t, 'rgb'); } // mipmapped, as the roadside kit's sheet
   sheet[0].colorSpace = THREE.SRGBColorSpace;
   kit.sheet = { map: sheet[0], normalMap: sheet[1], arm: sheet[2] };
+  shops.flipY = false; shops.colorSpace = THREE.SRGBColorSpace; shops.anisotropy = 4;
+  kit.shops = markCompressible(shops, 'rgba'); // what shows behind shop glass (ShopWindows.js): this kit's and the facades' (createFacadeMaterials o.shops)
   return kit;
 }
 
@@ -125,7 +128,7 @@ export async function parseBuildingKit(buf) {
     for (let l = 1; l < KIT_LEVELS.length; l++) P.levels.push(KIT_LEVELS[l - 1] >= KIT_FAR_FROM && (P.far || unit) ? P.far : P.mid && withoutThin(P.mid, KIT_LEVELS[l] * KIT_PX, P.levels[l - 1]));
   }
   const names = Object.keys(pieces);
-  return { pieces, names, index: Object.fromEntries(names.map((n, i) => [n, i])), sheet: null }; // sheet: loadBuildingKit's (colour, normal, arm)
+  return { pieces, names, index: Object.fromEntries(names.map((n, i) => [n, i])), sheet: null, shops: null }; // sheet, shops: loadBuildingKit's (colour, normal, arm; the shop windows' picture)
 }
 
 /** The box [x0, y0, z0, x1, y1, z1] (the piece's nominal frame) of a SignFace mesh, grown by `b`'s. */
@@ -152,7 +155,8 @@ function levelGeometry(src, meta, pane, face) {
     const c = m.material.color, col = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) col.set([c.r, c.g, c.b], i * 3);
     g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    g.setAttribute('aMat', new THREE.BufferAttribute(new Float32Array(n).fill(k === 7 && /^(shop|corner)-/.test(meta.name) ? 7.25 : Math.max(0, k)), 1)); // 7.25: a shop's glass (ROOM)
+    g.setAttribute('aMat', new THREE.BufferAttribute(new Float32Array(n).fill(Math.max(0, k)), 1));
+    if (k === 7 && meta.kind === 'bay' && meta.opening) for (let i = 0; i < n; i++) g.attributes.uv.setXY(i, meta.W, meta.H); // a ground-floor bay's glass: the piece's size, for the shop behind it (glass takes no sheet)
     parts.push(g);
   }
   if (!parts.length) return null;
@@ -195,8 +199,11 @@ function same(a, b) {
 /** x -> W - x (the door on the other side): normals and the stretch weight turned, the winding reversed. */
 function mirror(g, meta) {
   if (!g) return null;
-  const m = g.clone(), p = m.attributes.position, n = m.attributes.normal, s = m.attributes.aSt, I = m.index.array;
-  for (let i = 0; i < p.count; i++) { p.setX(i, meta.W - p.getX(i)); n.setX(i, -n.getX(i)); s.setX(i, 1 - s.getX(i)); }
+  const m = g.clone(), A = m.attributes.aMat, p = m.attributes.position, n = m.attributes.normal, s = m.attributes.aSt, I = m.index.array;
+  for (let i = 0; i < p.count; i++) {
+    p.setX(i, meta.W - p.getX(i)); n.setX(i, -n.getX(i)); s.setX(i, 1 - s.getX(i));
+    if (A.getX(i) === 7) m.attributes.uv.setX(i, -m.attributes.uv.getX(i)); // glass: its door on the other side
+  }
   for (let i = 0; i < I.length; i += 3) { const t = I[i + 1]; I[i + 1] = I[i + 2]; I[i + 2] = t; }
   m.computeBoundingBox();
   return m;
@@ -270,10 +277,13 @@ export function kitFit(meta, top, bw, hAvail) {
 export const kitStretch = (meta, x, y, W, H) => [x + (W - meta.W) * weight(x, meta.sx, meta.W), y + (H - meta.H) * weight(y, meta.sy, meta.H)];
 
 // ------------------------------------------------------------------ the plan
-const S = 18; // floats a placement: piece, x, y, z, ox, oz, dW, dH, z scale behind the face, y scale, seed (< 0 fades), anchor x, z, tints A B C, x scale, z scale
+const [EMPTY, CAFE, GROCER] = ['empty', 'cafe', 'grocer'].map((k) => SHOP_KINDS.indexOf(k));
+const S = 18; // floats a placement: piece, x, y, z, ox, oz, dW, dH, z scale behind the face, y scale, seed (< 0 fades; its whole part: a glazed bay's shop, ShopWindows.js shopCode), anchor x, z, tints A B C, x scale, z scale
 /** A detail cell's placements (Buildings.js writes it; BuildingKit draws it), and colliders for what stands out on the sidewalk. */
 export class KitPlan {
-  constructor() { this.a = new Float32Array(S * 256); this.n = 0; this.box = [Infinity, Infinity, -Infinity, -Infinity]; this.boxes = []; }
+  // shops: the shop bays, in pairs: the placement, its window unit's number in the near level's windows; wins: those
+  // windows' iInfo attribute, once they are built (Buildings.js), for BuildingKit.nameShop
+  constructor() { this.shops = []; this.wins = null; this.a = new Float32Array(S * 256); this.n = 0; this.box = [Infinity, Infinity, -Infinity, -Infinity]; this.boxes = []; }
   put(p, x, y, z, ox, oz, dW, dH, zs, ky, seed, ax, az, tA, tB, tC, kx = 1, kz = 1) {
     if ((this.n + 1) * S > this.a.length) { const b = new Float32Array(this.a.length * 2); b.set(this.a); releaseArray(this.a); this.a = b; }
     this.a.set([p, x, y, z, ox, oz, dW, dH, zs, ky, seed, ax, az, tA, tB, tC, kx, kz], this.n++ * S);
@@ -287,53 +297,54 @@ export const kitTint = (t) => t[0] * 65536 + t[1] * 256 + t[2];
 const VERT_HEAD = /* glsl */`
 attribute vec2 aSt; attribute float aMat; attribute vec4 iS; attribute vec3 iA; attribute vec3 iB; attribute vec3 iC;
 uniform vec3 uKitEye; uniform float uKitMid;
-varying float vMat; varying float vSeed; varying float vFade; varying vec3 vStripe; varying float vKx; varying vec2 vKp; varying vec3 vKd; varying float vRoom;`;
+varying float vMat; varying float vSeed; varying float vFade; varying vec3 vStripe; varying float vKx;
+#ifdef KIT_SHOPS
+flat varying vec4 vShop; varying vec3 vShopAt; varying vec3 vShopRay; // glass: the shop's code (y 0, no shop: a hash), the piece's size and where its door's middle is; where on the piece, and the view ray there, in its frame
+#endif`;
 const VERT_BODY = /* glsl */`
 transformed.x += iS.x * aSt.x; transformed.y += iS.y * aSt.y;
 if (transformed.z < 0.0) transformed.z *= iS.z;
-vMat = aMat; vSeed = abs(iS.w); vStripe = iC; vKx = transformed.x;
-{ // the glass's point and the look through it, in metres along the wall, up and out of it (the room behind: ROOM)
-  vec3 kx = normalize(instanceMatrix[0].xyz), kz = normalize(instanceMatrix[2].xyz), kp = (instanceMatrix * vec4(transformed, 1.0)).xyz, kd = (modelMatrix * vec4(kp, 1.0)).xyz - cameraPosition;
-  vRoom = fract(sin(dot(floor(instanceMatrix[3].xyz * 4.0), vec3(12.99, 78.23, 37.72))) * 43758.5);
-  vKp = vec2(dot(kp - instanceMatrix[3].xyz, kx), kp.y - instanceMatrix[3].y); vKd = vec3(dot(kd, kx), kd.y, dot(kd, kz));
-}
+vMat = aMat; vSeed = fract(abs(iS.w)); vStripe = iC; vKx = transformed.x;
 vFade = iS.w < 0.0 ? 1.0 - smoothstep(uKitMid - ${FADE.toFixed(1)}, uKitMid, distance(instanceMatrix[3].xz, uKitEye.xz)) : 1.0;`;
+const VERT_SHOP = /* glsl */`
+#ifdef KIT_SHOPS
+vShop = vec4(0.0); vShopAt = vec3(0.0); vShopRay = vec3(0.0);
+if (aMat > 6.5 && aMat < 7.5) {
+  mat4 sm = modelMatrix * instanceMatrix;
+  vec3 sr = (sm * vec4(transformed, 1.0)).xyz - cameraPosition;
+  vShopAt = transformed; vShopRay = vec3(dot(sr, normalize(sm[0].xyz)), sr.y, -dot(sr, normalize(sm[2].xyz)));
+  if (abs(uv.x) > 1.0 && mod(floor(abs(iS.w)), 16.0) < 14.5) {
+    vShop = vec4(iS.w < 0.0 ? 12.0 : floor(iS.w), abs(uv) + iS.xy, ${SHOP_ATLAS.door}); if (uv.x < 0.0) vShop.w = vShop.y - vShop.w;
+  } else vShop.x = fract(sin(dot(floor(instanceMatrix[3].xyz * 4.0), vec3(12.99, 78.23, 37.72))) * 43758.5); // other glass: a room of its own (ROOM), by this hash
+}
+#endif`;
 export const KIT_STRIDE = S;
 const DITHER = /* glsl */`
 if (vFade < 0.999 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) > vFade) discard;`;
 
-// A lit room behind the kit's own glass after dark: a floor, a ceiling and a back wall 2.4 m in, with stocked shelves in a
-// shop (aMat a little over 7: levelGeometry), what is finer than a pixel averaged; about the engine's own rooms' light.
+// The room behind the kit's glass over the shops (a bay window, a French door) after dark: a floor, a ceiling and a back
+// wall 2.4 m in, about as light as the engine's own rooms. d: the look into it, x right, y up, z in (vShopRay).
 const ROOM = /* glsl */`
-float kHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-vec3 kitRoom(vec2 p, vec3 d, float seed, float shop) {
-  float tz = 2.4 / max(-d.z, 0.02 * length(d)), ty = d.y < 0.0 ? p.y / max(-d.y, 1e-3) : (3.0 - p.y) / max(d.y, 1e-3);
+vec3 kitRoom(vec2 p, vec3 d) {
+  float tz = 2.4 / max(d.z, 0.02 * length(d)), ty = d.y < 0.0 ? p.y / max(-d.y, 1e-3) : (3.0 - p.y) / max(d.y, 1e-3);
   if (ty < tz) return (d.y < 0.0 ? vec3(0.2, 0.15, 0.11) : vec3(0.7, 0.68, 0.62)) * (1.0 - 0.35 * ty / tz);
-  vec2 h = p + d.xy * tz;
-  vec3 c = vec3(0.46, 0.42, 0.36) * (0.7 + 0.3 * smoothstep(0.0, 2.8, h.y));
-  if (shop > 0.5 && h.y > 0.3 && h.y < 2.2) {
-    vec2 g = vec2(h.x / 0.34, h.y / 0.44), id = floor(g), q = fract(g);
-    vec3 goods = 0.08 + 0.55 * vec3(kHash(id + seed), kHash(id + 3.3), kHash(id + 4.7));
-    float on = step(q.y, 0.25 + 0.65 * kHash(id + 1.7)) * step(0.14, q.x) * step(0.2, kHash(id + 9.1 * seed));
-    vec3 s = mix(mix(c, mix(vec3(dot(goods, vec3(0.33))), goods, 0.7), on), vec3(0.14, 0.11, 0.09), step(q.y, 0.07));
-    float fw = max(fwidth(g.x), fwidth(g.y));
-    c = mix(s, vec3(0.32, 0.29, 0.26), clamp(fw * 2.0 - 0.2, 0.0, 1.0));
-  }
-  return c;
+  return vec3(0.46, 0.42, 0.36) * (0.7 + 0.3 * smoothstep(0.0, 2.8, p.y + d.y * tz));
 }`;
 
-function kitMaterial(sheet, U) {
-  const u = { uWinGain: U.uWinGain || { value: 1.3 }, uKitEye: U.uKitEye, uKitMid: U.uKitMid, uLamp: { value: 0 }, uNight: { value: 0 } };
+function kitMaterial(sheet, U, shops) {
+  const u = { uKitEye: U.uKitEye, uKitMid: U.uKitMid, uLamp: { value: 0 }, uNight: { value: 0 }, ...(shops && { uShops: { value: shops }, uWinGain: U.uWinGain || { value: 1.3 } }) };
   const m = new THREE.MeshStandardMaterial({ name: 'building-kit', vertexColors: true });
   if (sheet) Object.assign(m, { map: sheet.map, normalMap: sheet.normalMap, aoMap: sheet.arm, roughnessMap: sheet.arm, metalnessMap: sheet.arm });
+  if (shops) m.defines = { ...m.defines, KIT_SHOPS: '' };
   const OWN = 'kM == 7 || kM == 9 || kM == 10'; // glass, lamps and sign faces take no sheet
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>${VERT_HEAD}`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>${VERT_BODY}`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>${VERT_BODY}${VERT_SHOP}`)
       .replace('#include <color_vertex>', `#include <color_vertex>
 { int k = int(aMat + 0.5); if (k == 0 || k == 2) vColor.rgb *= iA; else if (k == 1) vColor.rgb *= iC; else if (k == 3 || k == 5 || k == 6 || k == 8 || k == 10) vColor.rgb = iB * (k == 6 ? 0.85 : 1.0); }`);
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uLamp, uNight;\nvarying float vMat; varying float vSeed; varying float vFade; varying vec3 vStripe; varying float vKx; varying vec2 vKp; varying vec3 vKd; varying float vRoom;\nuniform float uWinGain;' + ROOM)
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uLamp, uNight;\nvarying float vMat; varying float vSeed; varying float vFade; varying vec3 vStripe; varying float vKx;'
+      + (shops ? `\nuniform float uWinGain;\nflat varying vec4 vShop; varying vec3 vShopAt; varying vec3 vShopRay;\n${GLSL_SHOPS}${ROOM}` : ''))
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>${DITHER}\nint kM = int(vMat + 0.5);`)
       .replace('#include <map_fragment>', `if (!(${OWN})) {\n#include <map_fragment>\n}`) // the sheet's colour: a neutral multiplier with the wear
       .replace('#include <color_fragment>', `#include <color_fragment>
@@ -354,10 +365,15 @@ if (!(${OWN})) metalnessFactor = texture2D(metalnessMap, vMetalnessMapUv).b;
 #endif
 ${GBUFFER_CHUNK_TAILS.metalnessmap_fragment}`)
       .replace('#include <normal_fragment_maps>', `if (!(${OWN})) {\n#include <normal_fragment_maps>\n}`)
-      .replace('#include <aomap_fragment>', `if (!(${OWN})) {\n#include <aomap_fragment>\n}`)
+      .replace('#include <aomap_fragment>', `if (!(${OWN})) {\n#include <aomap_fragment>\n}${shops ? '\nif (kM == 7 && vShop.y > 0.5) reflectedLight.indirectSpecular *= 0.75; // as the facades\' shop glass: the dark street opposite' : ''}`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
 if (kM == 9) totalEmissiveRadiance += vec3(1.0, 0.82, 0.55) * uLamp;
-if (kM == 7 && uNight > 0.0 && vRoom > (vMat > 7.1 ? 0.12 : 0.55)) totalEmissiveRadiance += vec3(1.0, 0.76, 0.48) * kitRoom(vKp, vKd, vRoom, step(7.1, vMat)) * (0.4 + 0.35 * fract(vRoom * 13.7)) * uWinGain * uNight;`);
+${shops ? `vec2 shQ = vShopAt.xy / max(vShop.yz, vec2(0.1)), shX = dFdx(shQ), shY = dFdy(shQ);
+if (kM == 7 && vShop.y > 0.5) { // the shop behind it, as the facades' own shop glass (Buildings.js) shows it
+  float shW = smoothstep(0.12, 0.45, max(abs(shX.x) + abs(shY.x), abs(shX.y) + abs(shY.y)));
+  vec3 shL = vec3(1.0, 0.84, 0.64) * uWinGain * 1.6 * uNight;
+  totalEmissiveRadiance += mix(shopGlass(vShop.x, shQ, vShop.yz, vec2(-vShopAt.z, vShop.w), vShopRay, shX, shY, 1.0 - uNight, shL), shopMean(vShop.x, 1.0 - uNight, shL), shW);
+} else if (kM == 7 && uNight > 0.0 && vShop.x > 0.55) totalEmissiveRadiance += vec3(1.0, 0.76, 0.48) * kitRoom(vShopAt.xy, vShopRay) * (0.4 + 0.35 * fract(vShop.x * 13.7)) * uWinGain * uNight;` : 'if (kM == 7) totalEmissiveRadiance += vec3(1.0, 0.74, 0.46) * uNight * 0.6 * step(0.4, fract(vSeed * 7.31));'}`);
   };
   m.customProgramCacheKey = () => 'building-kit';
   m.userData.u = u;
@@ -385,7 +401,7 @@ export class BuildingKit {
   constructor({ kit, uniforms }) {
     this.kit = kit; this.U = uniforms;
     this.group = new THREE.Group(); this.group.name = 'building-kit';
-    this.material = kitMaterial(kit.sheet, uniforms); this.depth = kitDepth(uniforms);
+    this.material = kitMaterial(kit.sheet, uniforms, kit.shops); this.depth = kitDepth(uniforms);
     this.plans = new Map(); this.meshes = new Map(); // a level's geometry -> its InstancedMesh, hidden while it has none
     // every mesh made now, so the warm-up uploads its geometry and links its programs (a caster's shadow program too:
     // Atlanta at 3440x1440 linked it in play at the first caster, 67 ms)
@@ -408,6 +424,25 @@ export class BuildingKit {
     if (!plan || !plan.n) return;
     if (plan.a.length > plan.n * S) { const a = plan.a; plan.a = a.slice(0, plan.n * S); releaseArray(a); }
     this.plans.set(key, { plan, lod, lv: 0, far }); this._dirty = true; this.version++;
+  }
+  /**
+   * The shop kind (SHOP_KINDS' number) behind the bays of `plan` whose middle keep(x, z, ox, oz) holds: what the sign over
+   * them names (world/Signs.js). The kit's pieces and the engine's window units behind them both take it; bays whose
+   * windows already gave their arrays away (Memory.js) keep their first. Returns how many bays changed.
+   */
+  nameShop(plan, kind, keep) {
+    const A = plan.a, I = plan.wins, P = plan.shops;
+    let n = 0;
+    if (!this.kit.shops || !I || !I.array.length || kind < 0) return n;
+    for (let i = 0; i < P.length; i += 2) {
+      const o = P[i] * S, w = P[i + 1] * 4 + 1, W = this.kit.pieces[this.kit.names[A[o]]].meta.W + A[o + 6], ox = A[o + 4], oz = A[o + 5];
+      if (!keep(A[o + 1] + oz * W / 2, A[o + 3] - ox * W / 2, ox, oz)) continue;
+      const was = Math.floor(A[o + 10]) % 16, d = kind - was;
+      if (!d || (kind === EMPTY && (was === CAFE || was === GROCER))) continue; // not to let with tables or a fruit stand out (KitMix.js kitTenant)
+      A[o + 10] += d; I.array[w] += 16 * d; n++;
+    }
+    if (n) this._dirty = I.needsUpdate = true;
+    return n;
   }
   remove(key) { if (this.plans.delete(key)) { this._dirty = true; this.version++; } }
 

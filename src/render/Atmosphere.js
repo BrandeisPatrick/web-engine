@@ -15,8 +15,9 @@
 //   atmo.setTimeOfDay(hoursOrPreset) / atmo.setTime(hours, { async, env })
 //   (a clock's small steps in play: async, the horizon colour behind the fog and the hemisphere light taken from
 //   atmo.horizonTable(), made once while nothing is played (every quarter hour of the day in one read back, about
-//   50 ms): any read back in play waits for every frame queued before it, 15-25 ms, 300 ms with the GPU behind; env:
-//   false keeps the environment map, made again only every few steps)
+//   50 ms; with { later: true } a promise, and no wait for the GPU): any plain read back in play waits for every frame
+//   queued before it, 15-25 ms, 300 ms with the GPU behind; env: false keeps the environment map, made again only every
+//   few steps)
 //   atmo.darkness (0 day .. 1 night), atmo.windowGlow (night emissive factor), atmo.sunDir, atmo.sunColor,
 //   atmo.fogColor, atmo.fogParams (post fog), atmo.skyCube, atmo.version (bumps on every time change)
 //   atmo.scatterDir / atmo.scatterColor: the light the post fog's forward-scatter glow and the volumetric pass use;
@@ -41,6 +42,7 @@ import { CloudMap, CLOUD_GAIN } from './CloudMap.js';
 import { installCascadeShadowChunk, MAX_CASCADES } from './shadowCascade.js';
 import { installSkipUnlitChunk } from './shadowSkipUnlit.js';
 import { ShadowCache, lightAxes } from './ShadowCache.js';
+import { readLater } from './readLater.js';
 import {
   SHADOW_KERNELS, installFastShadowChunk, installPcssShadowChunk, createShadowDepthTexture, attachShadowDepth, setFastShadowMaps,
   setPcssShadowParams, applyShadowKernel,
@@ -834,9 +836,10 @@ export class Atmosphere {
 
   /**
    * @param {number} hours
-   * @param {{ async?: boolean, env?: boolean, table?: boolean }} [o]  async: the horizon from horizonTable() when it
+   * @param {{ async?: boolean, env?: boolean, table?: boolean, horizon?: THREE.Color }} [o]  async: the horizon from horizonTable() when it
    *   is made, no read back (header); env false: the environment map (PMREM, 4 ms of main thread) kept from the last
-   *   time; table: (horizonTable) neither the sky cube nor the horizon
+   *   time; table: (horizonTable) neither the sky cube nor the horizon nor the cloud map; horizon: its colour, known already (the hour was
+   *   set before, `atmo.horizon` then): no read back
    */
   setTime(hours, o = {}) {
     this.hours = ((hours % 24) + 24) % 24;
@@ -904,7 +907,7 @@ export class Atmosphere {
       u.uHorizonTint.value.setRGB(0.8, 0.93, 1.15).lerp(_white, L.tw);
       u.uCloudStyle.value = this.cloudStyle === 'cumulus' ? 2 : this.cloudStyle === 'lit' ? 1 : 0;
     }
-    if (this.clouds) {
+    if (this.clouds && !o.table) { // (the horizon is sampled without clouds: no new cloud map for each hour of its table, 2 s of the GPU)
       this.clouds.sync(this._cloudNow());
       this.clouds.apply(this.sky.material.uniforms, this._cloudAt);
       this.clouds.apply(this.envSky.material.uniforms, this._cloudAt, true);
@@ -931,7 +934,7 @@ export class Atmosphere {
     const envWarm = eu.uEnvWarm.value;
     eu.uDisc.value = 0; eu.uClouds.value = 0; eu.uEnvWarm.value = 0;
     if (this.renderer && !o.table) this.cubeCam.update(this.renderer, this.envScene);
-    const hor = o.table ? this.horizon : o.async && this._horTable ? this._horizonAt(this.hours) : this.sampleHorizon();
+    const hor = o.horizon ? o.horizon : o.table ? this.horizon : o.async && this._horTable ? this._horizonAt(this.hours) : this.sampleHorizon();
     eu.uDisc.value = 1; eu.uClouds.value = 1; eu.uEnvWarm.value = envWarm;
     this._applyHorizon(hor);
     this.fog.density = this.fogDensity[0] + this.fogDensity[1] * this.darkness;
@@ -967,11 +970,14 @@ export class Atmosphere {
    * The horizon of every `step` hours of the day in one read back (the clock's setTime({ async }) interpolates it):
    * call it while nothing is played (under the loading bar, a pause). Made once; the hour is put back.
    * @param {number} [step]
+   * @param {{ later?: boolean }} [o]  later: drawn now, read once the GPU is done (render/readLater.js), the main thread
+   *   not waiting: the promise resolves when setTime({ async }) can use it
+   * @returns {Promise<void> | undefined}
    */
-  horizonTable(step = 0.25) {
+  horizonTable(step = 0.25, { later = false } = {}) {
     const r = this.renderer;
-    if (!r || this._horTable) return;
-    const h0 = this.hours, n = Math.round(24 / step), S = 16, eu = this.envSky.material.uniforms, prevRT = r.getRenderTarget();
+    if (!r || this._horTable) return undefined;
+    const h0 = this.hours, hor0 = this.horizon, n = Math.round(24 / step), S = 16, eu = this.envSky.material.uniforms, prevRT = r.getRenderTarget();
     const rt = new THREE.WebGLRenderTarget(S * 8, S * n, { type: THREE.FloatType, depthBuffer: false }), cam = new THREE.PerspectiveCamera(60, 1, 0.1, 1000);
     rt.scissorTest = true;
     for (let i = 0; i < n; i++) {
@@ -988,18 +994,23 @@ export class Atmosphere {
       }
       eu.uDisc.value = 1; eu.uClouds.value = 1; eu.uEnvWarm.value = warm;
     }
-    const buf = new Float32Array(S * 8 * S * n * 4);
-    r.readRenderTargetPixels(rt, 0, 0, S * 8, S * n, buf);
+    const buf = new Float32Array(S * 8 * S * n * 4), row = S * 8 * S * 4;
+    const keep = () => {
+      const table = [];
+      for (let i = 0; i < n; i++) {
+        let sr = 0, sg = 0, sb = 0, m = 0;
+        for (let j = i * row; j < (i + 1) * row; j += 4) if (isFinite(buf[j]) && isFinite(buf[j + 1]) && isFinite(buf[j + 2])) { sr += buf[j]; sg += buf[j + 1]; sb += buf[j + 2]; m++; }
+        table.push(m ? new THREE.Color(sr / m, sg / m, sb / m) : new THREE.Color(0.6, 0.65, 0.7));
+      }
+      this._horTable = { step, table };
+    };
+    const gl = r.getContext(), read = later ? readLater(gl, S * 8, S * n, gl.RGBA, gl.FLOAT, buf).then(keep) : undefined;
+    if (!later) r.readRenderTargetPixels(rt, 0, 0, S * 8, S * n, buf);
     r.setRenderTarget(prevRT);
     rt.dispose();
-    const row = S * 8 * S * 4, table = [];
-    for (let i = 0; i < n; i++) {
-      let sr = 0, sg = 0, sb = 0, m = 0;
-      for (let j = i * row; j < (i + 1) * row; j += 4) if (isFinite(buf[j]) && isFinite(buf[j + 1]) && isFinite(buf[j + 2])) { sr += buf[j]; sg += buf[j + 1]; sb += buf[j + 2]; m++; }
-      table.push(m ? new THREE.Color(sr / m, sg / m, sb / m) : new THREE.Color(0.6, 0.65, 0.7));
-    }
-    this._horTable = { step, table };
-    this.setTime(h0);
+    if (!later) keep();
+    this.setTime(h0, { horizon: hor0 });
+    return read;
   }
 
   _horizonAt(h) { // horizonTable, between its two hours

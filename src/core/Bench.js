@@ -97,6 +97,8 @@
 // This is tooling: bench() allocates nothing per frame, capture() reuses its readback buffer (and `into`'s array),
 // run() allocates rows, one capture per pose and a diff histogram per row.
 
+import { runSpareJobs } from './LoadJobs.js';
+
 const nowMs = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 const r2 = (v) => Math.round(v * 100) / 100;
 const r3 = (v) => Math.round(v * 1000) / 1000;
@@ -340,6 +342,7 @@ export function createBenchHarness(engine, o = {}) {
       E.camera.updateMatrixWorld();
       if (after) after(E.camera, h);
       if (quiet) quiet(h);
+      runSpareJobs(Infinity); // (no loop runs them here: the load's last packing, before a frame is measured)
       renderFrame(); renderFrame();
       return id;
     },

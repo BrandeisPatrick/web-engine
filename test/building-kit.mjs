@@ -15,6 +15,7 @@ import { KIT_WEIGHTS as ATL } from '../samples/atlanta-drive/kit-mix.js';
 import { KIT_WEIGHTS as CHI } from '../samples/chicago-drive/kit-mix.js';
 import { KIT_WEIGHTS as NYC } from '../samples/nyc-night/kit-mix.js';
 import { pointInRing } from '../src/world/geom.js';
+import { SHOP_KINDS, SHOP_ATLAS, SHOP_LOBBY, shopKind } from '../src/world/ShopWindows.js';
 
 let failures = 0;
 const check = (name, ok, got = '') => { if (!ok) failures++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${got !== '' ? `  (${got})` : ''}`); };
@@ -140,6 +141,33 @@ for (const c of B.cells) {
   }
 }
 check('kit on: every relief vertex the kit hides has a piece at its anchor', hid > 0 && hid === found, `${found} of ${hid}`);
+// ---- what the shop glass shows (ShopWindows.js)
+{
+  // the shader and the script that paints the picture share its layout
+  const py = fs.readFileSync(new URL('../tools/blender/buildings/shops.py', import.meta.url), 'utf8'), A = SHOP_ATLAS;
+  const nums = (re) => (py.match(re) || []).slice(1).join(' ').match(/[\d.]+/g).map(Number), dims = fs.readFileSync(new URL('../tools/blender/buildings/dims.py', import.meta.url), 'utf8').match(/DOOR_W, DOOR_H = ([\d.]+)/);
+  const kinds = [...py.slice(py.indexOf('\nKINDS = dict(')).matchAll(/^ {4}(\w+)=\((\w+)_room/gm)].map((m) => m[1]);
+  check("the shops' picture: its script and the shader agree on kinds, cells and sizes", kinds.join() === SHOP_KINDS.join()
+    && nums(/^W, H, D, EYE = (.*?)#/m).join() === [A.W, A.H, A.D, A.eye].join() && nums(/^SHOW_Y0, SHOW_Y1 = (.*?)#/m).join() === [A.y0, A.y1].join()
+    && nums(/^ROOM_PX, SHOW_PX = (.*)$/m).join() === [...A.room, ...A.show].join() && nums(/^COLS, SIZE, FLOOR = (\d+, \d+)/m).join() === [A.cols, A.size].join() && Math.abs(0.3 + 0.12 + dims[1] / 2 - A.door) < 1e-6, kinds.join(' '));
+  // a bay's code is the same in the kit's piece and in the engine's window unit behind it, neighbours differ, and a sign renames both
+  const seen = new Set(), K = new BuildingKit({ kit: { ...kit, shops: {} }, uniforms: createFacadeMaterials({}, { sizes: [] }).uniforms });
+  let bays = 0, agree = 0, alike = 0, last = null, renamed = 0, both = 0;
+  for (const c of B.cells) {
+    const { a: P, shops } = c.kit, I = { array: c.wins.I };
+    for (let i = 0; i < shops.length; i += 2) {
+      const o = shops[i] * KIT_STRIDE, code = Math.floor(P[o + 10]), w = I.array[shops[i + 1] * 4 + 1];
+      bays++; agree += (w >> 4) - 1 === code && code % 16 < SHOP_KINDS.length && (w & 12) !== 0; seen.add(code % 16);
+      if (last && Math.hypot(last[0] - P[o + 1], last[1] - P[o + 3]) < 7) alike += last[2] === code; // a shop's own two bays share the kind, not the variant
+      last = [P[o + 1], P[o + 3], code];
+    }
+    c.kit.wins = I;
+    renamed += K.nameShop(c.kit, shopKind('coffee'), () => true);
+    for (let i = 0; i < shops.length; i += 2) both += Math.floor(P[shops[i] * KIT_STRIDE + 10]) % 16 === 3 && ((I.array[shops[i + 1] * 4 + 1] >> 4) - 1) % 16 === 3;
+  }
+  check("shop bays: one shop in the kit's glass and in the engine's pane behind it, every kind on the street, neighbours unlike", bays > 20 && agree === bays && seen.size >= 9 && alike < bays * 0.25, `${agree} of ${bays} bays, ${seen.size} kinds, ${alike} like the last`);
+  check('a sign names the shop under it, in both', SHOP_KINDS[shopKind('coffee')] === 'cafe' && shopKind('hotel') === SHOP_LOBBY && shopKind('?') < 0 && renamed > 0 && both === bays, `${renamed} renamed, ${both} of ${bays}`);
+}
 // style.kit 'upper' (night New York: massing off, its own shop fronts): windows, trim and runs, no frontages or add-ons,
 // every unit and relief vertex it hides with its piece at the anchor
 {

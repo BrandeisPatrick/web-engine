@@ -161,9 +161,10 @@ function withUv(B, g, vm, m) {
   const at = (k) => { const a = _v.fromBufferAttribute(P, k).applyMatrix4(m).toArray(); a.uv = [U.getX(k), 1 - U.getY(k), 0]; return a; };
   const nr = (k) => (N ? _n.fromBufferAttribute(N, k).applyMatrix3(_nm).normalize().toArray() : undefined);
   B.uv = (p) => p.uv;
+  const V = [], W = [], vert = (k) => V[k] || (V[k] = at(k)), norm = N ? (k) => W[k] || (W[k] = nr(k)) : () => undefined; // (each vertex moved once)
   for (let i = 0; i + 2 < n; i += 3) {
     const a = idx ? idx.getX(i) : i, b = idx ? idx.getX(i + 1) : i + 1, c = idx ? idx.getX(i + 2) : i + 2;
-    B.tri(at(a), at(b), at(c), vm, nr(a), nr(b), nr(c));
+    B.tri(vert(a), vert(b), vert(c), vm, norm(a), norm(b), norm(c));
   }
   B.uv = null;
 }
@@ -192,8 +193,8 @@ function build(scene, M, level) {
     if (!n.isMesh) return;
     const vm = vertexMaterial(n.material, level);
     if (!vm) return;
-    let wheel = null, interior = false;
-    for (let p = n; p; p = p.parent) { if (!wheel && WHEEL.test(p.name)) wheel = p; if (/interior/i.test(p.name)) interior = true; }
+    let wheel = null, interior = false, pad = false; // (a part of several materials is a group of that name over its meshes)
+    for (let p = n; p; p = p.parent) { if (!wheel && WHEEL.test(p.name)) wheel = p; if (/interior/i.test(p.name)) interior = true; if (/BrakePad/.test(p.name)) pad = true; }
     let B = vm.glassy ? out.G : interior ? out.I : out.B;
     _m.multiplyMatrices(M, n.matrixWorld);
     if (hd && wheel) {
@@ -202,7 +203,7 @@ function build(scene, M, level) {
         const p = new THREE.Vector3().setFromMatrixPosition(_w.multiplyMatrices(M, wheel.matrixWorld));
         out.pivots[k] = [p.x, p.y, p.z]; out.wheels[k] = new TexBuilder(); out.calipers[k] = new TexBuilder();
       }
-      B = /BrakePad/.test(n.name) ? out.calipers[k] : out.wheels[k];
+      B = pad ? out.calipers[k] : out.wheels[k];
       _m.multiplyMatrices(_w.copy(wheel.matrixWorld).invert(), n.matrixWorld);
     }
     if (vm.uv && n.geometry.attributes.uv) withUv(B, n.geometry, vm, _m); else B.geo(n.geometry, vm, _m);

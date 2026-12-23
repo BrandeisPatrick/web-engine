@@ -9,8 +9,8 @@
   building picks one design of each by its wall and age, each city with its own weights (`style.kitMix`,
   `samples/<city>/kit-mix.js`; rules in the new `KitMix.js` and `KitDress.js`). A shop has its own bays, door and paint.
 - New York's streets past the Times Square blocks have the kit's shop fronts too (`style.frontages`; `?nokitfronts`), and
-  Miami's hotels crests, friezes, iron balconies, roof plant, planters and café tables. After dark a kit shop window
-  or bay window shows a lit room (a shop's with stocked shelves) in place of one flat colour.
+  Miami's hotels crests, friezes, iron balconies, roof plant, planters and café tables. After dark a kit bay window
+  shows a lit room in place of one flat colour.
 - `/dev/building-kit.html`: a street of eighty generated buildings wearing the kit, for judging a change or a weight (`?mix=`) in seconds.
 - The city picker is back: the landing page offers all four cities, with new pictures and download sizes, and the pause card
   has "Change city" (`FOCUS = null` in `samples/shared/cities.js`; a city's id there opens that one directly again).
@@ -30,6 +30,70 @@
   lakefront drive past the simulated ones. `?norelief`, `?noworn`, `?nolitter`, `?nofar` and `?noground` leave a part out.
   Phones load one small file of the landmarks' mid and far levels (`landmarks/phone.glb`) in place of one per building.
   Chicago's mart, whose body the map lacks, stands again.
+- Shop windows show a shop. The display glass was a dark pane with a sky reflection over it; behind it now are twelve
+  small shops modelled in Blender (a cafe, a bakery, a barber, a book shop, an empty one with paper on its glass, ...),
+  lit by day under the awnings and at night, sliding behind the glass as the car passes, with an OPEN card on the door. The
+  shop fits the brand on the sign over it. One picture (`buildings/shops.webp`), no triangles and no draw calls
+  (`world/ShopWindows.js`; the desktop tier, with the building kit).
+- Atlanta's trees have natural crowns: a dozen or two leaf masses with sky between them, light on top and dark below,
+  instead of a ball of round cards; sprays of leaves break the outline, and the loblolly pines carry flat pads of
+  needles at their branch ends, in separate layers over a long bare trunk. The leaf cards are baked anew
+  (`leaf_cards.py`: seven separate sprays to a branch, no filled outline) and the tree near the car draws the same
+  sprays as cards of their own, so the levels match where they change (`VegModels.js` crown, `LEAF_SPRAYS`). Trunks,
+  places and colliders are as they were, and so are the other cities' trees. The South-East set no longer builds the
+  default set's trees for its shrub and grass.
+- The saloon, the crossover and the coupe have a level of their own for the driven car (`player.glb`), as the pickup has: a
+  rounder body and wheels (ridged tyre with lugs over its shoulder, rounded spokes, drilled disc, caliper with pistons), tail
+  lamps with cells, bulbs and a reversing lamp, plate lamps, parking sensors, framed reflectors, tail pipes with a dark bore,
+  finer wipers, mirrors with a repeater, handles and aerial. The desktop tier loads it for the picked car only; traffic,
+  phones and Atlanta's default first load fetch none of the three (New York's default car is the saloon: 0.76 MB more). The pickup's own level has the new wheel and tail pipe.
+  `VehicleModel.js` knows a `*BrakePad*` part of several materials as the caliper (it steers, it does not spin).
+  The wheel-arch liners of the saloon, crossover and coupe face the wheel on both sides, at every level drawn near (through
+  the left arches one saw into the cabin). In Atlanta the seams drawn round the parking sensors have a sensor in them, and
+  the saloon's valance no longer lies across its tail pipes. `tools/checks/car-ab.mjs` takes `--cars=` (several cars in one
+  page load) and its pictures load the city streamed: all of Atlanta at once no longer fits in a tab.
+- Atlanta has three of its shopping streets building by building: Virginia-Highland, Little Five Points and Inman Park,
+  on their real outlines (`tools/blender/landmarks/atlanta_streets.py`), with invented shops whose windows match their
+  signs. A landmark with `lazy: <metres>` in `landmarks.json` is fetched when the camera comes near, not in the first
+  load; `Signs.add` takes a brand a board asks for (`wants`) and the kinds 'flag', 'tall' and 'wall'.
+- A landmark with `apart: True` in its Blender module has the faces laid over each other (murals, shop pictures, bands) kept
+  2.5 cm apart near the camera and more in the far levels (`Mesh.apart`): on one plane they flicker against each other.
+- Atlanta's intown neighbourhoods have their real houses: 3,444 houses and 801 garages of Virginia-Highland, Inman Park,
+  Little Five Points, Druid Hills and Ansley Park where they stand, with their real width, depth, wings and fronts, in
+  place of boxes and invented lots (`map/homes.json.gz`, 67 KB, desktop only; `tools/atlanta-metro/homes.mjs`). The houses
+  in the downtown map get their wings too, 126 of them drawn as plain blocks before. The side of a corner house towards its
+  second street is dressed like the front, and a gap along a street is a garden behind a hedge, a fence or a low wall.
+- The brick market on Ponce de Leon Avenue is modelled again and has its surroundings (`tools/blender/landmarks/atlanta_ponce.py`):
+  bricks at their real size, the tower with arched windows and a copper roof, the white twin-arch entrance, shop fronts at
+  the street, a roof garden with rides; round it the court with its food hall and the trail's bridge over the avenue
+  (`warehouse-yard`), and the shopping strip of 1939 at North Highland (`marquee-row`). The last two are `lazy`: fetched
+  when the player comes near.
+- Atlanta's freeways and streets carry what stands along them (`world/Corridor.js` and
+  `world/Neighbourhood.js`, numbers in `world/standard.js`): 45 km of
+  noise walls where homes stand near, billboards on one column, advance exit signs over the road, cameras, ramp meters,
+  service and regulatory signs, tyre treads on the shoulders, numbered utility poles with their wires, hydrants and bus
+  stops. Longest stretch of freeway without a piece: 300 m (1 km before).
+- `world/Lots.js`: building lots as turned boxes (`LotIndex`, `lotBox`, `lotRing`, `facedStreets`), out of the Atlanta sample,
+  so that `tools/atlanta-metro/homes.mjs` and the game share them. A building lower than 2 m has no far box.
+- Atlanta's bungalows, Tudors and Queen Annes are built like the real ones: open eaves with rafter tails and braces, five
+  kinds of porch post, grouped windows, five bungalow roofs, round doors, corbelled chimneys, granite walls along the walk,
+  with parts modelled in Blender (`tools/blender/houses/`). Houses stand on their hills instead of in them: steps, walks and
+  planting follow the ground.
+- The ground beside houses with a garden stays lawn in a dense block: `Verge.js` paves built-up blocks and the foot of
+  buildings, and a house the map marks with `garden` (Atlanta's) counts for neither. Other maps' ground is bit for bit the same.
+- `style.fineDist` (BuildingBuilder, off): a third level for district models, `fine`, for parts only seen from close by.
+  `style.modelFor` also gets `groundAt`.
+- Atlanta's first load on the desktop tier takes 23.6 s instead of 32.9 (Apple M2, production build, a fresh Chrome
+  profile, means of three), with the same city: every vertex, instance and collider is bit for bit what it was. The road,
+  terrain, bridge and street furniture passes look things up by number instead of by text, keep what they read twice and
+  make fewer short-lived arrays; the sky's horizon table and the made textures are read back without waiting for the GPU
+  (`render/readLater.js`); the shader programs of both sides of the day go to the driver at once
+  (`engine.linkAhead({ states })`), 16 fewer than before (shadow programs that never drew).
+  With everything new in this list (streets, houses, trees, street details) it is 23.8 s, against 32.2 for the version
+  before measured in turns with it.
+- `spareJob(fn)` (core): work in steps of a few ms that a game can start without, done while the load waits for the GPU
+  and then behind the start card (packing the colliders and raster pages far from the start): `engine.spareMs` a frame,
+  3, and 16 while a `GameShell` card covers the game. The adaptive resolution does not count that time.
 - Atlanta stands on its real hills: ground heights from USGS elevation data under the whole metro map (`terrain.bin.gz`,
   `tools/atlanta-metro/terrain.mjs`), streets, bridges, houses and trees on them. `?noterrain` shows the city flat.
 - Atlanta's freeways have more on them: shoulders with rumble strips, planted medians and beds behind their own barriers,
@@ -51,7 +115,7 @@
   over from the sun, which lit trees in a tower's shade at once, and its shadows and the haze's shafts fade
   (`Atmosphere` `twilightKey: { soft }`, off by default).
 - `?phone` on an Atlanta link loads on a computer what an Android phone loads (`npm run perf -- atlanta-drive-mobile --query=phone`).
-- The larger Atlanta loads in 24 s on the desktop tier (Apple M4; the smaller map before it: 18.5 s), two thirds of what it
+- The larger Atlanta loaded in 24 s on the desktop tier (Apple M4, before the first item above; the smaller map: 18.5 s), two thirds of what it
   first took: repeated height, cutting and nearest-road reads are kept or ruled out early, and what needs no scene is made in workers (`core/WorkerPool.js`,
   `world/load.worker.js`: procedural texels, the verge's bare ground, the road tiles at the start, the split into tiles;
   photo layers and texture blocks in their own). `lateJob` (core): work done while the GPU finishes the warm frames.

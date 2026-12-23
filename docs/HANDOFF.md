@@ -79,18 +79,22 @@ Model files and the car loader, so it shows wherever the pickup is driven, with 
 
 - **Built, seen in game pictures on both tiers at three hours** (`docs/pilot/truck-before-after.jpg`): a pressed tailgate
   with an invented word, tail lamp units, bumpers in the body colour, a hitch, an exhaust tip, rail caps, a grille over
-  mesh. The desktop draws a new fourth level for the car the player drives (`player.glb`, 67,686 triangles; `PLAYER` in
-  `samples/shared/city-car.js`); a phone never downloads it and draws `hero.glb` as before.
+  mesh. The desktop draws a new fourth level for the car the player drives (`player.glb`; the saloon, crossover and coupe
+  have one too since; `PLAYER` in `samples/shared/city-car.js`); a phone never downloads it and draws `hero.glb` as before.
 - **Not done:** the interior, the cab's back wall, wheel arches, the under-body, wheels beyond their segment counts, the
   headlamps' insides, a clear coat on the paint.
 - **Known faults:** the far level's bumper is one dark solid that ignores the paint colour. Builds differ by a few
   triangles between runs. A build needs `gltfpack`: set `GLTFPACK` if `node_modules` lacks it.
 - **Next:** 1. `npm test` and `npm run types:check` on the tip. 2. The far bumper: split its painted and black parts in
-  `tools/blender/cars/pickup_detail.py`. 3. More detail only on the player level (`FINE`): the desktop has 0.08 ms left
-  of the 0.3 ms this part was allowed. 4. After each change: `tools/blender/build_cars.sh all pickup-crew`,
-  `tools/blender/part_cost.py`, `npm run catalog`, then pictures and `--time` with `tools/checks/car-ab.mjs`.
+  `tools/blender/cars/pickup_detail.py`. 3. More detail only on the player level (`FINE` in `lib/kit.py`): the 0.3 ms this
+  part was allowed on the desktop are spent (0.08 were left, the finer wheel measured 0.18). 4. After each change:
+  `tools/blender/build_cars.sh all pickup-crew`, `tools/blender/part_cost.py`, `npm run catalog`, then pictures and `--time` with `tools/checks/car-ab.mjs`.
 - **Numbers (old files against new):** the chase view costs 12.54 to 12.76 ms on the desktop and 2.97 to 2.98 ms on the
   phone tier. The pickup's files went from 472,080 to 469,516 bytes for a phone and to 820,168 bytes for a desktop.
+  Since then the four player levels (118,000 to 175,000 triangles, 0.54 to 0.76 MB each; the finer pickup makes a
+  desktop's 997,720 bytes), chase view, desktop, two rounds (every variant, the old files too, at twice the
+  time above; why was not looked into): pickup 24.06 to 24.24 ms,
+  saloon 24.05 to 24.60, crossover 23.97 to 24.74, coupe 23.81 to 24.48; the draw calls stay at 295.
   Not measured: `npm run perf`, a played drive, the truck in traffic, a phone's whole download.
 - **Tests:** the one full `npm test` gave 99 of 100 suites; the failing one (`layers.mjs`) was fixed after it and passes
   alone, and the rerun was stopped. The vehicle, car-visual, catalogue and docs suites pass.

@@ -64,6 +64,7 @@ import { lineBoxes } from './Cutting.js';
 import { KitPlan, kitUse, kitFrontage, kitFit, kitModules, kitStretch, kitTint } from './BuildingKit.js';
 import { SHOP, khash, kitTenant } from './KitMix.js';
 import { kitChoices, kitCornice, kitCrown, kitOriels, kitPiers, kitGalleries, kitWindowDress, kitBlock, kitSolids, kitForecourt, kitScreen, shopPaint, tallFit } from './KitDress.js';
+import { GLSL_SHOPS, SHOP_KINDS, SHOP_LOBBY, SHOP_NONE, shopCode } from './ShopWindows.js';
 import { designFor, designStyle } from './BuildingDesign.js';
 
 export const MODE = { WALL: 0, WALLONLY: 1, PANE: 2, PLAIN: 3, GRATE: 4, SIGN: 5, CLOCK: 6, CURTAIN: 7, LED: 8 };
@@ -180,6 +181,9 @@ vec3 fRoom(vec2 id, vec2 f, vec3 rt, float seed, float lit, vec3 lcol, float day
 #endif
   return c * (dayK * day) * vec3(1.0, 0.98, 0.95) + c * lcol * nightK;
 }
+#ifdef FACADE_SHOPS
+${GLSL_SHOPS}
+#endif
 `;
 
 const FRAG_MAIN = /* glsl */`
@@ -248,6 +252,15 @@ if (fMode == 0 || fMode == 2) {
     float px = max(fpix.x, fpix.y); // cells (bays x floors) per pixel
     float litP = store > 0.5 ? 0.92 : uLitFrac * (0.5 + 1.0 * fract(vInfo.z * 7.13));
     float lit = 0.0; vec3 lc = vec3(0.0);
+#ifdef FACADE_SHOPS
+    // which shop (ShopWindows.js), and its bay's size: a window unit carries them (patchVertex), a shell's go by the cell
+    float shopC = 0.0; vec2 shopS = vec2(4.0, 4.2); bool shop = store > 0.5;
+    if (store > 0.5) {
+      if (fMode == 2 && vInfo.y > -0.5) { shopC = mod(vInfo.y, 128.0); shopS = vec2(mod(floor(vInfo.y / 128.0), 128.0), floor(vInfo.y / 16384.0)) / 8.0; }
+      else shopC = shopFar(id);
+      shop = mod(shopC, 16.0) < 14.5; // SHOP_NONE
+    }
+#endif
     vec4 d0 = texture(uDat, vec3(uv * 0.25, layer));
     if (d0.a > 0.0 || px > 0.1) { // glass in this pixel, or the band-limited glow below: the room counts
       float fl = fHash(vec2(vInfo.z * 17.0, floor(uv.y)));
@@ -264,8 +277,14 @@ if (fMode == 0 || fMode == 2) {
       lc = mix(lc, fdC * uWinGain * uNight, fdD);
       fRoomDim = fdD;
 #endif
+#ifdef FACADE_SHOPS
+      if (shop && fMode == 2) { lit = 1.0; lc /= 0.55 + 0.8 * fHash(id + 5.3); } // (its code says how lit)
+#endif
     }
     vec3 avg = vec3(0.6, 0.57, 0.52) * (0.04 * fDayR * (1.0 + store) + lc * lit * 0.62);
+#ifdef FACADE_SHOPS
+    if (shop) avg = shopMean(shopC, fDayR, lc * lit);
+#endif
     bool reveal = false;
     // the glass that shows: its share of the pixel here (a0, the mip-mapped glass alpha) and where the reveal's parallax
     // looks (a1). The hard glass / reveal / wall choice below picks the material; the room's light is weighted by this
@@ -287,7 +306,13 @@ if (fMode == 0 || fMode == 2) {
       glassB = true;
       f = fract(uv);
       float glow = 0.0;
+#ifdef FACADE_SHOPS
+      vec3 room;
+      if (shop) room = shopGlass(shopC, vec2(1.0 - f.x, f.y), shopS, vec2(0.0), vec3(-fRt.x, fRt.y, -fRt.z), vec2(-fDx.x, fDx.y), vec2(-fDy.x, fDy.y), fDayR, lc * lit);
+      else room = fRoom(id, f, fRt, vInfo.z, lit, lc, fDayR, store, glow);
+#else
       vec3 room = fRoom(id, f, fRt, vInfo.z, lit, lc, fDayR, store, glow);
+#endif
       room += lc * glow * 1.4;
       // blinds (at the glass plane)
       float hb = fHash(id + 21.7);
@@ -306,6 +331,9 @@ if (fMode == 0 || fMode == 2) {
       fRough = 0.05;
       fSpec = vec3(0.05);
       fEnv = 1.5;
+#ifdef FACADE_SHOPS
+      if (shop) fEnv = 0.75; // eye level mirrors the dark street opposite, not the sky the environment holds
+#endif
       fNxy = (vec2(fHash(id + 0.3), fHash(id + 0.7)) - 0.5) * 0.035;
       fNStr = 1.0;
 #ifdef FACADE_DETAIL
@@ -338,6 +366,9 @@ if (fMode == 0 || fMode == 2) {
 #endif
       glowM *= uWinGain * uNight;
       vec3 avgM = vec3(0.6, 0.57, 0.52) * (0.04 * fDayR * (1.0 + store) + glowM * 0.62);
+#ifdef FACADE_SHOPS
+      if (shop) avgM = vec3(0.36, 0.31, 0.26) * (0.345 * fDayR + glowM * 0.45); // the atlas's mean
+#endif
       fEmis = mix(fEmis, mix(avg, avgM, smoothstep(0.35, 1.0, px)) * cov, farW);
       fCol = mix(fCol, mix(fCol0, vec3(0.025), cov), farW);
       fRough = mix(fRough, mix(fRough0, 0.05, cov), farW);
@@ -628,10 +659,10 @@ if (aRl.z > 0.0) transformed.xz -= aRl.xy * 0.01 * smoothstep(0.75 * aRl.z, aRl.
 if (aRl.w > 0.5 && uKitMid > 0.0 && distance((modelMatrix * vec4(position, 1.0)).xz + aRl.xy * 0.01, uKitEye.xz) < uKitMid) transformed = vec3(0.0);
 #endif`;
 // a window unit the building kit replaces (flags 4: its reveals, sill and lintel, the pane stays; 8: all of it, a
-// frontage bay): gone within uKitUnit of uKitEye, the distance foreshortened by the wall's angle to the eye (d / cos,
+// frontage bay; x 16: a shop bay's code + 1, ShopWindows.js): gone within uKitUnit of uKitEye, the distance foreshortened by the wall's angle to the eye (d / cos,
 // as d^2 < uKitUnit * |kq . n|), where the kit draws its unit (BuildingKit.js: KIT_FAR_FROM)
 const KIT_HIDE = `
-if (wFl >= 4 && uKitUnit > 0.0 && (aPart > 0.5 || wFl >= 8)) {
+if ((wFl & 12) != 0 && uKitUnit > 0.0 && (aPart > 0.5 || (wFl & 8) != 0)) {
   vec2 kq = (modelMatrix * vec4(iP.xyz, 1.0)).xz - uKitEye.xz;
   if (dot(kq, kq) < uKitUnit * abs(dot(kq, normalize((mat3(modelMatrix) * wO).xz)))) wOn = false;
 }`;
@@ -660,6 +691,8 @@ float wZ = position.z * (aPart < 1.5 ? iP.w : 1.0);
 vec3 transformed = wOn ? iP.xyz + wD * (position.x * iD.z + aOff.x) + vec3(0.0, position.y * iD.w + aOff.y, 0.0) + wO * wZ : iP.xyz;
 vFuv = iF.xy + position.xy * iF.zw;
 vInfo = aPart < 0.5 ? vec4(iInfo.x, -1.0, iInfo.z, ${enc(PBR.PLAIN, MODE.PANE)}.0) : vec4(-1.0, -1.0, iInfo.z, iInfo.w);
+// a shop's pane: its code, + 128 x the bay's width and 16384 x the floor's height in eighths of a metre
+if (aPart < 0.5 && wFl > 15) vInfo.y = float((wFl >> 4) - 1) + 128.0 * clamp(floor(iD.z / iF.z * 8.0 + 0.5), 1.0, 127.0) + 16384.0 * clamp(floor(iD.w / iF.w * 8.0 + 0.5), 1.0, 63.0);
 vTint = iTint;
 #ifdef FACADE_MASSING
 vSk = vec2(0.0);
@@ -718,6 +751,8 @@ const DEPTH_DISCARD = /* glsl */`
  * relief mesh (folds by distance, hides what the building kit draws in its place; style.kit 'upper' needs it).
  * o.micro (createMicroDetail's, render/MicroDetail.js): the walls' grain (the siding's wood) within a few metres, the
  * FACADE_MICRO define; its uniforms join the shared set, so the building kit drawn with them takes it too.
+ * o.shops (the building kit's, loadBuildingKit): shops behind the ground floors' shop glass (ShopWindows.js), the
+ * FACADE_SHOPS define and one texture.
  * Returns { facade, windows, depth, winDepth, relief?, reliefDepth? } sharing one uniform set (facade.userData.uniforms).
  */
 export function createFacadeMaterials(tex, pbr, o = {}) {
@@ -732,11 +767,11 @@ export function createFacadeMaterials(tex, pbr, o = {}) {
     uFd: { value: new THREE.Vector4(0, 0, 0, 0) }, uFd2: { value: new THREE.Vector4(0, 0, 0, 0) },
     uEye: { value: new THREE.Vector3() },
     uKitEye: { value: new THREE.Vector3(1e9, 0, 0) }, uKitMid: { value: 0 }, uKitUnit: { value: 0 }, // the building kit's (BuildingKit.js; 0: none)
-    ...(o.micro && o.micro.uniforms),
+    ...(o.micro && o.micro.uniforms), ...(o.shops && { uShops: { value: o.shops } }),
   };
   const make = (inst, rel = false) => {
     const m = new THREE.MeshPhysicalMaterial({ roughness: 1, metalness: 0, ior: 1.5, specularIntensity: 1, envMapIntensity: 1 });
-    if (o.massing || rel || o.micro) m.defines = { ...(o.massing ? { FACADE_MASSING: '' } : {}), ...(rel ? { FACADE_RELIEF: '' } : {}), ...(o.micro ? { FACADE_MICRO: '' } : {}) };
+    if (o.massing || rel || o.micro || o.shops) m.defines = { ...(o.shops ? { FACADE_SHOPS: '' } : {}), ...(o.massing ? { FACADE_MASSING: '' } : {}), ...(rel ? { FACADE_RELIEF: '' } : {}), ...(o.micro ? { FACADE_MICRO: '' } : {}) };
     // the relief folds by the distance to the view camera (the shadow passes keep it: the eye of the last view)
     if (rel) m.onBeforeRender = function (renderer, scene, cam, geometry, object, group) {
       // Relief can first appear after a tile stream or a district jump. Call
@@ -1062,26 +1097,33 @@ export class BuildingHeights {
   }
   /** The raster's pages packed (one holds a few buildings' heights): each cell a 1, 2, 4, 8 or 16-bit number into its page's list of heights. */
   _pack(R) {
-    const { pages, pw, sw, minX, minZ, res, w, h } = R, bits = new Uint8Array(pages.length), at = new Uint32Array(pages.length), list = new Uint32Array(pages.length), V = [], seen = new Map();
-    let bytes = 0;
+    const { pages, pw, sw, minX, minZ, res, w, h } = R, bits = new Uint8Array(pages.length), at = new Uint32Array(pages.length), list = new Uint32Array(pages.length), V = [], seen = new Uint16Array(65536); // seen: a height's place in its page's list, + 1
+    let bytes = 0, D = new Uint8Array(1 << 16), run = new Uint16Array(2048); // run: a page's stretches of one height, [its place in the list, the cell past its end]
     pages.forEach((a, j) => {
       if (!a) return;
-      seen.clear(); list[j] = V.length; at[j] = bytes;
-      for (let c = 0, last = NaN; c < a.length; c++) if (a[c] !== last) { last = a[c]; if (!seen.has(last)) { seen.set(last, seen.size); V.push(last); } }
-      const b = bits[j] = seen.size <= 2 ? 1 : seen.size <= 4 ? 2 : seen.size <= 16 ? 4 : seen.size <= 256 ? 8 : 16;
-      bytes += Math.ceil(a.length * b / 8);
-    });
-    const D = new Uint8Array(bytes);
-    pages.forEach((a, j) => {
-      if (!a) return;
-      const b = bits[j], o = at[j]; seen.clear();
-      for (let q = list[j]; q < V.length && seen.size < 2 ** b && !seen.has(V[q]); q++) seen.set(V[q], q - list[j]);
-      for (let c = 0, last = NaN, v = 0; c < a.length; c++) {
-        if (a[c] !== last) { last = a[c]; v = seen.get(last); }
-        if (b === 16) { D[o + 2 * c] = v & 255; D[o + 2 * c + 1] = v >> 8; } else D[o + (c * b >> 3)] |= v << (c * b & 7);
+      const v0 = list[j] = V.length, n = a.length, two = a.byteOffset & 3 ? null : new Int32Array(a.buffer, a.byteOffset, n >> 1), o = at[j] = bytes; // (two: the cells by twos)
+      if (run.length < 2 * n) run = new Uint16Array(2 * n);
+      let m = 0;
+      for (let c = 0; c < n; m += 2) {
+        const v = a[c++], pair = (v & 65535) | v << 16;
+        if (c & 1 && c < n && a[c] === v) c++;
+        if (two && !(c & 1)) while (c + 1 < n && two[c >> 1] === pair) c += 2;
+        while (c < n && a[c] === v) c++;
+        if (!seen[v + 32768]) { V.push(v); seen[v + 32768] = V.length - v0; }
+        run[m] = seen[v + 32768] - 1; run[m + 1] = c;
+      }
+      const size = V.length - v0, b = bits[j] = size <= 2 ? 1 : size <= 4 ? 2 : size <= 16 ? 4 : size <= 256 ? 8 : 16;
+      for (let q = v0; q < V.length; q++) seen[V[q] + 32768] = 0;
+      bytes += Math.ceil(n * b / 8);
+      if (bytes > D.length) { const old = D; D = new Uint8Array(2 * bytes); D.set(old); }
+      for (let q = 0, c = 0; q < m; q += 2) { // (nought is there already: the page's first height, mostly none)
+        const v = run[q], e = run[q + 1];
+        if (v) for (; c < e; c++) if (b === 16) { D[o + 2 * c] = v & 255; D[o + 2 * c + 1] = v >> 8; } else D[o + (c * b >> 3)] |= v << (c * b & 7);
+        c = e;
       }
       releaseArray(a);
     });
+    D = D.slice(0, bytes);
     const heights = Int16Array.from(V);
     this.R = { minX, minZ, res, w, h, pw, sw: Int32Array.from(sw), bits, at, list, D, V: heights, bytes: D.byteLength + heights.byteLength + 9 * pages.length };
   }
@@ -1412,8 +1454,11 @@ export class BuildingBuilder {
    *   baseGrid [nx,nz]=[2,2], detailGrid [nx,nz]=[4,4], lodDist=700, maxWindows (instances) = 70000,
    *   style: overrides of DEFAULT_BUILDING_STYLE (era / Victorian district rules, historic-name hints),
    *   style.modelFor(b): optionally return a district model to write into the normal building batches.
-   *   Its argument is { building, footprint, offset, base, near }. Either GeoBuf can be null while streaming.
-   *   The base is always visible in a loaded tile. The near level adds detail. Emit heights above grade.
+   *   Its argument is { building, footprint, offset, base, near, fine, groundAt }. Any GeoBuf can be null while streaming.
+   *   The base is always visible in a loaded tile. The near level adds detail. Emit heights above footprint.base, the
+   *   lowest ground along the outline; groundAt(x, z) (null on flat ground) is the ground elsewhere on the lot.
+   *   style.fineDist (m, off): models also get `fine`, for parts too small to see from further away than that: one mesh a
+   *   quarter of a detail cell, shown within fineDist of its middle, without shadows of its own.
    *   nearDetail (true): false = skip the near-LOD outputs (real openings, window units, fire escapes, balconies) - the
    *   base and far-LOD geometry is identical either way; grid: false = no global base / detail buffers (tile builders);
    *   windowShadows (true): false = the window units cast no shadow (the shell's covers theirs at a phone's shadow size)
@@ -1492,6 +1537,32 @@ export class BuildingBuilder {
     const k = clamp(Math.floor(((z - r.minZ) / (r.maxZ - r.minZ)) * this.dnz), 0, this.dnz - 1);
     return this.cells[k * this.dnx + i];
   }
+  /** The buffer for a model's smallest parts (style.fineDist) by the quarter of its detail cell the model stands in. */
+  fineFor(cell, [x, z]) {
+    const key = (x > cell.cx ? 1 : 0) + (z > cell.cz ? 2 : 0), r = this.region;
+    const list = cell.fine ||= [];
+    return (list[key] ||= { buf: takeGeoBuf(1024), x: cell.cx + ((x > cell.cx ? 1 : -1) * (r.maxX - r.minX)) / this.dnx / 4, z: cell.cz + ((z > cell.cz ? 1 : -1) * (r.maxZ - r.minZ)) / this.dnz / 4 }).buf;
+  }
+  /**
+   * The cell's fine buffers as levels of their own inside its near group: each shows within style.fineDist of the middle of
+   * its quarter, casts no shadow (the shell and the near level do) and is freed with the near group. Returns their meshes.
+   */
+  fineLevels(c, mats, near) {
+    const out = [];
+    for (const q of c.fine || []) {
+      const m = q && q.buf.build(mats, 'buildings-near-walls');
+      if (m) {
+        const lod = new THREE.LOD();
+        lod.name = 'buildings-fine'; lod.position.set(q.x - c.cx, 0, q.z - c.cz);
+        m.castShadow = false; m.position.set(-q.x, -40, -q.z); m.updateMatrix();
+        lod.addLevel(m, 0); lod.addLevel(new THREE.Object3D(), this.style.fineDist, 0.05);
+        lod.updateMatrix(); near.add(lod); out.push(m);
+      }
+      if (q) releaseGeoBuf(q.buf);
+    }
+    c.fine = null;
+    return out;
+  }
   isStreet(x, z) { return this.streetAt ? !!this.streetAt(x, z) : true; }
 
   /**
@@ -1552,10 +1623,12 @@ export class BuildingBuilder {
       const shell = this.baseFor(c[0], c[1]);
       const cell = this.inRegion(c[0], c[1]) ? this.cellFor(c[0], c[1]) : null;
       const near = this.nearDetail ? cell?.near : null;
-      const start = shell.n, detail = near?.n;
-      model({ building: b, footprint: F, offset: this.offset, base: shell instanceof NullBuf ? null : shell, near });
+      const fine = near && this.style.fineDist && !(near instanceof NullBuf) ? this.fineFor(cell, c) : null;
+      const start = shell.n, detail = near?.n, small = fine?.n;
+      model({ building: b, footprint: F, offset: this.offset, base: shell instanceof NullBuf ? null : shell, near, fine, groundAt: this.groundAt });
       shell.lift(start, base);
       if (near) near.lift(detail, base);
+      if (fine) fine.lift(small, base);
       if (cell) cell.keep = true; // the low tile must register its additive detail cell
       this.lastDetailed = !!cell;
       this.colliders.push([outer, holes, mh, h, base]);
@@ -1884,7 +1957,8 @@ export class BuildingBuilder {
     const K = ctx.kit, nbI = Math.round(nb);
     let up = -1; // the bay whose first-floor window a stoop's tall door takes
     // lo: how far over the street an opening starts (a kit bay piece checks its own ground)
-    const add = (s0, s1, y0, y1, lay, depth, flags, lo = 0.25) => {
+    // shop: a frontage bay's shop (ShopWindows.js shopCode; -1: none)
+    const add = (s0, s1, y0, y1, lay, depth, flags, lo = 0.25, shop = -1) => {
       if (s1 - s0 < 0.3 || y1 - y0 < 0.3) return false;
       const g = Math.max(gl(s0), gl(s1), gl((s0 + s1) / 2));
       if (g + lo > y0) { // below the (sloping) street / sidewalk: solid wall, or a shop front whose sill climbs with the street
@@ -1898,7 +1972,7 @@ export class BuildingBuilder {
       const fuA = u0 + (f.uDir0 * (L - s0) + f.uDir1 * s0) / bw, fuB = u0 + (f.uDir0 * (L - s1) + f.uDir1 * s1) / bw;
       const sx = f.uDir1 ? s0 : s1, fu = Math.min(fuA, fuB);
       const dx = f.uDir1 ? f.dx : -f.dx, dz = f.uDir1 ? f.dz : -f.dz;
-      wins.add(f.ax + f.dx * sx, y0, f.az + f.dz * sx, depth, dx, dz, s1 - s0, y1 - y0, fu, y0 / fh, (s1 - s0) / bw, (y1 - y0) / fh, lay, flags, seed, trimW, st.trimTint);
+      wins.add(f.ax + f.dx * sx, y0, f.az + f.dz * sx, depth, dx, dz, s1 - s0, y1 - y0, fu, y0 / fh, (s1 - s0) / bw, (y1 - y0) / fh, lay, flags + 16 * (shop + 1), seed, trimW, st.trimTint);
       return true;
     };
     for (let row = minRow; row <= maxRow; row++) {
@@ -2057,15 +2131,18 @@ export class BuildingBuilder {
         boxes = boxes ? boxes.concat(more) : more;
       }
       let anc = P(sc, 0), sd = -(0.01 + 0.98 * khash(seed, 200 + i)); // nothing behind it: fades out
+      // the shop behind its glass (one a tenant, every other bay mirrored, unless the sign over them says otherwise: BuildingKit.nameShop)
+      const at = Math.floor(Math.abs(f.ax * 3 + f.az * 11)), shop = shopCode(khash(seed, 700 + (T ? T.first : i >> 1) + at), (Math.floor(khash(seed, 800 + i + at) * 4) * 2 + (i & 1)) / 8, T ? SHOP_KINDS.indexOf(T.trade) : K.use === 'office' || K.use === 'res' ? SHOP_LOBBY : SHOP_NONE);
       const op = meta.opening || (unit && [0, 0, meta.W, meta.H]); // a window unit's origin is its opening's corner
       if (op) {
         const [x0, y0] = kitStretch(meta, op[0], op[1], W, H), [x1, y1] = kitStretch(meta, op[2], op[3], W, H);
-        if (!add(s - x1, s - x0, g + y0, g + y1, FACADE.STOREFRONT, 0.32, pieces[name].pane ? 4 : 8, -Infinity)) continue; // 4: the engine's glass stays
-        anc = P(f.uDir1 ? s - x1 : s - x0, 0); sd = -sd; // the engine's unit takes over past KIT_FAR
+        if (!add(s - x1, s - x0, g + y0, g + y1, FACADE.STOREFRONT, 0.32, pieces[name].pane ? 4 : 8, -Infinity, unit ? -1 : shop)) continue; // 4: the engine's glass stays
+        anc = P(f.uDir1 ? s - x1 : s - x0, 0); sd = shop - sd; // the engine's unit takes over past KIT_FAR
         if (door) { K.door.s = s - W / 2; K.door.w = W; K.door.anchor = anc; }
       }
       if (boxes) K.plan.boxes.push(...boxes);
       const paint = T ? shopPaint(T.paint, /steel|aluminium/.test(T.shop)) : /bay|shutter/.test(name) ? kitTint(tb(pick(PAL.awning, khash(seed, 400 + i)), 0.8)) : K.tB; // a shop front its own paint
+      if (op && !unit && K.use === 'shop') K.plan.shops.push(K.plan.n, K.cell.wins.n - 1);
       this.kput(K, name, f, s, g, 0, W - meta.W, H - meta.H, 1, 1, sd, anc, paint, 1, kz);
       const col = T && SHOP[K.shop].column; // a cast-iron column on the pier between two bays
       if (col) {
@@ -3048,8 +3125,9 @@ export class BuildingBuilder {
       lod.position.set(c.cx, 40, c.cz);
       const near = new THREE.Group(); near.name = 'buildings-near';
       const mn = (rn ? RelBuf.merge(c.near, c.rel) : c.near).build(mats, 'buildings-near-walls'); if (mn) near.add(mn);
-      const mw = c.wins.build(mats, unit, this.winShadows); if (mw) near.add(mw);
+      const mw = c.wins.build(mats, unit, this.winShadows); if (mw) { near.add(mw); if (c.kit) c.kit.wins = mw.geometry.attributes.iInfo; }
       for (const m of near.children) { m.position.set(-c.cx, -40, -c.cz); m.updateMatrix(); }
+      this.fineLevels(c, mats, near);
       const far = c.far.build(mats, 'buildings-far') || new THREE.Object3D();
       far.position.set(-c.cx, -40, -c.cz); far.updateMatrix();
       lod.addLevel(near, 0);
@@ -3160,8 +3238,9 @@ export class TileBuildingBuilder extends BuildingBuilder {
         const near = new THREE.Group(); near.name = 'buildings-near';
         const mn = (rn ? RelBuf.merge(c.near, c.rel) : c.near).build(mats, 'buildings-near-walls'); if (mn) { near.add(mn); bytes(mn); out.tris += c.near.tris + (rn ? c.rel.tris : 0); }
         yield;
-        const mw = c.wins.build(mats, unit, this.winShadows); if (mw) { near.add(mw); bytes(mw); out.tris += c.wins.n * UNIT_WINDOW_TRIS; out.windows = (out.windows || 0) + c.wins.n; }
+        const mw = c.wins.build(mats, unit, this.winShadows); if (mw) { near.add(mw); if (c.kit) c.kit.wins = mw.geometry.attributes.iInfo; bytes(mw); out.tris += c.wins.n * UNIT_WINDOW_TRIS; out.windows = (out.windows || 0) + c.wins.n; }
         for (const m of near.children) { m.position.set(-c.cx, -40, -c.cz); m.updateMatrix(); }
+        if (c.fine) { yield; for (const m of this.fineLevels(c, mats, near)) { bytes(m); out.tris += m.geometry.index.count / 3; } }
         e.near = near;
         yield;
       }

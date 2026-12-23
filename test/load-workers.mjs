@@ -2,15 +2,15 @@
 // at most so many, a failure rejecting what is open, `ready`), the jobs of world/load.worker.js on real threads
 // (test/helpers/node-worker.mjs) against the page's own path: the painted texels, a merged mesh split into tiles
 // (MeshChunker.splitAhead), a whole small map (the bare ground, the road tiles drawn here and cut there, the splits);
-// and a map whose workers fail half way, or never start, is the same map. Also core/LoadJobs.js lateJob, core/nextTask.js
+// and a map whose workers fail half way, or never start, is the same map. Also core/LoadJobs.js lateJob and spareJob, core/nextTask.js
 // and core/arrays.js buffersOf.
 // Run: node --import ./test/helpers/dom-shim.mjs test/load-workers.mjs
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as THREE from 'three';
 import { workerPool } from '../src/core/WorkerPool.js';
-import { lateJob, nextTask, clearGarbage } from '../src/core/index.js';
-import { runLateJobs } from '../src/core/LoadJobs.js';
+import { lateJob, spareJob, nextTask, clearGarbage } from '../src/core/index.js';
+import { runLateJobs, runSpareJobs } from '../src/core/LoadJobs.js';
 import { buffersOf } from '../src/core/arrays.js';
 import { PAINT, paint } from '../src/render/painters.js';
 import { packLayer } from '../src/render/pbrPack.js';
@@ -81,6 +81,10 @@ const done = (what) => { n++; console.log(`PASS  ${what}`); };
   const ran = [];
   lateJob(() => ran.push(1)); lateJob(() => { throw new Error('one of them'); }); lateJob(() => ran.push(2));
   assert.deepEqual(ran, []); runLateJobs(); assert.deepEqual(ran, [1, 2]); runLateJobs(); assert.deepEqual(ran, [1, 2]);
+  // in steps: again while fn returns true, no step once busy() is false; spare jobs after the late ones, and only while busy
+  ran.length = 0; let left = 3, turns = 2; lateJob(() => { ran.push('late'); return --left > 0; }); spareJob(() => { ran.push('spare'); return ran.length < 6; });
+  runLateJobs(() => turns-- > 0); assert.deepEqual(ran, ['late', 'late']); runLateJobs(); assert.deepEqual(ran, ['late', 'late', 'late']);
+  turns = 1; runLateJobs(() => turns-- > 0); assert.equal(ran.length, 4); runSpareJobs(0); assert.equal(ran.length, 5); runSpareJobs(1000); assert.equal(ran.length, 6); runSpareJobs(1000); assert.equal(ran.length, 6);
   const order = []; await Promise.all([1, 2, 3].map((i) => nextTask().then(() => order.push(i)))); assert.deepEqual(order, [1, 2, 3]);
   const node = globalThis.setImmediate; globalThis.setImmediate = undefined; // (as in a browser, a message to itself)
   const { nextTask: web } = await import('../src/core/nextTask.js?web');
@@ -90,7 +94,7 @@ const done = (what) => { n++; console.log(`PASS  ${what}`); };
   globalThis.setImmediate = node; globalThis.MessageChannel = Channel;
   const a = new Float32Array(4), b = new Uint8Array(a.buffer, 4, 4), c = new Uint16Array(3);
   assert.deepEqual(buffersOf({ a, in: { b, c, n: null }, list: [new Uint8Array(1)], s: 'x' }), [a.buffer, c.buffer]);
-  done('lateJob once and past a failure, nextTask in order (Node and browser), buffersOf each buffer once');
+  done('lateJob once, in steps and past a failure, spareJob a few ms at a time, nextTask in order (Node and browser), buffersOf each buffer once');
 }
 
 // ------------------------------------------------------------------ one photo layer: rows up or down, the tint

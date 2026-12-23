@@ -20,8 +20,8 @@ check('15 to 30 national chains besides the van liveries', nat.counts.own >= 15 
 const r = await checkNames('atlanta', targets);
 check('atlanta: names.json passes the name check', r.problems.length === 0, r.problems.slice(0, 5).join('; '));
 check('atlanta: every kind of logo is used, about a third pure wordmarks', KINDS.every((k) => r.counts.kinds[k] >= 4), JSON.stringify(r.counts.kinds));
-check('atlanta: 60 to 80 brands of its own besides the van liveries, every place matched to map records',
-  r.counts.own >= 60 && r.counts.own <= 80 && r.counts.records >= r.counts.places, `${r.counts.own} own brands, ${r.counts.places} places, ${r.counts.records} records`);
+check('atlanta: 60 to 80 brands besides the van liveries and the modelled streets\' shops (names.json `street`), every place matched to map records',
+  r.counts.own - r.counts.street >= 60 && r.counts.own - r.counts.street <= 80 && r.counts.records >= r.counts.places, `${r.counts.own} own brands, ${r.counts.street} of them the streets', ${r.counts.places} places, ${r.counts.records} records`);
 
 // every other city with a names.json beside its manifest: its own local brands, the national ones merged in
 const others = Object.entries(manifests()).filter(([id, f]) => id !== 'atlanta' && fs.existsSync(path.join(path.dirname(f), 'names.json')));

@@ -52,6 +52,7 @@
 import * as THREE from 'three';
 import { releaseArray } from '../core/arrays.js';
 import { workerPool } from '../core/WorkerPool.js';
+import { readLater } from './readLater.js';
 
 /** Options (configure before the textures are marked) and what compressTextures has done so far. */
 export const TextureCompress = {
@@ -522,30 +523,8 @@ function encoderMaterial(k, family, kind) {
   return m;
 }
 
-/**
- * The bound RGBA32UI target's pixels, once the GPU is done with them. (three's readRenderTargetPixelsAsync asks the
- * driver first whether it can read the format, and that question waits for all the uploads before it.)
- */
-async function readBlocks(gl, w, h) {
-  const out = new Uint32Array(w * h * 4), buf = gl.createBuffer();
-  gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buf);
-  gl.bufferData(gl.PIXEL_PACK_BUFFER, out.byteLength, gl.STREAM_READ);
-  gl.readPixels(0, 0, w, h, gl.RGBA_INTEGER, gl.UNSIGNED_INT, 0);
-  gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
-  const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
-  gl.flush();
-  for (;;) {
-    await new Promise((r) => setTimeout(r, 4));
-    const s = gl.clientWaitSync(sync, gl.SYNC_FLUSH_COMMANDS_BIT, 0);
-    if (s === gl.WAIT_FAILED) throw new Error('no readback');
-    if (s !== gl.TIMEOUT_EXPIRED) break;
-  }
-  gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buf);
-  gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, out);
-  gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
-  gl.deleteBuffer(buf); gl.deleteSync(sync);
-  return out;
-}
+/** The bound RGBA32UI target's pixels, once the GPU is done with them. */
+const readBlocks = (gl, w, h) => readLater(gl, w, h, gl.RGBA_INTEGER, gl.UNSIGNED_INT, new Uint32Array(w * h * 4));
 
 /**
  * Draw every level of one 2D source into an RGBA32UI target (the levels stacked from row 0) and start its readback.

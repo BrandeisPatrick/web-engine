@@ -242,7 +242,7 @@ export async function checkNames(city = 'atlanta', targets = denyTargets(denyLis
     if (b.scope !== (alone ? 'national' : 'local')) bad(`brand ${b.id}: scope is ${alone ? 'national in samples/shared/brands/' : "local in a city's file (the national brands are in samples/shared/brands/)"}`);
     if (!SIGNS[b.sign]) bad(`brand ${b.id}: sign ${b.sign} is not one of ${Object.keys(SIGNS).join(', ')}`);
     if (b.sign === 'pylon' && !ROADSIDE.has(b.kind)) bad(`brand ${b.id}: a ${b.kind} signs its shop front (band, box, letters, blade or disc), not a pylon`);
-    for (const f of ['neon', 'ad']) if (f in b && b[f] !== true) bad(`brand ${b.id}: ${f} is true or left out`);
+    for (const f of ['neon', 'ad', 'street']) if (f in b && b[f] !== true) bad(`brand ${b.id}: ${f} is true or left out`);
     if (!(b.colors?.length >= 2 && b.colors.length <= 3 && b.colors.every(hex))) bad(`brand ${b.id}: colors must be two or three #rrggbb`);
     if (b.home && !placeIds.has(b.home)) bad(`brand ${b.id}: no place ${b.home}`);
   }
@@ -301,7 +301,7 @@ export async function checkNames(city = 'atlanta', targets = denyTargets(denyLis
   for (const s of seen) for (const c of clashes(s, targets)) bad(`"${s}" ${how[c.how]} a denied name ("${c.run}" ~ "${c.form}", entry: ${c.entry})`);
   const kinds = {};
   for (const b of own) if (b.logo) kinds[b.logo.kind] = (kinds[b.logo.kind] || 0) + 1;
-  return { problems: P, counts: { places: places.length, brands: brands.length, own: own.length, local: own.filter((b) => !shared.has(b.id)).length, national,
+  return { problems: P, counts: { places: places.length, brands: brands.length, own: own.length, street: own.filter((b) => b.street).length, local: own.filter((b) => !shared.has(b.id)).length, national,
     records: [...recs.values()].reduce((s, r) => s + r.length, 0), names: seen.size, kinds, looks: looks.length, shops: shops.length, neon, ad, front, projecting, localShops: localShops.length } };
 }
 

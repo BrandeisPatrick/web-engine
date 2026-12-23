@@ -11,6 +11,7 @@ build_underside()     floor panels and wheel-arch liners
 `skin` is a kit.Skin of the closed, uncut shell: every part is placed by dropping view points onto it.
 Outlines that wrap a corner are written as guide points: ('f', x, z) on the nose or ('r', x, z) on the tail
 (by plan x), ('s', y, z) on the body side (by y); guide_uv() turns them into view coordinates.
+`if kit.FINE`: what only the level of the car the player drives has (fine_detail.py builds it).
 """
 import math
 
@@ -18,8 +19,9 @@ from mathutils import Vector
 
 from lib import cut, kit
 from lib.cut import View
-from lib.kit import M
+from lib.kit import M, fine
 from lib.loft import lerp
+import fine_detail as fd
 import saloon_shape as S
 
 NAME = S.NAME
@@ -266,7 +268,10 @@ def build_front(skin):
     unit = [bucket(skin, LAMP_F, hl, 0.065, 'hl_tub', wall='Trim Black')]
     brow = guide_uv(LAMP_F, [('f', 0.480, 0.648), ('f', 0.451, 0.710), ('f', 0.60, 0.720), ('f', 0.74, 0.729),
                              ('f', 0.845, 0.736), ('s', 1.80, 0.740), ('s', 1.73, 0.739)])
-    unit.append(bar(skin, LAMP_F, brow, 0.012, 0.011, 0.012, 'hl_drl', 'Headlight'))
+    if kit.FINE:
+        unit += fd.light_guide(skin, LAMP_F, brow, 0.012, 0.011, 'Headlight', 'hl_drl')
+    else:
+        unit.append(bar(skin, LAMP_F, brow, 0.012, 0.011, 0.012, 'hl_drl', 'Headlight'))
     sig = guide_uv(LAMP_F, [('f', 0.76, 0.690), ('f', 0.845, 0.708), ('s', 1.79, 0.725)])
     unit.append(bar(skin, LAMP_F, sig, 0.030, 0.009, 0.010, 'hl_sig', 'Signallight'))
     for i, g in enumerate((('f', 0.528, 0.678), ('f', 0.660, 0.694))):
@@ -275,8 +280,8 @@ def build_front(skin):
         fwd = (LAMP_F.w + Vector((0, 1, 0))).normalized()
         r = 0.024
         unit.append(lathe(f'hl_bezel{i}', [(r + 0.001, 0.0), (r + 0.007, 0.004), (r + 0.007, 0.040), (r, 0.044),
-                                           (r, 0.030)], 16, p, fwd, 'Chrome'))
-        unit.append(lathe(f'hl_lens{i}', [(r, 0.030), (r * 0.86, 0.040), (r * 0.5, 0.047), (0.0005, 0.049)], 16,
+                                           (r, 0.030)], fine(40, 16), p, fwd, 'Chrome'))
+        unit.append(lathe(f'hl_lens{i}', [(r, 0.030), (r * 0.86, 0.040), (r * 0.5, 0.047), (0.0005, 0.049)], fine(40, 16),
                           p, fwd, 'Headlight Lens'))
     parts.append(both_sides(unit, NAME + '_headlamps'))
     # ---- upper grille: frame is a chrome band on the skin (cut_panels); here the tub and the slats
@@ -308,12 +313,33 @@ def build_rear(skin):
     loop = guide_uv(LAMP_R, [('s', -2.11, 0.880), ('s', -2.22, 0.852), ('r', 0.80, 0.838), ('r', 0.60, 0.830),
                              ('r', 0.405, 0.829), ('r', 0.390, 0.912), ('r', 0.60, 0.926), ('r', 0.80, 0.936),
                              ('s', -2.21, 0.942), ('s', -2.08, 0.926)])
+    if kit.FINE:
+        unit += _tail_cells(skin, loop)
+        parts.append(both_sides(unit, NAME + '_taillamps'))
+        return parts + _rear_trim(skin)
     unit.append(bar(skin, LAMP_R, loop, 0.010, 0.014, 0.012, 'tl_bar', 'Brakelight'))
     sig = guide_uv(LAMP_R, [('r', 0.64, 0.878), ('r', 0.80, 0.886), ('s', -2.22, 0.895), ('s', -2.13, 0.902)])
     unit.append(bar(skin, LAMP_R, sig, 0.016, 0.012, 0.010, 'tl_sig', 'Signallight'))
     rev = guide_uv(LAMP_R, [('r', 0.45, 0.871), ('r', 0.585, 0.875)])
     unit.append(bar(skin, LAMP_R, rev, 0.016, 0.014, 0.010, 'tl_rev', 'Chrome'))
     parts.append(both_sides(unit, NAME + '_taillamps'))
+    return parts + _rear_trim(skin)
+
+
+def _tail_cells(skin, loop):
+    """Inside the light signature: two rows of brake cells over a row of amber ones, the reversing lamp inboard."""
+    row = lambda *g: guide_uv(LAMP_R, g)  # noqa: E731
+    return fd.tail_unit(skin, LAMP_R, loop, [
+        (row(('r', 0.628, 0.857), ('r', 0.72, 0.861), ('r', 0.80, 0.865), ('s', -2.225, 0.874), ('s', -2.150, 0.888)), 9, 0.020, 'Brakelight'),
+        (row(('r', 0.628, 0.881), ('r', 0.72, 0.886), ('r', 0.80, 0.891), ('s', -2.225, 0.899), ('s', -2.130, 0.908)), 9, 0.018, 'Signallight'),
+        (row(('r', 0.628, 0.903), ('r', 0.72, 0.908), ('r', 0.80, 0.914), ('s', -2.225, 0.921)), 8, 0.015, 'Brakelight'),
+        (row(('r', 0.425, 0.860), ('r', 0.595, 0.864)), 4, 0.032, 'Reverselight'),
+        (row(('r', 0.420, 0.896), ('r', 0.595, 0.901)), 4, 0.024, 'Brakelight')],
+        dividers=[row(('r', 0.611, 0.842), ('r', 0.611, 0.914))])
+
+
+def _rear_trim(skin):
+    parts = []
     # ---- plate recess
     pr = mirror_half(plate_recess_half())
     parts.append(bucket(skin, REAR, pr, 0.022, NAME + '_plate_recess', wall='Paint 1', taper=0.94))
@@ -321,11 +347,20 @@ def build_rear(skin):
     # ---- bright strip over the plate, reflectors low on the corners
     trim = [bar(skin, REAR, [(-0.325 + 0.065 * k, 0.946) for k in range(11)], -0.004, 0.016, 0.008, 'garnish', 'Chrome')]
     refl = guide_uv(LAMP_R, [('r', 0.58 + 0.04 * k, 0.505 + 0.001 * k) for k in range(7)])
-    trim.append(both_sides([bar(skin, LAMP_R, refl, -0.004, 0.022, 0.010, 'reflector', 'Reflector')], 'reflectors'))
+    trim.append(both_sides(fd.reflector(skin, LAMP_R, refl, -0.004, 0.022) if kit.FINE else
+                           [bar(skin, LAMP_R, refl, -0.004, 0.022, 0.010, 'reflector', 'Reflector')], 'reflectors'))
+    if kit.FINE:                                          # lamps and the lid's switch over the plate, parking sensors, stop lamp
+        roof = [skin.drop(REAR, x, 0.922)[0] + Vector((0, 0.006, 0)) for x in (-0.155, 0.155, 0.0)]
+        trim += fd.plate_lamps(roof[:2]) + [rounded_box('lid_switch', (0.105, 0.022, 0.011), roof[2], 'Rubber', 0.004, segments=2)]
+        trim += fd.sensors(skin, REAR, 0.571)
+        trim += fd.stop_lamp(skin, TOP, [(-0.155, -1.258), (0.0, -1.262), (0.155, -1.258)])
     # ---- exhaust tips through the diffuser panel, fins between them
     for sx in (1, -1):
         p = skin.drop(REAR, sx * 0.50, 0.368)[0]
         r = 0.046
+        if kit.FINE:
+            trim += fd.tail_pipe(f'exhaust{sx}', p + Vector((0, -0.028, 0)), r, length=0.11)
+            continue
         trim.append(lathe(f'exhaust{sx}', [(r - 0.006, -0.10), (r - 0.006, 0.0), (r - 0.003, 0.006), (r, 0.0), (r + 0.002, -0.05),
                                          (r + 0.002, -0.10)], 16, p + Vector((0, -0.022, 0)), (0, -1, 0), 'Chrome'))
         back = [p + Vector((0, 0.078, 0)) + Vector((math.cos(2 * math.pi * k / 10), 0, math.sin(2 * math.pi * k / 10))) * (r - 0.006) for k in range(10)]
@@ -382,17 +417,16 @@ def plate(skin, view, zc, name, lift=0.006, w=0.52, h=0.11, cols=7):
 def _mirror_housing(centre, name):
     """A door mirror: an egg flattened at the back where the glass sits; lower third black."""
     a, b, c = 0.108, 0.060, 0.066
-    nu, nv = 10, 12
-    verts, faces, mats = [], [], []
-    for i in range(nu + 1):
-        ph = math.pi * i / nu
+    nu, nv = fine((30, 40), (10, 12))
+
+    def at(u, v):                                          # u: 0..1 from its foot to its tip, v: 0..1 round it
+        ph, th = math.pi * u, 2 * math.pi * v
         x, r = -a * math.cos(ph), math.sin(ph)
-        for j in range(nv):
-            th = 2 * math.pi * j / nv
-            y, z = b * r * math.cos(th), c * r * math.sin(th)
-            y = y * 1.25 if y > 0 else max(y, -0.5 * b)
-            z -= 0.012 * (x / a) ** 2                      # the ends droop a little
-            verts.append(Vector(centre) + Vector((x, y - 0.25 * abs(x) * 0.3, z)))
+        y, z = b * r * math.cos(th), c * r * math.sin(th)
+        y = y * 1.25 if y > 0 else max(y, -0.5 * b)
+        z -= 0.012 * (x / a) ** 2                          # the ends droop a little
+        return Vector(centre) + Vector((x, y - 0.25 * abs(x) * 0.3, z))
+    verts, faces = [at(i / nu, j / nv) for i in range(nu + 1) for j in range(nv)], []
     for i in range(nu):
         for j in range(nv):
             j1 = (j + 1) % nv
@@ -404,6 +438,8 @@ def _mirror_housing(centre, name):
             p.material_index = 1
     kit.recalc(ob, merge=1e-4)
     # the glass: an ellipse on the flat back
+    if kit.FINE:
+        return [ob, *fd.ellipse_glass(name, centre, 0.086, 0.047, -0.5 * b), fd.repeater(name, at, 0.60, 0.90, -0.062, -0.030, centre)]
     gl, n = [], 14
     for k in range(n):
         th = 2 * math.pi * k / n
@@ -431,7 +467,7 @@ def build_exterior(skin, dlo_front, handles, belt_z):
     bars = []
     for i, yc in enumerate(handles):
         zc = S.Z_CREASE(yc) - 0.012
-        path, n = [], 6
+        path, n = [], fine(20, 6)
         for k in range(n + 1):
             t = k / n
             yy = yc - 0.098 + 0.196 * t
@@ -441,7 +477,7 @@ def build_exterior(skin, dlo_front, handles, belt_z):
             path.append((p + out * lift, Vector((0, 0, 1)), out))
         h = 0.0125
         ring = [(-h, -0.004), (-h * 0.7, 0.005), (h * 0.7, 0.005), (h, -0.004), (h * 0.6, -0.010), (-h * 0.6, -0.010)]
-        b = kit.sweep(f'handle{i}', path, ring, M['Paint 1'])
+        b = kit.sweep(f'handle{i}', path, fine(fd.grip(h), ring), M['Paint 1'])
         kit.recalc(b)
         bars.append(b)
     parts.append(both_sides(bars, NAME + '_handles'))
@@ -449,11 +485,16 @@ def build_exterior(skin, dlo_front, handles, belt_z):
     wip = []
     for i, (x0, x1, px) in enumerate(((-0.60, 0.04, 0.10), (0.06, 0.66, 0.70))):
         blade = []
-        for k in range(7):
-            x = lerp(x0, x1, k / 6)
+        n = fine(24, 6)
+        for k in range(n + 1):
+            x = lerp(x0, x1, k / n)
             yb = S.valley_y(min(abs(x), 0.66), True) - 0.075
             p, nrm = skin.drop(TOP, x, yb)
             blade.append((p + nrm * 0.012, Vector((0, 1, 0)), nrm))
+        if kit.FINE:
+            pivot, nrm = skin.drop(TOP, px, S.valley_y(min(abs(px), 0.66), True) + 0.015)
+            wip += fd.wiper(f'wiper{i}', blade, pivot, nrm, Vector((0, 1, 0)))
+            continue
         b = kit.sweep(f'wiper_blade{i}', blade, [(-0.006, -0.010), (0.006, -0.010), (0.004, 0.004), (-0.004, 0.004)], M['Trim Black'])
         kit.recalc(b)
         yp = S.valley_y(min(abs(px), 0.66), True) + 0.015
@@ -464,6 +505,10 @@ def build_exterior(skin, dlo_front, handles, belt_z):
         kit.recalc(arm)
         wip += [b, arm]
     # ---- aerial fin on the roof
+    if kit.FINE:
+        parts.append(kit.join(wip, NAME + '_wipers'))
+        parts.append(kit.join(fd.aerial(skin, TOP, -1.10, 'aerial', 'Paint 1'), NAME + '_aerial'))
+        return parts
     fin = []
     for k, (dy, hgt, wid) in enumerate(((0.085, 0.004, 0.012), (0.03, 0.030, 0.030), (-0.03, 0.052, 0.034), (-0.075, 0.046, 0.022), (-0.09, 0.004, 0.010))):
         p, nrm = skin.drop(TOP, 0.0, -1.10 + dy)
@@ -507,7 +552,7 @@ def build_underside():
             for k in range(n):
                 faces.append((2 * k, 2 * k + 1, 2 * k + 3, 2 * k + 2))
             faces.append(tuple(2 * k for k in range(n + 1)))
-            parts.append(kit.mesh('liner', verts, faces, m, smooth=True))
+            parts.append(kit.face_to(kit.mesh('liner', verts, faces, m, smooth=True), (x1, ya, S.TYRE_R)))
     ob = kit.join(parts, NAME + '_underbody')
     return [ob]
 
@@ -546,8 +591,8 @@ def _seat(name, x, y, width=0.50, rear=False):
     if not rear:
         for sx in (-1, 1):
             p.append(rounded_box(name + f'_bolster{sx}', (0.07, 0.16, 0.50), (x + sx * (width / 2 - 0.025), back_y + 0.03, back_z - 0.03),
-                                 lm, 0.03, tilt=0.30))
-            p.append(rounded_box(name + f'_thigh{sx}', (0.07, 0.44, 0.10), (x + sx * (width / 2 - 0.025), y - 0.24, 0.48), lm, 0.03))
+                                 lm, 0.03, tilt=0.30, segments=fine(2, 1)))
+            p.append(rounded_box(name + f'_thigh{sx}', (0.07, 0.44, 0.10), (x + sx * (width / 2 - 0.025), y - 0.24, 0.48), lm, 0.03, segments=fine(2, 1)))
     p.append(rounded_box(name + '_head', (0.22, 0.09, 0.17), (x, back_y - 0.125, 1.16), lm, 0.04, tilt=0.12, segments=2))
     p.append(kit.box(name + '_post', (x - 0.06, back_y - 0.125, 1.02), (x + 0.06, back_y - 0.105, 1.10), M['Chrome']))
     return p
@@ -635,7 +680,7 @@ def build_cabin(glass_cuts):
     centre = Vector((-0.36, 0.305, 0.905))
     axis = Vector((0, -math.cos(math.radians(24)), math.sin(math.radians(24))))
     ring = [(0.185 + 0.016 * math.cos(2 * math.pi * k / 8), 0.016 * math.sin(2 * math.pi * k / 8)) for k in range(9)]
-    parts.append(lathe('wheel_rim', ring, 20, centre, axis, im))
+    parts.append(lathe('wheel_rim', ring, fine(44, 20), centre, axis, im))
     e1 = Vector((1, 0, 0))
     e2 = axis.cross(e1).normalized()
     for ang in (0, 180, 270):
@@ -647,9 +692,9 @@ def build_cabin(glass_cuts):
     parts.append(lathe('wheel_boss', [(0.0005, 0.012), (0.045, 0.010), (0.062, -0.006), (0.062, -0.03), (0.03, -0.05), (0.03, -0.22)],
                        12, centre, axis, im))
     # ---- seats, rear bench, parcel shelf
-    for x in (-0.37, 0.37):
-        parts += _seat('seat', x, 0.25)
-        parts += _seat('rear', x, -0.72, width=0.60, rear=True)
+    for sx in (-1, 1):                                  # (the rear bench stays inboard of the wheel-arch liners)
+        parts += _seat('seat', sx * 0.37, 0.25)
+        parts += _seat('rear', sx * 0.345, -0.72, width=0.55, rear=True)
     parts.append(rounded_box('rear_mid', (0.26, 0.48, 0.12), (0.0, -0.96, 0.45), 'Leather', 0.04))
     parts.append(rounded_box('rear_mid_back', (0.26, 0.10, 0.56), (0.0, -1.265, 0.78), 'Leather', 0.04, tilt=0.30))
     parts.append(kit.box('shelf', (-0.72, -1.98, 0.975), (0.72, -1.36, 1.0), M[im]))

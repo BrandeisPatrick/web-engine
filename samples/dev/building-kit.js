@@ -36,7 +36,7 @@ for (const side of [1, -1]) {
 TextureSets.configure({ base: `${import.meta.env.BASE_URL}nyc/textures/`, manifestIds: true }); // the cities' wall photos
 const kit = q.has('nokit') ? null : await loadBuildingKit(`${import.meta.env.BASE_URL}buildings/`);
 const [tex, pbr] = [makeFacadeTextures(renderer), await loadPbrTextures(renderer, { size: 512 })];
-const mats = createFacadeMaterials(tex, pbr, { massing: true });
+const mats = createFacadeMaterials(tex, pbr, { massing: true, shops: kit && kit.shops });
 const old = num('old', 0.6);
 const B = new BuildingBuilder({ minX: -20, maxX: 900, minZ: -60, maxZ: 60 }, {
   streetAt: (x, z) => Math.abs(z) < HALF, roadAt: (x, z) => Math.abs(z) < KERB, detailGrid: [6, 1], kit,

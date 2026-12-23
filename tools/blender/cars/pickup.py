@@ -7,7 +7,7 @@ Writes pickup.blend, pickup_<view>.png previews (EEVEE), pickup.glb and stats.js
 the car contract (tools/blender/README.md). The shape's numbers are in pickup_shape.py (read its header), the
 parts on and in the skins in pickup_detail.py. The close-up views are this truck's own (close_views()).
 --player builds the level for the car the player drives (the same truck with its small parts and finer rounds,
-pickup_detail.FINE; export_game.py --player writes it as player.glb); without it, the hero level.
+lib/kit.py FINE; export_game.py --player writes it as player.glb); without it, the hero level.
 
   1. build_cab_shell(): nose, bonnet and cab as one half shell lofted from pickup_shape.section(y), closed by
      nose_ring() and back_ring(), creased, mirrored, subdivided once, applied.
@@ -23,7 +23,6 @@ pickup_detail.FINE; export_game.py --player writes it as player.glb); without it
 Blender frame: x to the truck's right, y forward, z up; the origin on the ground at mid-wheelbase. The glTF
 export turns this into +Y up with the truck facing -Z.
 """
-import math
 import os
 import sys
 import traceback
@@ -101,31 +100,14 @@ def _truck_wheel(r, w, k=1.12):
                 caliper=dict(a['caliper'], r0=a['caliper']['r0'] * k, r1=a['caliper']['r1'] * k),
                 twin_hub=11.0, twin_rim=9.5, spoke_w=[0.032, 0.034, 0.036, 0.044, 0.049, 0.052],
                 hub=[(0.0005, 0.096), (0.031, 0.094), (0.039, 0.091), (0.041, 0.077), (0.072, 0.071), (0.079, 0.067), (0.076, 0.035)],
-                segments=detail.fine(64, 32), rim_segments=detail.fine(48, 28), spokes=6, bolts=6, bolt_r=0.057, bolt_size=0.011)
+                segments=32, rim_segments=28, spokes=6, bolts=6, bolt_r=0.057, bolt_size=0.011)
 
 
 def shoulder_blocks(root):
     """The outboard row of rubber lugs wraps over the shoulder onto the sidewall. The tread surface between
     them and the inboard side of the tyre still use the shared wheel texture. All points inside the rolling radius."""
-    side = 1 if root.location.x > 0 else -1
-    verts, faces = [], []
-    for k in range(48):
-        start = len(verts)
-        for x, r, skew in ((0.097, 0.420, 0), (0.120, 0.416, 0.13), (0.134, 0.396, 0.20), (0.136, 0.374 + 0.009 * (k % 2), 0.17)):
-            for dr, da in ((-0.012, -0.38), (0, -0.31), (0, 0.31), (-0.012, 0.38)):
-                a = (k + skew + da) * math.tau / 48
-                verts.append((side * x, (r + dr) * math.cos(a), (r + dr) * math.sin(a)))
-        for i in range(3):
-            for j in range(3):
-                a = start + 4 * i + j
-                faces.append((a, a + 1, a + 5, a + 4))
-        faces.extend([(start + 3, start + 2, start + 1, start), (start + 12, start + 13, start + 14, start + 15)])
-    blocks = kit.mesh(root.name + '_Blocks', verts, faces, M['Tyre'], smooth=False)
-    # The top of each lug faces radially out. Keep these separate from the textured tyre's UVs.
-    if blocks.data.polygons[1].normal.y < 0:
-        blocks.data.flip_normals()
-    blocks.parent = root
-
+    rows = [(0.097, 0.420, 0, 0), (0.120, 0.416, 0.13, 0), (0.134, 0.396, 0.20, 0), (0.136, 0.374, 0.17, 0.009)]
+    wheel.lugs(root.name + '_Blocks', 1 if root.location.x > 0 else -1, rows, 48).parent = root
 
 
 # ---------------------------------------------------------------- lofting
@@ -632,10 +614,12 @@ def build(keep_going=False):
         _rect(*_inset(REAR_WINDOW, 0.025), 0.04))
     parts.append(kit.join(detail.WORDS, NAME + '_word'))
     truck_wheel = _truck_wheel(TYRE_R, TYRE_W)
+    if kit.FINE:
+        truck_wheel = wheel.fine_spec(truck_wheel, lugs=0)       # (its lugs: shoulder_blocks)
     wheels = [wheel.build_wheel(k, c, spec=truck_wheel, caliper_at=a) for k, c, a in (
         ('WheelFrontL', (-TRACK / 2, Y_FA, TYRE_R), 165), ('WheelFrontR', (TRACK / 2, Y_FA, TYRE_R), 165),
         ('WheelRearL', (-TRACK / 2, Y_RA, TYRE_R), 15), ('WheelRearR', (TRACK / 2, Y_RA, TYRE_R), 15))]
-    if detail.FINE:
+    if kit.FINE:
         for w in wheels:
             shoulder_blocks(w)
     for p in parts + wheels:
@@ -697,7 +681,7 @@ def main():
         i += 1
     out = os.path.abspath(out)
     os.makedirs(out, exist_ok=True)
-    detail.FINE = '--player' in argv
+    kit.FINE = '--player' in argv
     root, dims = build(keep_going='--keep-going' in argv)
     print('dims', {k: round(v, 3) for k, v in dims.items()})
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(out, NAME + '.blend'))
@@ -708,7 +692,7 @@ def main():
         glb = export.export_glb(os.path.join(out, NAME + '.glb'))
         st = export.stats(glb, os.path.join(out, 'stats.json'))
         print('triangles', st['triangles']['total'], 'glb bytes', st['glb_bytes'])
-        export.check_contract(glb, tri_max=200000 if detail.FINE else export.TRI_MAX)
+        export.check_contract(glb, tri_max=kit.fine(export.PLAYER_MAX, export.TRI_MAX))
         print('contract OK')
     if beauty:
         studio.BEAUTY_CAMERA, studio.BEAUTY_LIGHTS = BEAUTY_CAMERA, BEAUTY_LIGHTS

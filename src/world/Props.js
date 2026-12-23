@@ -44,16 +44,16 @@ import * as THREE from 'three';
 import { RBIT, samplePolyline } from './RoadNetwork.js';
 import { pointInPoly, ringBounds, signedArea, mulberry32, hashStr, clamp } from './geom.js';
 import { buildTreeMeshes } from './Vegetation.js';
-import { BRIDGE, PARK_CLEAR } from './standard.js';
+import { BRIDGE, NEIGHBOURHOOD, PARK_CLEAR } from './standard.js';
 import { SegmentHash } from '../physics/spatial.js';
-import { releaseArray } from '../core/arrays.js';
 import { NearestLights } from '../render/NearestLights.js';
-import { makeVehicleGeometry, VEHICLE_SPECS, pickVehicleColor, createVehicleMaterial, PartBuilder } from './Vehicles.js';
+import { makeVehicleGeometry, VEHICLE_SPECS, pickVehicleColor, createVehicleMaterial } from './Vehicles.js';
 import {
   FURNITURE_META, makeFurnitureGeometry, makeShelterGlassGeometry, makePanelGeometry, makeDecalGeometry,
   createFurnitureMaterial, createPanelMaterial, createShelterGlassMaterial, buildSignAtlas,
 } from './Furniture.js';
 import { dressStreets, crossingZones, pieceColliders, pieceBoxes, streetLook } from './StreetKit.js';
+import { arterialPoles, hang, homeKerbs, arterialKerbs, utilityMarks, joinSpans, looseEnds, trunkGrid, wireSpans } from './Neighbourhood.js';
 import { LevelClock } from '../render/LODGroup.js';
 import { CulledBatchedMesh } from '../render/CulledBatch.js';
 
@@ -149,13 +149,14 @@ const CULL = {
   sigHead: 480, pedHead: 260, signPost: 380, hydrant: 220, bollard: 200, trashCan: 230, bench: 230, bikeRack: 170,
   newsBox: 190, mailbox: 220, meter: 160, shelter: 480, utilityPole: 1000, utilityPoleTx: 1000, planter: 260,
   aframe: 150, cafeSet: 180, pot: 200, busStopPole: 380, lotLight: 600, newsstand: 400, sidewalkShed: 500, transitShelter: 480,
-  treeGrate: 120, wheeledBin: 200, rubbishBags: 180, barricade: 220, bikeDock: 220,
+  treeGrate: 120, wheeledBin: 200, curbMailbox: 170, wireSpan: 420, rubbishBags: 180, barricade: 220, bikeDock: 220,
 };
 // The kit's levels (StreetKit.js): PX is 1.5 px at the city camera (62 degrees over 1440 px). A level gives way to the
 // next well past where the two differ by less than that (near and mid within 6 cm: 53 m; mid and far within 20 cm:
 // 177 m; the desktop tier has the triangles), and a piece is not drawn where it would be thinner (kitCull).
 const PX = (1.5 * 62 * Math.PI) / 180 / 1440;
 const LOD = { near: 0.06 / PX, mid: 0.2 / PX };
+const NEAR = { utilityPole: 0.7, utilityPoleTx: 0.7 }; // a share of LOD.near: the hardware that differs sits 10 m up, thin against the sky, and a street has a line of them
 // The kit's far signal and pedestrian heads are solid out to their visors' and hood's mouths (0.37 and 0.6 m in front),
 // over the lenses Props lights (at the near and mid levels' 0.15 and 0.53 m): from just inside the mid -> far switch
 // (culling lags the camera by up to 4 m) the lens discs move 0.25 m forward, onto the far housing's face, and win its
@@ -246,7 +247,6 @@ export class Props {
     this.panels = [];         // sign faces: {x,y,z,yaw,w,h,a,b,glow,pitch}
     this.decals = [];         // road decals: {x,y,z,yaw,w,h,a,nrm}
     this.shelterMats = [];
-    this.wireChunks = new Map();
   }
 
   build() {
@@ -272,9 +272,12 @@ export class Props {
     this.buildFeatureLamps();
     this.buildStreetFurniture();
     this.buildFrontage();
+    // every tree's trunk (treeGrid: only those with a collider), for the poles and kerb pieces and then the freeways' walls (Corridor.js)
+    if (this.look.wires || this.look.kerbs) this.trunks = trunkGrid((this.trees && this.trees.placements) || []);
     this.buildUtilityPoles();
     this.buildPlazaFurniture();
     if (this.kit) this.counts.streetKit = dressStreets(this);
+    if (this.look.kerbs) { homeKerbs(this); arterialKerbs(this); utilityMarks(this); }
     this.finishFurniture();
     this.buildPointLights();
     return this.group;
@@ -286,7 +289,7 @@ export class Props {
    * read them (night New York's street kit); MapWorld calls this at its first update (Atlanta: about 25 MB).
    */
   dropPlacement() {
-    this.grid = this.treeGrid = this.poleGrid = this.kerbHash = this.elHash = this.keep = this.F = this._sigPolePts = null;
+    this.grid = this.trunks = this.treeGrid = this.poleGrid = this.kerbHash = this.elHash = this.keep = this.F = this._sigPolePts = null;
     this.panels = this.decals = this.plant = this.bedded = this.lots = null;
   }
 
@@ -1183,41 +1186,38 @@ export class Props {
   // -------------------------------------------------------------- utility poles + wires (residential streets)
   buildUtilityPoles() {
     const rnd = mulberry32((this.seed * 104729) ^ 0x2b1d);
-    const att = FURNITURE_META.utilityPole.wires;
-    let poles = 0, spans = 0;
+    const ends = looseEnds();
+    let poles = 0;
     for (const R of this.net.list) {
       const st = R.st, name = R.name || '';
       if (R.filler || R.bridge || st.minor || !st.sidewalk) continue;
       if (!/^(residential|unclassified|living_street)$/.test(st.base) || !this.streets.utilityPoles(name, R) || this.look.utilityPoles === false) continue;
       if (hashStr(name || String(R.pts[0])) > 0.7) continue; // most downtown wiring is underground
       const side = hashStr(name + '#') < 0.5 ? -1 : 1;
-      let prev = null;
-      for (let s = 6 + rnd() * 6; s < R.pp.L - 4; s += 34 + rnd() * 6) {
-        const [di, ri] = distToInt(R.ints, s);
-        if (di < ri + 2.5) { prev = null; continue; }
-        const [x, z, dx, dz] = samplePolyline(R.pts, R.pp, s);
-        const px = x - dz * side * (st.hw + 0.42), pz = z + dx * side * (st.hw + 0.42);
-        if (!this.spot(px, pz, 0.35, 1.5) || this.underDeck(px, pz, 1, 11)) { prev = null; continue; }
+      let prev = null, last = null; // last: the last pole of a line that ended (its onward end is loose: joinSpans)
+      for (let s0 = 6 + rnd() * 6; s0 < R.pp.L - 4; s0 += 34 + rnd() * 6) {
+        let x, z, dx, dz, px, pz, ok = false;
+        for (const d of this.look.wires ? NEIGHBOURHOOD.pole.shift : [0]) { // (where something stands: a little on or back)
+          const s = s0 + d, [di, ri] = distToInt(R.ints, s);
+          if (di < ri + 2.5 || (d && (s < 3 || s > R.pp.L - 3))) continue;
+          [x, z, dx, dz] = samplePolyline(R.pts, R.pp, s);
+          px = x - dz * side * (st.hw + 0.42); pz = z + dx * side * (st.hw + 0.42);
+          if (this.spot(px, pz, 0.35, d ? 0.75 : 1.5) && !(this.trunks && this.trunks.near(px, pz, 1.6)) && !this.underDeck(px, pz, 1, 11)) { ok = true; break; }
+        }
+        if (!ok) { prev = null; continue; }
         const y = this.baseY(px, pz), yaw = yawX(-dz, dx);
         this.F.add(rnd() < 0.12 ? 'utilityPoleTx' : 'utilityPole', px, y, pz, yaw);
         this.grid.add(px, pz); this.collide(px, y, pz, 0.17, 0.17, 11); poles++;
-        const pts = att.map(([lx, ly, lz]) => { const [ox, oz] = rotXZ(yaw, lx, lz); return [px + ox, y + ly, pz + oz]; });
-        if (prev && Math.hypot(px - prev.x, pz - prev.z) < 55) { this.addSpan(prev.pts, pts); spans++; }
-        prev = { x: px, z: pz, pts };
+        const p = { x: px, y, z: pz, dx, dz };
+        if (prev && Math.hypot(px - prev.x, pz - prev.z) < 55) hang(this, prev, p);
+        else { if (last) ends.add(name, last, last.dx, last.dz); ends.add(name, p, -dx, -dz); }
+        prev = last = p;
       }
+      if (last) ends.add(name, last, last.dx, last.dz);
     }
-    this.counts.utilityPoles = poles; this.counts.wireSpans = spans;
-  }
-  addSpan(a, b) {
-    const mx = (a[0][0] + b[0][0]) / 2, mz = (a[0][2] + b[0][2]) / 2, key = `${Math.floor(mx / 300)},${Math.floor(mz / 300)}`;
-    let B = this.wireChunks.get(key); if (!B) { B = new PartBuilder(); this.wireChunks.set(key, B); }
-    const wire = { c: [0.015, 0.015, 0.016], rough: 0.6, metal: 0.3 };
-    for (let w = 0; w < a.length; w++) {
-      const p = a[w], q = b[w], span = Math.hypot(q[0] - p[0], q[2] - p[2]), sag = 0.2 + span * 0.014 + (w === 3 ? 0.25 : 0);
-      const pts = [];
-      for (let i = 0; i <= 8; i++) { const t = i / 8; pts.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t - sag * 4 * t * (1 - t), p[2] + (q[2] - p[2]) * t]); }
-      B.tube(pts, w === 3 ? 0.022 : 0.012, 3, wire);
-    }
+    this.counts.utilityPoles = poles;
+    if (this.look.wires) arterialPoles(this, ends);
+    joinSpans(this, ends);
   }
 
   // -------------------------------------------------------------- plazas: OSM lamps, bollards at pedestrian streets
@@ -1254,31 +1254,21 @@ export class Props {
 
   // -------------------------------------------------------------- meshes
   finishFurniture() {
-    // ---- one BatchedMesh for every furniture type (+ wire chunks); with the kit each type it has at three levels, its
+    // ---- one BatchedMesh for every furniture type (and the wires' spans); with the kit each type it has at three levels, its
     // glass and chain-link in a second, blended one (the same instances)
     this.furnMat = createFurnitureMaterial();
     this.headMat = this.furnMat; // lamp heads glow through the furniture material's night emission
     const K = this.kit ? this.kit.pieces : null;
     const entries = [];
     for (const [type, list] of this.F.types) {
+      if (type === 'wireSpan') { entries.push({ type, geo: wireSpans(), clear: [], paint: null, list, cull: CULL.wireSpan * this.reach }); continue; }
       const P = K && K[type];
       entries.push({ type, geo: P ? P.geo : [makeFurnitureGeometry(type)], clear: P ? P.clear : [], paint: P ? P.paint : null, list, cull: P ? kitCull(type, P.meta, this.reach) : (CULL[type] || 300) * this.reach });
     }
-    // Each wire geometry belongs to this batch alone. Its Float32
-    // attributes no longer need the builder's double-precision arrays.
-    const wires = new Set();
-    for (const [key, B] of this.wireChunks) {
-      const geo = B.build('furniture');
-      B.release();
-      wires.add(geo);
-      const c = geo.boundingSphere.center;
-      entries.push({ type: 'wire:' + key, geo: [geo], clear: [], list: [{ x: c.x, y: c.y, z: c.z, yaw: 0, o: { identity: true } }], cull: 700 + geo.boundingSphere.radius });
-    }
-    this.wireChunks.clear();
     // the kit's geometries are indexed: the procedural ones beside them get an index too (BatchedMesh: all or none)
     const indexed = (g) => {
       if (!K || !g || g.index) return g;
-      const h = wires.has(g) ? g : g.clone();
+      const h = g.clone();
       const count = g.attributes.position.count;
       const seq = count > 65535 ? new Uint32Array(count) : new Uint16Array(count);
       for (let i = 0; i < count; i++) seq[i] = i;
@@ -1321,17 +1311,14 @@ export class Props {
       entries.forEach((e, ei) => {
         // per entry its geometry ids at [near, mid, far] (a missing level: the next one in, then out), and its glass's
         const g = [0, 1, 2].map((i) => gid(e.geo[i] || e.geo[1] || e.geo[0]));
-        lv.push({ g, c: [0, 1, 2].map((i) => (see ? see.gid(e.clear[i]) : -1)) });
-        counts[e.type.startsWith('wire:') ? 'wires' : e.type] = (counts[e.type.startsWith('wire:') ? 'wires' : e.type] || 0) + e.list.length;
+        lv.push({ g, c: [0, 1, 2].map((i) => (see ? see.gid(e.clear[i]) : -1)), n: (LOD.near * (NEAR[e.type] || 1)) ** 2 });
+        counts[e.type] = (counts[e.type] || 0) + e.list.length;
         tris += (e.geo[1] || e.geo[0]).userData.tris * e.list.length;
         for (const it of e.list) {
           const id = bm.addInstance(g[1]);
           const o = it.o || {};
-          if (o.identity) _m.identity();
-          else {
-            _q.setFromEuler(_e.set(o.pitch || 0, it.yaw, 0, 'YXZ'));
-            _m.compose(_p.set(it.x, it.y, it.z), _q, _s.set(o.sx || 1, o.sy || 1, o.sz || 1));
-          }
+          _q.setFromEuler(_e.set(o.pitch || 0, it.yaw, 0, 'YXZ'));
+          _m.compose(_p.set(it.x, it.y, it.z), _q, _s.set(o.sx || 1, o.sy || 1, o.sz || 1));
           bm.setMatrixAt(id, _m);
           if (o.color || e.paint) bm.setColorAt(id, o.color || e.paint);
           if (see && e.clear.some(Boolean)) { const c = see.bm.addInstance(lv[ei].c[1] >= 0 ? lv[ei].c[1] : lv[ei].c.find((v) => v >= 0)); see.bm.setMatrixAt(c, _m); cid[k] = c; }
@@ -1341,12 +1328,6 @@ export class Props {
       // vis: the level drawn (0 near, 1 mid, 2 far; -1 hidden; -2 not yet set)
       this.furniture = { mesh: bm, ids, cx, cy, cz, r2, vis: new Int8Array(maxI).fill(-2), n: maxI, ty, lv, glass: see && see.bm, cid };
       this.counts.furnitureInstances = maxI; this.counts.furnitureTris = tris;
-    }
-    // addGeometry copied the spans. Keep the shared kit and furniture
-    // geometries intact for other maps and the next detail level.
-    for (const g of wires) {
-      for (const a of Object.values(g.attributes)) releaseArray(a.array);
-      if (g.index) releaseArray(g.index.array);
     }
     this.counts.furniture = counts;
 
@@ -1412,12 +1393,13 @@ export class Props {
   updateCulling(dt, cam) {
     if (!this._cull.due(dt, cam)) return;
     if (this.panelMesh && this.panelMesh.instanceMatrix.count > 1024) nearbyPanels(this.panelMesh, cam);
+    if (this.decalMesh && this.counts.utilityMarks) nearbyPanels(this.decalMesh, cam);
     const F = this.furniture;
     if (F) {
-      const { mesh, ids, cx, cy, cz, r2, vis, n, ty, lv, glass, cid } = F, n1 = LOD.near ** 2, n2 = LOD.mid ** 2;
+      const { mesh, ids, cx, cy, cz, r2, vis, n, ty, lv, glass, cid } = F, n2 = LOD.mid ** 2;
       for (let i = 0; i < n; i++) {
         const dx = cx[i] - cam.x, dy = cy[i] - cam.y, dz = cz[i] - cam.z, d2 = dx * dx + dz * dz + dy * dy;
-        const v = d2 < r2[i] ? (d2 < n1 ? 0 : d2 < n2 ? 1 : 2) : -1, o = vis[i];
+        const v = d2 < r2[i] ? (d2 < lv[ty[i]].n ? 0 : d2 < n2 ? 1 : 2) : -1, o = vis[i];
         if (v === o) continue;
         vis[i] = v;
         const L = lv[ty[i]];

@@ -72,11 +72,31 @@ export function throughLanes(R, s, ramps = false) {
 }
 
 function arc(P) { const s = [0]; for (let i = 1; i < P.length; i++) s.push(s[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1])); return s; }
-function at(P, S, s) {
-  let i = 0; while (i < P.length - 2 && S[i + 1] < s) i++;
-  const L = S[i + 1] - S[i] || 1e-9, t = clamp((s - S[i]) / L, 0, 1);
+/** [x, z, dx, dz] at arc length s of polyline P (S - c0: its points' arc lengths, ascending). */
+function at(P, S, s, c0 = 0) {
+  let i = 0;
+  for (let hi = P.length - 2; i < hi;) { const m = (i + hi) >> 1; if (S[m + 1] - c0 < s) i = m + 1; else hi = m; }
+  const a = S[i] - c0, L = S[i + 1] - c0 - a || 1e-9, t = clamp((s - a) / L, 0, 1);
   const dx = (P[i + 1][0] - P[i][0]) / L, dz = (P[i + 1][1] - P[i][1]) / L;
   return [P[i][0] + (P[i + 1][0] - P[i][0]) * t, P[i][1] + (P[i + 1][1] - P[i][1]) * t, dx, dz];
+}
+
+// the length of a chain's own line up to each of its points, of the chain asked last (project is asked many times in a row)
+let ALONG = new Float64Array(256), of = null, last = 0; // (last: the segment its last point was nearest to)
+function lengths(chain) {
+  if (of === chain) return ALONG;
+  const P = chain.P; of = chain; last = 0;
+  if (ALONG.length < P.length) ALONG = new Float64Array(2 * P.length);
+  for (let i = 1; i < P.length; i++) ALONG[i] = ALONG[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]);
+  return ALONG;
+}
+
+let T = 0;
+/** How far (x, z) is from segment i of a chain's line P (C: its points' places on the chain); T: the nearest point's place on the segment. */
+function span(P, C, i, x, z) {
+  const a = P[i], b = P[i + 1], L = C[i + 1] - C[i], dx = (b[0] - a[0]) / L, dz = (b[1] - a[1]) / L;
+  T = clamp((x - a[0]) * dx + (z - a[1]) * dz, 0, L);
+  return Math.hypot(x - (a[0] + dx * T), z - (a[1] + dz * T));
 }
 
 /**
@@ -106,7 +126,7 @@ class Chain {
     this.c0 = this.C[0]; this.c1 = this.C[this.C.length - 1];
   }
   /** [x, z, dx, dz] at chain position c. */
-  at(c) { return at(this.P, this.C.map((v) => v - this.c0), c - this.c0); }
+  at(c) { return at(this.P, this.C, c - this.c0, this.c0); }
   /** Piece and its s at chain position c (bias: which piece at a shared end). */
   piece(c, bias = 1) {
     for (const g of this.segs) { const s = c - g.off, L = g.R.S[g.R.S.length - 1]; if (bias > 0 ? s >= -1e-6 && s < L - 1e-6 : s > 1e-6 && s <= L + 1e-6) return { R: g.R, s: clamp(s, 0, L) }; }
@@ -114,14 +134,20 @@ class Chain {
   }
   /** Nearest point: { c, u } (u: signed lateral offset, + right). */
   project(x, z) {
-    let best = { c: 0, u: Infinity };
-    for (let i = 0; i + 1 < this.P.length; i++) {
-      const a = this.P[i], L = this.C[i + 1] - this.C[i], dx = (this.P[i + 1][0] - a[0]) / L, dz = (this.P[i + 1][1] - a[1]) / L;
-      const t = clamp((x - a[0]) * dx + (z - a[1]) * dz, 0, L), px = a[0] + dx * t, pz = a[1] + dz * t;
-      const d = Math.hypot(x - px, z - pz);
-      if (d < Math.abs(best.u)) best = { c: this.C[i] + t, u: ((x - px) * -dz + (z - pz) * dx) >= 0 ? d : -d };
+    const { P, C } = this, A = lengths(this), n = P.length - 1;
+    let best = -1, t = 0, least = Infinity;
+    const most = n > 0 ? span(P, C, last < n ? last : 0, x, z) : 0; // (no nearer than this it is: where the last point asked lay is a good guess)
+    for (let i = 0, past = -Infinity; i < n; i++) {
+      if (A[i + 1] < past) continue; // (from the last point measured the line cannot have come nearer than that yet)
+      const d = span(P, C, i, x, z);
+      if (d < least) { best = i; t = T; least = d; }
+      const l = A[i + 1] - A[i];
+      past = A[i] + Math.min(T, l) * Math.min(1, l / (C[i + 1] - C[i])) + d - Math.min(least, most) - 1e-3;
     }
-    return best;
+    if (best < 0) return { c: 0, u: Infinity };
+    last = best;
+    const a = P[best], b = P[best + 1], L = C[best + 1] - C[best], dx = (b[0] - a[0]) / L, dz = (b[1] - a[1]) / L, px = a[0] + dx * t, pz = a[1] + dz * t;
+    return { c: C[best] + t, u: ((x - px) * -dz + (z - pz) * dx) >= 0 ? least : -least };
   }
   /** Point at chain position c, offset u to the right. */
   off(c, u) { const [x, z, dx, dz] = this.at(c); return [x - dz * u, z + dx * u]; }
@@ -420,7 +446,7 @@ export function shapeMerges(roads, { joints = false } = {}) {
       }
     }
   }
-  out.tnodes = out.tnodes || new Set();
+  out.tnodes = out.tnodes || new Set(); of = null;
   for (const R of roads) delete R.S;
   return out;
 }

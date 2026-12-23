@@ -56,8 +56,8 @@ const OFF_FRONT = new Set(['blade', 'disc', 'pylon']); // sign shapes that are n
 /** Kinds with no shop front of their own: their signs are on towers, stadiums, stations, screens and vans. */
 export const NO_SHOP = new Set(['fuel', 'car maker', 'airline', 'soft drinks', 'beer', 'power company', 'paper company', 'cable and internet', 'transit',
   'coach line', 'insurance', 'football team', 'soccer team', 'basketball team', 'stadium', 'arena']);
-/** A brand with a shop front of its own (not a van livery, not a hanging banner): what the game deals to the shops. */
-export const isShop = (b) => !b.livery && !NO_SHOP.has(b.kind) && b.sign !== 'banner';
+/** A brand with a shop front of its own (not a van livery, not a hanging banner, not a shop of a modelled street, whose boards ask for it): what the game deals to the shops. */
+export const isShop = (b) => !b.livery && !b.street && !NO_SHOP.has(b.kind) && b.sign !== 'banner';
 
 export const SPEC = {
   city: { type: 'string', def: 'atlanta', help: "the city's map id: reads names.json and logos.js in its folder (samples/<page>/) and the national brands' in samples/shared/brands/" },

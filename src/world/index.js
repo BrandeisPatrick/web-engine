@@ -25,6 +25,7 @@ export { FarBuildings, enclosingRect } from './FarBuildings.js';
 export { FarTraffic } from './FarTraffic.js';
 export { Walls, loadWallKit, wallSite } from './WallKit.js';
 export { BuildingKit, loadBuildingKit, parseBuildingKit, KitPlan, kitTint, KIT_LEVELS, KIT_FAR, KIT_STRIDE } from './BuildingKit.js';
+export { SHOP_KINDS, SHOP_ATLAS, SHOP_LOBBY, SHOP_NONE, shopKind, shopCode } from './ShopWindows.js';
 export { loadStreetKit, parseStreetKit } from './StreetKit.js';
 export {
   FM, FURNITURE_META, FURNITURE_TYPES, makeFurnitureGeometry, makeShelterGlassGeometry, makePanelGeometry, makeDecalGeometry,
@@ -63,6 +64,7 @@ export {
 } from './Water.js';
 export { Waterfront, createGroundMaterial, bakeLandClass, buildFarLand, shoreTextures } from './Shore.js';
 export { Boats, ferryGeometry, shipGeometry, sailboatGeometry, fishingBoatGeometry, launchGeometry, createBoatMaterial } from './Boats.js';
+export { lotsOverlap, lotBox, LotIndex, lotOutline, lotMetres, lotRing, LOT_UNIT, faced, facedStreets } from './Lots.js';
 export { hashStr, signedArea, pointInRing, pointInPoly, ringBounds, centroid, sanitizeRing, polylineLength, RingIndex } from './geom.js';
 // helpers for big static worlds (tiled culling, per-pass shadow casters, real-light pools)
 export { chunkGeometry, chunkMesh, replaceWithChunks, chunkStats, localizeMeshOrigin } from './MeshChunker.js';

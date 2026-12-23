@@ -1,4 +1,4 @@
-"""roadside: the roadside kit (freeway set A, street set B), built from code at three levels of detail on one
+"""roadside: the roadside kit (freeway set A, street set B, corridor set C), built from code at three levels of detail on one
 texture sheet.
 
   blender -b --factory-startup -P tools/blender/roadside/roadside.py -- [--out dir] [--no-render] [--views a,b]
@@ -41,6 +41,7 @@ import bpy
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.dirname(HERE)]
+import corridor  # noqa: E402
 import export_game  # noqa: E402
 import freeway  # noqa: E402
 import geo  # noqa: E402
@@ -50,7 +51,7 @@ import street  # noqa: E402
 PUBLIC = os.path.join(export_game.REPO, 'samples', 'public', 'roadside')
 LEVELS = ('hero', 'mid', 'far')
 FILES = {'kit-hero.glb': ('hero',), 'kit.glb': ('mid', 'far')}
-PIECES = freeway.PIECES + street.PIECES
+PIECES = freeway.PIECES + street.PIECES + corridor.PIECES
 CLEAR = 5.3
 EXTENT_TOL = 0.03
 DOWNLOAD = 1_500_000
@@ -80,7 +81,7 @@ def node_name(piece, lod):
 def build_all():
     """name -> {level: object}; a level a builder leaves out (nothing to see) is absent."""
     out = {}
-    for set_name, pieces in (('A', freeway.PIECES), ('B', street.PIECES)):
+    for set_name, pieces in (('A', freeway.PIECES), ('B', street.PIECES), ('C', corridor.PIECES)):
         for name, fn, budgets in pieces:
             out[name] = {}
             for lod, budget in zip(LEVELS, budgets):

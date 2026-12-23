@@ -60,6 +60,7 @@ const SUITES = [
   { file: 'atlanta-frontages.mjs' },
   { file: 'atlanta-graphics.mjs' },
   { file: 'atlanta-architecture.mjs' },
+  { file: 'atlanta-homes.mjs', shim: true },
   { file: 'atlanta-spacing.mjs' },
   // gas stations, drive-throughs and large stores: map/sites.json against the maps, the models at both levels
   { file: 'atlanta-sites.mjs' },

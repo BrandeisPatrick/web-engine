@@ -72,7 +72,7 @@ check('every sign has a face plate', ['sign-rect', 'sign-diamond', 'sign-gore', 
 
 const log = console.log;
 for (const k of ['info', 'warn']) console[k] = () => {};
-const MIN = { atlanta: { gantries: 4, railM: 7500, barrierM: 1000, lights: 120, barrels: 30 }, chicago: { gantries: 2, railM: 3000, barrierM: 1000, lights: 60, barrels: 10 } };
+const MIN = { atlanta: { gantries: 4, railM: 7500, barrierM: 1000, lights: 120, barrels: 30, noiseWallM: 100, billboards: 2, cameras: 8, meters: 3, ruleSigns: 25, treads: 50, rampSigns: 15, filled: 35 }, chicago: { gantries: 2, railM: 3000, barrierM: 1000, lights: 60, barrels: 10 } };
 for (const { city, map } of mapCities(['atlanta', 'chicago', 'miami'])) { // one with --city= [--map=]
   console.log = () => {};
   const world = new MapWorld({ scene: new THREE.Scene(), renderer: null, ...hills({ map }), traffic: false, streaming: false, physics: false, filler: false, roadside: { kit, ...(city === 'atlanta' && { dressed: true, interstate: true }) }, roads: city === 'atlanta' ? { cut: ATL_ROADS.cut, rail: ATL_ROADS.rail } : city === 'chicago' ? { bridgeRules: CHI_ROADS.bridgeRules, bascule: CHI_ROADS.bascule, rail: CHI_ROADS.rail } : { bridgeRules: true } }); // as the games build them (Atlanta: cuttings, rule 2.1c, and the tracks' decks, 2.1d; Chicago and Miami: the bridge rules, Chicago's movable river bridges and its tracks' decks)
@@ -96,7 +96,8 @@ for (const { city, map } of mapCities(['atlanta', 'chicago', 'miami'])) { // one
   for (const p of Object.keys(FLAT)) { const g = furniture()[p].geo[0]; g.computeBoundingBox(); check(`${city}: ${p} lies flat`, g.boundingBox.max.y <= 0.03, g.boundingBox.max.y); }
   // On the ground of a cutting under a deck: the deck's surface at least its slab (1.2 m) over the piece's foot.
   const cut = world.surface.cut, below = (it, h) => !!cut && cut.inside(it.x, it.z) && Math.abs(it.y - net.gh(it.x, it.z)) < 0.3 && h - it.y > BRIDGE.depth.other;
-  let inRoad = 0, onDeck = 0, deckAt = '', grates = 0; const bad = [];
+  // A shed tyre tread (Corridor.js) lies on a shoulder: no farther in than it is wide, and nothing to run into.
+  let inRoad = 0, onDeck = 0, deckAt = '', grates = 0, shed = 0; const bad = [];
   for (const it of R.plan.items) {
     if (/^gantry-(panel|truss|message)/.test(it.p)) continue;
     let deep = 0, road = null;
@@ -106,11 +107,18 @@ for (const { city, map } of mapCities(['atlanta', 'chicago', 'miami'])) { // one
     // on a deck the kit's lights and signs stand on its barrier, the last 0.35 m of the paved width
     if (!/^(sign-gore|gantry-tower)/.test(it.p)) net.deckHash.forEachNear(it.x, it.z, 0, (sg, t) => { const h = sg.ha + (sg.hb - sg.ha) * t; if (Math.abs(h - it.y) < 3 && !below(it, h)) { const d = inside(sg.road, it.x, it.z) - (/^(light|sign)/.test(it.p) ? 0.35 : 0); if (d > deep) { deep = d; road = sg.road; } } });
     if (FLAT[it.p] && deep > 0.05 && deep < FLAT[it.p] && !solidAt(it.x, it.z, it.y)) { grates++; continue; }
+    if (/^tyre-/.test(it.p) && (!road || deep < Math.max(...road.st.sh)) && !solidAt(it.x, it.z, it.y)) { shed++; continue; }
     if (deep > 0.05) { inRoad++; if (bad.length < 4) bad.push(`${it.p} at ${it.x.toFixed(1)},${it.z.toFixed(1)} ${deep.toFixed(2)} m into ${road.st.cls} ${road.r.n || ''}`); }
     // on a deck: within 1 m of a deck's height where it stands more than 0.5 m over the ground (not its ramp-up end)
     if (/^(guardrail|median)/.test(it.p)) net.deckHash.forEachNear(it.x, it.z, 1, (sg, t) => { const h = sg.ha + (sg.hb - sg.ha) * t; if (Math.abs(h - it.y) < 1 && h - net.gh(it.x, it.z) > 0.5) { onDeck++; deckAt = `${it.p} at ${it.x.toFixed(1)},${it.z.toFixed(1)}, ${(h - net.gh(it.x, it.z)).toFixed(2)} m up`; } });
   }
-  check(`${city}: no piece stands in a carriageway`, inRoad === 0, `${inRoad} ${bad.join('; ')}${grates ? `; ${grates} flat grates on an edge` : ''}`);
+  check(`${city}: no piece stands in a carriageway`, inRoad === 0, `${inRoad} ${bad.join('; ')}${grates ? `; ${grates} flat grates on an edge` : ''}${shed ? `; ${shed} treads on a shoulder` : ''}`);
+  // the corridor (Corridor.js): a noise wall and a billboard stand beside the paving with room for the rail before them, off every trunk
+  const beside = R.plan.items.filter((it) => it.p === 'noise-wall' || it.p === 'billboard'), T = world.props.trees ? world.props.trees.placements : [];
+  const close = []; for (const it of beside) net.segHash.forEachNear(it.x, it.z, 3.3, (sg) => { const d = sg.road && !sg.road.st.minor ? inside(sg.road, it.x, it.z) : -9; if (d > -3.3) close.push(`${it.p} ${it.x.toFixed(0)},${it.z.toFixed(0)} ${sg.road.st.base} ${d.toFixed(2)}`); });
+  const cell = new Map(); for (const t of T) { const k = `${Math.floor(t.x / 8)},${Math.floor(t.z / 8)}`; (cell.get(k) || cell.set(k, []).get(k)).push(t); }
+  const trunk = beside.filter((it) => { for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) if ((cell.get(`${Math.floor(it.x / 8) + i},${Math.floor(it.z / 8) + j}`) || []).some((t) => Math.hypot(t.x - it.x, t.z - it.z) < (it.p === 'billboard' ? 7.9 : 0.6))) return true; return false; });
+  check(`${city}: noise walls and billboards stand clear of the paving and of trees`, !close.length && !trunk.length, `${beside.length} pieces, ${trunk.length} by a trunk; close: ${close.slice(0, 6).join('; ') || 'none'}`);
   const under = R.plan.items.filter((it) => /^gantry/.test(it.p) && world.raised.some((b) => pointInRing(it.x, it.z, b.ring)));
   check(`${city}: no gantry under a building that spans the road`, under.length === 0, under.map((it) => `${it.p} at ${it.x.toFixed(0)},${it.z.toFixed(0)}`).join('; '));
   check(`${city}: no barrier or rail on a deck`, onDeck === 0, `${onDeck} ${deckAt}`);
@@ -131,7 +139,7 @@ for (const { city, map } of mapCities(['atlanta', 'chicago', 'miami'])) { // one
   // Follow the rendered modules, including the reversed leading taper.
   // AABB corners must stay on the concrete and boxes must overlap on
   // the centre line from the start to the end of each piece.
-  const modules = R.plan.items.filter(it => it.p.startsWith('median-barrier'));
+  const modules = R.plan.items.filter(it => /^(median-barrier|crash-cushion)/.test(it.p));
   const containsXZ = (b, x, z) => x >= b[0] && x <= b[2] && z >= b[4] && z <= b[5];
   // A bed's barrier over a bank: left out where it would climb more than 2 in 3 or stands part way up it, its collider
   // kept (plan.hidden, the boxes of each); between 3 and 6.7 in 10 stretched along its slope (run: its length on the ground).

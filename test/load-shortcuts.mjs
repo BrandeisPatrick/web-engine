@@ -1,5 +1,6 @@
 // The shortcuts of the load give what the plain way gives: bounds read off the position array (render/Bounds.js) against
-// three.js; SegmentHash.depthAt and someIn (and depthAt packed) against forEachNear; PagedRaster.square against cell;
+// three.js, a batch's bounds (render/CulledBatch.js) too; SegmentHash.depthAt, someIn and along (and depthAt packed) against
+// forEachNear; PagedRaster.square against cell, fillPolygon of many edges against each cell's own crossings;
 // CutSurface.clear against inside; the road parts kept between tiles (RoadPaving.keepDrawn) against drawing them again;
 // the verge texture's filter against a plain 3 x 3 one; the landmarks' claims against a search of every record; and the
 // cars standing while the traffic worker still builds its sim (Traffic.js).
@@ -9,6 +10,7 @@ import fs from 'node:fs';
 import * as THREE from 'three';
 import { PagedRaster, SegmentHash } from '../src/physics/spatial.js';
 import { computeBounds } from '../src/render/Bounds.js';
+import '../src/render/CulledBatch.js';
 import { CutSurface } from '../src/world/Terrain.js';
 import { pointInRing } from '../src/world/geom.js';
 import { MapWorld } from '../src/world/index.js';
@@ -33,6 +35,13 @@ const done = (what) => { n++; console.log(`PASS  ${what}`); };
   const bad = geo(new Float32Array([0, 0, 0, NaN, 1, 1])); computeBounds(bad); console.error = said;
   assert.ok(says > 0 && Number.isNaN(bad.boundingSphere.radius));
   done('computeBounds: three\'s boxes and spheres, to the bit');
+  for (const flat of [false, true]) {
+    const shapes = [new THREE.SphereGeometry(3, 20, 11), new THREE.BoxGeometry(1, 2, 3).translate(1e4, 3, -9e3), new THREE.TorusGeometry(2, 1).rotateX(0.7).scale(3, 0.01, 7)].map((g) => (flat ? g.toNonIndexed() : g));
+    const B = new THREE.BatchedMesh(4, 20000, 40000), box = new THREE.Box3(), ball = new THREE.Sphere(); for (const g of shapes) B.addGeometry(g);
+    shapes.forEach((g, i) => { g.computeBoundingBox(); g.computeBoundingSphere(); assert.deepEqual(B.getBoundingBoxAt(i, box), g.boundingBox); assert.deepEqual(B.getBoundingSphereAt(i, ball), g.boundingSphere); });
+    assert.equal(B.getBoundingBoxAt(9, box), null);
+  }
+  done('a batch\'s bounds: each geometry\'s own');
 }
 
 // ------------------------------------------------------------------ the segment hash's short questions
@@ -57,11 +66,18 @@ const done = (what) => { n++; console.log(`PASS  ${what}`); };
     assert.ok(some > 50);
   };
   add(300); check(H);
+  for (let q = 0; q < 200; q++) { // a run of points in a box
+    const x0 = at(-500, 500), z0 = at(-500, 500), x1 = x0 + at(0, 60), z1 = z0 + at(0, 60), keep = (sg) => sg.id % 4 !== 1, near = H.along(x0, z0, x1, z1, keep);
+    for (let k = 0; k <= 12; k++) {
+      const x = x0 + ((x1 - x0) * k) / 12, z = z0 + ((z1 - z0) * k) / 12, a = [], b = [];
+      H.forEachNear(x, z, 0, (sg, ...v) => { if (keep(sg)) a.push([sg.id, ...v]); }); near(x, z, (sg, ...v) => b.push([sg.id, ...v])); assert.deepEqual(b, a);
+    }
+  }
   // a segment added to the cell read last is seen by the next question
   const near = (x, z) => { let k = 0; H.forEachNear(x, z, 0, () => k++); return k; }, k0 = near(3000, 3000);
   H.add({ ax: 2990, az: 3000, bx: 3010, bz: 3000, hw: 4 }); assert.equal(near(3000, 3000), k0 + 1); assert.equal(H.depthAt(3000, 3001, 0), 3);
   add(100); check(H.pack());
-  done('SegmentHash.depthAt (packed too) and someIn: what forEachNear finds; a segment added after a question is found');
+  done('SegmentHash.depthAt (packed too), someIn and along: what forEachNear finds; a segment added after a question is found');
 }
 
 // ------------------------------------------------------------------ four cells at once
@@ -77,6 +93,26 @@ const done = (what) => { n++; console.log(`PASS  ${what}`); };
   }
   assert.ok(across > 50);
   done('PagedRaster.square: cell() four times, across pages, packed ones and none');
+}
+
+// ------------------------------------------------------------------ polygons of few and of many edges
+{
+  let inside = 0;
+  for (let q = 0; q < 40; q++) {
+    const res = [0.5, 1, 2][q % 3], R = new PagedRaster(-60, -50, 60, 50, res, { page: 32 });
+    const ring = (m, r) => Array.from({ length: m }, (_, i) => { const a = (i / m) * 2 * Math.PI, s = r * at(0.4, 1.4), p = [Math.cos(a) * s, Math.sin(a) * s]; return rnd() < 0.3 ? p.map(Math.round) : p; });
+    const rings = [ring(q % 2 ? 5 : 150, 50), ring(q % 2 ? 4 : 40, 12)]; R.fillPolygon(rings, 1, 'or', true);
+    for (let k = 0; k < R.h; k++) {
+      const z = R.minZ + (k + 0.5) * res, xs = []; // the row's crossings, of every edge
+      for (const r of rings) r.forEach(([ax, az], i) => { const [bx, bz] = r[(i + r.length - 1) % r.length]; if (az > z !== bz > z) xs.push(ax + ((z - az) / (bz - az)) * (bx - ax)); });
+      for (let i = 0; i < R.w; i++) {
+        const x = R.minX + (i + 0.5) * res; if (xs.some((v) => Math.abs(v - x) < 1e-6)) continue; // (an edge through the cell's centre)
+        const is = xs.filter((v) => v < x).length % 2; inside += is; assert.equal(R.cell(i, k, 0), is, `${q}: ${i},${k}`);
+      }
+    }
+  }
+  assert.ok(inside > 20000);
+  done('PagedRaster.fillPolygon: the cells whose centres lie inside, few edges or many');
 }
 
 // ------------------------------------------------------------------ a cutting's outline by its squares

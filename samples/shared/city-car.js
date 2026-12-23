@@ -17,7 +17,7 @@ import { TyreFx } from '@vibe/engine/render';
 import { EngineAudio } from '@vibe/engine/audio';
 import { createCarVisual, loadVehicleModel } from '@vibe/engine/world';
 
-const PLAYER = new Set(['pickup-crew']); // cars with a level of their own for the driven car (player.glb): the desktop draws it
+const PLAYER = new Set(['pickup-crew', 'saloon', 'crossover', 'coupe']); // cars with a level of their own for the driven car (player.glb): the desktop draws it
 const later = new Set(); // Blender cars registered without the level the driven car is drawn with (nobody drives them yet)
 let desk = true;
 /**

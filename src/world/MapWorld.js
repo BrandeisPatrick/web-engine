@@ -45,7 +45,7 @@
 import * as THREE from 'three';
 import { Atmosphere, TIME_PRESETS } from '../render/Atmosphere.js';
 import { applyPatches } from '../render/MaterialPatches.js';
-import { createMicroDetail, microDetail } from '../render/MicroDetail.js';
+import { createMicroDetail, prepareMicroDetail, microDetail } from '../render/MicroDetail.js';
 import { compressTextures } from '../render/TextureCompress.js';
 import { makeAsphaltTexture, makePavingTexture, makeGroundTexture, makeGrassTexture } from '../render/TextureSets.js';
 import { ColliderGrid, polygonToBoxes, PagedRaster } from '../physics/spatial.js';
@@ -78,7 +78,7 @@ import { loadMapData, prepareMapData, generateProceduralCity, assetBase } from '
 import { mulberry32, signedArea, sanitizeRing, pointInRing, ringBounds, hashStr, clamp, lerp, landPoly, landAt, clipRing, gridAngles, quadOf } from './geom.js';
 import { Traffic } from './Traffic.js';
 import { createWaterMaterial, makeWaterNormalMap, setWaterRefraction as setMaterialRefraction, setWaterSceneTextures, updateWaterRefraction } from './Water.js';
-import { loadJob } from '../core/LoadJobs.js';
+import { loadJob, spareJob } from '../core/LoadJobs.js';
 import { nextTask } from '../core/nextTask.js';
 import { workerPool } from '../core/WorkerPool.js';
 import { SceneCopy } from '../render/SceneCopy.js';
@@ -375,6 +375,7 @@ export class MapWorld {
 
     P(0.12, 'Textures');
     const R = this.renderer;
+    const micro = o.micro && R ? prepareMicroDetail(R).catch((e) => console.warn('[MapWorld] micro detail', e)) : null; // (drawn now, read while the roads are planned)
     const [asphalt, ground, water] = await painted;
     this.tex = {
       asphalt: makeAsphaltTexture(R, asphalt), ground: makeGroundTexture(R, ground), water: makeWaterNormalMap(R, 512, water), facade: makeFacadeTextures(R),
@@ -402,6 +403,7 @@ export class MapWorld {
     this.tex.pbr = (await pbrP) || await loadPbrTextures(R, { size: 256 }).catch(() => null);
     if (this.tex.pbr) console.info(`[MapWorld] PBR texture sets: ${this.tex.pbr.loaded}/${this.tex.pbr.wanted} loaded (rest procedural)`);
     if (this.tex.pbr && this.tex.pbr.albedo) loadJob(compressTextures(this.renderer, { only: [this.tex.pbr.albedo, this.tex.pbr.normal] })); // (where the game compresses them, render/TextureCompress.js: while the load goes on)
+    await micro;
     this._makeMaterials();
     await nextTask();
 
@@ -456,7 +458,7 @@ export class MapWorld {
       if (M.installLightVolumeChunks()) this.lightVolume = new M.LightVolume({ ...o.lightVolume, offset: this.offset });
     }
     // the freeway kit (Roadside.js): its roads get no engine lamp poles, its own lights join the lamp pool
-    const RS = o.roadside && o.roadside.kit ? new Roadside({ exits: !!o.verge, ...o.roadside, reach: o.reach || 1, net: this.net, raster: this.raster, raised: this.raised, walls: this.walls, beds: this.beds, exitSigns: exitSigns(data, this.offset) }) : null;
+    const RS = o.roadside && o.roadside.kit ? new Roadside({ exits: !!o.verge, ...o.roadside, reach: o.reach || 1, net: this.net, raster: this.raster, raised: this.raised, walls: this.walls, beds: this.beds, exitSigns: exitSigns(data, this.offset), buildings: data.buildings }) : null;
     this.props = new Props({
       net: this.net, raster: this.raster, colliders: this.colliders, data, isLand: (x, z) => this.isLand(x, z), groundAt: (x, z) => this._groundAt(x, z),
       reserve: PO.reserve && ((x, z, r) => PO.reserve(x + this.offset.x, z + this.offset.z, r)),
@@ -468,7 +470,7 @@ export class MapWorld {
       kit: o.street ? o.street.kit : null, city: o.street ? o.street.city : null, lots: this.lots, bedded: this.beds, plant: this.edges ? [...this.edges.plant, ...((this.verge && this.verge.plant) || [])] : this.verge && this.verge.plant, // (the tree line before the bare ground's: past the cap the last are left out)
     });
     this.group.add(this.props.build());
-    if (RS) { this.roadside = RS; this.group.add(RS.build({ colliders: this.colliders, lampHeads: this.props.lampHeads })); }
+    if (RS) { this.roadside = RS; this.group.add(RS.build({ colliders: this.colliders, lampHeads: this.props.lampHeads, trees: this.props.trunks || (this.props.trees && this.props.trees.placements) })); }
     if (this.edges) this.group.add(this.edges.build(this.colliders));
     this._buildDecals();
     // what stands in and lies on the street surface (RoadPieces.js): covers and inlets with roads.relief, leaves and
@@ -704,7 +706,7 @@ export class MapWorld {
     const pond = createWaterMaterial({ normalMap: T.water, noiseMap: null, pond: true, refraction });
     const G = (T.pbr && T.pbr.ground) || {};
     const bst = (this.opts.buildings || {}).style || {};
-    const fac = createFacadeMaterials(T.facade, T.pbr, { massing: !!bst.massing, relief: bst.kit === 'upper', micro }); // relief: what the kit replaces hides where it draws
+    const fac = createFacadeMaterials(T.facade, T.pbr, { massing: !!bst.massing, relief: bst.kit === 'upper', micro, shops: ((this.opts.buildings || {}).kit || {}).shops }); // relief: what the kit replaces hides where it draws
     const R = this.opts.roads || {};
     this.mat = {
       ground, water, pond,
@@ -1166,7 +1168,9 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
       for (const g of groups.values()) {
         if (!g.district) continue;
         for (const i of g.ids) {
-          const bd = list[i], seedR = buildingRnd(bd, i); // as the tile's build
+          const bd = list[i];
+          if (bd.h < 2) continue; // a hedge or a garden wall: nothing to see from there
+          const seedR = buildingRnd(bd, i); // as the tile's build
           FB.add(i, fps[i], probe.farColour(bd, fps[i], seedR), `${g.i},${g.j}`);
         }
       }
@@ -1712,7 +1716,7 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
    */
   _dropLoadScratch() {
     this._played = true;
-    if (this._compactColliders) this.colliders.compact(); // the game's edge walls have been added, too
+    if (this._compactColliders) this.colliders.compact(spareJob); // the game's edge walls have been added, too
     this.props.dropPlacement();
     if (this.net) this.net.dropPlan(); // the road plan but what play reads (RoadNetwork.dropPlan)
     this.raised = null;
@@ -1806,12 +1810,13 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
   trimMemory(renderer = null, o = {}) {
     if (this.net) { this.net.solid = null; this.net.walk = null; this.net.railBuf = null; this.net.tactile = null; } // build buffers: only read while load() builds the meshes
     // On a large map the normal one-page-per-frame sweep can take tens of
-    // seconds. Compress the distant pages once at load, before the first
-    // frame. Reads reopen the original bytes, just like the streaming path.
+    // seconds. Compress the distant pages at the end of the load, a page a
+    // step (core spareJob: the last of them behind the start card), or all
+    // at once in play. Reads reopen the original bytes, just like the streaming path.
     const radius = this.streamOpts?.rasterRadius;
     if (radius > 0 && this.raster?.bytes > 48 * 1024 * 1024 && this._spawn) {
-      const p = this._spawn.position;
-      this.raster.pack(p.x, p.z, radius, Infinity, { release: o.dropPlacement });
+      const pack = (max) => { const p = this._streamView || this._spawn.position; return this.raster.pack(p.x, p.z, radius, max, { release: o.dropPlacement }) === max; }; // (round the camera, once it has been somewhere)
+      if (this._played) pack(Infinity); else spareJob(() => pack(1)); // (a quarter of a second for Atlanta)
     }
     this.verge?.pack?.();
     if (o.dropPlacement) {
@@ -1870,16 +1875,46 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
    * (PhysicsWorld.fromWorld deckStep): a deck a car cannot climb must not become its ground (it used to
    * teleport 1-1.6 m up onto low ramps).
    */
-  getGroundHeight(x, z, y, step = 1.6) {
+  getGroundHeight(x, z, y, step = 1.6) { return this._groundHeight(x, z, y, step, false, true); }
+  /**
+   * getGroundHeight(x, z, y) for points one after another along the roads, the same heights (the traffic's bake: every
+   * lane of a city each 1.5 m): the ribbon the last point lay in is tried first, and a 32 m square with no deck near is
+   * asked for one once. Make one for a run of points and let go of it.
+   * @returns {(x: number, z: number, y?: number) => number}
+   */
+  groundAlong() {
+    const S = this.net && this.net.segHash, D = this.deckHash, decks = new Map(), T = 32;
+    if (!S || !S.someIn || !D || !D.someIn) return (x, z, y) => this.getGroundHeight(x, z, y);
+    let px = 0, pz = 0, road = null, i0 = NaN, k0 = NaN, deck = true;
+    // inside segment s's ribbon by a centimetre and between its ends: carriagewayAt is 1 there
+    const inside = (s) => {
+      const dx = s.bx - s.ax, dz = s.bz - s.az, u = (px - s.ax) * dx + (pz - s.az) * dz, L2 = dx * dx + dz * dz, c = (px - s.ax) * -dz + (pz - s.az) * dx;
+      return u >= 0 && u <= L2 && L2 > 1e-3 && s.hw > 0.01 && c * c < (s.hw - 0.01) * (s.hw - 0.01) * L2;
+    };
+    const take = (s) => { if (!inside(s)) return false; road = s; return true; };
+    return (x, z, y) => {
+      if (!Number.isFinite(x) || !Number.isFinite(z)) return 0;
+      px = x; pz = z;
+      const i = Math.floor(x / T), k = Math.floor(z / T);
+      if (i !== i0 || k !== k0) {
+        const key = i * 1048576 + k;
+        deck = decks.get(key); i0 = i; k0 = k;
+        if (deck === undefined) decks.set(key, (deck = D.someIn(i * T, k * T, (i + 1) * T, (k + 1) * T, DECK_EDGE + 0.01, () => true)));
+      }
+      return this._groundHeight(x, z, y, 1.6, (road !== null && inside(road)) || S.someIn(x, z, x, z, 0, take), deck);
+    };
+  }
+  /** getGroundHeight; paved: (x, z) is known to lie on a ground road's carriageway; decks false: no deck is near. */
+  _groundHeight(x, z, y, step, paved, decks) {
     if (!Number.isFinite(x) || !Number.isFinite(z)) return 0;
     let g = this.waterLevel, bare = -Infinity;
     if (this.isLand(x, z)) {
       g = bare = this.terrain ? this.terrain.heightAt(x, z) : 0;
-      g += this.pavingLift(x, z);
+      g += paved ? ROAD_LIFT : this.pavingLift(x, z);
     } else if (this.net && this.net.segHash) { // a ground road's paving where the map's shoreline runs into it is solid, as drawn
       this.net.segHash.forEachNear(x, z, 0, (s, t, lat, d) => { if (d <= Math.abs(lat) + 1e-3) g = Math.max(g, s.ha + (s.hb - s.ha) * t); }); // (not past a road's end)
     }
-    if (this.deckHash) {
+    if (decks && this.deckHash) {
       // a deck is read where it is drawn (deckTop); past a segment's end (a short reach that bridges the wedges between
       // two decks' ends) and beside it out to its barrier (DECK_EDGE past the hash's half width: the barrier follows the
       // paved edge, a little outside the drawn quad where a lane opens) only where no drawn deck lies at about that

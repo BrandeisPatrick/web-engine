@@ -35,6 +35,7 @@ listed under "Contract changes").
 | `window_styles.py` | more designs of family 2: a window each for a kind of wall and age |
 | `shopfronts.py` | more designs of family 1: shop fronts, entrances, what stands on the sidewalk |
 | `trim_styles.py` | more designs of families 3 and 4: cornices, crests, courses, panels, bays, balconies, roof pieces |
+| `shops.py` | what shows behind the shop glass: twelve small shops, rendered into `shops.webp` (see "The shops behind the glass"); run on its own |
 | `kit_scenes.py` | the pictures (EEVEE): contact sheets and the two street walls, built only from kit pieces by these rules |
 
 A piece is a builder `fn(lod) -> (Parts or None, extras)` for lod `near`, `mid` and `far`, in its family's `PIECES`
@@ -117,7 +118,7 @@ does the facades now.
 | `DarkMetal` | fire escapes, steel sash, brackets, door hardware, guides |
 | `Aluminium` | curtain wall, storefront extrusions, louvres, ducts, coil boxes |
 | `Timber` | doors, sashes, bays, porches, water-tank staves |
-| `Glass` | every pane (the engine's glass and interior-room shader takes it) |
+| `Glass` | every pane (the engine's glass and interior-room shader takes it; a ground-floor bay's shows the shop behind it) |
 | `Canvas` | awning fabric (code tints it) |
 | `Emissive` | lamp lenses and light strips (lit at night) |
 | `SignFace` | sign faces the engine paints: UV 0..1 over the face, read from the front |
@@ -147,6 +148,26 @@ larger than the strip's height both ways is scaled down. Run modules: u is metre
 stripes its own awnings (`step(0.5, fract(uv.x * 8.0 / 0.42))`). Cards fit their tile to the face. Glass and Emissive
 sit on 'Flat' (a constant UV: the engine replaces glass; a lens takes no texture). SignFace keeps 0..1 over the face,
 read from the front, for the engine to paint: a shader that applies the sheet to every material must leave it out.
+
+## The shops behind the glass
+
+```bash
+blender -b --factory-startup -P tools/blender/buildings/shops.py                       # render and pack (about a minute)
+blender -b --factory-startup -P tools/blender/buildings/shops.py -- --only cafe,books  # these again, then pack
+```
+
+`samples/public/buildings/shops.webp` (2048 x 2048, RGBA) holds twelve shops modelled from code (clothing, grocer,
+bakery, cafe, books, flowers, barber, diner, office, hardware, bar, empty), each rendered in Cycles twice: the room
+(512 x 384 px, from in front of the glass) and what stands in the window (512 x 288 px, square on, cut out by its
+alpha), with a strip of OPEN cards and plates of hours at the foot. `src/world/ShopWindows.js` casts the view ray into
+the shop's box and looks the room up, so it slides behind the glass; the display stands 0.45 m in, at its true size.
+The facade shader's shop panes and the kit's own bay glass call the same function, so a bay shows one shop at every
+level: no geometry, no draw call. The kind follows the brand on the sign over the bay, else a hash of the building.
+
+A picture of a side wall is what a driver sees first (the street is looked along): dress it. The script's docstring
+has the layout; its numbers are also in `SHOP_ATLAS` (ShopWindows.js), and `test/building-kit.mjs` compares the two.
+To add a kind: a `<name>_room` and a `<name>_show` function, a line in `KINDS`, its name in `SHOP_KINDS`, and which
+brands take it (`OF` there); the atlas is full at twelve, so a thirteenth needs a larger one.
 
 ## Budgets
 

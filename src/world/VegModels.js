@@ -1,11 +1,11 @@
 // Procedural tree / shrub / grass geometry for the near (full-detail) LOD. Each model is one BufferGeometry
 // (bark tubes + alpha-tested leaf cards share the vegetation atlas, so a species is ONE instanced draw call).
-// Attributes: position, normal, uv, color (baked AO), veg = (windWeight m, leafFlag, cardRandom, flutter).
+// Attributes: position, normal, uv, color (baked AO, and in the South-East set each bough's own tint), veg = (windWeight m, leafFlag, cardRandom, flutter).
 // Leaf-card normals are "crown normals": blended toward the crown-ellipsoid gradient so a crown of cards
 // shades like one soft volume (the shader does not flip them on back faces).
 import * as THREE from 'three';
-import { mulberry32, clamp, smoothstep } from './geom.js';
-import { vegUV } from './VegTextures.js';
+import { mulberry32, clamp, lerp, smoothstep } from './geom.js';
+import { vegUV, LEAF_SPRAYS, LEAF_KITE } from './VegTextures.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const UP = V(0, 1, 0);
@@ -14,7 +14,8 @@ const DEG = Math.PI / 180;
 class GB {
   constructor() { this.P = []; this.N = []; this.U = []; this.C = []; this.W = []; this.I = []; this.n = 0; }
   v(px, py, pz, nx, ny, nz, u, v, ao, w, leaf, rnd, fl) {
-    this.P.push(px, py, pz); this.N.push(nx, ny, nz); this.U.push(u, v); this.C.push(ao, ao, ao); this.W.push(w, leaf, rnd, fl);
+    this.P.push(px, py, pz); this.N.push(nx, ny, nz); this.U.push(u, v); this.W.push(w, leaf, rnd, fl);
+    if (typeof ao === 'number') this.C.push(ao, ao, ao); else this.C.push(ao[0], ao[1], ao[2]); // (a number, or a colour)
     return this.n++;
   }
   tri(a, b, c) { this.I.push(a, b, c); }
@@ -143,7 +144,7 @@ function broadleaf(o) {
     tp.push(V(lean.x * t * t + Math.sin(t * 3 + ph[0]) * 0.03, y, lean.z * t * t + Math.cos(t * 3 + ph[1]) * 0.03));
     tr.push(o.trunkR * (1 - 0.2 * t) * (y < 0.35 ? 1 + 0.5 * Math.pow((0.35 - y) / 0.95, 1.5) : 1));
   }
-  tube(gb, tp, tr, o.trunkSides ?? 7, bark, { vScale: 9, vOff: rnd() * 0.15, ao: (y) => 0.7 + 0.3 * smoothstep(-0.3, 1.6, y) });
+  tube(gb, tp, tr, 7, bark, { vScale: 9, vOff: rnd() * 0.15, ao: (y) => 0.7 + 0.3 * smoothstep(-0.3, 1.6, y) });
   const fork = tp[tN].clone();
   // 3. scaffold limbs toward anchor clusters, twigs toward sub-clusters, leaf cards on the anchors
   const groups = kmeans(anchors, o.limbs, (p) => Math.atan2(p.z - fork.z, p.x - fork.x));
@@ -163,7 +164,7 @@ function broadleaf(o) {
     const E = S.clone().addScaledVector(dir, L);
     const j1 = randUnitPerp(dir, rnd).multiplyScalar(L * 0.06), j2 = randUnitPerp(dir, rnd).multiplyScalar(L * 0.05);
     const pts = [S, S.clone().lerp(E, 0.36).add(V(0, L * 0.07, 0)).add(j1), S.clone().lerp(E, 0.7).add(V(0, L * 0.05, 0)).add(j2), E];
-    tube(gb, pts, [r0, r0 * 0.74, r0 * 0.5, r0 * 0.28], o.limbSides ?? 5, bark, { vScale: 9, vOff: rnd() * 0.3, uSpan: 0.6, ao: () => 0.68 });
+    tube(gb, pts, [r0, r0 * 0.74, r0 * 0.5, r0 * 0.28], 5, bark, { vScale: 9, vOff: rnd() * 0.3, uSpan: 0.6, ao: () => 0.68 });
     const subs = kmeans(g.members, Math.min(o.twigs, g.members.length), (p) => p.y + p.x * 0.3);
     for (const sg of subs) {
       // attach on the limb at the point nearest the sub-cluster (t >= 0.45)
@@ -174,7 +175,7 @@ function broadleaf(o) {
         const d = q.distanceToSquared(sg.c);
         if (d < bd) { bd = d; best = q; }
       }
-      const tE = best.clone().lerp(sg.c, o.twigReach ?? 0.75);
+      const tE = best.clone().lerp(sg.c, 0.75);
       tube(gb, [best, tE], [r0 * 0.28, r0 * 0.08], 3, bark, { vScale: 9, vOff: rnd() * 0.5, uSpan: 0.3, ao: () => 0.6 });
       for (const a of sg.members) {
         const stem = a.clone().sub(tE); if (stem.lengthSq() < 1e-4) stem.set(0, 1, 0); stem.normalize();
@@ -308,12 +309,8 @@ function pine(o) {
       // main pad lying along the branch (covers it), slightly tilted up
       const tilt = (8 + rnd() * 16) * DEG;
       const up = dh.clone().multiplyScalar(Math.cos(tilt)).add(V(0, Math.sin(tilt), 0)).normalize();
-      const hh = Math.max(0.8, Lb * 0.55), pd = o.pad ?? 1;
-      card(gb, S.clone().lerp(E, 0.55).add(V(0, 0.12, 0)), up, side, Math.min(2.0, 1.0 + Lb * 0.28) * pd, hh * pd, 0.32, lf, { ...cp, rnd: rnd(), flutter: 0.6 });
-      if (o.pad) for (const f of [0.3, 0.8]) { // the hero level: more, smaller pads along the branch
-        const sd = randUnitPerp(up, rnd);
-        card(gb, S.clone().lerp(E, f).add(V(0, 0.05, 0)), up, sd, 0.7 * pd + 0.2, 0.75 * pd + 0.2, 0.3, lf, { ...cp, rnd: rnd(), flutter: 0.7 });
-      }
+      const hh = Math.max(0.8, Lb * 0.55);
+      card(gb, S.clone().lerp(E, 0.55).add(V(0, 0.12, 0)), up, side, Math.min(2.0, 1.0 + Lb * 0.28), hh, 0.32, lf, { ...cp, rnd: rnd(), flutter: 0.6 });
       // drooping under-pad, yawed off the branch, for thickness
       const ya = (rnd() < 0.5 ? -1 : 1) * (0.3 + rnd() * 0.3);
       const dh2 = V(Math.sin(az + ya), 0, Math.cos(az + ya));
@@ -332,6 +329,199 @@ function pine(o) {
   }
   const geo = gb.geometry();
   return { geo, tris: gb.I.length / 3, height: H + 0.8, trunkR: o.trunkR, colH: H * 0.85 };
+}
+
+// ------------------------------------------------------------------ trees of leaf masses (the South-East set)
+// A crown is a dozen or two leaf masses (ellipsoids) at the ends of its branches, with sky between them, and every mass
+// is a handful of boughs: the baked branch of the leaf tile (VegTextures.js), as one card at the far level and as
+// its seven sprays (LEAF_SPRAYS), each a folded kite of its own turned out of the bough's plane, at the hero level. Both
+// levels come from the same boughs and show the same leaves at the same size, so they match where they cross-fade.
+// A pine's masses are flat layers and its boughs flat pads, whole at both levels (pad() in crown).
+const SKY = [[0, 1, 0, 1]]; // directions a leaf sees the sky in, weighted: straight up, four at 50 degrees, four at 12
+for (let k = 0; k < 4; k++) for (const [el, w] of [[50, 0.8], [12, 0.45]]) {
+  const a = (k + (el > 30 ? 0 : 0.5)) * Math.PI / 2, c = Math.cos(el * DEG);
+  SKY.push([Math.cos(a) * c, Math.sin(el * DEG), Math.sin(a) * c, w]);
+}
+
+/** The leaf masses [{ c, r, from }] of a broadleaf crown: round its shell from the top down, and `heart` more on its axis. */
+function broadMasses(o, C, rnd) {
+  const out = [], ph = rnd() * 6.28, flat = o.flat ?? 0.74;
+  for (let i = 0; i < o.masses; i++) {
+    const u = 0.96 - ((i + 0.3 + rnd() * 0.4) / o.masses) * (0.96 + (o.low ?? 0.62)), s = Math.sqrt(1 - u * u);
+    const th = ph + i * 2.39996 + (rnd() - 0.5) * 0.7, k = (o.out ?? 0.64) * (0.84 + rnd() * 0.34), tap = 1 - (o.taper ?? 0) * (u + 1) * 0.5;
+    const R = o.mass * (0.76 + rnd() * 0.5) * (1 - (o.taper ?? 0) * 0.45 * (u + 1) * 0.5), r = V(R, R * flat, R);
+    const c = V(C.x + Math.cos(th) * s * o.rx * k * tap, C.y + u * (o.ry - r.y) * (0.9 + rnd() * 0.14), C.z + Math.sin(th) * s * o.rz * k * tap);
+    c.y = Math.max(c.y, o.trunkH + r.y * 0.9);
+    out.push({ c, r });
+  }
+  for (let i = 0; i < (o.heart ?? 0); i++) { const R = o.mass * 0.95; out.push({ c: V(C.x, C.y + o.ry * (0.42 - 0.6 * i), C.z), r: V(R, R * flat, R), axis: true }); }
+  return out;
+}
+
+/**
+ * The leaf masses of a pine: one flat layer round the end of every branch of its whorls. `end` is that end, `dir` the
+ * branch's heading: its pads of needles lie there (crown(), step 4), and the sky shows between one whorl and the next.
+ */
+function pineMasses(o, at, rnd) {
+  const out = [], H = o.height, y0 = o.crownBase;
+  let az = rnd() * 6.28;
+  for (let y = y0; y < H - 0.5; y += o.whorl * (0.6 + rnd() * 0.8) * (1 - 0.3 * (y - y0) / (H - y0))) {
+    const f = (y - y0) / (H - y0), nB = f < 0.1 || f > 0.84 ? 2 : 3 + (rnd() < 0.3 ? 1 : 0), wide = f < 0.4 ? 0.62 + f * 0.95 : Math.max(0.1, 1 - ((f - 0.4) / 0.68) ** 2);
+    for (let b = 0; b < nB; b++) {
+      az += (2 * Math.PI) / nB + (rnd() - 0.5) * 0.8;
+      const L = 0.3 + o.spread * wide * (0.36 + rnd() * 0.84), el = (-5 + 32 * f * f + (rnd() - 0.5) * 14) * DEG, from = at(y + (rnd() - 0.5) * 0.25);
+      const dir = V(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)), end = from.clone().addScaledVector(dir, L), R = o.mass * (0.7 + 0.3 * wide) * (0.85 + rnd() * 0.3);
+      out.push({ c: end, r: V(R, 0.32, R), from, end, dir });
+    }
+    az += 0.9;
+  }
+  const t = at(H); // the leader: two brushes that stand up
+  out.push({ c: V(t.x, H - 0.3, t.z), r: V(o.mass * 0.55, 0.8, o.mass * 0.55), end: V(t.x, H - 0.3, t.z), dir: V(0.2, 0.98, 0), top: true });
+  return out;
+}
+
+/** Both levels of one tree: { geo, tris, height, trunkR, colH, hero: the same }. */
+function crown(o) {
+  const rnd = mulberry32(o.seed), gauss = () => (rnd() + rnd() + rnd() + rnd() - 2) * 1.73;
+  const far = new GB(), hero = new GB(), bark = vegUV(o.bark), leaf = vegUV(o.leaf), pine = !!o.whorl;
+  const top = pine ? o.height : o.cy + o.ry, low = pine ? o.crownBase - 1 : o.cy - o.ry;
+  const C = pine ? V(0, (o.crownBase + o.height) / 2, 0) : V((rnd() - 0.5) * o.rx * 0.1, o.cy, (rnd() - 0.5) * o.rz * 0.1);
+  const Rad = pine ? V(o.spread + 1.4, (top - low) / 2, o.spread + 1.4) : V(o.rx, o.ry, o.rz);
+  // 1. the trunk with its root flare (buried 0.6 m so slopes never show a gap), a pine's to the top, an oak's drawn out
+  // as a leader into the crown
+  const tp = [], tr = [], lean = V((rnd() - 0.5) * 0.3, 0, (rnd() - 0.5) * 0.3), p1 = rnd() * 6.28, p2 = rnd() * 6.28;
+  const flare = (y, h, f) => (y < h ? 1 + f * Math.pow((h - y) / (h + 0.6), 1.5) : 1);
+  if (pine) for (let k = 0; k <= 6; k++) {
+    const t = k / 6, y = -0.6 + (o.height + 0.6) * t;
+    tp.push(V(Math.sin(t * 2.5) * 0.15, y, Math.cos(t * 2.1) * 0.1 - 0.1)); tr.push(o.trunkR * Math.max(0.12, 1 - 0.85 * t) * flare(y, 0.4, 0.45));
+  } else {
+    for (let k = 0; k <= 4; k++) {
+      const t = k / 4, y = -0.6 + (o.trunkH + 0.95) * t;
+      tp.push(V(lean.x * t * t + Math.sin(t * 3 + p1) * 0.03, y, lean.z * t * t + Math.cos(t * 3 + p2) * 0.03)); tr.push(o.trunkR * (1 - 0.2 * t) * flare(y, 0.35, 0.5));
+    }
+    const f = tp[4], up = (top - f.y) * (o.leader ?? 0.5);
+    for (const [t, r] of [[0.5, 0.5], [1, 0.08]]) { tp.push(V(f.x + lean.x * 2 * t + (rnd() - 0.5) * up * 0.12, f.y + up * t, f.z + lean.z * 2 * t + (rnd() - 0.5) * up * 0.12)); tr.push(o.trunkR * r); }
+  }
+  const at = (y) => { let i = 0; while (i < tp.length - 2 && y > tp[i + 1].y) i++; return tp[i].clone().lerp(tp[i + 1], clamp((y - tp[i].y) / (tp[i + 1].y - tp[i].y), 0, 1)); };
+  const vOff = pine ? 0 : rnd() * 0.15, vScale = pine ? o.height + 1 : 9, foot = (y) => (0.68 + 0.32 * smoothstep(-0.3, 1.6, y)) * (1 - 0.3 * smoothstep(low, C.y, y));
+  tube(far, tp, tr, pine ? 7 : 6, bark, { vScale, vOff, ao: foot }); tube(hero, tp, tr, 10, bark, { vScale, vOff, ao: foot });
+  // 2. the leaf masses, and how much of the sky a point sees through them
+  const M = pine ? pineMasses(o, at, rnd) : broadMasses(o, C, rnd), dens = (o.dense ?? 0.75) / o.mass;
+  const sky = (p) => {
+    let sum = 0, all = 0;
+    for (const [dx, dy, dz, w] of SKY) {
+      let len = 0;
+      for (const { c, r } of M) { // the chord of the ray p + t d, t > 0, in the mass
+        const ax = (p.x - c.x) / r.x, ay = (p.y - c.y) / r.y, az = (p.z - c.z) / r.z, bx = dx / r.x, by = dy / r.y, bz = dz / r.z;
+        const a = bx * bx + by * by + bz * bz, b = ax * bx + ay * by + az * bz, q = b * b - a * (ax * ax + ay * ay + az * az - 1);
+        if (q > 0) { const s = Math.sqrt(q); if (s > b) len += (s - b - Math.max(0, -b - s)) / a; }
+      }
+      sum += w * Math.exp(-len * dens); all += w;
+    }
+    return sum / all;
+  };
+  const wood = (p) => 0.42 + 0.4 * sky(p);
+  // 3. the wood: limbs from the leader toward groups of masses, a branch to each mass
+  const r0 = o.trunkR * (o.limbR ?? 0.5), branch = (a, b, r) => {
+    const m = a.clone().lerp(b, 0.55).add(V((rnd() - 0.5) * 0.12, 0.06, (rnd() - 0.5) * 0.12).multiplyScalar(a.distanceTo(b))), o3 = { vScale: 9, vOff: rnd() * 0.5, uSpan: 0.3 }, s = wood(a), e = wood(b), ao = (y, t) => s + (e - s) * t;
+    tube(far, [a, b], [r, r * 0.35], 3, bark, { ...o3, ao }); tube(hero, [a, m, b], [r, r * 0.7, r * 0.3], 4, bark, { ...o3, ao });
+  };
+  if (pine) for (const m of M) { if (m.from) branch(m.from, m.end, 0.07); }
+  else for (const g of kmeans(M.filter((m) => !m.axis).map((m) => Object.assign(m.c.clone(), { m })), o.limbs, (p) => Math.atan2(p.z - C.z, p.x - C.x))) {
+    const ay = lerp(o.trunkH - 0.2, clamp(lerp(o.trunkH, g.c.y, 0.32), o.trunkH - 0.2, tp[6].y * 0.85), smoothstep(0.1, 0.4, o.leader)); // (no leader: all from the fork)
+    const a = at(ay), d = g.c.clone().sub(a), L = d.length() * 0.74, r = Math.min(r0 * (0.72 + 0.12 * g.members.length), 0.74 * lerp(o.trunkR * 0.8, o.trunkR * 0.08, clamp((ay - tp[4].y) / (tp[6].y - tp[4].y), 0, 1)));
+    const e = a.clone().addScaledVector(d.normalize(), L), j1 = randUnitPerp(d, rnd).multiplyScalar(L * 0.06), j2 = randUnitPerp(d, rnd).multiplyScalar(L * 0.06);
+    const pts = [a, a.clone().lerp(e, 0.34).add(V(0, L * 0.08, 0)).add(j1), a.clone().lerp(e, 0.7).add(V(0, L * 0.06, 0)).add(j2), e], s = wood(pts[1]), t1 = wood(e), o4 = { vScale: 9, vOff: rnd() * 0.3, uSpan: 0.6, ao: (y, t) => s + (t1 - s) * t };
+    tube(far, pts, [r, r * 0.74, r * 0.5, r * 0.28], 4, bark, o4); tube(hero, pts, [r, r * 0.74, r * 0.5, r * 0.28], 7, bark, o4);
+    for (const { m } of g.members) {
+      let best = e, bd = Infinity;
+      for (let t = 1; t < 3.01; t += 0.33) { const i = Math.min(2, Math.floor(t)), q = pts[i].clone().lerp(pts[i + 1], t - i), l = q.distanceToSquared(m.c); if (l < bd) { bd = l; best = q; } }
+      branch(best, m.c, r * 0.34);
+    }
+  }
+  // 4. the boughs of every mass, dealt by its size
+  const windFn = (p) => o.wind * Math.pow(clamp((p.y - low - 0.8) / (top - low - 0.8), 0, 1), 1.3);
+  const n = V(), g1 = V(), g2 = V(), F = V();
+  const normal = (p, m, f) => { // the mass's own roundness first, then the crown's, then the leaves' plane
+    g1.copy(p).sub(m.c).divide(m.r).divide(m.r); if (g1.lengthSq() < 1e-6) g1.set(0, 1, 0); g1.normalize();
+    g2.copy(p).sub(C).divide(Rad).divide(Rad); if (g2.lengthSq() < 1e-6) g2.set(0, 1, 0); g2.normalize();
+    n.copy(g1).multiplyScalar(0.5).addScaledVector(g2, 0.32); F.copy(f); if (F.dot(n) < 0) F.negate();
+    return n.addScaledVector(F, 0.3).addScaledVector(UP, 0.12).normalize();
+  };
+  const put = (gb, p, m, f, tx, ty, ao, hue, rn, fl) => {
+    const q = normal(p, m, f);
+    return gb.v(p.x, p.y, p.z, q.x, q.y, q.z, leaf.u0 + tx * (leaf.u1 - leaf.u0), leaf.v1 - ty * (leaf.v1 - leaf.v0), [ao * (1 + hue), ao * (1 + hue * 0.35), ao * (1 - hue * 1.3)], windFn(p), 1, rn, fl);
+  };
+  // a pine's bough is a flat pad of needles along the branch or fanned off it, its tip turned up: a pentagon (the tile's
+  // empty corners cut off: leaf_cards.py inside()), and the same pad in ten uneven triangles at the hero level
+  const pad = (m, j, k) => {
+    const hero3 = [[0.5, 0], [0, 0.34], [0.5, 0.34], [1, 0.34], [0.07, 0.68], [0.5, 0.68], [0.93, 0.68], [0.14, 1], [0.5, 1], [0.86, 1]];
+    const ya = j ? (j % 2 ? 1 : -1) * (0.3 + 0.32 * Math.floor((j + 1) / 2) + (rnd() - 0.5) * 0.3) : (rnd() - 0.5) * 0.3, stand = !m.top && j > 1 && rnd() < o.stick;
+    const h = o.card * (j ? 0.62 + rnd() * 0.3 : 0.9 + rnd() * 0.2) * (stand ? 0.7 : 1) * (0.55 + 0.45 * clamp(m.r.x / o.mass, 0, 1)), wd = h * (0.78 + rnd() * 0.24), mir = rnd() < 0.5 ? -1 : 1, rn = rnd();
+    const flat = m.top ? V(Math.sin(j * 2.4), 0, Math.cos(j * 2.4)) : V(m.dir.x, 0, m.dir.z).normalize().applyAxisAngle(UP, ya);
+    const e = (m.top ? 78 : stand ? 30 + rnd() * 22 : 3 + rnd() * 13 + Math.asin(m.dir.y) / DEG * 0.7) * DEG, up = flat.clone().multiplyScalar(Math.cos(e)); up.y = Math.sin(e);
+    const side = up.clone().cross(UP).normalize().applyAxisAngle(up, clamp(gauss() * 0.24, -0.5, 0.5)), nrm = side.clone().cross(up).normalize(), curl = 0.1 + rnd() * 0.16, hang = 0.1 + rnd() * 0.16;
+    const b = m.end.clone().addScaledVector(m.dir, -h * (m.top ? 0.5 : 0.52 - 0.1 * rnd())); if (j) b.y += (rnd() - 0.55) * 0.34;
+    if (j > 2) b.addScaledVector(m.dir, -h * 0.4); // (one further in on a long branch)
+    const val = 1 + clamp(gauss(), -2, 2) * 0.1, hue = clamp(gauss(), -2, 2) * 0.04;
+    const at3 = (gb, x, y, off) => {
+      const q = b.clone().addScaledVector(side, (x - 0.5) * wd * mir).addScaledVector(up, y * h).addScaledVector(nrm, h * (curl * (y - 0.35) * Math.abs(y - 0.35) * 2 - hang * (Math.abs(x - 0.5) * 2) ** 1.5 * 0.5 + off));
+      put(gb, q, m, nrm, x, y, (0.2 + 0.74 * Math.pow(sky(q), 1.1)) * val * (0.86 + 0.2 * y), hue, rn, 0.3 + 0.8 * y);
+    };
+    let f0 = far.n; for (const [x, y] of [[0.5, 0], [1, 0.34], [0.86, 1], [0.14, 1], [0, 0.34]]) at3(far, x, y, 0);
+    far.quad(f0 + 1, f0 + 2, f0 + 3, f0 + 4); far.tri(f0, f0 + 1, f0 + 4);
+    f0 = hero.n; for (const [x, y] of hero3) at3(hero, x, y, y > 0.1 ? clamp(gauss(), -1.6, 1.6) * 0.03 : 0);
+    hero.tri(f0, f0 + 2, f0 + 1); hero.tri(f0, f0 + 3, f0 + 2);
+    for (const r of [1, 4]) { hero.quad(f0 + r, f0 + r + 1, f0 + r + 4, f0 + r + 3); hero.quad(f0 + r + 1, f0 + r + 2, f0 + r + 5, f0 + r + 4); }
+  };
+  const total = M.reduce((s, m) => s + m.r.x * m.r.x * (m.axis ? 0.6 : 1), 0);
+  let owed = 0;
+  for (const m of M) {
+    owed += (o.cards * m.r.x * m.r.x * (m.axis ? 0.6 : 1)) / total;
+    const k = Math.round(owed), ph = rnd() * 6.28, out = m.c.clone().sub(C).divide(Rad); owed -= k;
+    if (pine) { for (let j = 0; j < k; j++) pad(m, j, k); continue; }
+    for (let j = 0; j < k; j++) {
+      const u = 1 - (2 * (j + 0.2 + rnd() * 0.6)) / k, th = ph + j * 2.39996 + (rnd() - 0.5) * 0.6, s = Math.sqrt(Math.max(0, 1 - u * u));
+      const d = V(Math.cos(th) * s, u, Math.sin(th) * s).addScaledVector(out, 0.75).add(V(0, o.lift ?? 0.12, 0)).normalize();
+      // its heading: out of the mass (a spray that breaks the outline) or laid over it like a shingle, tip outward and down
+      const stick = rnd() < (o.stick ?? 0.4), phi = (stick ? 4 + rnd() * 26 : 46 + rnd() * 36) * DEG;
+      const tg = V(out.x + (rnd() - 0.5) * 1.1, (rnd() - 0.5) * 0.5 - (o.droop ?? 0.15), out.z + (rnd() - 0.5) * 1.1); tg.addScaledVector(d, -tg.dot(d));
+      if (tg.lengthSq() < 1e-3) tg.copy(randUnitPerp(d, rnd)); tg.normalize();
+      const up = d.clone().multiplyScalar(Math.cos(phi)).addScaledVector(tg, Math.sin(phi)).normalize();
+      let side = stick ? randUnitPerp(up, rnd) : up.clone().cross(d).normalize().applyAxisAngle(up, (rnd() - 0.5) * 1.1);
+      if (side.clone().cross(up).dot(d) < 0) side = side.negate();
+      const nrm = side.clone().cross(up).normalize(), h = o.card * (stick ? 0.74 + rnd() * 0.28 : 0.84 + rnd() * 0.34), fold = (o.fold ?? 0.3) * (0.5 + rnd()), mir = rnd() < 0.5 ? -1 : 1, rn = rnd();
+      const c = m.c.clone().add(d.clone().multiply(m.r).multiplyScalar(stick ? 0.55 : 0.7)); // the bough's middle
+      c.y += Math.max(0, o.trunkH + 0.3 - (c.y - h * 0.42 * Math.hypot(up.y, side.y))) || 0;
+      const P = (x, y) => c.clone().addScaledVector(side, (x - 0.5) * h * mir).addScaledVector(up, (y - 0.5) * h).addScaledVector(nrm, fold * h * (0.25 - Math.abs(x - 0.5) * 0.5));
+      const val = 1 + clamp(gauss(), -2, 2) * 0.075, hue = clamp(gauss(), -2, 2) * 0.05;
+      // the far level: one card, bent at its shoulders, its empty top corners cut off
+      const ao = [], f0 = far.n;
+      for (const [x, y] of [[0, 0], [1, 0], [1, 0.77], [0.5, 1], [0, 0.77]]) { const p = P(x, y), a = 0.34 + 0.76 * Math.pow(sky(p), 0.85); ao.push(a); put(far, p, m, nrm, x, y, a * val, hue, rn, 1); }
+      far.quad(f0, f0 + 1, f0 + 2, f0 + 4); far.tri(f0 + 4, f0 + 2, f0 + 3);
+      const aoAt = (x, y) => { const t = clamp(y / 0.77, 0, 1), a = clamp((y - 0.77) / 0.23, 0, 1), l = lerp(ao[0], ao[4], t), r = lerp(ao[1], ao[2], t); return lerp(lerp(l, r, clamp(x, 0, 1)), ao[3], a); };
+      // the hero level: its sprays, each turned about its own shoot and lifted or dropped out of the bough's plane
+      const tip = P(0.5, LEAF_SPRAYS[0][0]);
+      const wd = randUnitPerp(tip.clone().sub(m.c).normalize(), rnd), v0 = lerp(bark.v0, bark.v1, rnd() * 0.6), k1 = hero.n; // its shoot, a flat strip of bark
+      for (const [q, r, dv] of [[m.c, -0.011, 0], [m.c, 0.011, 0], [tip, 0.005, 0.2], [tip, -0.005, 0.2]]) hero.v(q.x + wd.x * r * h, q.y + wd.y * r * h, q.z + wd.z * r * h, wd.x * Math.sign(r), wd.y * Math.sign(r) + 0.4, wd.z * Math.sign(r), r < 0 ? bark.u0 : lerp(bark.u0, bark.u1, 0.3), v0 + dv * (bark.v1 - bark.v0), (ao[0] + ao[1]) * 0.36, windFn(q), 0, 0, 0);
+      hero.quad(k1, k1 + 1, k1 + 2, k1 + 3);
+      for (let i = 0; i < LEAF_SPRAYS.length; i++) {
+        const [y, a, l, w] = LEAF_SPRAYS[i], sn = Math.sin(a), cs = Math.cos(a), L = l * h * (1.1 + rnd() * 0.2), W = w * h * (1.1 + rnd() * 0.2);
+        const b = P(0.5, y).lerp(m.c.clone().lerp(tip, y / LEAF_SPRAYS[0][0]), 0.35);
+        const D = up.clone().multiplyScalar(cs).addScaledVector(side, -sn * mir).addScaledVector(nrm, clamp(gauss() * 0.3 - (i ? fold * 0.6 : 0), -0.8, 0.6)).normalize();
+        const S = side.clone().multiplyScalar(cs * mir).addScaledVector(up, sn); S.addScaledVector(D, -S.dot(D)).normalize().applyAxisAngle(D, clamp(gauss() * 0.42, -0.9, 0.9));
+        const N = S.clone().cross(D).multiplyScalar(mir), v = val * (1 + clamp(gauss(), -2, 2) * 0.05), hu = hue + clamp(gauss(), -2, 2) * 0.02, rs = rn + i / 13.17; // (rs: another flutter, the same drop: VegMaterials.js)
+        const mid = b.clone().addScaledVector(D, L * LEAF_KITE).addScaledVector(N, -W * 0.3), k0 = hero.n, x1 = 0.5 - sn * l, y1 = y + cs * l, xm = 0.5 - sn * l * LEAF_KITE, ym = y + cs * l * LEAF_KITE;
+        put(hero, b, m, N, 0.5, y, aoAt(0.5, y) * v * 0.94, hu, rs, 0.3);
+        put(hero, mid.clone().addScaledVector(S, W), m, N, xm + cs * w, ym + sn * w, aoAt(xm + cs * w, ym + sn * w) * v, hu, rs, 0.9);
+        put(hero, b.clone().addScaledVector(D, L), m, N, x1, y1, aoAt(x1, y1) * v * 1.05, hu, rs, 1.2);
+        put(hero, mid.addScaledVector(S, -W), m, N, xm - cs * w, ym - sn * w, aoAt(xm - cs * w, ym - sn * w) * v, hu, rs, 0.9);
+        hero.quad(k0, k0 + 1, k0 + 2, k0 + 3);
+      }
+    }
+  }
+  const level = (gb) => ({ geo: gb.geometry(), tris: gb.I.length / 3, height: pine ? top + 0.8 : top, trunkR: o.trunkR, colH: pine ? o.height * 0.85 : o.trunkH + 1.2 });
+  return { ...level(far), hero: level(hero) };
 }
 
 // ------------------------------------------------------------------ shrub & grass tuft
@@ -371,37 +561,35 @@ export const SPECIES = ['planeA', 'planeB', 'round', 'oak', 'palm', 'cypress', '
 // The trees of the American South-East (a city opts in: buildTreeMeshes({ species: 'southeast' })): willow oak and
 // water oak (the street oaks), southern magnolia (dense, pyramidal, dark), crape myrtle (a small vase of mottled
 // stems, flowering), flowering dogwood (small, layered) and loblolly pine (a tall bare trunk, the crown in its top
-// third). Their leaf regions are meant for the Blender-baked twig cards (VegTextures.js, `leaves`): 'plane' willow
+// third). Their leaf regions are meant for the Blender-baked branches (VegTextures.js, `leaves`): 'plane' willow
 // oak, 'small' water oak (also crape myrtle and dogwood), 'cypress' magnolia, 'pine' loblolly.
 export const SPECIES_SE = ['willowOak', 'waterOak', 'magnolia', 'crapeMyrtle', 'dogwood', 'loblolly'];
+// crown() options: trunkH / trunkR the clear trunk, cy, rx, ry, rz the crown's middle and half sizes, masses leaf masses
+// of radius `mass` at `out` of the crown's half size, from its top down to `low` of its half height below the middle,
+// heart more on the axis; cards boughs of `card` metres in all (the leaf tile's size on the tree), stick the share that
+// break the outline, droop how far the others hang; limbs from a leader that reaches `leader` of the way up the crown.
+// A pine: whorls of branches `whorl` metres apart above crownBase, up to spread metres long, a flat layer of radius
+// `mass` at each one's end; stick the share of its pads that stand up.
 const SE = {
-  willowOak: { seed: 13, trunkH: 4.2, trunkR: 0.36, cy: 11.2, rx: 5.6, ry: 6.0, rz: 5.3, cards: 84, card: 2.7, limbs: 5, twigs: 4, reach: 0.78, leaf: 'plane', bark: 'barkDark', wind: 0.28, shell: 0.5 },
-  waterOak: { seed: 29, trunkH: 3.3, trunkR: 0.34, cy: 9.0, rx: 5.3, ry: 4.6, rz: 5.0, cards: 80, card: 2.6, limbs: 5, twigs: 4, reach: 0.76, leaf: 'small', bark: 'barkDark', wind: 0.26, shell: 0.45 },
-  magnolia: { seed: 43, trunkH: 1.5, trunkR: 0.27, cy: 6.4, rx: 3.5, ry: 5.2, rz: 3.4, cards: 84, card: 2.2, limbs: 5, twigs: 4, reach: 0.7, leaf: 'cypress', bark: 'barkDark', wind: 0.18, shell: 0.35, taper: 0.55, sph: 0.82 },
-  crapeMyrtle: { seed: 59, trunkH: 0.9, trunkR: 0.15, cy: 4.4, rx: 2.9, ry: 2.1, rz: 2.8, cards: 52, card: 1.8, limbs: 6, twigs: 3, reach: 0.86, limbR: 0.85, leaf: 'small', bark: 'barkPlane', wind: 0.22, shell: 0.45 },
-  dogwood: { seed: 67, trunkH: 1.3, trunkR: 0.14, cy: 3.9, rx: 3.0, ry: 1.7, rz: 2.9, cards: 46, card: 1.8, limbs: 4, twigs: 3, reach: 0.82, leaf: 'small', bark: 'barkDark', wind: 0.22, shell: 0.4, padTilt: [0, 22], padFrac: 0.6, upMix: 0.25 },
+  willowOak: { seed: 13, trunkH: 4.2, trunkR: 0.36, cy: 11.2, rx: 5.6, ry: 6.0, rz: 5.3, masses: 21, mass: 1.75, heart: 2, cards: 104, card: 3.05, out: 0.7, low: 0.84, limbs: 5, leader: 0.52, leaf: 'plane', bark: 'barkDark', wind: 0.28 },
+  waterOak: { seed: 29, trunkH: 3.3, trunkR: 0.34, cy: 9.0, rx: 5.3, ry: 4.6, rz: 5.0, masses: 17, mass: 1.7, heart: 1, cards: 98, card: 2.95, out: 0.7, low: 0.72, limbs: 5, leader: 0.45, leaf: 'small', bark: 'barkDark', wind: 0.26 },
+  magnolia: { seed: 43, trunkH: 1.5, trunkR: 0.27, cy: 6.4, rx: 3.5, ry: 5.2, rz: 3.4, masses: 17, mass: 1.35, heart: 2, cards: 90, card: 2.45, limbs: 5, leader: 0.8, leaf: 'cypress', bark: 'barkDark', wind: 0.18, taper: 0.55, low: 0.8, dense: 0.95 },
+  crapeMyrtle: { seed: 59, trunkH: 0.9, trunkR: 0.15, cy: 4.4, rx: 2.9, ry: 2.1, rz: 2.8, masses: 12, mass: 1.1, cards: 64, card: 2.0, out: 0.86, limbs: 6, leader: 0.1, limbR: 0.8, leaf: 'small', bark: 'barkPlane', wind: 0.22, low: 0.62 },
+  dogwood: { seed: 67, trunkH: 1.3, trunkR: 0.14, cy: 3.9, rx: 3.0, ry: 1.7, rz: 2.9, masses: 11, mass: 1.15, flat: 0.5, cards: 56, card: 2.0, out: 0.84, limbs: 4, leader: 0.4, leaf: 'small', bark: 'barkDark', wind: 0.22, low: 0.5, stick: 0.3, droop: 0 },
+  loblolly: { seed: 73, height: 21, trunkR: 0.36, crownBase: 11.6, spread: 3.1, whorl: 1.6, mass: 1.4, cards: 94, card: 3.4, leaf: 'pine', bark: 'barkDark', wind: 0.32, stick: 0.3, dense: 0.9 },
 };
-const LOBLOLLY = { seed: 73, height: 21, trunkR: 0.36, crownBase: 13, spread: 3.0, whorl: 1.35, wind: 0.32 };
-// the hero level (buildTreeMeshes({ hero: true }), the last ~40 m): the same crown with three times the cards at 0.62
-// of the size, three times the twigs and rounder limbs and trunk, so the limbs show through the gaps
-const heroOf = (o) => ({ ...o, cards: Math.round(o.cards * 3), card: o.card * 0.62, twigs: o.twigs * 3, twigReach: 0.6, limbSides: 7, trunkSides: 10 });
 
 const _cache = {};
 /**
  * Build (once per set) every model of a species set: 'default' { planeA, planeB, round, oak, palm, cypress, pine,
  * shrub, grass }, 'southeast' { willowOak, waterOak, magnolia, crapeMyrtle, dogwood, loblolly, shrub, grass }, each
- * {geo, tris, height, trunkR, colH} and, in 'southeast', `hero` (the near level's model of the same tree).
+ * {geo, tris, height, trunkR, colH} and, in 'southeast', `hero` (the last ~40 m's model of the same tree).
  * @param {'default'|'southeast'} [set]
  */
 export function getVegModels(set = 'default') {
   if (_cache[set]) return _cache[set];
-  if (set === 'southeast') {
-    const m = {};
-    for (const [k, o] of Object.entries(SE)) m[k] = { ...broadleaf(o), hero: broadleaf(heroOf(o)) };
-    m.loblolly = { ...pine(LOBLOLLY), hero: pine({ ...LOBLOLLY, whorl: LOBLOLLY.whorl * 0.75, pad: 0.75 }) };
-    const d = getVegModels();
-    return (_cache[set] = { ...m, shrub: d.shrub, grass: d.grass });
-  }
+  const small = _cache.small || (_cache.small = { shrub: shrub({ seed: 83, cards: 10 }), grass: grassTuft() });
+  if (set === 'southeast') return (_cache[set] = { ...Object.fromEntries(Object.entries(SE).map(([k, o]) => [k, crown(o)])), ...small });
   _cache[set] = {
     planeA: broadleaf({ seed: 11, trunkH: 3.1, trunkR: 0.27, cy: 7.7, rx: 4.6, ry: 4.4, rz: 4.4, cards: 70, card: 2.8, limbs: 4, twigs: 4, reach: 0.72, leaf: 'plane', bark: 'barkPlane', wind: 0.3, shell: 0.5 }),
     planeB: broadleaf({ seed: 23, trunkH: 3.5, trunkR: 0.25, cy: 8.7, rx: 3.9, ry: 5.0, rz: 4.1, cards: 72, card: 2.7, limbs: 3, twigs: 5, reach: 0.7, leaf: 'plane', bark: 'barkPlane', wind: 0.32, shell: 0.5 }),
@@ -410,8 +598,7 @@ export function getVegModels(set = 'default') {
     palm: palm({ seed: 53, height: 10.5, trunkR: 0.46, fronds: 42, frondL: 4.9, frondW: 1.7, wind: 0.45 }),
     cypress: broadleaf({ seed: 61, trunkH: 2.3, trunkR: 0.5, cy: 8.4, rx: 6.8, ry: 4.6, rz: 6.2, cards: 72, card: 3.2, limbs: 5, twigs: 3, reach: 0.78, limbR: 0.66, leaf: 'cypress', bark: 'barkDark', wind: 0.22, flatTop: true, shell: 0.45, padTilt: [8, 34], padFrac: 0.5, upMix: 0.3, sph: 0.65, fold: 0.3 }),
     pine: pine({ seed: 71, height: 16.5, trunkR: 0.38, crownBase: 5.0, spread: 3.4, whorl: 1.5, wind: 0.3 }),
-    shrub: shrub({ seed: 83, cards: 10 }),
-    grass: grassTuft(),
+    ...small,
   };
   return _cache[set];
 }

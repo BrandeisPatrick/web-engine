@@ -61,6 +61,8 @@ const JERSEY = [[-0.305, 0], [0.305, 0], [0.305, 0.076], [0.127, 0.33], [0.076, 
 const CONCRETE = [0.62, 0.61, 0.58], GREY = [0.42, 0.42, 0.42], DARK = [0.12, 0.12, 0.12];
 const kindOf = (st) => (st.base === 'service' ? 'fence' : st.base === 'motorway' ? 'jersey' : 'works');
 
+const NONE = [], cellOf = (i, k) => i * 65536 + k; // a cell's key
+
 export class Edges {
   /** @param {any} world MapWorld (net built, before its road surface is built) @param {{ inset?: number, designed?: any[], thin?: boolean, backdrop?: boolean }} [o] */
   constructor(world, { inset = 6, designed = [], thin = false, backdrop = true } = {}) {
@@ -256,7 +258,7 @@ export class Edges {
     // (the land keeps its margin off the line: shops along a main road, a freeway's verge, houses along a street)
     const id = this.runs.length, keep = Math.min(58, st.hw + (ARTERIAL.has(st.base) ? 44 : st.base === 'motorway' ? 24 : 22));
     this.runs.push({ pts, hs: H, g: last ? g : g.slice().reverse(), hw: st.hw, base: st.base, out });
-    for (const p of out) { const k = `${Math.floor(p[0] / 64)},${Math.floor(p[1] / 64)}`; (this.runAt.get(k) || this.runAt.set(k, []).get(k)).push([p[0], p[1], keep, id, st.hw]); }
+    for (const p of out) { const k = cellOf(Math.floor(p[0] / 64), Math.floor(p[1] / 64)); (this.runAt.get(k) || this.runAt.set(k, []).get(k)).push([p[0], p[1], keep, id, st.hw]); }
     this.counts.runs++; this.counts.runM += (out.length - 1) * 10;
     if (n.kind === 'open' && DRIVABLE.has(st.base)) { // traffic drives on into the backdrop
       const P = e.tpts || e.pts, E = out.slice(1), HE = E.map((p, k) => (hs ? hs[k + 1] : g[k + 1]));
@@ -276,10 +278,25 @@ export class Edges {
     // (x, z) r m off every run's carriageway (its points 10 m apart), with keep: off its margin (r + margin <= 64), but run id's
     const clear = (x, z, r, keep = false, id = -1) => {
       const i = Math.floor(x / 64), k = Math.floor(z / 64);
-      for (let a = i - 1; a <= i + 1; a++) for (let b = k - 1; b <= k + 1; b++) for (const p of this.runAt.get(`${a},${b}`) || []) if (p[3] !== id && Math.hypot(p[0] - x, p[1] - z) < r + (keep ? p[2] : p[4])) return false;
+      for (let a = i - 1; a <= i + 1; a++) for (let b = k - 1; b <= k + 1; b++) for (const p of this.runAt.get(cellOf(a, b)) || NONE) if (p[3] !== id && Math.hypot(p[0] - x, p[1] - z) < r + (keep ? p[2] : p[4])) return false;
       return true;
     };
-    const outside = (x, z, d) => !C.has(x, z) && C.edge(x, z, d + 1) > d && W.isLand(x, z);
+    // off the chart, more than OFF m from its outline (C.edge > OFF), and land; the outline's edges by 256 m cells, each
+    // in every one it comes within OFF + 1 m of (asked at each tree of the line: all the edges every time took 0.1 s)
+    const OFF = 9, sides = new Map(), Q = 256;
+    for (const r of C.rings) for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+      const [ax, az] = r[j], [bx, bz] = r[i], e = [ax, az, bx - ax, bz - az], m = OFF + 1;
+      for (let a = Math.floor((Math.min(ax, bx) - m) / Q); a <= Math.floor((Math.max(ax, bx) + m) / Q); a++) for (let b = Math.floor((Math.min(az, bz) - m) / Q); b <= Math.floor((Math.max(az, bz) + m) / Q); b++) { const k = cellOf(a, b), l = sides.get(k); if (l) l.push(e); else sides.set(k, [e]); }
+    }
+    const farOff = (x, z) => {
+      let d2 = (OFF + 1) * (OFF + 1);
+      for (const [ax, az, ex, ez] of sides.get(cellOf(Math.floor(x / Q), Math.floor(z / Q))) || NONE) {
+        const L2 = ex * ex + ez * ez, t = L2 > 0 ? Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / L2)) : 0, px = ax + ex * t - x, pz = az + ez * t - z;
+        if (px * px + pz * pz < d2) d2 = px * px + pz * pz;
+      }
+      return Math.sqrt(d2) > OFF;
+    };
+    const outside = (x, z) => !C.has(x, z) && farOff(x, z) && W.isLand(x, z);
     // the tree line: staggered rows 14, 26 and (not thin) 38 m out
     const gap = thin ? 12 : 9, rows = thin ? [[14, 0], [26, 0.5]] : [[14, 0], [26, 0.5], [38, 0.25]];
     for (const r of C.rings) for (let i = 0; i < r.length; i++) {
@@ -291,7 +308,7 @@ export class Edges {
         const o = row + (rnd() - 0.5) * 5, px = a[0] + tx * s, pz = a[1] + tz * s;
         for (const sg of [1, -1]) {
           const x = px + tz * o * sg, z = pz - tx * o * sg;
-          if (outside(x, z, 9) && clear(x, z, 4)) { this.plant.push([x, z, 'wood']); break; }
+          if (outside(x, z) && clear(x, z, 4)) { this.plant.push([x, z, 'wood']); break; }
         }
       }
     }
@@ -399,10 +416,14 @@ export class Edges {
     const W = this.world, V = W.verge, u = W.mat && W.mat.ground && W.mat.ground.userData.u;
     if (!V || !V.texture || !u || !u.uVergeOut) return;
     const C = W.charted, px = V.texture.image.data, { nx, nz, cell } = V, { x0, z0 } = V.rect, D = this.out;
-    for (let k = 0; k < nz; k++) for (let i = 0; i < nx; i++) {
-      const x = x0 + (i + 0.5) * cell, z = z0 + (k + 0.5) * cell, d = D(x, z), o = (k * nx + i) * 4;
-      if (d === 0 || (d < 2 * FIELD && C.has(x, z))) continue;
-      px[o] = 0; px[o + 1] = px[o + 2] = 255; px[o + 3] = Math.min(255, Math.round((d * 255) / 400));
+    const xs = Float64Array.from({ length: nx }, (_, i) => x0 + (i + 0.5) * cell), row = D.rows(xs), out = new Float64Array(nx);
+    for (let k = 0; k < nz; k++) {
+      const z = z0 + (k + 0.5) * cell; row(z, out);
+      for (let i = 0, o = k * nx * 4; i < nx; i++, o += 4) {
+        const d = out[i];
+        if (d === 0 || (d < 2 * FIELD && C.has(xs[i], z))) continue;
+        px[o] = 0; px[o + 1] = px[o + 2] = 255; px[o + 3] = Math.min(255, Math.round((d * 255) / 400));
+      }
     }
     for (const [x, z, w, d, yaw] of this.lots) { // the car parks: the texels in each rectangle
       const ux = Math.cos(yaw), uz = -Math.sin(yaw), R = Math.hypot(w, d) / 2;
@@ -453,12 +474,28 @@ function field(C, B, far) {
   for (let k = 0; k < nz; k++) C.row(x0, G, nx, z0 + k * G, m, k * nx);
   const d = edt2d(m, nx, nz, 1);
   for (let i = 0; i < d.length; i++) d[i] = Math.sqrt(d[i]) * G;
-  return (x, z) => {
+  const at = (x, z) => {
     const fx = (x - x0) / G, fz = (z - z0) / G, i = Math.max(0, Math.min(nx - 2, Math.floor(fx))), k = Math.max(0, Math.min(nz - 2, Math.floor(fz)));
     const tx = Math.max(0, Math.min(1, fx - i)), tz = Math.max(0, Math.min(1, fz - k)), o = k * nx + i;
     const v = (d[o] * (1 - tx) + d[o + 1] * tx) * (1 - tz) + (d[o + nx] * (1 - tx) + d[o + nx + 1] * tx) * tz;
     return v + Math.hypot(Math.max(0, -fx, fx - nx + 1), Math.max(0, -fz, fz - nz + 1)) * G;
   };
+  /** For points at the x's of `xs` on one z after another: (z, out) => out[c] = at(xs[c], z), 0 without the sum where all four samples are. */
+  at.rows = (xs) => {
+    const n = xs.length, I = new Int32Array(n), T = new Float64Array(n), P = new Float64Array(n);
+    for (let c = 0; c < n; c++) { const fx = (xs[c] - x0) / G; I[c] = Math.max(0, Math.min(nx - 2, Math.floor(fx))); T[c] = Math.max(0, Math.min(1, fx - I[c])); P[c] = Math.max(0, -fx, fx - nx + 1); }
+    return (z, out) => {
+      const fz = (z - z0) / G, k = Math.max(0, Math.min(nz - 2, Math.floor(fz))), tz = Math.max(0, Math.min(1, fz - k)), pz = Math.max(0, -fz, fz - nz + 1), row = k * nx;
+      for (let c = 0; c < n; c++) {
+        const o = row + I[c], a = d[o], b = d[o + 1], e = d[o + nx], f = d[o + nx + 1], past = P[c] !== 0 || pz !== 0;
+        if (a === 0 && b === 0 && e === 0 && f === 0) { out[c] = past ? Math.hypot(P[c], pz) * G : 0; continue; }
+        const tx = T[c], v = (a * (1 - tx) + b * tx) * (1 - tz) + (e * (1 - tx) + f * tx) * tz;
+        out[c] = past ? v + Math.hypot(P[c], pz) * G : v;
+      }
+      return out;
+    };
+  };
+  return at;
 }
 /** A gabled house 1 x 1 on the ground (its ridge along x): walls 1 high in white (the instance's colour), the roof 0.48 over them, dark. */
 function houseGeometry() {

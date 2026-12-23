@@ -16,6 +16,7 @@ import { residence } from '../../shared/architecture/residences.js';
 import { college } from '../../shared/architecture/campus.js';
 import { residenceFinishes } from '../../shared/architecture/finishes.js';
 import { outline, compactPlots } from './architecture/plots.js';
+import { GARDEN, placeHomes, ringOf, metres } from './architecture/homes.js';
 import { roadsideStores } from './stores.js';
 
 // Centre and size in metres, rotation in degrees. Each plot goes through MapWorld's
@@ -25,11 +26,13 @@ function block(row, types) {
   return { p: outline(x,z,w,d,angle), h, t: types[kind], metroPlot: row };
 }
 
-export function addCorridors(map, delta, places = null, select = null, stores = null) {
+// homes: the file of real houses (architecture/homes.js), on the desktop tier.
+export function addCorridors(map, delta, places = null, select = null, stores = null, homes = null) {
   if (delta.v !== 1 || !delta.joins.every(([x, z]) => map.ends.some(e => e.p[0] === x && e.p[1] === z))) {
     throw new Error('The Atlanta corridors need the matching downtown map.');
   }
   delta = { ...delta, roads: delta.roads.map(parkProfile) };
+  const real = homes ? placeHomes(map, delta, homes) : [];
   for (const key of ['charted', 'chartHoles', 'bounds', 'outer', 'size']) map[key] = delta[key];
   // Put Downtown in the right lane of one-way Fort Street, clear of its dashed divider.
   const downtown = map.starts.find(p => p.name === 'Downtown');
@@ -50,7 +53,17 @@ export function addCorridors(map, delta, places = null, select = null, stores = 
     map.walls = map.walls?.filter(w => w.p.some(near));
   }
   stores?.clear(delta, near);
-  widenLots(map, delta, stores?.boxes);
+  widenLots(map, delta, real.concat(stores?.boxes || []));
+  for (const { row, wings, front, h, t } of delta.homes || []) {
+    const [x, z, w, d] = metres(row), r = Math.hypot(w, d) * 0.5;
+    if (near && !near([x, z]) || places?.occupies(x, z, r) || onBlock(x, z, r) || insidePark(x, z)) continue;
+    map.buildings.push({ p: ringOf(row, wings), h, t, metroPlot: row, home: { row, wings, front } });
+  }
+  for (const [x4, z4, w4, angle] of delta.gardens || []) {
+    const row = [x4, z4, w4, 3, angle], [x, z, w] = metres(row);
+    if (near && !near([x, z]) || places?.occupies(x, z, w / 2) || onBlock(x, z, w / 2) || insidePark(x, z)) continue;
+    map.buildings.push({ p: ringOf(row, []), h: 1.1, t: GARDEN, metroPlot: row, home: { row, wings: [] } });
+  }
   for (const plot of delta.plots) {
     const [x, z, w, d] = plot, r = Math.hypot(w, d) * 0.5;
     if (places?.occupies(x, z, r) || onBlock(x, z, r) || insidePark(x, z)) continue;
@@ -94,7 +107,11 @@ export function addCorridors(map, delta, places = null, select = null, stores = 
 
 export async function metroWorld(game) {
   const compact = game.S.atl.compact;
-  const [delta, sites] = await Promise.all([fetchCityData(ATL + 'map/metro.json.gz'), fetchCityData(ATL + 'map/sites.json')]);
+  const [delta, sites, homes] = await Promise.all([
+    fetchCityData(ATL + 'map/metro.json.gz'),
+    fetchCityData(ATL + 'map/sites.json'),
+    game.desk ? fetchCityData(ATL + 'map/homes.json.gz') : null,
+  ]);
   const stores = roadsideStores(sites.sites, game.desk);
   const recovery = game.S.atl.regional ? (await import('./recovery.js')).recoveryDrive(game) : null;
   const id = game.params.get('start') || game.params.get('metro');
@@ -128,7 +145,7 @@ export async function metroWorld(game) {
           shops = commercialFronts(near ? fronts.filter(near) : fronts);
           places.shopApron = (x, z, r) => shops.covers(x, z, r) || stores.paves(x, z, r);
           return near;
-        }, stores);
+        }, stores, homes);
       },
       plugins: [...(look.plugins || []), places, stores, meadow(game.desk, places)],
       props: { ...look.props,
@@ -142,6 +159,7 @@ export async function metroWorld(game) {
       // kilometres across. A driver at its edge lost even the nearest porches.
       buildings: { ...look.buildings, tileSize: game.desk ? 520 : 400,
         cellSize: game.desk ? 260 : 200, style: { ...oldStyle,
+        fineDist: game.desk ? 140 : 0, // the small parts of the houses: posts, rails, rafters, flowers
         modelFor: b => b.atl ? (b.atl.campus ? campus : home) : b.store ? stores.shell : oldStyle.modelFor?.(b),
         storeDressing: (x, z, l) => !onBlock(x, z) && !shops.covers(x, z) &&
           (!oldStyle.storeDressing || oldStyle.storeDressing(x, z, l)) } },
