@@ -58,9 +58,11 @@
   make fewer short-lived arrays; the sky's horizon table and the made textures are read back without waiting for the GPU
   (`render/readLater.js`); the shader programs of both sides of the day go to the driver at once
   (`engine.linkAhead({ states })`), 16 fewer than before (shadow programs that never drew).
+  With everything new in this list (streets, houses, trees, street details) it is 23.8 s, against 32.2 for the version
+  before measured in turns with it.
 - `spareJob(fn)` (core): work in steps of a few ms that a game can start without, done while the load waits for the GPU
-  and then behind the start card (packing the colliders and raster pages far from the start). A frame that did some of it
-  does not count for the adaptive resolution.
+  and then behind the start card (packing the colliders and raster pages far from the start): `engine.spareMs` a frame,
+  3, and 16 while a `GameShell` card covers the game. The adaptive resolution does not count that time.
 - Atlanta stands on its real hills: ground heights from USGS elevation data under the whole metro map (`terrain.bin.gz`,
   `tools/atlanta-metro/terrain.mjs`), streets, bridges, houses and trees on them. `?noterrain` shows the city flat.
 - Atlanta's freeways have more on them: shoulders with rumble strips, planted medians and beds behind their own barriers,

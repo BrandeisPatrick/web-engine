@@ -864,7 +864,7 @@ export class PagedRaster {
    * Set release only for a one-way trim when no reader retains a view of the raw pages.
    */
   pack(x, z, radius, max = Infinity, { release = false } = {}) {
-    let n = 0, out = null; // out: a page's runs while they are counted
+    let n = 0, out = this._runs || null; // a page's runs while they are counted (kept from call to call while there are pages left)
     for (let j = 0; j < this.pages.length && n < max; j++) {
       const pg = this.pages[j];
       if (!pg || !(pg instanceof Uint8Array)) continue;
@@ -881,7 +881,8 @@ export class PagedRaster {
       (this.packed || (this.packed = []))[j] = out.slice(0, a); this.pages[j] = null; n++;
       if (release) releaseArray(pg);
     }
-    if (out) releaseArray(out); // twice a page, a page a frame while the car moves
+    this._runs = n === max ? out : null;
+    if (out && !this._runs) releaseArray(out); // twice a page, a page a frame while the car moves
     return n;
   }
   /** Cell (i, k) of the box (integers inside it) set to v, its page made if it has none. */

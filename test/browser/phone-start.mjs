@@ -5,7 +5,7 @@
 //       Engine.warmUp), no rAF callback after the overlay is removed runs longer than LONG_MS and no gap between two
 //       callbacks exceeds LONG_MS, and the page is not black right after the removal (a screenshot's mean luma over
 //       MIN_LUMA). Pages with a GameShell (window.__sample.shell: the starters) also: exactly one loading screen and one
-//       warm-up (one GPU fence, gl.fenceSync, before the fade; the texture compressor's readbacks are not counted), and
+//       warm-up (one GPU fence, gl.fenceSync, before the fade; textures read back without a wait are not counted), and
 //       the start card shows only after a frame of the loop (a draw inside a rAF callback) reached the canvas;
 //   (b) after WEBGL_lose_context.loseContext() on the engine's canvas the engine's notice with a Reload button appears
 //       and is on top (document.elementFromPoint at the button's centre is the button: above the shell's cards and
@@ -46,7 +46,7 @@ if (shots) fs.mkdirSync(shots, { recursive: true });
 // callback durations and gaps
 function probe() {
   const P = window.__start = { draws: 0, firstDrawAt: 0, hideAt: 0, drawsAtHide: 0, goneAt: 0, label: '', long: [], gaps: [], last: 0,
-    rafDraws: 0, inRaf: false, fences: 0, fencesAtHide: 0, screens: 0, cardAt: 0, drawsAtCard: 0, rafDrawsAtCard: 0 };
+    rafDraws: 0, inRaf: false, fences: 0, fencesAtHide: 0, readFences: 0, screens: 0, cardAt: 0, drawsAtCard: 0, rafDrawsAtCard: 0 };
   const raf = window.requestAnimationFrame.bind(window);
   window.requestAnimationFrame = (cb) => raf((t) => {
     const a = performance.now();
@@ -75,8 +75,11 @@ function probe() {
         const f = gl[k].bind(gl);
         gl[k] = (...a) => { if (fb === null && this.width > 64) { P.draws++; if (P.inRaf) P.rafDraws++; if (!P.firstDrawAt) P.firstDrawAt = performance.now(); } return f(...a); };
       }
-      const fence = gl.fenceSync.bind(gl);
-      gl.fenceSync = (...a) => { P.fences++; return fence(...a); };
+      // a fence right after a read into a buffer is that read's (render/TextureCompress.js, render/readLater.js), not a warm-up
+      const fence = gl.fenceSync.bind(gl), read = gl.readPixels.bind(gl);
+      let reads = false;
+      gl.readPixels = (...a) => { if (typeof a[6] === 'number') reads = true; return read(...a); };
+      gl.fenceSync = (...a) => { if (reads) P.readFences++; else P.fences++; reads = false; return fence(...a); };
     }
     return gl;
   };
@@ -194,15 +197,13 @@ try {
       if (row.long_ms > LONG_MS) fail(`a rAF callback of ${row.long_ms} ms after the loading screen went (limit ${LONG_MS})`);
       if (row.gap_ms > LONG_MS) fail(`a ${row.gap_ms} ms gap between frames after the loading screen went (limit ${LONG_MS})`);
       if (!(st.gaps.length > 10)) fail(`the loop did not run after the loading screen went (${st.gaps.length} frames)`);
-      // the texture compressor's readbacks (a fence each, before the warm-up: render/TextureCompress.js) are not warm-ups
-      const tcFences = await page.evaluate(() => { const g = window.__sample && window.__sample.game; return (g && g.textureCompress && g.textureCompress.fences) || 0; });
-      row.screens = st.screens; row.fences = st.fencesAtHide - tcFences;
+      row.screens = st.screens; row.fences = st.fencesAtHide;
       const shelled = await page.evaluate(() => !!(window.__sample && window.__sample.shell));
       if (shelled) {
         // GameShell: one loading screen, one warm-up, the start card over a frame the loop drew
         row.card = st.cardAt ? `after ${st.rafDrawsAtCard} loop draws` : 'none';
         if (st.screens !== 1) fail(`${st.screens} loading screens (the GameShell's should be the only one)`);
-        if (row.fences !== 1) fail(`${row.fences} GPU fences before the loading screen hid (one warm-up expected${tcFences ? `; ${tcFences} texture readbacks not counted` : ''})`);
+        if (row.fences !== 1) fail(`${row.fences} GPU fences before the loading screen hid (one warm-up expected${st.readFences ? `; ${st.readFences} texture readbacks not counted` : ''})`);
         if (!st.cardAt) fail('the start card never showed (play mode)');
         else if (!(st.rafDrawsAtCard > 0)) fail(`the start card showed before a frame of the loop was drawn (draws then: ${st.drawsAtCard}, none in the loop)`);
       }

@@ -48,10 +48,10 @@ export function runLateJobs(busy) {
   while (busy && spare.length && busy()) step(spare);
 }
 
-/** Steps of the spare jobs until `ms` have gone by (at least one, if there is any). @returns {boolean} whether there was one */
+/** Steps of the spare jobs until `ms` have gone by (at least one, if there is any). @returns {number} the ms they took, 0 for none */
 export function runSpareJobs(ms) {
-  if (!spare.length) return false;
-  const t = performance.now();
-  do step(spare); while (spare.length && performance.now() - t < ms);
-  return true;
+  if (!spare.length) return 0;
+  const t = performance.now(); let took = 0;
+  do step(spare); while ((took = performance.now() - t) < ms && spare.length);
+  return took;
 }

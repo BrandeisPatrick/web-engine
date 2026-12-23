@@ -45,13 +45,13 @@ function engine(fps) {
   check('30: the simulation keeps real time (jitter and an 80 ms hitch)', Math.abs(sim - t) < 2 * e.fixedDt, `${sim.toFixed(3)} s simulated in ${t.toFixed(3)} s`);
 }
 {
-  // the load's spare jobs, worked off a few ms a frame: those frames say nothing about the picture's cost
+  // the load's spare jobs, worked off a few ms a frame: their time says nothing about the picture's cost
   const e = engine(0), seen = [];
-  Object.assign(e, { systems: [], time: 0, frameCount: 0, _acc: 0, adaptive: true, overlay: null, renderFn: () => {}, _adapt: () => seen.push(e.frameCount),
+  Object.assign(e, { systems: [], time: 0, frameCount: 0, _acc: 0, _spare: 0, adaptive: true, overlay: null, renderFn: () => {}, _adapt: (raw) => seen.push(Math.round(raw * 1000)),
     renderer: { info: { reset() {} } }, profiler: { frame: {}, frameBegin() {}, record() {}, begin() {}, end() {}, gpuBegin() {}, gpuEnd() {}, frameEnd() {} } });
-  let left = 3; spareJob(() => --left > 0); // (three steps, one a frame at 0 ms)
-  for (let i = 1; i <= 6; i++) { e.tick(1 / 60); e._spare = runSpareJobs(0); } // (as _frame does)
-  check('spare jobs: a frame after some of them does not step the resolution, the ones after that do', left === 0 && seen.join() === '1,5,6', `frames seen ${seen.join()}`);
+  let left = 3; spareJob(() => { const t = performance.now(); while (performance.now() - t < 5); return --left > 0; }); // (three steps of 5 ms, one a frame at 0 ms)
+  for (let i = 1; i <= 6; i++) { e.tick(0.02); e._spare = runSpareJobs(0); } // (as _frame does)
+  check('spare jobs: the resolution is judged without their time', left === 0 && seen.length === 6 && seen.every((ms, i) => (i > 0 && i < 4 ? ms <= 15 : ms === 20)), `ms seen ${seen.join()}`);
 }
 
 console.log(results.join('\n'));

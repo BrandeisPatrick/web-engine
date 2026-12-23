@@ -36,7 +36,7 @@
 // so a 120 Hz screen keeps full resolution at 60 fps as before; with targetFps the budget is 1000 / min(targetFps,
 // max(refreshRate, 60)) ms, e.g. targetFps 120 on a 120 Hz display = 9.25 / 5.75 ms (chases 120 fps at lower
 // resolution), targetFps 60 anywhere = 18.5 / 11.5 ms. A reading under 60 Hz is not trusted for the budget (a scene
-// missing every other vsync from its first frame looks exactly like a 30 Hz screen). A frame that also did some of the
+// missing every other vsync from its first frame looks exactly like a 30 Hz screen). The time a frame gave to the
 // load's spare jobs (core/LoadJobs.js: the first seconds, behind the start card) is not counted: fewer pixels do not shorten it.
 // Every step is judged at the next check. A step down that did not make the frame faster (EMA not 5 % below the one
 // before it: a frame held up by the main thread, or by a wait on the GPU, does not get faster with fewer pixels) is
@@ -266,7 +266,9 @@ export class Engine {
     this.overlay = o.overlay === false ? null : new ProfilerOverlay(this.profiler, o.overlayParent || document.body);
     this.maxPR = Math.min(window.devicePixelRatio || 1, o.maxPixelRatio ?? 2);
     this.adaptive = o.adaptiveResolution !== false;
-    this._spare = false; // the last frame did some of the load's spare jobs
+    /** What a frame may give the load's spare jobs (core/LoadJobs.js), ms: a GameShell raises it while a card covers the game. */
+    this.spareMs = 3;
+    this._spare = 0; // ms they took in the last frame
     /** Internal scales adaptive resolution tries before the pixel ratio (header); live. */
     this.renderScales = o.renderScales ? [...o.renderScales] : [];
     /** The internal scale adaptive resolution set last (1 until it steps one). */
@@ -652,7 +654,7 @@ export class Engine {
     if (dt > 0.25) dt = 0.25; // tab was hidden
     else if (!(dt >= 0)) dt = 0; // first rAF timestamp can precede start()
     try { this.tick(dt); } catch (e) { this._frameError(e); }
-    this._spare = runSpareJobs(this.clock.paused ? 8 : 3); // (what is left of the load, core/LoadJobs.js: behind the start card, mostly)
+    this._spare = runSpareJobs(this.spareMs); // (what is left of the load, core/LoadJobs.js: behind the start card, mostly)
     if (this._bootLeft > 0 && (this._bootLeft -= dt) <= 0) bootHealthy(); // a healthy run: its boot marker goes
   };
 
@@ -701,7 +703,7 @@ export class Engine {
     if (this.overlay) this.overlay.update(raw);
     P.frameEnd(raw);
     if (this._profileAt && clock.unscaledTime >= this._profileAt) { this._profileAt = 0; console.table(P.snapshot()); }
-    if (this.adaptive && raw < 0.2 && !this._spare) this._adapt(raw); // (not by a frame that did some of the load's work too: that is not the picture's)
+    if (this.adaptive && raw < 0.2) this._adapt(Math.max(0, raw - this._spare / 1000)); // (without the load's work the frame did too: that is not the picture's)
   }
 
   // adaptive resolution (header): the state, at start-up
