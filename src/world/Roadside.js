@@ -450,7 +450,7 @@ export function planMedians(net, { chains, of, beds = null }) {
  * -> { items: [{ p, x, y, z, yaw, pitch, sz, face? }], faces: Map(key -> face spec), boxes: [[minX, minY, maxX, maxY,
  * minZ, maxZ, kind, nx?, nz?]], lamps: [[x, y, z]], spots: LooseSpot[], counts, hidden: [the barrier pieces of a bed left
  * out on a steep bank: { p, x, z, yaw, sz, g (its grade), aslope, boxes: [from, to] of its collider in boxes }] }
- * @param {import('./RoadNetwork.js').RoadNetwork} net @param {{ meta: Record<string, any>, raster?: any, raised?: { ring: number[][], minX: number, maxX: number, minZ: number, maxZ: number }[] | null, freeway?: Set<any>, thin?: boolean, walls?: { barrierAt: Function } | null, exits?: boolean, dressed?: boolean, beds?: any, exitSigns?: Map<string, any> | null }} o
+ * @param {import('./RoadNetwork.js').RoadNetwork} net @param {{ meta: Record<string, any>, raster?: any, raised?: { ring: number[][], minX: number, maxX: number, minZ: number, maxZ: number }[] | null, freeway?: Set<any>, thin?: boolean, walls?: { barrierAt: Function } | null, exits?: boolean, dressed?: boolean, beds?: any, exitSigns?: Map<string, any> | null, homes?: ((x: number, z: number) => number) | null, trees?: any }} o
  */
 export function planRoadside(net, { meta, raster = null, raised = null, freeway = freewayRoads(net), thin = false, walls = null, exits: withExits = true, dressed = false, beds = null, exitSigns = null, homes = null, trees = null }) {
   const { chains, of } = beds || buildChains(net, freeway); // (beds: FreewayBeds.js, planned with the same chains)

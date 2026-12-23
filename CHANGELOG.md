@@ -32,6 +32,16 @@
   place of boxes and invented lots (`map/homes.json.gz`, 67 KB, desktop only; `tools/atlanta-metro/homes.mjs`). The houses
   in the downtown map get their wings too, 126 of them drawn as plain blocks before. The side of a corner house towards its
   second street is dressed like the front, and a gap along a street is a garden behind a hedge, a fence or a low wall.
+- The brick market on Ponce de Leon Avenue is modelled again and has its surroundings (`tools/blender/landmarks/atlanta_ponce.py`):
+  bricks at their real size, the tower with arched windows and a copper roof, the white twin-arch entrance, shop fronts at
+  the street, a roof garden with rides; round it the court with its food hall and the trail's bridge over the avenue
+  (`warehouse-yard`), and the shopping strip of 1939 at North Highland (`marquee-row`). The last two are `lazy`: fetched
+  when the player comes near.
+- Atlanta's freeways and streets carry what stands along them (`world/Corridor.js` and
+  `world/Neighbourhood.js`, numbers in `world/standard.js`): 45 km of
+  noise walls where homes stand near, billboards on one column, advance exit signs over the road, cameras, ramp meters,
+  service and regulatory signs, tyre treads on the shoulders, numbered utility poles with their wires, hydrants and bus
+  stops. Longest stretch of freeway without a piece: 300 m (1 km before).
 - `world/Lots.js`: building lots as turned boxes (`LotIndex`, `lotBox`, `lotRing`, `facedStreets`), out of the Atlanta sample,
   so that `tools/atlanta-metro/homes.mjs` and the game share them. A building lower than 2 m has no far box.
 - Atlanta's bungalows, Tudors and Queen Annes are built like the real ones: open eaves with rafter tails and braces, five
