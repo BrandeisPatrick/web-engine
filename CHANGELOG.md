@@ -13,6 +13,16 @@
   sprays as cards of their own, so the levels match where they change (`VegModels.js` crown, `LEAF_SPRAYS`). Trunks,
   places and colliders are as they were, and so are the other cities' trees. The South-East set no longer builds the
   default set's trees for its shrub and grass.
+- The saloon, the crossover and the coupe have a level of their own for the driven car (`player.glb`), as the pickup has: a
+  rounder body and wheels (ridged tyre with lugs over its shoulder, rounded spokes, drilled disc, caliper with pistons), tail
+  lamps with cells, bulbs and a reversing lamp, plate lamps, parking sensors, framed reflectors, tail pipes with a dark bore,
+  finer wipers, mirrors with a repeater, handles and aerial. The desktop tier loads it for the picked car only; traffic,
+  phones and Atlanta's default first load fetch none of the three (New York's default car is the saloon: 0.76 MB more). The pickup's own level has the new wheel and tail pipe.
+  `VehicleModel.js` knows a `*BrakePad*` part of several materials as the caliper (it steers, it does not spin).
+  The wheel-arch liners of the saloon, crossover and coupe face the wheel on both sides, at every level drawn near (through
+  the left arches one saw into the cabin). In Atlanta the seams drawn round the parking sensors have a sensor in them, and
+  the saloon's valance no longer lies across its tail pipes. `tools/checks/car-ab.mjs` takes `--cars=` (several cars in one
+  page load) and its pictures load the city streamed: all of Atlanta at once no longer fits in a tab.
 - Atlanta's first load on the desktop tier takes 23.6 s instead of 32.9 (Apple M2, production build, a fresh Chrome
   profile, means of three), with the same city: every vertex, instance and collider is bit for bit what it was. The road,
   terrain, bridge and street furniture passes look things up by number instead of by text, keep what they read twice and

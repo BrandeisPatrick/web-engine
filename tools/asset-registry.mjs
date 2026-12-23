@@ -139,14 +139,14 @@ const lut = parseCubeLUT(await (await fetch(${B} + 'luts/${name}.cube')).text())
 
 // ------------------------------------------------------------------------------------------------ Blender cars
 // One line per car type that tools/blender/export_game.py wrote to samples/public/vehicles/<type>/ (its CREDITS.md
-// covers every car there): [type, name, demos that use it].
+// covers every car there): [type, name, demos that use it, the file of its own level for the driven car if it has one].
 const MODEL_CARS = [
-  ['saloon', 'Saloon (four-door, Blender)', ['nyc-night', 'miami-drive']],
+  ['saloon', 'Saloon (four-door, Blender)', ['nyc-night', 'miami-drive'], 'player'],
   ['van-cargo-high', 'Panel van, high roof (Blender; liveries)', ['nyc-night', 'miami-drive']],
   ['van-cargo-low', 'Panel van, low roof (Blender; liveries)', ['nyc-night', 'miami-drive']],
   ['van-shuttle', 'Shuttle van with side windows (Blender; liveries)', ['nyc-night', 'miami-drive']],
-  ['coupe', 'Coupe (two-door fastback, Blender)', []],
-  ['crossover', 'Crossover (compact, tall, Blender)', []],
+  ['coupe', 'Coupe (two-door fastback, Blender)', [], 'player'],
+  ['crossover', 'Crossover (compact, tall, Blender)', [], 'player'],
   ['pickup-crew', 'Pickup (full-size crew cab, open bed, Blender)', ['atlanta-drive'], 'player'],
   ['step-van', 'Step van, walk-in delivery (Blender; liveries)', ['nyc-night']],
 ];
@@ -154,12 +154,12 @@ const modelCar = ([type, name, usedBy, own]) => ({
   id: `vehicle-model-${type}`, name, category: 'vehicle', usedBy,
   files: ['hero', 'mid', 'far', ...(own ? [own] : [])].map((l) => `samples/public/vehicles/${type}/${l}.glb`),
   credit: { file: 'samples/public/vehicles/CREDITS.md', row: 'Every car in this folder', author: 'the repository', licence: 'MIT (the repository licence)', source: 'made for this repository', url: 'https://github.com/BrandeisPatrick/web-engine' },
-  tags: ['car', 'glb', 'blender', 'drivable', 'traffic', 'lod', 'player', ...(own ? ['peachtree street', 'torval'] : [])],
+  tags: ['car', 'glb', 'blender', 'drivable', 'traffic', 'lod', 'player', ...(type === 'pickup-crew' ? ['peachtree street', 'torval'] : [])],
   facts: { type, levels: `${own ? 'player (the driven car on the desktop tier: the hero with its small parts and finer rounds), ' : ''}hero (as modelled), mid (<= 16,000 triangles: round spoked wheels, shut lines, seats as boxes), far (<= 1,500, one mesh)` },
   description: `A car modelled in Blender from code (tools/blender/cars/), registered as vehicle type '${type}' by loadVehicleModel (src/world/VehicleModel.js): from then on createCarVisual('${type}') drives it as the player's car (wheels that steer and roll, head / tail / brake / reverse lamps, setColor, visual.spec for VehicleController) and a traffic mix ({ ${type}: share }) draws its far level instanced and its mid and hero levels in the near rings. Faces -Z, origin on the ground at the middle of the body's length, like every engine vehicle. samples/dev/vehicles.html shows it on a turntable.${/van-/.test(type) ? ` A van: its side panels and rear doors (material \`Livery\`) wear one of the invented liveries in src/world/Liveries.js that fit it (traffic picks one per van; createCarVisual('${type}', { livery: id })); vehicles.html?lineup=1 lines them up.` : ''}`,
   snippet: `import { loadVehicleModel, createCarVisual } from '@vibe/engine/world';
 await loadVehicleModel('${type}', { base: ${B} + 'vehicles/'${own ? ', player: true' : ''} });   // ${own ? 'player.glb, ' : ''}hero.glb, mid.glb, far.glb
-const visual = createCarVisual('${type}', { color: ${own ? '0x295775' : '0x1f3f7c'} });
+const visual = createCarVisual('${type}', { color: ${type === 'pickup-crew' ? '0x295775' : '0x1f3f7c'} });
 scene.add(visual.root);
 visual.update(0, null, { darkness: 0 });`,
   preview: { az: 140, el: 16 },

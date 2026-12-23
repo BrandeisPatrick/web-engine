@@ -37,11 +37,18 @@ names, materials and extras kept); add the type to `MODEL_CARS` in `tools/asset-
 `npm run catalog`. Variants of one script: a .blend per type, or one .blend with a root node per type.
 
 A car may carry a fourth file for the car the player drives, `player.glb`: the same car built with its small parts and
-finer rounds (`pickup.py --player`, `pickup_detail.FINE`), written by `export_game.py -- --car <type> --player` (that
-file only; at most 200,000 triangles). The desktop tier draws it for the driven car and nothing else; traffic and
-phones draw the hero level, so a phone downloads no more for it. Name the type in `PLAYER`
-(`samples/shared/city-car.js`) and end its `MODEL_CARS` line with `'player'`. `tools/checks/car-ab.mjs` shows the car
-in the game against its older files and measures the frame (docs/CHECKS.md).
+finer rounds (`<car>.py --player`, which sets `FINE` in `lib/kit.py`; the saloon, crossover, coupe and pickup have one),
+written by `export_game.py -- --car <type> --player` (that file only; at most 200,000 triangles). The desktop tier draws
+it for the driven car and nothing else; traffic and phones draw the hero level, so a phone downloads no more for it. Name
+the type in `PLAYER` (`samples/shared/city-car.js`) and end its `MODEL_CARS` line with `'player'`. `tools/checks/car-ab.mjs`
+shows the car in the game against its older files and measures the frame (docs/CHECKS.md).
+
+What such a level has beyond the hero: the body subdivided twice (the pickup: once), a wheel with a rounder, ridged
+tyre, lugs over its shoulder, rounded spokes, sunk bolts, a drilled disc and a caliper with pistons (`wheel.fine_spec`),
+tail lamps with cells, bulbs and a `Reverselight`, plate lamps, parking sensors, framed reflectors, tail pipes with a
+second wall and a dark bore, finer wipers, handles, aerial and mirrors, and the atlas surfaces on its plastics, prisms and
+leather (`cars/fine_detail.py` `materials()`). The builders are shared: a car's detail script says where the parts go.
+Its measured size must be the hero's (`export_game.py` stops if they differ by more than 12 mm).
 
 The two lower levels are built for their distance, not only collapsed (a collapse of the whole car dents the panels,
 tears the lamps and leaves the wheels out of round):
@@ -65,7 +72,7 @@ tears the lamps and leaves the wheels out of round):
 
 All eight cars at once, each Blender after the other: `tools/blender/build_cars.sh [build|export|views|all] [type ...]`
 (`RUN=<wrapper>` for a shared machine's queue, `GLTFPACK=<path to gltfpack's cli.js>` where `node_modules` has none; the
-pickup's `player.glb` is built and exported with it). `views` runs `level_views.py`: each level as the engine draws it, from
+`player.glb` of the four cars that have one is built and exported with it). `views` runs `level_views.py`: each level as the engine draws it, from
 the views a driver has of another car, and both levels of a switch at the switch distance (`sw18`, `sw50`); look at
 these before committing new model files.
 
@@ -76,10 +83,11 @@ these before committing new model files.
 | `cars/saloon.py` | entry point: materials, the body shell, the outlines cut into it, assembly, export |
 | `cars/saloon_shape.py` | the saloon's numbers: dimensions, profile tables, `section(y)`, nose and tail rings. No Blender calls |
 | `cars/saloon_detail.py` | lamp units, grille, intakes, plates, mirrors, handles, wipers, underside, cabin |
+| `cars/fine_detail.py` | the driven car's level (`--player`): builders for the small parts and finer rounds, shared by the four cars that have one |
 | `lib/loft.py` | `Curve` (monotone cubic through `(y, value)` points), `grid_mesh`, `lerp`, `smoothstep` |
 | `lib/cut.py` | `View` and `Cutter`: cut outlines into a finished skin, groove the shut lines, keep the smooth normals |
-| `lib/kit.py` | materials from a table, small mesh builders, `Skin` (drop a view point onto the body) |
-| `lib/wheel.py` | `build_wheel`: tyre, twin-spoke alloy, hub, bolts, cap, brake disc, caliper; `build_level`: the same wheel for the mid and far levels |
+| `lib/kit.py` | `FINE` and `fine(a, b)` (the level being built), materials from a table, small mesh builders, `Skin` (drop a view point onto the body) |
+| `lib/wheel.py` | `build_wheel`: tyre, twin-spoke alloy, hub, bolts, cap, brake disc, caliper; `build_level`: the same wheel for the mid and far levels; `fine_spec`: for the driven car's level |
 | `export_game.py` | the three game levels of a built car (above) |
 | `level_views.py`, `build_cars.sh` | pictures of each level as the engine draws it; every car in one command |
 | `part_cost.py` | triangles and exported vertices of each part of a built car (what a level's bytes follow) |

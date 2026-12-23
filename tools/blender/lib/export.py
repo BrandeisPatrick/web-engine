@@ -16,6 +16,7 @@ WHEELS = ('WheelFrontL', 'WheelFrontR', 'WheelRearL', 'WheelRearR')
 MATERIALS = ('Paint 1', 'Glass', 'Headlight', 'Brakelight', 'Signallight', 'License')
 EXTRAS = ('L', 'W', 'H', 'WB', 'track', 'wheelR', 'ohF')
 TRI_MIN, TRI_MAX = 15000, 60000
+PLAYER_MAX = 200000        # the driven car's own level (a car script's --player)
 
 
 class ContractError(Exception):

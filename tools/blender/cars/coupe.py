@@ -1,7 +1,7 @@
 """coupe: a two-door fastback muscle coupe (proportions of the American pony-car class), built from code.
 
   blender -b --factory-startup -P tools/blender/cars/coupe.py -- --out tools/blender/out/coupe
-      [--no-render] [--views front34,side,nose] [--no-export] [--beauty | --beauty-draft]
+      [--player] [--no-render] [--views front34,side,nose] [--no-export] [--beauty | --beauty-draft]
 
 Writes coupe.blend, coupe_<view>.png previews (EEVEE), coupe.glb and stats.json, then checks the glb against the
 car contract (tools/blender/README.md). Built the way the saloon is (read saloon.py's header):
@@ -34,6 +34,7 @@ from lib import studio, export, cut, kit, wheel  # noqa: E402
 from lib.cut import View  # noqa: E402
 from lib.kit import M  # noqa: E402
 
+import fine_detail as fd  # noqa: E402
 import coupe_detail as detail  # noqa: E402
 
 from coupe_shape import *  # noqa: E402,F401,F403
@@ -164,7 +165,7 @@ def build_body_shell():
     mir.use_mirror_merge = True
     mir.merge_threshold = 0.0005
     sub = ob.modifiers.new('Subdivision', 'SUBSURF')
-    sub.levels = sub.render_levels = 1
+    sub.levels = sub.render_levels = kit.fine(2, 1)
     return ob
 
 
@@ -326,7 +327,7 @@ def cut_panels(shell, skin):
     bm = bmesh.new()
     bm.from_mesh(me)
     bm.normal_update()
-    c = cut.Cutter(bm)
+    c = cut.Cutter(bm, snap=kit.fine(0.0025, 0.005))
     bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.calc_center_median().x < 0], context='FACES')
 
     def paint(faces, slot, only=None):
@@ -454,7 +455,7 @@ def measure(root, wheels):
 
 def build():
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    kit.materials(MAT_SPEC)
+    kit.materials(fd.materials(MAT_SPEC))
     root = bpy.data.objects.new(NAME, None)
     bpy.context.scene.collection.objects.link(root)
     shell = apply_modifiers(build_body_shell())
@@ -464,7 +465,8 @@ def build():
     parts += detail.build_exterior(skin, dlo_front(), HANDLE, belt_z) + detail.build_underside()
     parts += detail.build_cabin([(TOP, screen_outline(True, 0.03), ()), (TOP, screen_outline(False, 0.03), ()),
                                  (SIDE, cut.offset(dlo_outline(), 0.013), glass_bars())])
-    wheels = [wheel.build_wheel(k, c, spec=COUPE_WHEEL, caliper_at=a) for k, c, a in (
+    spec = kit.fine(wheel.fine_spec(COUPE_WHEEL), COUPE_WHEEL)
+    wheels = [wheel.build_wheel(k, c, spec=spec, caliper_at=a) for k, c, a in (
         ('WheelFrontL', (-TRACK / 2, Y_FA, TYRE_R), 165), ('WheelFrontR', (TRACK / 2, Y_FA, TYRE_R), 165),
         ('WheelRearL', (-TRACK / 2, Y_RA, TYRE_R), 15), ('WheelRearR', (TRACK / 2, Y_RA, TYRE_R), 15))]
     for p in parts + wheels:
@@ -475,6 +477,7 @@ def build():
 
 def main():
     argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
+    kit.FINE = '--player' in argv
     out, render, do_export, views, beauty = 'tools/blender/out/' + NAME, True, True, None, None
     i = 0
     while i < len(argv):
@@ -503,7 +506,7 @@ def main():
         glb = export.export_glb(os.path.join(out, NAME + '.glb'))
         st = export.stats(glb, os.path.join(out, 'stats.json'))
         print('triangles', st['triangles']['total'], 'glb bytes', st['glb_bytes'])
-        export.check_contract(glb)
+        export.check_contract(glb, tri_max=kit.fine(export.PLAYER_MAX, export.TRI_MAX))
         print('contract OK')
     if beauty:
         studio.render_beauty(out, NAME, draft=beauty == '--beauty-draft')

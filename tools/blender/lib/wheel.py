@@ -14,6 +14,10 @@ build_level(root, 'mid' | 'far')  replaces a built wheel's parts by that game le
   starts, its material), `holes` = dict(n, band, at, half, inset): n dark holes in the profile's band `band`, the
   first centred `at` degrees, each `half` degrees to either side, `inset` of the band's width in from its edges.
   `no_brake` leaves disc and caliper out.
+fine_spec(spec)  the spec for the driven car's level (`fine`): build_wheel then makes a rounder tyre with a ridged
+  sidewall and lugs over its shoulder (lugs(), which the pickup calls with its own rows), spokes with rounded edges
+  and a dark channel down their face, sunk bolts, a ringed cap, a valve, a vented and drilled disc, a caliper with
+  pistons and pads
 Materials by name from kit.M: Tyre (tread), Tyre Wall (sidewalls), Rim (bright face), Rim Dark (pockets and
 barrel), Brake, Caliper, Chrome.
 UVs (layer UVMap) address the engine's shared vehicle atlas (src/world/Vehicles.js getVehicleAtlas), as the engine's
@@ -27,6 +31,7 @@ import bpy
 
 from . import kit
 from .kit import M
+from .loft import Curve
 
 # everything as (radius, axial) with axial +x = outboard
 ALLOY_19 = dict(
@@ -153,6 +158,8 @@ def _disc_uv(profile):
 def _caliper(key, spec, caliper_at, steps=5):
     """A block that wraps the disc's outer edge over an arc."""
     c = spec['caliper']
+    if spec.get('fine'):
+        return _fine_caliper(key, spec, caliper_at)
     cm = _Mesh(['Caliper'])
     rows = []
     for i in range(steps + 1):
@@ -165,6 +172,167 @@ def _caliper(key, spec, caliper_at, steps=5):
     cm.quad(rows[0][::-1], 'Caliper')
     cm.quad(rows[-1], 'Caliper')
     return cm.build(key + '_BrakePad', sharp=30)
+
+
+# ---------------------------------------------------------------- the driven car's level
+def fine_spec(spec, segments=64, rim_segments=48, lugs=60):
+    """The same wheel for the driven car (see the header); lugs: how many round the shoulder (0: none)."""
+    return dict(spec, segments=segments, rim_segments=rim_segments, fine=dict(lugs=lugs))
+
+
+def lugs(name, side, rows, n, half=(0.38, 0.31), drop=0.012, material='Tyre'):
+    """n rubber lugs round a tyre's shoulder: rows [(axial, radius, skew, more on every second lug)] from the tread's
+    edge down the sidewall, half: half widths (foot, top) in pitches, drop: how far the feet sink. The side they
+    face out to: +1 or -1."""
+    verts, faces = [], []
+    m = len(rows)
+    for k in range(n):
+        start = len(verts)
+        for x, r, skew, alt in rows:
+            for dr, da in ((-drop, -half[0]), (0, -half[1]), (0, half[1]), (-drop, half[0])):
+                a, rad = (k + skew + da) * math.tau / n, r + alt * (k % 2) + dr
+                verts.append((side * x, rad * math.cos(a), rad * math.sin(a)))
+        for i in range(m - 1):
+            for j in range(3):
+                a = start + 4 * i + j
+                faces.append((a, a + 1, a + 5, a + 4))
+        e = start + 4 * (m - 1)
+        faces.extend([(start + 3, start + 2, start + 1, start), (e, e + 1, e + 2, e + 3)])
+    ob = kit.mesh(name, verts, faces, M[material], smooth=False)
+    if ob.data.polygons[1].normal.y < 0:                 # the top of the first lug faces out along +y
+        ob.data.flip_normals()
+    return ob
+
+
+def _between(pts, n):
+    """A smooth line through profile points (Catmull-Rom), n steps between every two."""
+    out = []
+    for i in range(len(pts) - 1):
+        p0, p1, p2, p3 = pts[max(i - 1, 0)], pts[i], pts[i + 1], pts[min(i + 2, len(pts) - 1)]
+        for k in range(n):
+            t = k / n
+            out.append(tuple(0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t ** 3)
+                             for a, b, c, d in zip(p0, p1, p2, p3)))
+    return out + [tuple(pts[-1])]
+
+
+def _fine_tyre(spec):
+    """The tyre's profile: a smooth sidewall with two fine ridges, the hero's tread, a plain inboard side."""
+    out = [tuple(p) for p in spec['tyre']]
+    side = _between(out[:9], 2)
+    for at, up in ((0.40, 0.0009), (0.62, 0.0007)):      # a ridge: up, along and down again, square to the wall
+        r = out[0][0] + (out[8][0] - out[0][0]) * at
+        i = next(k for k, q in enumerate(side) if k > 4 and q[0] > r)
+        (ra, xa), (rb, xb) = side[i - 1], side[i]
+        x = lambda q: xa + (xb - xa) * (q - ra) / (rb - ra)  # noqa: E731
+        side[i:i] = [(r - 0.0012, x(r - 0.0012)), (r - 0.0006, x(r) + up), (r + 0.0006, x(r) + up), (r + 0.0012, x(r + 0.0012))]
+        side = [side[0]] + [q for p, q in zip(side, side[1:]) if q[0] - p[0] > 1e-4 or q[0] < out[2][0] or q[0] > out[6][0]]
+    back = [(r, -x) for r, x in (out[k] for k in (8, 7, 6, 4, 2, 0))]
+    return side + out[9:] + [tuple(p) for p in spec['grooves_inboard']] + back
+
+
+def _fine_spokes(mesh, spec, dished=0.0032):
+    """Twin spokes with rounded edges and a dark channel that runs out before the hub and the lip."""
+    n, rr = spec['spokes'], spec['spoke_r']
+    face, ww, dd = (Curve(list(zip(rr, spec[k]))) for k in ('spoke_face', 'spoke_w', 'spoke_d'))
+    steps, ch = 12, 0.0048
+    for k in range(n):
+        for sgn in (-1, 1):
+            rows = []
+            for i in range(steps + 1):
+                u = i / steps
+                rad = rr[0] + (rr[-1] - rr[0]) * u
+                ang = 360.0 * k / n + sgn * (spec['twin_hub'] + (spec['twin_rim'] - spec['twin_hub']) * u)
+                w, d, x = ww(rad) / 2, dd(rad), face(rad)
+                g = w * 0.40 * max(0.0, min(1.0, (u - 0.14) / 0.12, (0.93 - u) / 0.10))     # half the channel
+                deep = dished * min(1.0, g / (w * 0.40) * 2) if g > 0 else 0.0
+                half = [(x - d, w * 0.80), (x - d * 0.55, w), (x - ch, w), (x - ch * 0.35, w - ch * 0.30), (x, w - ch),
+                        (x, g + 0.0008), (x - deep, g * 0.72 + 0.0004)]
+                sec = [(a, rad, -b) for a, b in half] + [(a, rad, b) for a, b in reversed(half)]
+                rows.append([_rot(p, ang) for p in sec])
+            mesh.grid(rows, ['Rim Dark', 'Rim Dark', 'Rim', 'Rim', 'Rim', 'Rim Dark', 'Rim Dark', 'Rim Dark', 'Rim', 'Rim', 'Rim', 'Rim Dark',
+                             'Rim Dark'])
+
+
+def _turned(mesh, at_r, ang, profile, segments, mat, start=0.0):
+    """A small (radius, axial) profile turned about an axle-parallel axis at radius at_r, ang degrees round the wheel."""
+    rings = [[_rot((x, at_r + r * math.cos(math.tau * j / segments + start), r * math.sin(math.tau * j / segments + start)), ang)
+              for j in range(segments + 1)] for r, x in profile]
+    mesh.grid(rings, [mat] * segments)
+
+
+def _fine_rim(mesh, spec):
+    seg = spec['rim_segments']
+    mesh.lathe(_between([tuple(p) for p in spec['lip']], 3), seg, 'Rim')
+    b = [tuple(p) for p in spec['barrel']]
+    (r0, x0), (r1, x1) = b[0], b[1]
+    step = [(r0, x0), (r0 - 0.0010, x0 - 0.004), (r0 - 0.0046, x0 - 0.005), (r1 + 0.0010, x0 - 0.007)]    # a machined step inside the lip
+    mesh.lathe(step, seg, ['Rim', 'Rim', 'Rim Dark'])
+    mesh.lathe([step[-1]] + b[1:], seg, 'Rim Dark')
+    hub, cap = [tuple(p) for p in spec['hub']], spec['cap_rows']
+    top = hub[:cap + 1]
+    rc = top[-1][0]
+    ring = [(top[0][0], top[0][1]), (rc * 0.62, top[0][1] - 0.0003), (rc * 0.66, top[0][1] - 0.0014), (rc * 0.70, top[0][1] - 0.0014),
+            (rc * 0.74, top[0][1] - 0.0004)] + top[1:]
+    mesh.lathe(ring, 40, ['Rim Dark', 'Chrome', 'Chrome', 'Chrome'] + ['Rim Dark'] * (len(ring) - 5))
+    mesh.lathe(hub[cap:], 40, 'Rim')
+    # ---- bolts: a dark well sunk in the hub's face, a chamfered hexagon in it
+    x, s = hub[cap + 1][1], spec['bolt_size']
+    for k in range(spec['bolts']):
+        ang = 360.0 * (k + 0.5) / spec['bolts']
+        _turned(mesh, spec['bolt_r'], ang, [(s * 1.62, x - 0.002), (s * 1.55, x + 0.0009), (s * 1.38, x + 0.0009), (s * 1.30, x - 0.0010),
+                                            (0.0002, x - 0.0010)], 16, 'Rim Dark')
+        _turned(mesh, spec['bolt_r'], ang, [(s, x - 0.002), (s, x + 0.0062), (s * 0.86, x + 0.0080), (s * 0.40, x + 0.0080), (s * 0.34, x + 0.0068),
+                                            (0.0002, x + 0.0068)], 6, 'Chrome')
+    # ---- the valve, between two pairs of spokes just inside the lip
+    ang, r_v = 180.0 / spec['spokes'], spec['spoke_r'][-1] - 0.012
+    xv = spec['spoke_face'][-1] - 0.022
+    _turned(mesh, r_v, ang, [(0.0050, xv - 0.024), (0.0046, xv - 0.006), (0.0034, xv - 0.004), (0.0034, xv + 0.007), (0.0028, xv + 0.009),
+                             (0.0002, xv + 0.009)], 10, 'Rim Dark')
+
+
+def _fine_disc(mesh, spec, seg=48):
+    """The disc with its bell: two faces and the vent between them, a ring of drillings drawn just off the outer face."""
+    (ri, xb), (rh, _), (_, xo), (ro, _), (_, xi), _ = (tuple(p) for p in spec['disc'])
+    t = xo - xi
+    prof = [(ri, xb), (rh - 0.0015, xb), (rh, xb - 0.0015), (rh, xo + 0.0004), (rh + 0.004, xo), (ro - 0.0012, xo), (ro, xo - 0.0012),
+            (ro, xo - 0.34 * t), (ro - 0.007, xo - 0.36 * t), (ro - 0.007, xi + 0.36 * t), (ro, xi + 0.34 * t), (ro, xi + 0.0012),
+            (ro - 0.0012, xi), (rh, xi)]
+    mats = ['Brake Disc'] * 7 + ['Rim Dark'] * 3 + ['Brake Disc'] * 3
+    for band, mat in enumerate(mats):
+        mesh.lathe(prof[band:band + 2], seg, mat, uv=(lambda j, turn, band=band: _disc_uv(prof)(band + j, turn)) if mat == 'Brake Disc' else None)
+    for k in range(18):                                  # slanted rows of three
+        for i in range(3):
+            r = rh + 0.016 + (ro - rh - 0.028) * i / 2
+            a = 360.0 * (k + 0.24 * i) / 18
+            mesh.quad([_rot((xo + 0.0004, r + 0.0032 * math.cos(math.tau * j / 7), 0.0032 * math.sin(math.tau * j / 7)), a) for j in range(7)],
+                      'Rim Dark')
+
+
+def _fine_caliper(key, spec, caliper_at, steps=12):
+    """The caliper with rounded shoulders and a waist, two pistons' caps on its outer face, the pads and their pins."""
+    c = spec['caliper']
+    cm = _Mesh(['Caliper', 'Rim Dark', 'Chrome'])
+    rows = []
+    for i in range(steps + 1):
+        t = 2 * i / steps - 1
+        ang = caliper_at + c['arc'] * t / 2
+        edge = 0.011 * max(0.0, (abs(t) - 0.80) / 0.20) ** 2
+        waist = 0.0035 * (1 - min(1.0, abs(t) / 0.22) ** 2) if abs(t) < 0.22 else 0.0
+        r0, r1, x0, x1 = c['r0'] + edge, c['r1'] - edge - waist, c['x0'], c['x1'] - edge * 0.5 - waist
+        sec = [(x0, r0), (x0, r1 - 0.010), (x0 + 0.004, r1 - 0.003), (x0 + 0.012, r1), (x1 - 0.014, r1), (x1 - 0.006, r1 - 0.0025),
+               (x1 - 0.0015, r1 - 0.009), (x1, r1 - 0.017), (x1, r0 + 0.010), (x1 - 0.003, r0 + 0.003), (x1 - 0.010, r0)]
+        rows.append([_rot((x, 0.0, r), ang - 90.0) for x, r in sec])
+    cm.grid(rows, ['Caliper'] * 10)
+    cm.quad(rows[0][::-1], 'Caliper')
+    cm.quad(rows[-1], 'Caliper')
+    rm, x1 = (c['r0'] + c['r1']) / 2 - 0.004, c['x1']
+    for sgn in (-1, 1):
+        a = caliper_at + sgn * c['arc'] * 0.25
+        _turned(cm, rm, a, [(0.0170, x1 - 0.002), (0.0165, x1 + 0.0016), (0.0145, x1 + 0.0026), (0.0112, x1 + 0.0026), (0.0105, x1 + 0.0014),
+                            (0.0002, x1 + 0.0014)], 18, 'Caliper')
+        _turned(cm, c['r1'] - 0.012, caliper_at + sgn * c['arc'] * 0.10, [(0.0036, x1 - 0.004), (0.0036, x1 + 0.0022), (0.0002, x1 + 0.0026)], 8, 'Chrome')
+    return cm.build(key + '_BrakePad', sharp=38)
 
 
 def _finish(root, parts, side):
@@ -184,17 +352,29 @@ def build_wheel(key, centre, spec=ALLOY_19, caliper_at=200.0):
     bpy.context.scene.collection.objects.link(root)
     root.location = centre
     root['wheel'] = json.dumps({'spec': spec, 'caliper_at': caliper_at, 'side': side})      # for build_level
-    parts = []
+    parts, fine = [], spec.get('fine')
 
     # ---- tyre
     t = _Mesh(['Tyre Tread', 'Tyre Wall'])
     out = spec['tyre']
     mirrored = [(r, -x) for r, x in out[:9]]
-    _lathe_tyre(t, out + spec['grooves_inboard'] + mirrored[::-1], spec['segments'], spec, side)
+    _lathe_tyre(t, _fine_tyre(spec) if fine else out + spec['grooves_inboard'] + mirrored[::-1], spec['segments'], spec, side)
     parts.append(t.build(key + '_Tyre', sharp=38))
+    if fine and fine['lugs']:                            # over the shoulder: on the profile's own points, a little proud
+        rows = [(out[k][1] + 0.0012, min(out[k][0] + up, spec['tyre_r'] - 0.0002), skew, alt)
+                for k, up, skew, alt in ((8, 0.0, 0.0, 0.0), (7, 0.0004, 0.05, 0.0), (6, 0.0010, 0.12, 0.0), (5, 0.0008, 0.18, 0.004))]
+        parts.append(lugs(key + '_Lugs', 1, rows, fine['lugs'], half=(0.43, 0.38), drop=0.004))
 
     # ---- rim: lip, barrel, spokes, hub, cap, bolts
     r = _Mesh(['Rim', 'Rim Dark', 'Chrome'])
+    if fine:
+        _fine_rim(r, spec)
+        _fine_spokes(r, spec)
+        parts.append(r.build(key + '_Rim', sharp=42))
+        d = _Mesh(['Brake Disc', 'Rim Dark'])
+        _fine_disc(d, spec)
+        parts += [d.build(key + '_Disc', sharp=40), _caliper(key, spec, caliper_at)]
+        return _finish(root, parts, side)
     r.lathe(spec['lip'], spec['rim_segments'], 'Rim')
     r.lathe(spec['barrel'], spec['rim_segments'], 'Rim Dark')
     hub = spec['hub']

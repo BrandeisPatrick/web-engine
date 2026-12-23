@@ -193,8 +193,8 @@ function build(scene, M, level) {
     if (!n.isMesh) return;
     const vm = vertexMaterial(n.material, level);
     if (!vm) return;
-    let wheel = null, interior = false;
-    for (let p = n; p; p = p.parent) { if (!wheel && WHEEL.test(p.name)) wheel = p; if (/interior/i.test(p.name)) interior = true; }
+    let wheel = null, interior = false, pad = false; // (a part of several materials is a group of that name over its meshes)
+    for (let p = n; p; p = p.parent) { if (!wheel && WHEEL.test(p.name)) wheel = p; if (/interior/i.test(p.name)) interior = true; if (/BrakePad/.test(p.name)) pad = true; }
     let B = vm.glassy ? out.G : interior ? out.I : out.B;
     _m.multiplyMatrices(M, n.matrixWorld);
     if (hd && wheel) {
@@ -203,7 +203,7 @@ function build(scene, M, level) {
         const p = new THREE.Vector3().setFromMatrixPosition(_w.multiplyMatrices(M, wheel.matrixWorld));
         out.pivots[k] = [p.x, p.y, p.z]; out.wheels[k] = new TexBuilder(); out.calipers[k] = new TexBuilder();
       }
-      B = /BrakePad/.test(n.name) ? out.calipers[k] : out.wheels[k];
+      B = pad ? out.calipers[k] : out.wheels[k];
       _m.multiplyMatrices(_w.copy(wheel.matrixWorld).invert(), n.matrixWorld);
     }
     if (vm.uv && n.geometry.attributes.uv) withUv(B, n.geometry, vm, _m); else B.geo(n.geometry, vm, _m);
