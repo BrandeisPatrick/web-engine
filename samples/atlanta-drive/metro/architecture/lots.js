@@ -4,59 +4,12 @@
 // door, before the forms are chosen. Rows stay whole metres and degrees, as
 // plots.js packs them, and a row is replaced, never changed in place.
 import { hash } from '../../../shared/architecture/layout.js';
-import { roadStyle } from '@vibe/engine/world';
+import { roadStyle, lotsOverlap as overlap, lotBox as boxOf, LotIndex as BoxIndex } from '@vibe/engine/world';
 import { streets, faced, faceHome } from './sites.js';
 import { claims, draw } from './regions.js';
 import { outline } from './plots.js';
 
-const cell = 40;
-const radians = Math.PI / 180;
-
-// Half extents of b seen along an axis of a, for the separating axis test.
-const reach = (b, dx, dz) => (Math.abs(b.ax * dx + b.az * dz) * b.w + Math.abs(b.ax * dz - b.az * dx) * b.d) / 2;
-export function overlap(a, b, gap = 0) {
-  const x = b.x - a.x,
-    z = b.z - a.z;
-  for (const [p, q] of [
-    [a, b],
-    [b, a],
-  ])
-    for (const [dx, dz, half] of [
-      [p.ax, p.az, p.w / 2],
-      [-p.az, p.ax, p.d / 2],
-    ])
-      if (Math.abs(x * dx + z * dz) >= half + reach(q, dx, dz) + gap) return false;
-  return true;
-}
-export const boxOf = ([x, z, w, d, angle]) => ({ x, z, w, d, ax: Math.cos(angle * radians), az: Math.sin(angle * radians) });
-
-// Boxes of any size filed under every cell they touch.
-export class BoxIndex {
-  constructor() {
-    this.cells = new Map();
-  }
-  each(b, pad, put) {
-    const r = Math.hypot(b.w, b.d) / 2 + pad;
-    for (let i = Math.floor((b.x - r) / cell); i <= Math.floor((b.x + r) / cell); i++)
-      for (let j = Math.floor((b.z - r) / cell); j <= Math.floor((b.z + r) / cell); j++) put(i * 65536 + j);
-  }
-  add(b) {
-    this.each(b, 0, k => {
-      const list = this.cells.get(k);
-      if (list) list.push(b);
-      else this.cells.set(k, [b]);
-    });
-    return b;
-  }
-  near(b, gap) {
-    const out = [];
-    this.each(b, gap, k => {
-      const list = this.cells.get(k);
-      if (list) for (const o of list) if (o !== b && !o.gone && overlap(b, o, gap) && !out.includes(o)) out.push(o);
-    });
-    return out;
-  }
-}
+export { overlap, boxOf, BoxIndex };
 
 // blocked: boxes of other things that a house must not grow into.
 export function widenLots(map, delta, blocked = []) {

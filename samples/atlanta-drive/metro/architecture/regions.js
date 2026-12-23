@@ -114,22 +114,25 @@ for (const region of [...REGIONS, ...FALLBACK]) {
   region.charts = Object.entries(region.tones).map(([id, weight]) => [toneIndex[id], weight]);
 }
 const RANCH = ids.indexOf('ranch'),
+  COLONIAL = ids.indexOf('colonial'),
   GABLE = ids.indexOf('front-gable'),
   BUNGALOW = ids.indexOf('brick-bungalow'),
   MODERN = ids.indexOf('modern-infill'),
-  ROW = ids.indexOf('row-houses');
+  ROW = ids.indexOf('row-houses'),
+  FOUR = ids.indexOf('fourplex');
 
-export function regionalHome(m, h) {
+/** @param own a mapped house of its own: not a row, unless it is as long as one, and seldom four flats */
+export function regionalHome(m, h, own = false) {
   const region = draw(claims(m.x, m.z), hash(m.seed, 71));
   const list = [],
     lot = { ...m };
   for (const [form, weight] of region.forms) {
-    if (!fits(form, m.w, m.d)) continue;
+    if (!fits(form, m.w, m.d) || (own && form === ROW && m.w < 20)) continue;
     lot.form = form;
     const tall = floors(lot) > 1;
-    list.push([form, weight * (h <= 5.5 ? (tall ? 0.4 : 1) : h >= 8.5 ? (tall ? 1 : 0.55) : 1)]);
+    list.push([form, (own && form === FOUR ? 0.3 : 1) * weight * (h <= 5.5 ? (tall ? 0.4 : 1) : h >= 8.5 ? (tall ? 1 : 0.55) : 1)]);
   }
-  const form = list.length ? draw(list, hash(m.seed, 113)) : m.w > 12 ? RANCH : m.w < 11 ? GABLE : BUNGALOW;
+  const form = list.length ? draw(list, hash(m.seed, 113)) : own && h > 7 && fits(COLONIAL, m.w, m.d) ? COLONIAL : m.w > 12 ? RANCH : m.w < 11 ? GABLE : BUNGALOW;
   const modern = form === MODERN || (form === ROW && region.modern && m.seed & 0x200);
   return { form, tone: modern ? toneIndex.modern : draw(region.charts, hash(m.seed, 157)), region: region.id };
 }

@@ -181,13 +181,77 @@ campus designs. Each card has a working example. The viewer loads its own
 thumbnails. Driving only needs the map, the procedural code and the texture
 arrays Atlanta already uses. No building model is fetched per address.
 
-The side of the house facing the nearest street gets the entrance. Roof
-pitch, front gables, chimneys, dormers, porch depth, window proportions,
+The bungalows, Tudors and Queen Annes of the streetcar suburbs have the parts that
+tell them apart: open eaves with rafter tails and knee braces, five kinds of porch
+post on brick or stone piers, grouped windows, corbelled chimneys, turned posts with
+sawn brackets, round-headed doors and half-timbered gables. A bungalow takes one of
+five roofs: a porch gable beside the main one, one broad gable, a side gable with a
+dormer, a hip, or a cross gable. Colonial and Georgian houses have dormers, a hipped
+roof or a pediment, and one of three porticoes on round columns. The small parts are
+modelled in Blender (`tools/blender/houses/`) and written into the same batches. They
+show within 140 m of the middle of their quarter of a map cell (`style.fineDist`), so
+the houses further down a street cost less than they did. Phones keep the plain versions.
+
+A house stands at the height of the ground by its front steps, or up to 1.4 m above it
+where the lot climbs behind (`samples/shared/architecture/grade.js`). Walls and piers
+go down to the lowest ground of the lot. Steps, paths, beds, fences and the granite
+walls along the walk lie on the ground they cross.
+
+The side of the house facing the nearest street gets the entrance, except where the
+real front is known (below). Roof pitch, front gables, chimneys, dormers, porch depth, window proportions,
 cladding and planting vary with the lot. The plan and colors use the original
 map coordinates, so a different start or a return drive gives the same house.
-The 32,581 residential and 108 campus models share the normal streamed batches.
+The 34,136 houses (32,581 on a phone) and 108 campus models share the normal streamed batches.
 Irregular outlines, courtyards and raised buildings retain their original
 footprints. The close level adds steps, trim, garden paths and shrubs.
+
+### Real houses in the intown neighborhoods
+
+`map/homes.json.gz` holds the houses of Virginia-Highland, Inman Park, Little Five Points,
+Druid Hills and Ansley Park as they stand: 3,444 houses and 801 garages, by their mapped
+outlines. In the five boxes it covers, the houses of the metro bake (boxes of whole
+metres) and the invented lots between them, more than half of all, are left out,
+and an invented shop or block of flats gives way where a real house is. Mapped shops,
+flats and halls stay. The file also has the shape of 1,267 houses of the downtown map.
+Only the desktop tier loads it, beside the metro map.
+
+A house is one box and up to five wings: a porch, a front room, a kitchen wing
+(`tools/atlanta-metro/shape.mjs`). Together they cover 98.5 % of the same ground as the
+outline. The residential kit draws the box as one of its forms and gives each wing walls
+and a lower roof of its own (`samples/shared/architecture/ells.js`). The outline of both
+is what the car hits. What a house is made of, its colors and its roof are still chosen
+by region, as OpenStreetMap does not say.
+
+The front looks at the street in the house's address. Where the game does not have that
+street, it looks at the houses across it, which share the address. No address is kept in
+the file. A house with a street right beside it, and none before its front, turns to
+that street, whatever its address says. What is left are the corner houses, about 100 of
+them: front to one street, side to another. That side is dressed like the front
+(`sites.js` `sideStreet`, `m.flank`): its windows and casings, the courses between the
+storeys, half-timber on a Tudor, a chimney or a bay, and a planted bed at its foot.
+
+Beyond 4,250 m, where the map draws its streets together, a house keeps its size
+and follows its street, and one that no longer fits is left out. An invented lot stays
+there where no real house has come within 4.5 m.
+
+The game lays its streets wider than life. A house that would stand on the sidewalk or
+right behind it steps back, to a side yard of 2.4 m unless a neighbor is in the way.
+
+Where the map has no building along a street for 11 m or more, there is a garden: a
+hedge, a picket fence or a low granite wall behind the sidewalk, with shrubs, and a
+tree or two where none stands nearby (`gardens` in the file, `samples/shared/architecture/flank.js`). It is no
+claim about the real lot, only something better to drive past than bare lawn. A hedge
+gives way to a building, a walk or a drive, which leaves about 600 of them. Parks and
+car parks have none, and neither has the squeezed edge.
+
+Real houses stand close together, so a lot knows which of its sides has room
+(`homes.js` `sideRoom`). A drive runs to the garage behind the house where there is a way
+to it (about 160 of them), and none is drawn through the house next door. A yard keeps
+its lawn however dense the block is: the ground shader paves built-up blocks, but does not
+count houses with a garden (`Verge.js`).
+
+About 1,400 of these houses stand on side streets that the game's map does not have. They
+fill the inside of the blocks and are drawn in the low tile only.
 
 ### Which house stands where
 
@@ -407,13 +471,22 @@ python tools/atlanta-metro/extract.py ../georgia.osm.pbf ../atlanta.ndjson
 python tools/atlanta-metro/bake.py ../atlanta.ndjson samples/public/atlanta/map/metro.json.gz
 node tools/pack-map.mjs samples/public/atlanta/map/metro.json.gz
 node samples/atlanta-drive/tools/place-stores.mjs
+node tools/atlanta-metro/homes.mjs --input <saved answers, separated by commas>
 npm run catalog
 node test/atlanta-metro.mjs
+node test/atlanta-homes.mjs
 node test/atlanta-architecture.mjs
 node test/atlanta-frontages.mjs
 node test/atlanta-spacing.mjs
 node test/atlanta-sites.mjs
 ```
+
+`homes.mjs` comes after the two maps, because it reads both. `--plan` prints the five
+Overpass queries it needs, their areas and the sizes to expect, and touches no network.
+`--fetch` asks them and keeps the raw answers in `--cache` (4.3 MB, out of the
+repository). `--input` reads answers that are already on disk. Without any of the three it
+writes the houses of `city.json` only, and the five neighborhoods go back to the lots of
+the metro bake. The packaged file is from answers of 2026-12-23.
 
 The extractor excludes private access ways, driveways and addresses. The bake
 follows the main streets named in `corridors.py` and cuts them at every junction.

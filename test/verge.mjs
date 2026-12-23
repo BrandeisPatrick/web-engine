@@ -6,6 +6,8 @@
 // leaves the freeway kit out (`roadside: false`: 600 m of expressway at the map's edge, and the kit's 0.9 MB download),
 // so its ramps' guidance is printed, not judged.
 // Run: node --import ./test/helpers/dom-shim.mjs test/verge.mjs
+import { bareGround } from '../src/world/BareGround.js';
+import { RBIT } from '../src/world/RoadNetwork.js';
 import { vergeCheck } from '../tools/verge-check.mjs';
 
 const BARE = 0.005, UNGUIDED = 0.05, RUN = 30;
@@ -48,6 +50,17 @@ for (const city of ['atlanta', 'chicago', 'nyc', 'miami']) {
   const rails = items.filter((it) => /^guardrail/.test(it.p)).map((it) => { const L = meta[it.p].meta.L * it.sz; return [it.x, it.z, it.x - Math.sin(it.yaw) * L, it.z - Math.cos(it.yaw) * L]; });
   const posts = items.filter((it) => it.p === 'delineator' && rails.some(([ax, az, bx, bz]) => { const ex = bx - ax, ez = bz - az, t = Math.max(0, Math.min(1, ((it.x - ax) * ex + (it.z - az) * ez) / (ex * ex + ez * ez || 1))); return Math.hypot(it.x - ax - ex * t, it.z - az - ez * t) < 1.6; }));
   check(`${city}: no delineator in front of a guardrail`, !posts.length, posts.slice(0, 3).map((it) => `${Math.round(it.x + o.x)},${Math.round(it.z + o.z)}`).join('; '), g);
+}
+// A dense row of houses: a paved block, or lawns where the houses have gardens; open country begins as far from both.
+{
+  const row = (bits) => {
+    const w = 160, raster = { minX: 0, minZ: 0, w, h: w, res: 1, row(k, line) { line.fill(0); for (let i = 0; i < w; i++) if (k > 60 && k < 80 && i > 20 && i < 140 && i % 15 > 3) line[i] = bits; return line; } };
+    const { data, rough } = bareGround({ grid: { x0: 0, z0: 0, nx: 40, nz: 40, C: 4 }, bounds: { minX: 0, minZ: 0, maxX: w, maxZ: w }, mapped: true, uses: [], covers: [], rails: [], outline: null, within: null, raster, bits: { building: RBIT.BUILDING, garden: RBIT.SETBACK, road: RBIT.ROAD | RBIT.SERVICE } });
+    return { paved: data.filter(Boolean).length, rough: Array.from(rough).join('') };
+  };
+  const block = row(RBIT.BUILDING), homes = row(RBIT.BUILDING | RBIT.SETBACK);
+  check('a dense block is paved, a row of houses with gardens is not', block.paved > 100 && homes.paved === 0, `${block.paved} and ${homes.paved} cells`);
+  check('no rough land closer to the houses for it', block.rough === homes.rough && block.rough.includes('255'));
 }
 console.log(failures ? `\n${failures} FAILED` : '\nall passed');
 process.exit(failures ? 1 : 0);

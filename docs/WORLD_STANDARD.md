@@ -665,7 +665,7 @@ marked, protected and fenced where a car could leave the road.
    building or water covers is drawn as one of two real surfaces, by context:
    - **concrete** (a paved apron): under a deck standing more than 1 m over the ground and 4 m beside its edges (slope
      paving under a bridge), in a built-up block (buildings cover a quarter of the 40 m square round the point), within
-     3 m of a building's foot, on a pier;
+     3 m of a building's foot, on a pier; a house the map marks with a `garden` counts for neither and keeps its lawn;
    - **mown grass** everywhere else: embankments, open land, yards, and the islands behind the exits' gores.
    The ground shader draws it from a texel every 4 m over the map's box and 80 m past it (no geometry, no draw call);
    in a city with a land class only its urban land is redrawn, natural land keeps its grass, scrub and rock, and past

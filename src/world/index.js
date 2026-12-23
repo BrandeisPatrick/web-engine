@@ -64,6 +64,7 @@ export {
 } from './Water.js';
 export { Waterfront, createGroundMaterial, bakeLandClass, buildFarLand, shoreTextures } from './Shore.js';
 export { Boats, ferryGeometry, shipGeometry, sailboatGeometry, fishingBoatGeometry, launchGeometry, createBoatMaterial } from './Boats.js';
+export { lotsOverlap, lotBox, LotIndex, lotOutline, lotMetres, lotRing, LOT_UNIT, faced, facedStreets } from './Lots.js';
 export { hashStr, signedArea, pointInRing, pointInPoly, ringBounds, centroid, sanitizeRing, polylineLength, RingIndex } from './geom.js';
 // helpers for big static worlds (tiled culling, per-pass shadow casters, real-light pools)
 export { chunkGeometry, chunkMesh, replaceWithChunks, chunkStats, localizeMeshOrigin } from './MeshChunker.js';

@@ -30,14 +30,29 @@ const face = [0, 0, 1],
   right = [1, 0, 0];
 
 // Polygons have explicit outward normals. GeoBuf uses them to set the winding.
+// y is the height of the frame's own zero over the lowest ground of the lot, sink how far the ground can fall below it.
+// close is the buffer for what is only seen from across the street (Buildings.js style.fineDist): `fine` is this frame on it,
+// or the frame itself where there is none.
 export class Builder {
-  constructor(buf, x, z, nx, nz, seed) {
+  constructor(buf, x, z, nx, nz, seed, y = 0, sink = 0, close = null) {
     this.buf = buf;
     this.x = x;
     this.z = z;
     this.nx = nx;
     this.nz = nz;
     this.seed = seed;
+    this.y = y;
+    this.sink = sink;
+    this.close = close;
+  }
+
+  get fine() {
+    return this.close ? new Builder(this.close, this.x, this.z, this.nx, this.nz, this.seed, this.y, this.sink) : this;
+  }
+
+  // The same frame, dy higher.
+  up(dy) {
+    return new Builder(this.buf, this.x, this.z, this.nx, this.nz, this.seed, this.y + dy, this.sink + dy, this.close);
   }
 
   // Turn a quarter, half, or three quarters for the other three elevations.
@@ -45,7 +60,7 @@ export class Builder {
     const { x, z, nx, nz } = this;
     const a = turn === 0 ? nx : turn === 1 ? nz : turn === 2 ? -nx : -nz;
     const b = turn === 0 ? nz : turn === 1 ? -nx : turn === 2 ? -nz : nx;
-    return new Builder(this.buf, x + u * nz + v * nx, z - u * nx + v * nz, a, b, this.seed);
+    return new Builder(this.buf, x + u * nz + v * nx, z - u * nx + v * nz, a, b, this.seed, this.y, this.sink, this.close);
   }
 
   // Any other angle, for the facets of a turret and round columns.
@@ -53,11 +68,11 @@ export class Builder {
     const { x, z, nx, nz } = this,
       c = Math.cos(a),
       s = Math.sin(a);
-    return new Builder(this.buf, x + u * nz + v * nx, z - u * nx + v * nz, c * nx + s * nz, c * nz - s * nx, this.seed);
+    return new Builder(this.buf, x + u * nz + v * nx, z - u * nx + v * nz, c * nx + s * nz, c * nz - s * nx, this.seed, this.y, this.sink, this.close);
   }
 
   poly(points, n, paint, uv) {
-    const { buf, x, z, nx, nz } = this;
+    const { buf, x, z, nx, nz, y } = this;
     const ax = n[0] * nz + n[2] * nx,
       az = -n[0] * nx + n[2] * nz;
     const first = buf.n;
@@ -65,7 +80,7 @@ export class Builder {
       const p = points[i];
       buf.v(
         x + p[0] * nz + p[2] * nx,
-        p[1],
+        y + p[1],
         z - p[0] * nx + p[2] * nz,
         ax,
         n[1],
@@ -128,7 +143,12 @@ export class Builder {
 
   // Face flags keep buried surfaces out of the batches. A post normally has
   // four sides, stone sills have returns and a top, trim only a front face.
+  // A box that starts below grade goes down to the lowest ground of the lot.
   box(x, y, z, w, h, d, paint, sides = 'flrtb') {
+    if (y < 0 && this.sink > 0) {
+      y -= this.sink;
+      h += this.sink;
+    }
     const l = x - w / 2,
       r = x + w / 2,
       a = z - d / 2,
@@ -189,8 +209,9 @@ export class Builder {
     );
   }
 
-  window(x, y, z, w, h, paint, col, row, layer = FACADE.SMALL, panes = 0) {
-    this.panel(x, y, z, w, h, facade(paint, layer, this.seed, panes), col, row, 1, 1);
+  // crop leaves out that share of the bay at both sides, for sashes that stand closer than the sheet draws them.
+  window(x, y, z, w, h, paint, col, row, layer = FACADE.SMALL, panes = 0, crop = 0) {
+    this.panel(x, y, z, w, h, facade(paint, layer, this.seed, panes), col + crop, row, 1 - 2 * crop, 1);
   }
 
   // One watertight roofing profile for hips and gables. The UVs run down
@@ -268,8 +289,8 @@ export class Builder {
   }
 }
 
-export function local(buf, m, offset) {
+export function local(buf, m, offset, lift = 0) {
   return buf
-    ? new Builder(buf, m.x - offset.x, m.z - offset.z, m.nx, m.nz, (((m.seed >>> 12) % 990) + 5) / 1000)
+    ? new Builder(buf, m.x - offset.x, m.z - offset.z, m.nx, m.nz, (((m.seed >>> 12) % 990) + 5) / 1000, lift, lift)
     : null;
 }

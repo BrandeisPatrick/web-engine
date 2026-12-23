@@ -27,6 +27,21 @@
   on their real outlines (`tools/blender/landmarks/atlanta_streets.py`), with invented shops whose windows match their
   signs. A landmark with `lazy: <metres>` in `landmarks.json` is fetched when the camera comes near, not in the first
   load; `Signs.add` takes a brand a board asks for (`wants`) and the kinds 'flag', 'tall' and 'wall'.
+- Atlanta's intown neighbourhoods have their real houses: 3,444 houses and 801 garages of Virginia-Highland, Inman Park,
+  Little Five Points, Druid Hills and Ansley Park where they stand, with their real width, depth, wings and fronts, in
+  place of boxes and invented lots (`map/homes.json.gz`, 67 KB, desktop only; `tools/atlanta-metro/homes.mjs`). The houses
+  in the downtown map get their wings too, 126 of them drawn as plain blocks before. The side of a corner house towards its
+  second street is dressed like the front, and a gap along a street is a garden behind a hedge, a fence or a low wall.
+- `world/Lots.js`: building lots as turned boxes (`LotIndex`, `lotBox`, `lotRing`, `facedStreets`), out of the Atlanta sample,
+  so that `tools/atlanta-metro/homes.mjs` and the game share them. A building lower than 2 m has no far box.
+- Atlanta's bungalows, Tudors and Queen Annes are built like the real ones: open eaves with rafter tails and braces, five
+  kinds of porch post, grouped windows, five bungalow roofs, round doors, corbelled chimneys, granite walls along the walk,
+  with parts modelled in Blender (`tools/blender/houses/`). Houses stand on their hills instead of in them: steps, walks and
+  planting follow the ground.
+- The ground beside houses with a garden stays lawn in a dense block: `Verge.js` paves built-up blocks and the foot of
+  buildings, and a house the map marks with `garden` (Atlanta's) counts for neither. Other maps' ground is bit for bit the same.
+- `style.fineDist` (BuildingBuilder, off): a third level for district models, `fine`, for parts only seen from close by.
+  `style.modelFor` also gets `groundAt`.
 - Atlanta's first load on the desktop tier takes 23.6 s instead of 32.9 (Apple M2, production build, a fresh Chrome
   profile, means of three), with the same city: every vertex, instance and collider is bit for bit what it was. The road,
   terrain, bridge and street furniture passes look things up by number instead of by text, keep what they read twice and

@@ -15,6 +15,7 @@ const cream = garageLeaf(0xf1eadb),
   oak = garageLeaf(0x7d5a3c);
 
 export const splitLevel = {
+  skin: (m, c) => c.red,
   plan(m) {
     const { w, d, sign } = m,
       f = d / 2;
@@ -95,6 +96,7 @@ export const splitLevel = {
 const pick3 = (m, a) => a[(m.seed >>> 6) % a.length];
 
 export const suburban = {
+  skin: (m, c) => c.red,
   plan(m) {
     const { w, d, sign } = m,
       f = d / 2,
@@ -205,6 +207,7 @@ function column(h, x, z, y, tall, r) {
 }
 
 export const estate = {
+  skin: (m, c) => c.red,
   plan(m) {
     const { w, d } = m,
       f = d / 2,

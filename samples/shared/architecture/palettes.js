@@ -16,7 +16,7 @@ const dark = c => finish(c, PBR.BRICK_DARK);
 const render = c => finish(c, PBR.STUCCO_B);
 
 // porch: the posts of the older open porches. boards: siding. brick: masonry walls and piers. scales: the shingled gables.
-// steep multiplies the pitch of the older forms. fence: share of picket fences.
+// steep multiplies the pitch of the older forms. fence, granite: share of picket fences and of low granite walls at the walk.
 const charts = {
   // The mix every district had before. Forms without a chart of their own use it too.
   city: {
@@ -29,6 +29,7 @@ const charts = {
     trim: [finish(0xfff8ea), finish(0xf5ebd5)],
     steep: 1,
     fence: 0,
+    granite: 0.06,
   },
   // Inman Park, Grant Park: strong body colours, contrasting shingles, white lace.
   painted: {
@@ -41,6 +42,7 @@ const charts = {
     trim: [finish(0xfffaf0), finish(0xfdf1d8)],
     steep: 1.16,
     fence: 0.42,
+    granite: 0.2,
     porch: 'turned',
   },
   // Virginia-Highland, East Atlanta: earth colours on low, wide-eaved bungalows.
@@ -54,6 +56,7 @@ const charts = {
     trim: [finish(0xf0e4c6), finish(0xe6ddc8), finish(0xfaf3e2)],
     steep: 0.84,
     fence: 0.1,
+    granite: 0.3,
     porch: 'pier',
   },
   // Old Fourth Ward, Summerhill, West End: white and pastel cottages, many tin roofs.
@@ -67,6 +70,7 @@ const charts = {
     trim: [finish(0xfffaf0), finish(0xf3ecdc)],
     steep: 1.08,
     fence: 0.3,
+    granite: 0.08,
     porch: 'turned',
   },
   // Druid Hills, Ansley Park: brown and rose brick, cream stucco, slate.
@@ -80,6 +84,7 @@ const charts = {
     trim: [finish(0xfaf2e0), finish(0xf3ead6)],
     steep: 1.1,
     fence: 0,
+    granite: 0.16,
   },
   // Buckhead: painted white brick, limestone and old rose brick under dark slate.
   estate: {

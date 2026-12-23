@@ -1168,7 +1168,9 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
       for (const g of groups.values()) {
         if (!g.district) continue;
         for (const i of g.ids) {
-          const bd = list[i], seedR = buildingRnd(bd, i); // as the tile's build
+          const bd = list[i];
+          if (bd.h < 2) continue; // a hedge or a garden wall: nothing to see from there
+          const seedR = buildingRnd(bd, i); // as the tile's build
           FB.add(i, fps[i], probe.farColour(bd, fps[i], seedR), `${g.i},${g.j}`);
         }
       }

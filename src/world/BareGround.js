@@ -11,15 +11,18 @@ import { VERGE as V, LAND } from './standard.js';
 import { mulberry32 } from './geom.js';
 
 /**
- * Scan the 1 m raster once for both land tests. A box is smaller than BAND
- * squared, so each count fits in 16 bits. The integral image can overflow,
+ * Scan the 1 m raster once for the three land tests: the cells of any building
+ * (12 bits, a box is smaller than BAND squared), of buildings that pave the
+ * ground round them, which a house with a garden does not (11 bits, boxes up to
+ * 45 m), and of roads (9 bits, boxes up to 22 m). The integral image can overflow,
  * but subtracting its four corners modulo 2^32 recovers the exact packed
  * counts for a box. Only the last BAND rows need to be kept.
  */
 const BAND = 64;
+const built = (n) => n & 4095, paves = (n) => (n >>> 12) & 2047, road = (n) => n >>> 23;
 function sumTable(r, bits) {
   const W = r.w + 1, T = new Uint32Array(W * BAND), line = new Uint8Array((r.w + 3) & ~3), four = new Uint32Array(line.buffer); // four: its cells four at a time (most of a map's box is empty)
-  const worth = Uint32Array.from({ length: 256 }, (_, v) => (v & bits.building ? 1 : 0) + (v & bits.road ? 65536 : 0));
+  const worth = Uint32Array.from({ length: 256 }, (_, v) => (v & bits.building ? (v & bits.garden ? 1 : 4097) : 0) + (v & bits.road ? 8388608 : 0));
   let n = 0; // rows 0 .. n - 1 of the table made (row k: the cells above row k of the raster), the last BAND of them kept
   const row = (k) => {
     if (k < n - BAND) n = 0;
@@ -96,19 +99,19 @@ export function bareGround({ grid: { x0, z0, nx, nz, C }, bounds: b, mapped, use
   // channel is overwritten below, avoiding a map-sized temporary allocation.
   if (outline) fillCells(own, nx, nz, x0, z0, C, outline, 1);
   for (let k = 0; k < nz; k++) for (let i = 0, z = z0 + (k + 0.5) * C, far = rows(z, VA.clear), block = rows(z, D), foot = rows(z, V.foot); i < nx; i++) { // (the tallest boxes first)
-    const c = k * nx + i, x = x0 + (i + 0.5) * C, near = at(x, block) & 65535;
+    const c = k * nx + i, x = x0 + (i + 0.5) * C, near = paves(at(x, block));
     const inside = outline ? own[c] !== 0 : !within || within(x, z);
     own[c] = 0;
-    if (near && (near >= full || (at(x, foot) & 65535))) data[c] = 255;
+    if (near && (near >= full || paves(at(x, foot)))) data[c] = 255;
     if (!mapped || !inside || use[c] === 255 || x < b.minX || x > b.maxX || z < b.minZ || z > b.maxZ) continue;
-    const kind = use[c] ? kinds[use[c] - 1] : (at(x, far) & 65535) ? null : 'vacant';
+    const kind = use[c] ? kinds[use[c] - 1] : built(at(x, far)) ? null : 'vacant';
     if (!kind) continue;
     const L = LAND[kind];
     own[c] = 255;
-    if (L.apron && (count(x,z,L.apron) & 65535)) data[c] = 255;
+    if (L.apron && paves(count(x,z,L.apron))) data[c] = 255;
     if (L.gravel) grav[c] = 255;
-    if (kind === 'vacant' && !(count(x,z,VA.mown) >>> 16)) rough[c] = 255;
-    if (!L.tree || data[c] || (count(x,z,L.road) >>> 16) || (count(x,z,2) & 65535)) continue;
+    if (kind === 'vacant' && !road(count(x,z,VA.mown))) rough[c] = 255;
+    if (!L.tree || data[c] || road(count(x,z,L.road)) || built(count(x,z,2))) continue;
     let edge = false; // no tree in a cell beside a park, car park, plaza, water or track (its crown would stand over it)
     for (let dk = -1; dk <= 1; dk++) for (let di = -1; di <= 1; di++) if (use[Math.min(nz - 1, Math.max(0, k + dk)) * nx + Math.min(nx - 1, Math.max(0, i + di))] === 255) edge = true;
     if (edge) continue;

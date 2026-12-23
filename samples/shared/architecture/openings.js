@@ -24,6 +24,7 @@ export function sash(g, x, y, z, w, h, paint, shutters, stone, light) {
 // x, y = bottom centre of the leaf. The arch is a deeper stone surround,
 // never a painted door on an uninterrupted field of glass.
 export function door(g, x, y, z, paint, trim, heavy = false) {
+  g = g.fine;
   const w = heavy ? 1.56 : 1.04,
     height = heavy ? 2.52 : 2.18;
   g.panel(x, y, z + 0.035, w + 0.22, height + 0.16, shade);
@@ -45,6 +46,7 @@ export function door(g, x, y, z, paint, trim, heavy = false) {
 }
 
 export function sconce(g, x, y, z) {
+  g = g.fine;
   g.box(x, y, z + 0.14, 0.18, 0.29, 0.19, lamp, 'flr');
   for (const dy of [-0.055, 0.29]) g.box(x, y + dy, z + 0.14, 0.246, 0.057, 0.243, iron, 'flrt');
 }
@@ -106,8 +108,14 @@ export function arch(g, x, y, z, r, depth, band, face, wall, trim, segments = 12
   }
 }
 
-// Treads sit above the walk, with a darker vertical riser on each.
-export function stairs(g, x, z, w, h, material, steps = Math.ceil(h / 0.175)) {
+// Treads sit above the walk, with a darker vertical riser on each. On a hill the flight runs on to the ground it meets.
+export function stairs(g, x, z, w, h, material, steps = 0) {
+  if (g.land) {
+    const y = Math.min(h - 0.12, g.land(x, z + (h / 0.175) * 0.305));
+    h -= y;
+    g = g.up(y);
+  }
+  steps ||= Math.ceil(h / 0.175);
   const lip = dim(material, 0.83),
     rise = h / steps,
     run = 0.305;

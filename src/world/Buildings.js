@@ -1451,8 +1451,11 @@ export class BuildingBuilder {
    *   baseGrid [nx,nz]=[2,2], detailGrid [nx,nz]=[4,4], lodDist=700, maxWindows (instances) = 70000,
    *   style: overrides of DEFAULT_BUILDING_STYLE (era / Victorian district rules, historic-name hints),
    *   style.modelFor(b): optionally return a district model to write into the normal building batches.
-   *   Its argument is { building, footprint, offset, base, near }. Either GeoBuf can be null while streaming.
-   *   The base is always visible in a loaded tile. The near level adds detail. Emit heights above grade.
+   *   Its argument is { building, footprint, offset, base, near, fine, groundAt }. Any GeoBuf can be null while streaming.
+   *   The base is always visible in a loaded tile. The near level adds detail. Emit heights above footprint.base, the
+   *   lowest ground along the outline; groundAt(x, z) (null on flat ground) is the ground elsewhere on the lot.
+   *   style.fineDist (m, off): models also get `fine`, for parts too small to see from further away than that: one mesh a
+   *   quarter of a detail cell, shown within fineDist of its middle, without shadows of its own.
    *   nearDetail (true): false = skip the near-LOD outputs (real openings, window units, fire escapes, balconies) - the
    *   base and far-LOD geometry is identical either way; grid: false = no global base / detail buffers (tile builders);
    *   windowShadows (true): false = the window units cast no shadow (the shell's covers theirs at a phone's shadow size)
@@ -1531,6 +1534,32 @@ export class BuildingBuilder {
     const k = clamp(Math.floor(((z - r.minZ) / (r.maxZ - r.minZ)) * this.dnz), 0, this.dnz - 1);
     return this.cells[k * this.dnx + i];
   }
+  /** The buffer for a model's smallest parts (style.fineDist) by the quarter of its detail cell the model stands in. */
+  fineFor(cell, [x, z]) {
+    const key = (x > cell.cx ? 1 : 0) + (z > cell.cz ? 2 : 0), r = this.region;
+    const list = cell.fine ||= [];
+    return (list[key] ||= { buf: takeGeoBuf(1024), x: cell.cx + ((x > cell.cx ? 1 : -1) * (r.maxX - r.minX)) / this.dnx / 4, z: cell.cz + ((z > cell.cz ? 1 : -1) * (r.maxZ - r.minZ)) / this.dnz / 4 }).buf;
+  }
+  /**
+   * The cell's fine buffers as levels of their own inside its near group: each shows within style.fineDist of the middle of
+   * its quarter, casts no shadow (the shell and the near level do) and is freed with the near group. Returns their meshes.
+   */
+  fineLevels(c, mats, near) {
+    const out = [];
+    for (const q of c.fine || []) {
+      const m = q && q.buf.build(mats, 'buildings-near-walls');
+      if (m) {
+        const lod = new THREE.LOD();
+        lod.name = 'buildings-fine'; lod.position.set(q.x - c.cx, 0, q.z - c.cz);
+        m.castShadow = false; m.position.set(-q.x, -40, -q.z); m.updateMatrix();
+        lod.addLevel(m, 0); lod.addLevel(new THREE.Object3D(), this.style.fineDist, 0.05);
+        lod.updateMatrix(); near.add(lod); out.push(m);
+      }
+      if (q) releaseGeoBuf(q.buf);
+    }
+    c.fine = null;
+    return out;
+  }
   isStreet(x, z) { return this.streetAt ? !!this.streetAt(x, z) : true; }
 
   /**
@@ -1591,10 +1620,12 @@ export class BuildingBuilder {
       const shell = this.baseFor(c[0], c[1]);
       const cell = this.inRegion(c[0], c[1]) ? this.cellFor(c[0], c[1]) : null;
       const near = this.nearDetail ? cell?.near : null;
-      const start = shell.n, detail = near?.n;
-      model({ building: b, footprint: F, offset: this.offset, base: shell instanceof NullBuf ? null : shell, near });
+      const fine = near && this.style.fineDist && !(near instanceof NullBuf) ? this.fineFor(cell, c) : null;
+      const start = shell.n, detail = near?.n, small = fine?.n;
+      model({ building: b, footprint: F, offset: this.offset, base: shell instanceof NullBuf ? null : shell, near, fine, groundAt: this.groundAt });
       shell.lift(start, base);
       if (near) near.lift(detail, base);
+      if (fine) fine.lift(small, base);
       if (cell) cell.keep = true; // the low tile must register its additive detail cell
       this.lastDetailed = !!cell;
       this.colliders.push([outer, holes, mh, h, base]);
@@ -3027,6 +3058,7 @@ export class BuildingBuilder {
       const mn = (rn ? RelBuf.merge(c.near, c.rel) : c.near).build(mats, 'buildings-near-walls'); if (mn) near.add(mn);
       const mw = c.wins.build(mats, unit, this.winShadows); if (mw) { near.add(mw); if (c.kit) c.kit.wins = mw.geometry.attributes.iInfo; }
       for (const m of near.children) { m.position.set(-c.cx, -40, -c.cz); m.updateMatrix(); }
+      this.fineLevels(c, mats, near);
       const far = c.far.build(mats, 'buildings-far') || new THREE.Object3D();
       far.position.set(-c.cx, -40, -c.cz); far.updateMatrix();
       lod.addLevel(near, 0);
@@ -3139,6 +3171,7 @@ export class TileBuildingBuilder extends BuildingBuilder {
         yield;
         const mw = c.wins.build(mats, unit, this.winShadows); if (mw) { near.add(mw); if (c.kit) c.kit.wins = mw.geometry.attributes.iInfo; bytes(mw); out.tris += c.wins.n * UNIT_WINDOW_TRIS; out.windows = (out.windows || 0) + c.wins.n; }
         for (const m of near.children) { m.position.set(-c.cx, -40, -c.cz); m.updateMatrix(); }
+        if (c.fine) { yield; for (const m of this.fineLevels(c, mats, near)) { bytes(m); out.tris += m.geometry.index.count / 3; } }
         e.near = near;
         yield;
       }

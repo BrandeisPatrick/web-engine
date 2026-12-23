@@ -120,6 +120,7 @@ export const modern = {
 };
 
 export const rowHouses = {
+  skin: (m, c) => c.red,
   plan(m) {
     const { w, d } = m,
       f = d / 2,
@@ -203,6 +204,7 @@ export const rowHouses = {
 };
 
 export const fourplex = {
+  skin: (m, c) => c.red,
   plan(m) {
     const { w, d } = m,
       f = d / 2,

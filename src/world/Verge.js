@@ -1,8 +1,8 @@
 // Verge: the ground beside the roads and the islands of the freeway's exits and entrances (docs/WORLD_STANDARD.md
 // section 6, figures in standard.js VERGE). Built by MapWorld (option `verge`) after the road network, read from it:
 //   - the verge class: over the city's box, a texel every VERGE.cell m saying grass or concrete by context (concrete
-//     under and beside a deck, in a built-up block, on a pier, round a building's foot; grass elsewhere: embankments,
-//     open land, the islands). The ground material (Shore.js createGroundMaterial) draws it in place of its base
+//     under and beside a deck, in a built-up block, on a pier, round a building's foot, but not for houses with a
+//     `garden`; grass elsewhere: embankments, open land, the islands). The ground material (Shore.js createGroundMaterial) draws it in place of its base
 //     ground, so no road looks onto the bare base; nothing is added to the scene for it. Past the city's box it leaves
 //     the context ring's painted streets and yards alone (they are the ground there).
 //   - the bare ground (section 8, standard.js LAND): by the map's land use (`uses`), concrete aprons, gravel, and on
@@ -115,7 +115,7 @@ function landUse(world, grid) {
     covers: COVER.flatMap((L) => (d[L] || []).filter((o) => o && o.p && o.p.length > 2).map(rings)),
     rails: (d.rail || []).map((t) => t.p).filter(Boolean),
     outline: one ? outline.rings : null, within: outline && !one ? (x, z) => outline.has(x, z) : null,
-    raster: r || null, bits: { building: RBIT.BUILDING, road: RBIT.ROAD | RBIT.SERVICE },
+    raster: r || null, bits: { building: RBIT.BUILDING, garden: RBIT.SETBACK, road: RBIT.ROAD | RBIT.SERVICE },
   };
 }
 
