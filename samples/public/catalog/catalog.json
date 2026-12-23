@@ -1604,6 +1604,7 @@
      "samples/public/chicago/landmarks/tile_plain_diff.jpg",
      "samples/public/chicago/landmarks/tile_plain_nor.jpg",
      "samples/public/chicago/landmarks/tile_plain_arm.jpg",
+     "samples/public/chicago/landmarks/phone.glb",
      "samples/public/chicago/landmarks/landmarks.json"
     ]
    },
@@ -1620,10 +1621,10 @@
     "url": "https://github.com/BrandeisPatrick/web-engine",
     "creditsFile": "samples/public/chicago/landmarks/CREDITS.md"
    },
-   "bytes": 1549374,
+   "bytes": 1850365,
    "facts": {
     "models": 15,
-    "levels": "tower-antennas.glb: 4817 triangles; tower-setback-spire.glb: 3259 triangles; tower-round-twins.glb: 10256 triangles; tower-deco-pyramid.glb: 5164 triangles; tower-clock.glb: 5458 triangles; tower-diamond.glb: 1222 triangles; tower-white-slab.glb: 1122 triangles; tower-chevron.glb: 2418 triangles; tower-three-stems.glb: 1908 triangles; tower-wave.glb: 11554 triangles; tower-lantern.glb: 6470 triangles; tower-pinnacles.glb: 5632 triangles; tower-swept.glb: 1958 triangles; tower-river-curve.glb: 2613 triangles; mart.glb: 5055 triangles",
+    "levels": "tower-antennas.glb: 4817 triangles; tower-setback-spire.glb: 3259 triangles; tower-round-twins.glb: 10256 triangles; tower-deco-pyramid.glb: 5164 triangles; tower-clock.glb: 5458 triangles; tower-diamond.glb: 1222 triangles; tower-white-slab.glb: 1122 triangles; tower-chevron.glb: 2418 triangles; tower-three-stems.glb: 1908 triangles; tower-wave.glb: 11554 triangles; tower-lantern.glb: 6470 triangles; tower-pinnacles.glb: 5632 triangles; tower-swept.glb: 1958 triangles; tower-river-curve.glb: 2613 triangles; mart.glb: 5055 triangles; phone.glb: 14497 triangles",
     "bakedWith": "blender -b --factory-startup -P tools/blender/landmarks/landmarks.py -- --city chicago",
     "triangles": 18440
    },
@@ -1687,6 +1688,7 @@
      "samples/public/miami/landmarks/tile_glazing_lit.png",
      "samples/public/miami/landmarks/tile_stucco_lit.png",
      "samples/public/miami/landmarks/tile_plain_lit.png",
+     "samples/public/miami/landmarks/phone.glb",
      "samples/public/miami/landmarks/landmarks.json"
     ]
    },
@@ -1703,10 +1705,10 @@
     "url": "https://github.com/BrandeisPatrick/web-engine",
     "creditsFile": "samples/public/miami/landmarks/CREDITS.md"
    },
-   "bytes": 1106205,
+   "bytes": 1268112,
    "facts": {
     "models": 14,
-    "levels": "tower-tiered-crown.glb: 6111 triangles; tower-oval-glass.glb: 5985 triangles; tower-curved-glass.glb: 2519 triangles; slab-trio.glb: 6849 triangles; tower-deco-hall.glb: 3548 triangles; low-deco-fin.glb: 1912 triangles; tower-sail.glb: 2720 triangles; tower-steps.glb: 7031 triangles; tower-disc.glb: 4889 triangles; tower-gateway.glb: 1716 triangles; tower-coral.glb: 944 triangles; low-deco-trio.glb: 2097 triangles; low-deco-tee.glb: 1052 triangles; low-villa.glb: 2346 triangles",
+    "levels": "tower-tiered-crown.glb: 6111 triangles; tower-oval-glass.glb: 5985 triangles; tower-curved-glass.glb: 2519 triangles; slab-trio.glb: 6849 triangles; tower-deco-hall.glb: 3548 triangles; low-deco-fin.glb: 1912 triangles; tower-sail.glb: 2720 triangles; tower-steps.glb: 7031 triangles; tower-disc.glb: 4889 triangles; tower-gateway.glb: 1716 triangles; tower-coral.glb: 944 triangles; low-deco-trio.glb: 2097 triangles; low-deco-tee.glb: 1052 triangles; low-villa.glb: 2346 triangles; phone.glb: 7313 triangles",
     "nightLayer": "tile_<t>_lit.png per tile with windows",
     "bakedWith": "blender -b --factory-startup -P tools/blender/landmarks/landmarks.py -- --city miami",
     "triangles": 15588
@@ -1769,6 +1771,7 @@
      "samples/public/nyc/landmarks/tile_office_lit.png",
      "samples/public/nyc/landmarks/tile_fluted_lit.png",
      "samples/public/nyc/landmarks/tile_plain_lit.png",
+     "samples/public/nyc/landmarks/phone.glb",
      "samples/public/nyc/landmarks/landmarks.json"
     ]
    },
@@ -1785,10 +1788,10 @@
     "url": "https://github.com/BrandeisPatrick/web-engine",
     "creditsFile": "samples/public/nyc/landmarks/CREDITS.md"
    },
-   "bytes": 1149597,
+   "bytes": 1406176,
    "facts": {
     "models": 14,
-    "levels": "tower-tapered-spire.glb: 4104 triangles; tower-crystal-spire.glb: 3071 triangles; tower-lattice-mast.glb: 5819 triangles; tower-wedge-screens.glb: 1608 triangles; tower-rod-mast.glb: 5058 triangles; tower-deco-slab.glb: 7280 triangles; tower-arched-tiers.glb: 3262 triangles; tower-braced-wedge.glb: 3198 triangles; tower-sweep.glb: 3416 triangles; tower-green-tiers.glb: 2264 triangles; tower-four-blades.glb: 3393 triangles; tower-dark-gold.glb: 3939 triangles; tower-slim-gothic.glb: 2211 triangles; low-marquee-hall.glb: 1612 triangles",
+    "levels": "tower-tapered-spire.glb: 4104 triangles; tower-crystal-spire.glb: 3071 triangles; tower-lattice-mast.glb: 5819 triangles; tower-wedge-screens.glb: 1608 triangles; tower-rod-mast.glb: 5058 triangles; tower-deco-slab.glb: 7280 triangles; tower-arched-tiers.glb: 3262 triangles; tower-braced-wedge.glb: 3198 triangles; tower-sweep.glb: 3416 triangles; tower-green-tiers.glb: 2264 triangles; tower-four-blades.glb: 3393 triangles; tower-dark-gold.glb: 3939 triangles; tower-slim-gothic.glb: 2211 triangles; low-marquee-hall.glb: 1612 triangles; phone.glb: 13043 triangles",
     "nightLayer": "tile_<t>_lit.png per tile with windows",
     "bakedWith": "blender -b --factory-startup -P tools/blender/landmarks/landmarks.py -- --city nyc",
     "triangles": 14866

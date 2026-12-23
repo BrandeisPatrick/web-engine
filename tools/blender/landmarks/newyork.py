@@ -778,5 +778,6 @@ LANDMARKS.update(newyork_sites.LANDMARKS)
 # the night layer (landmarks.night_layer): windows lit by the city's night factor; `frac` scales its lit share
 LIT = dict(frac=0.85, gain=0.6)
 DOWNLOAD = 1_600_000
+PHONE = True            # phones load the mid and far levels only (landmarks.phone_file)
 # the pictures: the skyline from the west end of 42nd Street at eye height looking east; near views from the south
 PICTURES = dict(skyline=dict(eye=(-740.0, 420.0), look=(700.0, -100.0), lens=24), near_from=newyork_sites.PICTURES)

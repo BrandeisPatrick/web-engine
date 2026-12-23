@@ -1171,6 +1171,7 @@ LANDMARKS = {
 }
 ORIGINS.update(chicago_sites.ORIGINS)
 LANDMARKS.update(chicago_sites.LANDMARKS)
+PHONE = True            # phones load the mid and far levels only (landmarks.phone_file)
 # the pictures (pictures.py): the skyline from the lake, 1.1 km out from the shore at eye height, looking west; where
 # each near view's camera stands (x east, y north; else south-south-west)
 PICTURES = dict(skyline=dict(eye=(2600.0, -250.0), look=(-1000.0, 0.0), lens=24),

@@ -11,6 +11,8 @@ models are the module named after the city, atlanta.py (the default) or chicago.
     <name>.glb                one file per landmark, three nodes: <name> (near), <name>.mid, <name>.far; a landmark
                               whose record gives `detail` (a triangle budget) has a fourth, <name>.detail: what a
                               person sees from its sidewalk, drawn only through its dense cluster hierarchy
+    phone.glb                 a city whose module sets PHONE (Chicago, Miami, New York): the mid and far levels of every
+                              landmark in one file, all a phone downloads (it never draws the near level)
     tile_<t>_{diff,nor,arm}.jpg   the repeating tiles the files point at (materials.py), beside them: the ones the
                               city's models use
     landmarks.json            per landmark: file, origin, the map records it stands for, height, triangles, bytes;
@@ -42,7 +44,8 @@ The contract (check() reads the files back and raises on a broken rule):
   (roof, steel, plaster) are the four flat cells of the 32 pixel `plain` tile.
 - Back faces are culled in the game, so a face must look the way it is seen from: every face of the Roof material
   looks up (checked on the mesh before it is exported).
-- The files are meshopt-compressed by gltfpack as the cars are (export_game.compress); the set stays within DOWNLOAD.
+- The files are meshopt-compressed by gltfpack as the cars are (export_game.compress); the set (without
+  phone.glb, which a phone loads in place of the rest) stays within DOWNLOAD.
 """
 import json
 import os
@@ -64,6 +67,7 @@ LEVELS = ('near', 'mid', 'far')
 HEIGHT_TOL = 0.05
 SWITCH = (400, 1200)      # the distances the levels were built for: near to 400 m, mid to 1200 m, far beyond
 DOWNLOAD = 3_000_000
+PHONE = 'phone.glb'        # the phones' file, for a city module with PHONE = True
 LIT = None                # the city module's night layer settings (night_layer), if it has one
 
 
@@ -156,8 +160,34 @@ def used_tiles(stats):
     return [t for t in materials.TILES if t in used]
 
 
+def to_game(path, nodes):
+    """Copy a checked file into PUBLIC, compress it and point its materials at the tiles beside it; its bytes. nodes:
+    the names it must keep."""
+    path = shutil.copy(path, PUBLIC)
+    export_game.compress(path)
+    js, _, rest = read_glb(path)
+    # gltfpack may move primitives two levels share into a child node of each; no node may gain a transform
+    if {nd.get('name') for nd in js['nodes'] if 'name' in nd} != set(nodes) or any(
+            k in nd for nd in js['nodes'] for k in ('translation', 'rotation', 'scale', 'matrix')):
+        raise ContractError(f'{os.path.basename(path)}: gltfpack changed the nodes')
+    js['samplers'] = [dict(magFilter=9729, minFilter=9987, wrapS=10497, wrapT=10497)]
+    js['images'], js['textures'] = [], []
+    index = {}
+    for t in [m['name'] for m in js['materials']]:
+        for k, f in materials.tile_files(t).items():
+            index[t, k] = len(js['images'])
+            js['images'].append({'uri': f})
+            js['textures'].append(dict(sampler=0, source=index[t, k]))
+    for k in ('images', 'textures', 'samplers'):
+        if not js[k]:
+            del js[k]
+    js['materials'] = [materials.gltf_material(m['name'], lambda t, k: index[t, k]) for m in js['materials']]
+    write_glb(path, js, rest)
+    return os.path.getsize(path)
+
+
 def write_game(out, tiles, used):
-    """Compress the checked files into PUBLIC, point their materials at the tiles beside them (only those used)."""
+    """The game files of the set: its tiles (only those used) and models in PUBLIC; the bytes of each and `total`."""
     os.makedirs(PUBLIC, exist_ok=True)
     sizes = {}
     for t in used:
@@ -165,35 +195,23 @@ def write_game(out, tiles, used):
             shutil.copy(path, PUBLIC)
             sizes[os.path.basename(path)] = os.path.getsize(path)
     for name in models.LANDMARKS:
-        path = shutil.copy(os.path.join(out, name + '.glb'), PUBLIC)
-        export_game.compress(path)
-        js, _, rest = read_glb(path)
-        # gltfpack may move primitives two levels share into a child node of each; no node may gain a transform
-        if {nd.get('name') for nd in js['nodes'] if 'name' in nd} != {node_name(name, lod) for lod in levels_of(name)} or any(
-                k in nd for nd in js['nodes'] for k in ('translation', 'rotation', 'scale', 'matrix')):
-            raise ContractError(f'{name}: gltfpack changed the nodes')
-        used = [m['name'] for m in js['materials']]
-        js['samplers'] = [dict(magFilter=9729, minFilter=9987, wrapS=10497, wrapT=10497)]
-        js['images'], js['textures'] = [], []
-        index = {}
-        for t in used:
-            for k, f in materials.tile_files(t).items():
-                index[t, k] = len(js['images'])
-                js['images'].append({'uri': f})
-                js['textures'].append(dict(sampler=0, source=index[t, k]))
-        for k in ('images', 'textures', 'samplers'):
-            if not js[k]:
-                del js[k]
-        js['materials'] = [materials.gltf_material(m['name'], lambda t, k: index[t, k]) for m in js['materials']]
-        write_glb(path, js, rest)
-        sizes[name + '.glb'] = os.path.getsize(path)
+        sizes[name + '.glb'] = to_game(os.path.join(out, name + '.glb'), [node_name(name, lod) for lod in levels_of(name)])
     total = sum(sizes.values())
     if total > DOWNLOAD:
         raise ContractError(f'the landmarks are {total} bytes to download, budget {DOWNLOAD}: {sizes}')
     return dict(sizes, total=total)
 
 
-def manifest(stats, sizes, used):
+def phone_file(levels, out):
+    """The mid and far level of every landmark in one file (PHONE) in PUBLIC; its entry in landmarks.json."""
+    lods = [lod for lod in LEVELS if lod != 'near']
+    path = os.path.join(out, PHONE)
+    export([lv[lod] for lv in levels.values() for lod in lods], path)
+    return dict(file=PHONE, bytes=to_game(path, [node_name(name, lod) for name in levels for lod in lods]),
+                about='every landmark\'s mid and far level by node name: what a phone loads in place of the files above')
+
+
+def manifest(stats, sizes, used, phone=None):
     """samples/public/<city>/landmarks/landmarks.json: what code needs to place each model."""
     recs = {}
     for name, L in models.LANDMARKS.items():
@@ -220,6 +238,8 @@ def manifest(stats, sizes, used):
                switch=dict(mid=SWITCH[0], far=SWITCH[1], about='metres from the origin where the mid and the far level '
                            'take over: what their thin members were sized for'),
                tiles={t: materials.tile_files(t) for t in used}, landmarks=recs)
+    if phone:
+        doc['phone'] = phone
     with open(os.path.join(PUBLIC, 'landmarks.json'), 'w') as f:
         json.dump(doc, f, indent=1)
     return doc
@@ -271,7 +291,7 @@ def main():
         used = used_tiles(stats)
         sizes = write_game(out, tiles, used)
         print('game files:', sizes)
-        doc = manifest(stats, sizes, used)
+        doc = manifest(stats, sizes, used, phone_file(levels, out) if getattr(mod, 'PHONE', False) else None)
         if LIT:
             doc = night_layer(out, used, sizes, doc)
         with open(os.path.join(out, 'stats.json'), 'w') as f:

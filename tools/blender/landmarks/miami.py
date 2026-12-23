@@ -761,6 +761,7 @@ LANDMARKS.update(miami_sites.LANDMARKS)
 # light together, materials._lit_homes, and a quarter of the homes never do), and their brightness
 LIT = dict(frac=0.8, gain=0.6)
 DOWNLOAD = 1_600_000
+PHONE = True            # phones load the mid and far levels only (landmarks.phone_file)
 # the pictures: the skyline from the bay west of the island at eye height looking east; near views from the south
 # west but the two deco buildings, seen from their street
 PICTURES = dict(skyline=dict(eye=(-1250.0, 300.0), look=(800.0, 0.0), lens=24),

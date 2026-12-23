@@ -31,7 +31,8 @@
 //   - on a hilly map: at the ground of its `entrance` (landmarks.json, [x, z] in the bake frame), else near the highest
 //     ground along its outline (standOn: cut into the slope from the street), with a plain foundation where the
 //     ground beside a wall lies lower than the wall reaches (foundation)
-//   - phones (game.desk false): never the near level of the three (not even loaded into the meshes), no shadow casting
+//   - phones (game.desk false): never the near level of the three, no shadow casting; a set with a `phone` file
+//     (landmarks.json: Chicago, Miami, New York; the mid and far levels of every landmark) loads that alone
 //   - shadows: the tile meshes cast none; one positions-only mesh of every tile casts for all (desktop)
 //   - a set with a night layer (landmarks.json `night`, tiles.<t>.lit: New York, Miami): lit windows, crowns and
 //     screens that follow the generated buildings' night uniforms (lightLandmarks); a set without one is unchanged
@@ -83,9 +84,10 @@ export function claimLandmarks(map, manifest) {
  * nodes with their children), triangles, lod (a clustered file's: readClusterLOD's model, else null) }], their materials
  * shared per tile across the files (one texture each). `clusters` (default true): load the cluster LOD files of a set
  * whose landmarks all have them (set.clustered); `dense` too: a landmark's denser hierarchy where it has one (`dense`
- * in landmarks.json: tessellated, for the desktop).
+ * in landmarks.json: tessellated, for the desktop). `phone`: the set's one file of mid and far levels where it has one,
+ * in place of a file per landmark (levels.near is then missing, every mark's scene the same).
  */
-export async function loadLandmarks(base, { anisotropy = 1, clusters = true, dense = false } = {}) {
+export async function loadLandmarks(base, { anisotropy = 1, clusters = true, dense = false, phone = false } = {}) {
   const r = await fetch(`${base}landmarks.json`);
   if (!r.ok) throw new Error(`landmarks: ${base}landmarks.json ${r.status}`);
   const manifest = await r.json();
@@ -101,9 +103,10 @@ export async function loadLandmarks(base, { anisotropy = 1, clusters = true, den
     },
   }));
   const clustered = clusters && Object.values(manifest.landmarks).every((L) => L.clusters);
+  const small = phone && !clustered && manifest.phone ? loader.loadAsync(base + manifest.phone.file) : null;
   const marks = Promise.all(Object.entries(manifest.landmarks).map(async ([id, L]) => {
-    const gltf = await loader.loadAsync(base + (!clustered ? L.file : dense && L.dense ? L.dense.file : L.clusters.file)), levels = {};
-    if (!clustered) for (const [lod, node] of Object.entries(L.nodes)) levels[lod] = gltf.scene.getObjectByName(THREE.PropertyBinding.sanitizeNodeName(node));
+    const gltf = await (small || loader.loadAsync(base + (!clustered ? L.file : dense && L.dense ? L.dense.file : L.clusters.file))), levels = {};
+    if (!clustered) for (const [lod, node] of Object.entries(L.nodes)) if (!small || lod !== 'near') levels[lod] = gltf.scene.getObjectByName(THREE.PropertyBinding.sanitizeNodeName(node));
     gltf.scene.traverse((o) => { if (o.isMesh) o.material = materials[o.material.name] ||= o.material; }); // one per tile
     markMaterialMaps(gltf.scene);
     const lod = clustered ? (await readClusterLOD(gltf))[0] : null;
@@ -245,7 +248,7 @@ function levelGeometry(node, material) {
  */
 export async function cityLandmarks(base, game) {
   const q = new URLSearchParams(location.search);
-  const set = await loadLandmarks(base, { anisotropy: game.S.textures.anisotropy, clusters: !q.has('noclod'), dense: game.desk && !q.has('nodense') });
+  const set = await loadLandmarks(base, { anisotropy: game.S.textures.anisotropy, clusters: !q.has('noclod'), dense: game.desk && !q.has('nodense'), phone: !game.desk });
   const { manifest } = set, SW = manifest.switch || { mid: 400, far: 1200 }, HYST = 0.025;
   return {
     manifest,

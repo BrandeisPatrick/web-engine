@@ -6,6 +6,7 @@
   (`roads.relief`, `ground.worn`, `ground.litter`), the buildings past the streamed tiles (`streaming.far`), and in Chicago
   and Miami sidewalks, lawns and car parks of their own (their walk styles in the demos' own files), in Chicago cars on the
   lakefront drive past the simulated ones. `?norelief`, `?noworn`, `?nolitter`, `?nofar` and `?noground` leave a part out.
+  Phones load one small file of the landmarks' mid and far levels (`landmarks/phone.glb`) in place of one per building.
   Chicago's mart, whose body the map lacks, stands again. Their streets stay flat (Atlanta's hills need ground heights).
 - Atlanta stands on its real hills: ground heights from USGS elevation data under the whole metro map (`terrain.bin.gz`,
   `tools/atlanta-metro/terrain.mjs`), streets, bridges, houses and trees on them. `?noterrain` shows the city flat.

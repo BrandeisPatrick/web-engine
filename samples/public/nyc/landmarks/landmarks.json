@@ -378,6 +378,11 @@
    "bytes": 32440
   }
  },
+ "phone": {
+  "file": "phone.glb",
+  "bytes": 256412,
+  "about": "every landmark's mid and far level by node name: what a phone loads in place of the files above"
+ },
  "night": {
   "frac": 0.85,
   "gain": 0.6,

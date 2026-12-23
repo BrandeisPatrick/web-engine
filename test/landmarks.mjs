@@ -65,6 +65,12 @@ for (const city of cities) {
     const files = [L.file, ...Object.values(manifest.tiles).flatMap((t) => Object.values(t))];
     check(`${city} ${id}: its files exist`, files.every((f) => fs.existsSync(new URL(f, dir))), files.filter((f) => !fs.existsSync(new URL(f, dir))).join(' '));
   }
+  if (manifest.phone) { // the phones' file: every landmark's mid and far level, no near one, in the bytes the manifest says
+    const glb = fs.readFileSync(new URL(manifest.phone.file, dir)), js = JSON.parse(glb.subarray(20, 20 + glb.readUInt32LE(12)));
+    const has = js.nodes.map((n) => n.name).filter(Boolean).sort(), want = Object.values(manifest.landmarks).flatMap((L) => [L.nodes.mid, L.nodes.far]).sort();
+    const all = Object.values(manifest.landmarks).reduce((s, L) => s + L.bytes, 0);
+    check(`${city}: its phone file holds every landmark's mid and far level and nothing else`, has.join() === want.join() && glb.length === manifest.phone.bytes && glb.length < all / 2, `${has.length} levels, ${glb.length} bytes of ${all}`);
+  }
   const before = B.filter((b) => !b._lm).length, counts = claimLandmarks(map, manifest);
   for (const [id, fp] of Object.entries(own)) {
     const { site } = manifest.landmarks[id], rings = fp.map((o) => o.p).concat(site ? [site.ring] : []);
