@@ -428,7 +428,7 @@ for (const [i, n] of names.entries()) {
     credit: { file: 'samples/public/atlanta/CREDITS.md', row: '`trees/leaf-cards.webp`', author: 'the repository', licence: 'MIT (the repository licence)', source: 'made for this repository', url: 'https://github.com/BrandeisPatrick/web-engine' },
     tags: ['leaves', 'twigs', 'atlas', 'blender', 'trees', 'oak', 'magnolia', 'pine', 'atlanta'],
     facts: { size: '1280 x 1120: 2 x 2 tiles of 560 px and a 160 px bark strip', tiles: 'willow oak, water oak, southern magnolia, loblolly pine, furrowed bark', bakedWith: 'blender -b --factory-startup -P tools/blender/vegetation/leaf_cards.py' },
-    description: 'Twig clusters modelled leaf by leaf in Blender and rendered from above (EEVEE, transparent): makeVegAtlas draws them over the vegetation atlas\'s leaf regions, so the trees of buildTreeMeshes({ species: \'southeast\', leaves }) and their impostors wear them. The Atlanta drive loads it in dress.js.',
+    description: 'Branches modelled leaf by leaf in Blender and rendered from above (EEVEE, transparent), seven sprays of leaves to a tile, each clear of the others so that a near tree can use it as a card of its own (the pine: one flat bough of needle brushes): makeVegAtlas draws them over the vegetation atlas\'s leaf regions, so the trees of buildTreeMeshes({ species: \'southeast\', leaves }) and their impostors wear them. The Atlanta drive loads it in dress.js.',
     snippet: `import * as THREE from 'three';
 import { makeVegAtlas } from '@vibe/engine/world';
 const leaves = new Image(); leaves.src = ${B} + 'atlanta/trees/leaf-cards.webp'; await leaves.decode();

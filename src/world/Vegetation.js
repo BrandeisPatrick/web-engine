@@ -9,8 +9,8 @@
 //          - first matching rule wins; none by default (every street uses the per-class mixes).
 //   mix (optional): overrides of the species mixes (MIX keys: residential, minor, major, osm, forest, park, garden, open)
 //   species (optional, default 'default'): the species set, 'default' or 'southeast' (VegModels.js; its own mixes)
-//   leaves (optional): an image of baked twig cards for the atlas's leaf regions (VegTextures.js makeVegAtlas)
-//   hero (optional, 'southeast' only): a hero level within HERO_FADE of the camera (VegModels.js heroOf), cross-faded
+//   leaves (optional): an image of baked branches for the atlas's leaf regions (VegTextures.js makeVegAtlas)
+//   hero (optional, 'southeast' only): a hero level within HERO_FADE of the camera (VegModels.js crown), cross-faded
 //          with the regular level by complementary dither
 //   leafTint (optional): a species' own leaf colour where it has no season tint, { round: [r, g, b, weight] }: like the
 //          season tints, the leaf's luminance x rgb x 2.4 mixed in by weight (a city's climate or light: Miami's dusk)
@@ -480,7 +480,7 @@ export function buildTreeMeshes(placements, { groundAt = () => 0, colliders = nu
     drawnFrame = f; drawnTime = t;
   };
   const treeMat = createVegMaterial(atlas.texture, U, { ...TREE_FADE, wind: 1, drop: 0.1, near: heroOn ? HERO_FADE : null });
-  const heroMat = heroOn ? createVegMaterial(atlas.texture, U, { ...HERO_FADE, wind: 1, drop: 0 }) : null;
+  const heroMat = heroOn ? createVegMaterial(atlas.texture, U, { ...HERO_FADE, wind: 1, drop: 0.1 }) : null; // (the same boughs dropped as treeMat's: VegModels.js crown)
   const shrubMat = createVegMaterial(atlas.texture, U, { ...SHRUB_FADE, wind: 1, drop: 0.12 });
   const grassMat = createVegMaterial(atlas.texture, U, { ...GRASS_FADE, wind: 1, drop: 0 });
   for (const m of [treeMat, heroMat, shrubMat, grassMat]) if (m) applyFoliageLighting(m, foliageLight);

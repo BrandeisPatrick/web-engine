@@ -2,20 +2,25 @@
 #
 #   blender -b --factory-startup -P tools/blender/vegetation/leaf_cards.py -- [--out samples/public/atlanta/trees/leaf-cards.webp]
 #
-# Four twig clusters of the trees of the American South-East, each a branching twig with its leaves (or needles) as
-# geometry, rendered from above (orthographic, EEVEE, transparent film) into 2 x 2 tiles of 560 px, and to their right
-# a 160 px strip of bark, 1280 x 1120 in all:
+# Four branches of the trees of the American South-East, each a stem with seven sprays of shoots and leaves (the pine: limbs and brushes of needles)
+# as geometry, rendered from above (orthographic, EEVEE, transparent film) into 2 x 2 tiles of 560 px, and to their
+# right a 160 px strip of bark, 1280 x 1120 in all:
 #
 #   top-left  willow oak   (narrow lanceolate leaves on fine twigs)        -> the engine's 'plane' region
 #   top-right water oak    (spatulate leaves, half of them three-lobed)    -> 'small' (also crape myrtle and dogwood)
-#   bot-left  magnolia     (large glossy leaves in whorls, bronze backs)   -> 'cypress'
-#   bot-right loblolly     (needles in sheathed threes, in tufts; cones)   -> 'pine'
+#   bot-left  magnolia     (glossy leaves in whorls, a few pale backs)     -> 'cypress'
+#   bot-right loblolly     (needles in sheathed threes, in brushes; cones) -> 'pine'
 #   right strip bark       (ridges, furrows, lichen; wraps left to right)  -> 'barkDark'
 #
-# The tile contract (src/world/VegTextures.js, makeVegAtlas(seed, leaves)): each tile is one card; the twig enters at
-# the bottom centre (the card's stem end) and the cluster fills a rounded square of about 0.9 x 0.9 of the tile, with a
-# clear margin so mip levels do not bleed. The strip is one trunk's bark unrolled: its left edge continues its right
-# edge, and its top is the trunk's foot.
+# The tile contract (src/world/VegTextures.js, makeVegAtlas(seed, leaves) and LEAF_SPRAYS): a tile is one branch, whose
+# stem enters at the bottom centre and runs straight up; its seven sprays each stay inside a kite of their own (SPRAYS
+# below, the same table as LEAF_SPRAYS: change both), with clear gaps between them. The far level draws the whole tile as
+# one card; the hero level draws each kite as a card of its own, turned out of the branch's plane (VegModels.js crown),
+# so the two levels show the same leaves at the same size. Leaves and shoots end where they end: a kite's edge cuts
+# none (what would cross it is left out), so no card has a drawn edge. The loblolly's tile has no kites: it is one flat
+# bough with brushes of needles at its twigs' ends, inside the pentagon that both levels draw it as (pad() there: change
+# both). The strip is one trunk's bark unrolled: its
+# left edge continues its right edge, and its top is the trunk's foot.
 #
 # Colour is close to albedo (the engine lights the card again): a white sky and a soft sun from above bake only the
 # shading inside the cluster, leaf over leaf. Every leaf is a mesh with its species' outline, a petiole, a fold along
@@ -33,6 +38,11 @@ OUT = argv[argv.index('--out') + 1] if '--out' in argv else os.path.normpath(os.
 PX, TILE = 1280, 560  # 560 px per tile (the engine scales a tile into a 736 px region)
 STRIP = PX - 2 * TILE
 Z = Vector((0, 0, 1))
+# the sprays' kites: where on the stem (x = .5) the spray starts, its heading (0 up the tile, positive left), its length and
+# its half-width, which it has at KITE of its length (tile units; packed by hand and a small search: 45 % of the tile)
+KITE = .52
+SPRAYS = [(.523, -.011, .456, .15), (.495, 1.102, .538, .18), (.456, -1.04, .55, .179), (.304, 1.069, .32, .098),
+          (.265, -1.192, .393, .125), (.134, 1.386, .487, .157), (.152, -1.687, .332, .106)]
 lin = lambda c: np.array(c) ** 2.2                         # sRGB -> linear
 hv = lambda a: Vector((-math.sin(a), math.cos(a), 0))      # heading a in the card plane: 0 is up the tile, positive turns left
 
@@ -43,26 +53,26 @@ WATER = [(0, .016), (.07, .016), (.14, .042), (.30, .078), (.48, .128), (.64, .1
 WATER3 = [(0, .016), (.07, .016), (.14, .042), (.30, .072), (.46, .112), (.60, .172), (.70, .236), (.76, .25), (.81, .2), (.85, .145), (.90, .135), (.95, .1), (1, .03)]
 MAGNOLIA = [(0, .022), (.09, .022), (.13, .05), (.22, .125), (.34, .19), (.48, .225), (.62, .22), (.75, .18), (.86, .115), (.94, .05), (1, .006)]
 SHOOT_TIP = [(0, .04), (.12, .04), (.3, .22), (.55, .3), (.8, .24), (.94, .1), (1, .02)]  # a young leaf of a pale shoot tip
-NEEDLE = [(0, .0034), (.09, .0028), (.5, .0023), (1, .0011)]  # (s, half-width in tile units): the sheath, then the needle
+NEEDLE = [(0, .0026), (.09, .0023), (.5, .0018), (1, .0010)]  # (s, half-width in tile units): the sheath, then the needle
 
 # L leaf length; wmax the widest half-width the texture spans; pet the petiole's share of the length; veins pairs of
 # side veins, vang how far they sweep toward the tip, midw the midrib's width (of wmax); col / mid / back the blade,
-# its midrib and its underside (sRGB); twigs side branches on the stem, every the spacing of their shoots, shoot
-# those shoots' length, inter the spacing of leaves along a shoot, tipN leaves at a shoot's end, flip the share of
-# leaves seen from below; fold / droop / wave how far a blade folds along its midrib, hangs and ripples; twigR the
-# stem's radius; pale the share of shoots that end in a spray of young leaves of colour tip; fasc fascicles per tuft
+# its midrib and its underside (sRGB); every the spacing of a spray's side shoots, inter the spacing of leaves along a
+# shoot, spread the angles they stand off it at, tipN leaves at a shoot's end, flip the share of leaves seen from below; fold / droop / wave how far a blade
+# folds along its midrib, hangs and ripples; twigR the stem's radius; pale the share of shoots that end in a spray of
+# young leaves of colour tip; fasc fascicles to a brush. A tile is 1.8 to 3.1 m on a tree (VegModels.js SE).
 SPECIES = {
-    'willow': dict(tile=(0, 1), L=.088, outlines=[WILLOW], wmax=.12, pet=.07, veins=7, vang=.085, midw=.19,
+    'willow': dict(tile=(0, 1), L=.054, outlines=[WILLOW], wmax=.12, pet=.07, veins=7, vang=.085, midw=.19,
                    col=(.37, .575, .19), mid=(.56, .68, .32), back=(.47, .59, .36), twig=(.30, .25, .20), rough=.55,
-                   fold=.4, droop=.16, twigs=9, twigR=.0095, every=.06, shoot=(.07, .15), inter=.0125, tipN=3, flip=.04),
-    'water': dict(tile=(1, 1), L=.078, outlines=[WATER, WATER, WATER3, WATER3, WATER3], wmax=.28, pet=.09, veins=6, vang=.235, midw=.09,
+                   fold=.4, droop=.16, twigR=.0075, every=.042, inter=.0084, tipN=3, flip=.05, spread=(.3, .85)),
+    'water': dict(tile=(1, 1), L=.052, outlines=[WATER, WATER, WATER3, WATER3, WATER3], wmax=.28, pet=.09, veins=6, vang=.235, midw=.09,
                   col=(.32, .53, .21), mid=(.50, .63, .32), back=(.42, .55, .37), tip=(.64, .75, .48), twig=(.29, .25, .21), rough=.6,
-                  fold=.32, droop=.12, twigs=9, twigR=.0105, every=.07, shoot=(.07, .14), inter=.0175, tipN=2, flip=.04, pale=.15),
-    'magnolia': dict(tile=(0, 0), L=.2, outlines=[MAGNOLIA], wmax=.26, pet=.11, veins=10, vang=.15, midw=.06,
-                     col=(.21, .39, .17), mid=(.50, .60, .27), back=(.45, .40, .28), twig=(.30, .28, .21), rough=.42,
-                     fold=.2, droop=.22, wave=.012, twigs=6, twigR=.017, every=.15, shoot=(.05, .09), inter=.055, tipN=5, flip=.07),
-    'loblolly': dict(tile=(1, 0), needles=True, L=.14, col=(.34, .515, .20), dead=(.50, .36, .20), sheath=(.42, .34, .26),
-                     twig=(.31, .24, .18), rough=.6, twigs=8, twigR=.012, fasc=52),
+                  fold=.32, droop=.12, twigR=.0078, every=.049, inter=.0140, tipN=3, flip=.05, spread=(.4, 1.0), pale=.13),
+    'magnolia': dict(tile=(0, 0), L=.056, outlines=[MAGNOLIA], wmax=.26, pet=.11, veins=10, vang=.15, midw=.06,
+                     col=(.21, .39, .17), mid=(.50, .60, .27), back=(.55, .55, .40), twig=(.30, .28, .21), rough=.42,
+                     fold=.2, droop=.22, wave=.012, twigR=.0100, every=.056, inter=.0135, tipN=5, flip=.08, room=.6, spread=(.45, 1.15)),
+    'loblolly': dict(tile=(1, 0), needles=True, L=.066, col=(.25, .42, .235), dead=(.50, .36, .20), sheath=(.42, .34, .26),
+                     twig=(.31, .24, .18), rough=.6, twigR=.0085, every=.08, fasc=64),
 }
 TW, TH, NCOL = 64, 256, 5  # a species' texture: columns of TW x TH px (two healthy leaves, a worn one, the underside, a shoot tip)
 
@@ -191,29 +201,35 @@ TWIG = material('twig', .85)
 # ------------------------------------------------------------------ builders
 def cluster(name, S, seed):
     rnd = random.Random(seed)
-    O = Vector((*S['tile'], 0)); C = O + Vector((.5, .515, 0))
+    O = Vector((*S['tile'], 0)); kite = None  # kite: the spray being grown, (start, heading, length, half-width)
     bm = bmesh.new(); uvl = bm.loops.layers.uv.new('UVMap'); tl = bm.verts.layers.float_color.new('tint')
-    twig = lin(S['twig']); keep = 1 - .8 * S['L'] / .45  # shoots stop short of the envelope by most of a leaf
-    inside = lambda p, k=1.0: abs((p.x - C.x) / (.455 * k)) ** 2.6 + abs((p.y - C.y) / (.45 * k)) ** 2.6 < 1
-    depth = lambda z: .62 + .38 * max(0, min(1, (z + .13) / .16))  # leaves deep in the cluster are darker
+    twig = lin(S['twig'])
+    depth = lambda z: .5 + .5 * max(0, min(1, (z + .07) / .1))  # leaves deep in the spray are darker
+
+    def inside(p, room=0.0):
+        """Whether p lies in the spray's kite (a pine: in the pad VegModels.js cuts from the tile), `room` or more from its edges."""
+        if not kite:
+            x, y = abs(p.x - O.x - .5), p.y - O.y; return y - .68 * x > .02 + room and y < .985 - room and x < .485 - .212 * max(0, y - .34) - room
+        q, a, ln, w = kite; d = p - q; s = d.dot(hv(a)); t = abs(d.dot(hv(a - math.pi / 2)))
+        return min((s * w - t * KITE * ln) / math.hypot(w, KITE * ln), ((ln - s) * w - t * (1 - KITE) * ln) / math.hypot(w, (1 - KITE) * ln)) > room
 
     def quad(vs, uvs=None, mat=0):
         f = bm.faces.new(vs); f.material_index = mat; f.smooth = True
         if uvs:
             for loop, uv in zip(f.loops, uvs): loop[uvl].uv = uv
 
-    def reach(p, a, want):  # a shoot's length, clipped to the envelope
-        while want > .02 and not inside(p + hv(a) * want, keep): want -= .01
+    def reach(p, a, want, room):  # a shoot's length, so that its end keeps `room` for its last leaves
+        while want > .01 and not inside(p + hv(a) * want, room): want -= .006
         return want
 
-    def shoot(p, a, length, r0, r1, rise=0, shade=1.0, sides=5):
+    def shoot(p, a, length, r0, r1, rise=0, shade=1.0, sides=5, wander=1.0):
         """A twig from p along heading a: it bends a little, kinks at its nodes, tapers and ends in a bud.
         Returns its points and their headings."""
-        n = max(2, round(length / .028)); bend = rnd.uniform(-.35, .35) / n
+        n = max(2, round(length / .022)); bend = rnd.uniform(-.35, .35) * wander / n
         pts, hs = [p.copy()], [a]
         for i in range(n):
-            a += bend + .07 * (1 if i % 2 else -1) * rnd.uniform(.3, 1)
-            p = p + hv(a) * (length / n) + Z * (rise / n + rnd.uniform(-.003, .003))
+            a += bend + .09 * wander * (1 if i % 2 else -1) * rnd.uniform(.3, 1)
+            p = p + hv(a) * (length / n) + Z * (rise / n + rnd.uniform(-.002, .002))
             pts.append(p); hs.append(a)
         col = (*(twig * shade * rnd.uniform(.8, 1.2)), 1)
         rings = []
@@ -236,16 +252,16 @@ def cluster(name, S, seed):
     def leaf(base, a, young=0.0, L=None, outline=None, column=None):
         """One leaf: petiole at `base`, heading a, tilted out of the card plane, rolled about its own axis (a few
         show their underside), folded along the midrib, drooping and a little sickle-shaped, with its own tint."""
-        base = base + Vector((rnd.uniform(-.004, .004), rnd.uniform(-.004, .004), rnd.uniform(-.012, .012)))
+        base = base + Vector((rnd.uniform(-.002, .002), rnd.uniform(-.002, .002), rnd.uniform(-.008, .008)))
         L = (L or S['L']) * rnd.uniform(.72, 1.18)
-        if not inside(base + hv(a) * L, 1.03): return
+        if not (inside(base + hv(a) * L) and inside(base + hv(a) * L * .6 + hv(a + 1.57) * L * .14) and inside(base + hv(a) * L * .6 - hv(a + 1.57) * L * .14)): return
         e = rnd.gauss(0, .42); d = hv(a) * math.cos(e) + Z * math.sin(e); up0 = Z * math.cos(e) - hv(a) * math.sin(e)
         roll = rnd.gauss(0, .55) + (math.pi if rnd.random() < S['flip'] else 0)
         up = up0 * math.cos(roll) + d.cross(up0) * math.sin(roll); side = d.cross(up)
         fold, droop, sway, asym = S['fold'] * rnd.uniform(.3, 1.4), S['droop'] * rnd.uniform(.2, 1.8), rnd.gauss(0, .07), rnd.gauss(0, .06)
         wave, ph = S.get('wave', 0) * L, rnd.uniform(0, 6.28)
         k = column if column is not None else 3 if up.z < 0 else 2 if rnd.random() < .04 else rnd.randrange(2)
-        v = math.exp(rnd.gauss(0, .2)) * depth(base.z); h = 0 if column else rnd.gauss(0, 1) + young  # value; hue: yellower above 0, bluer below
+        v = 1.12 * math.exp(rnd.gauss(0, .22)) * depth(base.z) * (.8 + .35 * min(1, (base - kite[0]).length / kite[2])); h = 0 if column else rnd.gauss(0, 1) + young  # value; hue: yellower above 0, bluer below
         tint = [v * (1 + .1 * h), v * (1 + .03 * h), v * (1 - .14 * h)]
         q = rnd.random()
         if column is None and q < .012: tint = [tint[0] * 2.1, tint[1] * 1.5, tint[2] * .5]      # yellowed
@@ -289,55 +305,62 @@ def cluster(name, S, seed):
                 k = (j + 1) % 8; u0, u1 = (3 + j / 8) / NCOL, (3 + (j + 1) / 8) / NCOL
                 quad((ra[j], ra[k], rb[k], rb[j]), ((u0, ta), (u1, ta), (u1, tb), (u0, tb)))
 
-    cones = 0
-    for back in (0, 1):  # a second branchlet forks off low on the stem, behind the first and in its shade: depth, and few holes
-        p, h = along(main, .1) if back else (O + Vector((.5, .012, 0)), rnd.uniform(-.1, .04))
-        main = shoot(p, h + .26 * back, (.62 if S.get('needles') else .7) + .1 * (1 - back), S['twigR'] * (1 - .25 * back), S['twigR'] * .4, rise=-.1 * back, shade=.85)
-        sides = [(k, min(.96, .15 + .78 * (k + rnd.uniform(-.3, .3)) / (S['twigs'] - 1))) for k in range(S['twigs'])]
-        if S.get('needles'):
-            # a pine branch: side twigs, some forked, each ending in a tuft (a bottle brush of fascicles round its last
-            # stretch, bare scaly twig behind); tufts differ in size and colour, a few are this year's short pale candles
-            tips, forks = [(main[0][-1], main[1][-1])], []
-            for k, t in sides:
-                p, h = along(main, t); a = h + (1 if (k + back) % 2 else -1) * (1.2 - .55 * t + rnd.uniform(-.25, .25))
-                b = shoot(p, a, reach(p, a, .42 * rnd.uniform(.6, 1.05)), S['twigR'] * (.6 - .2 * t), S['twigR'] * .3, rise=rnd.uniform(-.04, .04))
-                tips.append((b[0][-1], b[1][-1]))
-                for j in range(rnd.randint(1, 2)):
-                    q, h2 = along(b, rnd.uniform(.3, .8)); a2 = h2 + rnd.choice((-1, 1)) * rnd.uniform(.5, .9); Ls = reach(q, a2, rnd.uniform(.07, .16))
-                    if Ls > .04: s2 = shoot(q, a2, Ls, S['twigR'] * .32, S['twigR'] * .24, shade=1.1); tips.append((s2[0][-1], s2[1][-1])); forks.append((q, a2))
-            for p, a in tips:
-                young = rnd.random() < .15; size = rnd.uniform(.5, .62) if young else rnd.uniform(.75, 1.12)
-                v = math.exp(rnd.gauss(0, .16)) * depth(p.z) * (1.2 if young else 1); h = rnd.gauss(0, 1) + (1.5 if young else 0)
-                for i in range(int(S['fasc'] * size)):
-                    u = rnd.random() ** 1.5; g = v * rnd.uniform(.85, 1.15)  # most fascicles near the tip; those further back splay wider
-                    base = p - hv(a) * (u * .11 * size) + Z * rnd.uniform(-.008, .012); fa = a + max(-1.9, min(1.9, rnd.gauss(0, .55 + .6 * u)))
-                    if inside(base + hv(fa) * S['L'] * size, 1.03): fascicle(base, fa, S['L'] * size * rnd.uniform(.75, 1.1), (g * (1 + .1 * h), g * (1 + .03 * h), g * (1 - .14 * h), 1))
-            for p, a in forks[:1 + back]:
-                if cones < 2: cone(p + Z * .012, a + rnd.uniform(-.4, .4), rnd.uniform(.05, .062)); cones += 1
-        else:
-            # a broadleaf branchlet: side branches left and right of the stem, shoots off those, leaves alternating
-            # along the shoots (younger and paler toward a shoot's end) and fanned at its tip
-            leafy = [(main, .45)]
-            for k, t in sides:
-                p, h = along(main, t); a = h + (1 if (k + back) % 2 else -1) * (1.3 - .6 * t + rnd.uniform(-.25, .25))
-                b = shoot(p, a, reach(p, a, .46 * rnd.uniform(.6, 1.05)), S['twigR'] * (.62 - .25 * t), S['twigR'] * .22, rise=rnd.uniform(-.05, .05))
-                leafy.append((b, .25))
-                m = int((b[0][-1] - p).length / S['every'])
-                for j in range(m):
-                    q, h2 = along(b, .2 + .75 * (j + rnd.random()) / m); a2 = h2 + (1 if (j + k) % 2 else -1) * rnd.uniform(.55, 1.0); Ls = reach(q, a2, rnd.uniform(*S['shoot']))
-                    if Ls > .035: leafy.append((shoot(q, a2, Ls, S['twigR'] * .26, S['twigR'] * .16, rise=rnd.uniform(-.02, .02), shade=1.15), .12))
+    if S.get('needles'):
+        # a pine's tile is one flat branch seen from above, without sprays: limbs left and right of the stem, twigs on their
+        # outer halves, and at every twig's end a brush of needles that all lean forward (shorter and paler where it is this
+        # year's candle); bare scaly wood behind the brushes, sky between them, and nothing trimmed: the rim is needle tips
+        stem = shoot(O + Vector((.5, .012, -.02)), 0, .72, S['twigR'] * 1.25, S['twigR'] * .4, shade=.85, wander=.4)
+        twigs, n, r = [(stem, .84)], 10, S['twigR']
+        for k in range(n):
+            t = (k + rnd.uniform(.3, .7)) / n; p, h = along(stem, .15 + .77 * t); sd = 1 if k % 2 else -1
+            a = h + sd * (1.22 - .6 * t + rnd.uniform(-.12, .12)); ln = reach(p, a, (.5 - .3 * t) * rnd.uniform(.72, 1.1), S['L'] * .95)
+            limb = shoot(p, a, ln, r * .62, r * .32, rise=rnd.uniform(-.02, .03), shade=.95, wander=.8); twigs.append((limb, max(.2, 1 - .1 / ln)))
+            m = round(ln / S['every'])
+            for j in range(m):
+                p2, h2 = along(limb, .34 + .58 * (j + rnd.uniform(.2, .8)) / m); a2 = h2 + (1 if (j + k) % 2 else -1) * rnd.uniform(.5, .95)
+                l2 = reach(p2, a2, rnd.uniform(.06, .14), S['L'] * .9)
+                if l2 > .025: twigs.append((shoot(p2, a2, l2, r * .36, r * .24, rise=rnd.uniform(-.03, .03), shade=1.1), max(.05, 1 - .075 / l2)))
+            if k in (1, 4): cone(along(limb, .3)[0] + Z * .012, a + rnd.uniform(-.5, .5), rnd.uniform(.028, .033))
+        for sh, t0 in twigs:
+            young = rnd.random() < .16; size = rnd.uniform(.6, .75) if young else rnd.uniform(.8, 1.1)
+            v = math.exp(rnd.gauss(0, .24)) * depth(sh[0][-1].z) * (1.2 if young else 1); h0 = rnd.gauss(0, 1) + (1.2 if young else 0)
+            for i in range(int(S['fasc'] * size)):
+                u = rnd.random() ** 1.3; p, h = along(sh, 1 - u * (1 - t0)); g = v * rnd.uniform(.7, 1.3)
+                fa = h + rnd.choice((-1, 1)) * abs(rnd.gauss(.12 + .7 * u, .4)); L = S['L'] * size * rnd.uniform(.55, 1.15)
+                if inside(p + hv(fa) * L): fascicle(p + Z * rnd.uniform(-.006, .01), fa, L, (g * (1 + .08 * h0), g * (1 + .03 * h0), g * (1 - .1 * h0), 1))
+        SP = ()
+    else: stem, SP = shoot(O + Vector((.5, .012, -.02)), 0, SPRAYS[0][0] - .012, S['twigR'] * 1.25, S['twigR'] * .62, shade=.85, wander=.12), SPRAYS
+    for y, head, ln, w in SP:
+        q, _ = along(stem, (y - .012) / (SPRAYS[0][0] - .012)); kite = (O + Vector((.5, y, 0)), head, ln, w)
+        for back in (0, 1):
+            # a broadleaf spray: side shoots left and right of the axis, some forked, each as long as chance and the kite let
+            # it, so that shoots stand out at the rim and sky shows between them; leaves alternating along them (younger and
+            # paler toward a shoot's end) and fanned at its tip. A second, thinner layer behind the first and in its shade: depth
+            a0 = head + rnd.uniform(-.1, .1) + .12 * back; La = ln * rnd.uniform(.72, .84) * (1 - .25 * back)
+            if S.get('room'): La = reach(q, a0, La, S['L'] * S['room'])  # (room for the leaves at its end: no bare tip)
+            axis = shoot(q - Z * .03 * back, a0, La, S['twigR'] * (.62 - .15 * back), S['twigR'] * .24, shade=.95, rise=rnd.uniform(-.01, .02))
+            n = max(3, round(ln * .8 / S['every'] * (1 - .4 * back)))
+            leafy = [(axis, .3)]
+            for k in range(n):
+                t = .1 + .84 * (k + rnd.uniform(.15, .85)) / n; p, h = along(axis, t)
+                a = h + (1 if (k + back) % 2 else -1) * (1.0 - .35 * t + rnd.uniform(-.2, .2)); Ls = reach(p, a, w * rnd.uniform(.35, 1.35), S['L'] * .55)
+                if Ls < .012: continue
+                b = shoot(p, a, Ls, S['twigR'] * .32, S['twigR'] * .17, rise=rnd.uniform(-.025, .025), shade=1.15); leafy.append((b, .08))
+                if Ls > .07 and rnd.random() < .5:
+                    p2, h2 = along(b, rnd.uniform(.3, .6)); a2 = h2 + rnd.choice((-1, 1)) * rnd.uniform(.5, .8); L2 = reach(p2, a2, rnd.uniform(.03, .07), S['L'] * .55)
+                    if L2 > .012: leafy.append((shoot(p2, a2, L2, S['twigR'] * .24, S['twigR'] * .15, shade=1.2), .1))
             for sh, t0 in leafy:
-                n = max(1, int(sum((b - a).length for a, b in zip(sh[0], sh[0][1:])) * (1 - t0) / S['inter']))
-                for i in range(n):
-                    p, h = along(sh, t0 + (1 - t0) * (i + .6 * rnd.random()) / n)
-                    leaf(p, h + (1 if i % 2 else -1) * rnd.uniform(.5, 1.25), .5 * i / n)
+                m = max(1, int(sum((b - a).length for a, b in zip(sh[0], sh[0][1:])) * (1 - t0) / S['inter']))
+                for i in range(m):
+                    p, h = along(sh, t0 + (1 - t0) * (i + .6 * rnd.random()) / m)
+                    leaf(p, h + (1 if i % 2 else -1) * rnd.uniform(*S['spread']), .5 * i / m)
                 p, h = sh[0][-1], sh[1][-1]
-                for i in range(S['tipN']): leaf(p, h + (i - (S['tipN'] - 1) / 2) * .55 + rnd.gauss(0, .15), .6)
-                if not back and rnd.random() < S.get('pale', 0):  # a pale shoot tip: a spray of small young leaves beyond the last leaf
-                    Lp = rnd.uniform(.06, .09)
-                    for i in range(rnd.randint(16, 22)):
+                for i in range(S['tipN']): leaf(p, h + (i - (S['tipN'] - 1) / 2) * .45 + rnd.gauss(0, .15), .6)
+                if not back and rnd.random() < S.get('pale', 0):  # a pale shoot tip: a spray of small young leaves over the last leaves
+                    Lp = rnd.uniform(.03, .045)
+                    for i in range(rnd.randint(12, 17)):
                         u = rnd.random()
-                        leaf(p + hv(h) * (Lp * u) + hv(h + 1.57) * rnd.gauss(0, .02 * (1.15 - u)) + Z * rnd.uniform(.01, .03), rnd.uniform(-3.14, 3.14), L=.04, outline=SHOOT_TIP, column=4)
+                        leaf(p + hv(h) * (Lp * (u - .3)) + hv(h + 1.57) * rnd.gauss(0, .012 * (1.15 - u)) + Z * rnd.uniform(.01, .03), rnd.uniform(-3.14, 3.14), L=.026, outline=SHOOT_TIP, column=4)
     me = bpy.data.meshes.new(name); bm.to_mesh(me); bm.free()
     me.materials.append(material(name, S['rough'], texture(name, S, seed))); me.materials.append(TWIG)
     sc.collection.objects.link(bpy.data.objects.new(name, me))
@@ -365,7 +388,7 @@ print('leaf_cards: bark mean colour', np.round(255 * img[:, 2 * TILE:, :3].mean(
 out = bpy.data.images.new('leaf-cards', PX, 2 * TILE, alpha=True)
 out.pixels.foreach_set(img.ravel())
 os.makedirs(os.path.dirname(OUT), exist_ok=True)
-fmt.file_format = 'WEBP' if OUT.endswith('.webp') else 'PNG'; fmt.quality = 88
+fmt.file_format = 'WEBP' if OUT.endswith('.webp') else 'PNG'; fmt.quality = 84
 out.save_render(OUT, scene=sc)
 os.remove(tmp); os.rmdir(os.path.dirname(tmp))
 print('leaf_cards: wrote', OUT, os.path.getsize(OUT), 'bytes')

@@ -6,6 +6,13 @@
   lit by day under the awnings and at night, sliding behind the glass as the car passes, with an OPEN card on the door. The
   shop fits the brand on the sign over it. One picture (`buildings/shops.webp`), no triangles and no draw calls
   (`world/ShopWindows.js`; the desktop tier, with the building kit).
+- Atlanta's trees have natural crowns: a dozen or two leaf masses with sky between them, light on top and dark below,
+  instead of a ball of round cards; sprays of leaves break the outline, and the loblolly pines carry flat pads of
+  needles at their branch ends, in separate layers over a long bare trunk. The leaf cards are baked anew
+  (`leaf_cards.py`: seven separate sprays to a branch, no filled outline) and the tree near the car draws the same
+  sprays as cards of their own, so the levels match where they change (`VegModels.js` crown, `LEAF_SPRAYS`). Trunks,
+  places and colliders are as they were, and so are the other cities' trees. The South-East set no longer builds the
+  default set's trees for its shrub and grass.
 - Atlanta's first load on the desktop tier takes 23.6 s instead of 32.9 (Apple M2, production build, a fresh Chrome
   profile, means of three), with the same city: every vertex, instance and collider is bit for bit what it was. The road,
   terrain, bridge and street furniture passes look things up by number instead of by text, keep what they read twice and

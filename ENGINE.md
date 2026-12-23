@@ -600,9 +600,13 @@ surface above.
     `buildTreeMeshes(..., { species: 'southeast', leaves, hero: true })` (MapWorld `vegetation`) plants the trees of
     the American South-East (willow and water oak, southern magnolia, crape myrtle, dogwood, loblolly pine, with
     their own mixes), draws the leaf regions and the dark bark from an image of baked twig cards and bark (Atlanta's
-    `atlanta/trees/leaf-cards.webp`, `tools/blender/vegetation/leaf_cards.py`) and adds a hero level within 42 m:
-    three times the cards at 0.62 of the size and three times the twigs, cross-faded with the regular level between 30 and 42 m
-    by complementary dither (both cast shadows). Opt-in: without these options every city's trees are as before;
+    `atlanta/trees/leaf-cards.webp`, `tools/blender/vegetation/leaf_cards.py`) and adds a hero level within 42 m.
+    A crown is a dozen or two leaf masses with sky between them, each lit on top and dark below (their occlusion is
+    baked into the vertex colours, with a tint per bough); a mass is a handful of boughs, a bough one folded card of the
+    whole baked branch at the regular level and its seven sprays (`LEAF_SPRAYS`), each a card of its own turned out of
+    the bough's plane, at the hero level. The pine's boughs are flat pads of needles in separate layers at its branch
+    ends, drawn on both levels from the whole tile. The same leaves at the same size on both, cross-faded between 30 and
+    42 m by complementary dither (both cast shadows). Opt-in: without these options every city's trees are as before;
     `enableFacadeDetail(createFacadeMaterials(...), opts)` gives facade windows dim rooms, street spill, panes that
     differ, roller shades and weathered curtain walls; `grime` ages the walls (soot at the foot, the ground floor a shade
     darker, rain streaks under the cornices, dirt washed down from the sills, more on some buildings than others) and
