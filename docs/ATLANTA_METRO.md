@@ -219,8 +219,8 @@ test compares both levels of detail and checks each region's leading forms.
 
 ### Gas stations, drive-throughs and large stores
 
-`samples/public/atlanta/map/sites.json` places 269 roadside stores: 128 gas stations
-under three brands, 24 coffee houses, 37 burger stands, 28 pharmacies, 38 grocery
+`samples/public/atlanta/map/sites.json` places 268 roadside stores: 128 gas stations
+under three brands, 23 coffee houses, 37 burger stands, 28 pharmacies, 38 grocery
 strips and 14 discount stores. All the names are invented. Each row holds a plan, a
 brand, a position and a heading. Where a store stands comes from where that kind
 of business is mapped in OpenStreetMap, moved to the frontage of the nearest

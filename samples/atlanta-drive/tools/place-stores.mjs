@@ -90,6 +90,8 @@ for (const [id, raw] of map.roads.entries()) {
 const area = p => solids.add(p, p.map(q => q[0]), p.map(q => q[1]));
 for (const list of [map.water, map.parks, map.plazas, map.parking]) for (const o of list || []) if ((o.p || o).length > 2) area(o.p || o);
 for (const b of map.buildings) if (!b.metroPlot) area(b.p);
+// (the ground of a landmark the map has no building for, or only a part of: the great warehouse's front was free ground)
+for (const L of Object.values(JSON.parse(readFileSync(at('samples/public/atlanta/landmarks/landmarks.json'))).landmarks)) if (L.site) area(L.site.ring);
 for (const line of map.rail || []) for (let i = 1; i < line.p.length; i++) {
   const [a, b] = [line.p[i - 1], line.p[i]], s = { a, b, edge: 5, id: -1 };
   segments.add(s, [a[0], b[0]], [a[1], b[1]], 5);

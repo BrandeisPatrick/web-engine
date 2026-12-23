@@ -102,8 +102,10 @@ for (const city of cities) {
     if (L.site) {
       const { ring, solid } = L.site, roads = map.roads.concat(metro ? metro.roads : []);
       check(`${city} ${id}: its site is a ring round its origin with solids of a height`, ring.length > 2 && solid.length && solid.every((s) => s.p.length > 2 && s.h > 0 && s.h <= L.height), solid.map((s) => s.h).join(', '));
-      const near = Math.min(...roads.filter((r) => !/footway|steps|cycleway|service|pedestrian/.test(r.c)).map((r) => Math.min(...solid.map((s) => clear(r.p, s.p)))));
+      const hung = solid.filter((s) => s.from !== undefined), stand = solid.filter((s) => s.from === undefined); // (a deck over a street hangs: a lorry's height and more under it)
+      const near = Math.min(...roads.filter((r) => !/footway|steps|cycleway|service|pedestrian/.test(r.c)).map((r) => Math.min(...stand.map((s) => clear(r.p, s.p)))));
       check(`${city} ${id}: no street runs through or against its solids`, near > 5, `${near.toFixed(1)} m to the nearest middle line`);
+      if (hung.length) check(`${city} ${id}: what hangs over a street clears it`, hung.every((s) => s.from > 4.5 && s.from < s.h), hung.map((s) => `${s.from} m`).join(', '));
     }
     const files = [L.file, ...Object.values(manifest.tiles).flatMap((t) => Object.values(t))];
     check(`${city} ${id}: its files exist`, files.every((f) => fs.existsSync(new URL(f, dir))), files.filter((f) => !fs.existsSync(new URL(f, dir))).join(' '));

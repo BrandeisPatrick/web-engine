@@ -128,13 +128,13 @@ MATS = {
     'CanvasRed':        dict(color=(0.30, 0.05, 0.04), cell=(0, 0), tu=4.0, tv=4.0),
     'CanvasSand':       dict(color=(0.55, 0.46, 0.32), cell=(0, 0), tu=4.0, tv=4.0),
     'PaintBlack':       dict(color=(0.035, 0.036, 0.04), cell=(1, 0), tu=4.0, tv=4.0),
-    # the warehouse: 6 m bays and 4.2 m floors; plain brick; its pale green roof
-    'BrickMill':        dict(tile='brick', tu=12.0, tv=8.4, color=(0.96, 0.96, 0.96)),
-    'BrickRed':         dict(tile='stone', tu=2.0, tv=1.6, color=(0.47, 0.215, 0.15)),
+    # the warehouse (atlanta_ponce.py): 6.1 m bays and 4.2 m floors of dark red brick, its plain walls on the ashlar tile
+    # at a brick's size (23 x 7.5 cm), tinted to match; the panes of the brick tile's window alone; its pale green roof
+    'BrickMill':        dict(tile='brick', tu=12.0, tv=8.4, color=(0.74, 0.70, 0.67)),
+    'BrickFine':        dict(tile='stone', tu=0.46, tv=0.30, color=(0.345, 0.135, 0.088)),
+    'MillSash':         dict(tile='brick', tu=12.0, tv=8.4, color=(0.90, 0.90, 0.90)),
     'CopperPale':       dict(tile='ribbed', tu=6.0, tv=9.0, color=(0.42, 0.56, 0.47)),
-    # its detail pass: brick laid by the model on the brick tile's pier and spandrel (atlanta_sites.py bricks), the
-    # glazed white of the tower's top storey, the timber of the roof tanks, the steel of the shop windows and canopies
-    'BrickPier':        dict(tile='brick', tu=12.0, tv=8.4, color=(0.96, 0.96, 0.96)),
+    # the glazed white of its tower, the timber of the roof tank, the steel of the shop windows and canopies
     'GlazedWhite':      dict(color=(0.70, 0.68, 0.62), cell=(1, 0), tu=4.0, tv=4.0),
     'TankWood':         dict(tile='ribbed', tu=1.8, tv=6.0, color=(0.30, 0.21, 0.14)),
     'SteelSash':        dict(color=(0.085, 0.10, 0.095), cell=(0, 1), tu=4.0, tv=4.0),

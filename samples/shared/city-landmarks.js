@@ -36,7 +36,8 @@
 //   - `signs` (landmarks.json): a landmark's blank sign boards; hang(signs) gives them to the city's sign layer
 //     (world/Signs.js: invented brands from its atlas, inside its one draw call), city-game.js calls it
 //   - the claimed records' outlines as static colliders (kind 1, as the generated buildings had); of a landmark with a
-//     `site` only its solids; from 1 m under the ground, or from the landmark's `skirt`, which its walls run down to
+//     `site` only its solids; from 1 m under the ground, or from the landmark's `skirt`, which its walls run down to, or
+//     from the solid's own `from` (metres over the landmark's ground: a bridge's deck, with the street under it)
 //   - on a hilly map: at the ground of its `entrance` (landmarks.json, [x, z] in the bake frame), else near the highest
 //     ground along its outline (standOn: cut into the slope from the street), with a plain foundation where the
 //     ground beside a wall lies lower than the wall reaches (foundation)
@@ -85,7 +86,7 @@ export function claimLandmarks(map, manifest) {
       if (!b._lm && (own.has(b) || (x >= x0 && x <= x1 && z >= z0 && z <= z1 && rings.some((p) => pointInRing(x, z, p))))) b._lm = id;
     });
     out[id] = B.filter((b) => b._lm === id && !b.solid).length;
-    if (L.site && !B.some((b) => b._lm === id && b.solid)) for (const s of L.site.solid) map.buildings.push({ p: s.p.map((q) => [...q]), h: s.h, t: 'landmark', _lm: id, solid: 1 });
+    if (L.site && !B.some((b) => b._lm === id && b.solid)) for (const s of L.site.solid) map.buildings.push({ p: s.p.map((q) => [...q]), h: s.h, t: 'landmark', _lm: id, solid: 1, ...(s.from !== undefined && { from: s.from, mh: s.from }) }); // (`mh`: MapWorld keeps the street under a raised part)
   }
   return out;
 }
@@ -187,7 +188,7 @@ export async function lightLandmarks(set, base, U = {}) {
 }
 
 // the outlines a landmark's walls stand on (world frame): its claimed records, of a `site` only its solids
-const outlines = (world, m) => world.data.buildings.filter((b) => b && b._lm === m.id && b.p && (!m.site || b.solid));
+const outlines = (world, m) => world.data.buildings.filter((b) => b && b._lm === m.id && b.p && b.from === undefined && (!m.site || b.solid));
 
 /**
  * How a building of one height stands on a slope: y, the height four fifths of the ground along its outlines lies under
@@ -241,7 +242,8 @@ function addColliders(world, marks, ground, low) {
     if (!b || !b._lm || !b.p) continue;
     const i = marks.findIndex((m) => m.id === b._lm);
     if (i < 0 || (marks[i].site && !b.solid)) continue;
-    for (const bx of polygonToBoxes(b.p, b.hl)) P.addStaticBox(bx[0], Math.min(ground[i] + marks[i].skirt, low[i] - 0.5), bx[2], ground[i] + (b.h || 10), bx[1], bx[3], 1);
+    const foot = b.from === undefined ? Math.min(ground[i] + marks[i].skirt, low[i] - 0.5) : ground[i] + b.from; // (`from`: a deck over a street)
+    for (const bx of polygonToBoxes(b.p, b.hl)) P.addStaticBox(bx[0], foot, bx[2], ground[i] + (b.h || 10), bx[1], bx[3], 1);
   }
 }
 

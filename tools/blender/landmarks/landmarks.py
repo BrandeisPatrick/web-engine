@@ -220,7 +220,8 @@ def manifest(stats, sizes, used, merge=False):
         if 'site' in L:
             ring = [[round(v, 1) for v in p] for p in L['site']['ring']]
             solid = L['site'].get('solid') or [dict(p=ring, h=L['height'])]
-            recs[name]['site'] = dict(ring=ring, solid=[dict(p=[[round(v, 1) for v in p] for p in s['p']], h=s['h']) for s in solid])
+            recs[name]['site'] = dict(ring=ring, solid=[dict(p=[[round(v, 1) for v in p] for p in s['p']], h=s['h'],
+                                                             **({'from': s['from']} if 'from' in s else {})) for s in solid])
         if 'skirt' in L:
             recs[name]['skirt'] = L['skirt']
         for k in ('lazy', 'entrance'):
