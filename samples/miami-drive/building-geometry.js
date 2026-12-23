@@ -494,18 +494,21 @@ function kput(S, name, f, s, y, e, o = {}) {
 const ADDS = -0.5;
 /**
  * What stands on the sidewalk before a shop front of f in np bays: cafe tables, a menu board, planters by the door, by
- * the building's hash (the kit's pieces; nothing without it).
+ * the building's hash (the kit's pieces; nothing without it). The doors stay clear: one in the second of every four glazing
+ * bays (the storefront layer of FacadeTextures.js), the glazing `glaze` metres a bay as storefront() rounds it.
  */
-function forecourt(S, f, np) {
+function forecourt(S, f, np, glaze) {
   if (!S.kit) return;
   const seed = S.B.seed + Math.floor(Math.abs(f.ax * 5 + f.az * 11)), bw = (f.L - 0.8) / np, cafe = hash01(seed, 21.7) < 0.45;
   const paint = tb(pick([[0.2, 0.5, 0.5], [0.86, 0.5, 0.42], [0.93, 0.91, 0.85], [0.2, 0.22, 0.25]], hash01(seed, 22.1)));
-  const stand = (name, s, e, tB) => { const p = at(f, s, 0, e), y = S.groundAt ? Math.max(S.base - 0.4, Math.min(S.base + 0.4, S.groundAt(p[0], p[2]))) : S.base; kput(S, name, f, s, y, e, { sd: ADDS, tB }); };
+  const gw = (f.L - 0.8) / Math.max(1, Math.round((f.L - 0.8) / glaze));
+  const clear = (s, half) => { for (let d = 0.4 + 1.5 * gw; d < f.L - 0.4; d += 4 * gw) if (Math.abs(s - d) < half + 0.2 * gw) return false; return true; };
+  const stand = (name, s, e, tB, half) => { if (!clear(s, half)) return; const p = at(f, s, 0, e), y = S.groundAt ? Math.max(S.base - 0.4, Math.min(S.base + 0.4, S.groundAt(p[0], p[2]))) : S.base; kput(S, name, f, s, y, e, { sd: ADDS, tB }); };
   for (let k = 0; k < np; k++) {
     const h = hash01(seed, 30 + k), sc = 0.4 + (k + 0.5) * bw;
-    if (cafe && h < 0.75 && bw > 2.4) stand('cafe-set', sc, 1.0, paint);
-    else if (h > 0.8) stand('a-board', sc + bw * 0.3, 0.8, tb([0.4, 0.27, 0.17]));
-    else if (h < 0.3) for (const q of [-1, 1]) stand('planter-box', sc + q * (bw / 2 - 0.35), 0.5, paint);
+    if (cafe && h < 0.75 && bw > 2.4) { const s = [sc, sc - bw / 4, sc + bw / 4].find((v) => clear(v, 0.95)); if (s) stand('cafe-set', s, 1.0, paint, 0.95); }
+    else if (h > 0.8) stand('a-board', sc + bw * 0.3, 0.8, tb([0.4, 0.27, 0.17]), 0.35);
+    else if (h < 0.3) for (const q of [-1, 1]) stand('planter-box', sc + q * (bw / 2 - 0.35), 0.5, paint, 0.3);
   }
 }
 /** A roof's small plant from the kit, clear of what roofPlant stood there (used: [x, z, radius]): a solar row, condensers, vents, a pergola. */
@@ -973,7 +976,7 @@ function shopfront(S, f, gH, lobby) {
   if (!lobby) {
     slab(L1, f, 0.35, f.L - 0.35, base, base + 0.45, 0, 0.06, INFO.conc(S), S.trim, 'tf'); // bulkhead
     // piers every ~4 m
-    forecourt(S, f, np);
+    forecourt(S, f, np, bayW);
     for (let k = 0; k <= np; k++) { const s = 0.4 + (f.L - 0.8) * (k / np); slab(L1, f, s - 0.18, s + 0.18, base, gTop, 0, 0.1, INFO.wall(S), S.body, 'fe'); }
   }
   if (!lobby) {
