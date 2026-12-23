@@ -1785,7 +1785,7 @@
     "url": "https://github.com/BrandeisPatrick/web-engine",
     "creditsFile": "samples/public/nyc/landmarks/CREDITS.md"
    },
-   "bytes": 1149925,
+   "bytes": 1149597,
    "facts": {
     "models": 14,
     "levels": "tower-tapered-spire.glb: 4104 triangles; tower-crystal-spire.glb: 3071 triangles; tower-lattice-mast.glb: 5819 triangles; tower-wedge-screens.glb: 1608 triangles; tower-rod-mast.glb: 5058 triangles; tower-deco-slab.glb: 7280 triangles; tower-arched-tiers.glb: 3262 triangles; tower-braced-wedge.glb: 3198 triangles; tower-sweep.glb: 3416 triangles; tower-green-tiers.glb: 2264 triangles; tower-four-blades.glb: 3393 triangles; tower-dark-gold.glb: 3939 triangles; tower-slim-gothic.glb: 2211 triangles; low-marquee-hall.glb: 1612 triangles",

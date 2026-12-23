@@ -309,7 +309,7 @@ def tower_green_tiers(lod):
 
 # ---------------------------------------------------------------- the four blades
 def tower_four_blades(lod):
-    N, G, S, W, BASE = 'tower-four-blades', 'GlassSmoke', 'StonePier', 'StoneTrim', 9.0
+    N, G, S, W, BASE = 'tower-four-blades', 'GlassSmoke', 'StonePier', 'StonePierTrim', 9.0
     near, far = lod == 'near', lod == 'far'
     m = start()
 
