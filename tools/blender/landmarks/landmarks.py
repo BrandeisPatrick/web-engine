@@ -1,9 +1,10 @@
 """landmarks: a city's landmark buildings, built from code at three levels of detail on small repeating tiles.
 
   blender -b --factory-startup -P tools/blender/landmarks/landmarks.py -- [--city atlanta|chicago|nyc|miami] [--out dir] [--no-render]
-                                                                          [--only name,name]
+                                                                          [--only name,name [--game]]
 --only builds, checks and draws just those landmarks into <out> (default: its own folder, landmarks-only) and writes
-no game files: the quick pass while a model is being shaped.
+no game files: the quick pass while a model is being shaped. With --game it holds them to the contract, writes their
+game files and their records into the landmarks.json there is, and leaves every other landmark's files as they are.
 
 Rebuilds one city's set from nothing (the map footprints in samples/public/<city>/map/city.json are the input; the
 models are the module named after the city, atlanta.py (the default) or chicago.py, on the helpers of models.py).
@@ -43,6 +44,12 @@ The contract (check() reads the files back and raises on a broken rule):
 - Back faces are culled in the game, so a face must look the way it is seen from: every face of the Roof material
   looks up (checked on the mesh before it is exported).
 - The files are meshopt-compressed by gltfpack as the cars are (export_game.compress); the set stays within DOWNLOAD.
+- A record may give `lazy` (metres): the game downloads that landmark only when the camera comes within that distance of
+  its edge (samples/shared/city-landmarks.js), so it does not count towards DOWNLOAD, nor do the tiles only such
+  landmarks use; `entrance` ([x, z]): the point whose ground it stands at, else near the highest under its walls;
+  `signs`: a function giving its blank sign boards [x, y, z, nx, nz, w, h, 'front' | 'blade' (Signs.js add() has the
+  other kinds), and the brand it asks for, if any] from the origin, on
+  which the game hangs its invented brands.
 """
 import json
 import os
@@ -156,7 +163,14 @@ def used_tiles(stats):
     return [t for t in materials.TILES if t in used]
 
 
-def write_game(out, tiles, used):
+def first_load(sizes, stats):
+    """The bytes a player downloads at the start: not the `lazy` landmarks, nor the tiles only they use."""
+    lazy = [n for n in stats if models.LANDMARKS[n].get('lazy')]
+    here = {f for t in used_tiles({n: v for n, v in stats.items() if n not in lazy}) for f in (*materials.tile_files(t).values(), materials.lit_file(t))}
+    return sum(v for k, v in sizes.items() if k != 'total' and (k in here if k.startswith('tile_') else k[:-4] not in lazy))
+
+
+def write_game(out, tiles, used, stats):
     """Compress the checked files into PUBLIC, point their materials at the tiles beside them (only those used)."""
     os.makedirs(PUBLIC, exist_ok=True)
     sizes = {}
@@ -187,13 +201,12 @@ def write_game(out, tiles, used):
         js['materials'] = [materials.gltf_material(m['name'], lambda t, k: index[t, k]) for m in js['materials']]
         write_glb(path, js, rest)
         sizes[name + '.glb'] = os.path.getsize(path)
-    total = sum(sizes.values())
-    if total > DOWNLOAD:
-        raise ContractError(f'the landmarks are {total} bytes to download, budget {DOWNLOAD}: {sizes}')
-    return dict(sizes, total=total)
+    if first_load(sizes, stats) > DOWNLOAD:
+        raise ContractError(f'the landmarks are {first_load(sizes, stats)} bytes to download, budget {DOWNLOAD}: {sizes}')
+    return dict(sizes, total=sum(sizes.values()))
 
 
-def manifest(stats, sizes, used):
+def manifest(stats, sizes, used, merge=False):
     """samples/public/<city>/landmarks/landmarks.json: what code needs to place each model."""
     recs = {}
     for name, L in models.LANDMARKS.items():
@@ -210,6 +223,11 @@ def manifest(stats, sizes, used):
             recs[name]['site'] = dict(ring=ring, solid=[dict(p=[[round(v, 1) for v in p] for p in s['p']], h=s['h']) for s in solid])
         if 'skirt' in L:
             recs[name]['skirt'] = L['skirt']
+        for k in ('lazy', 'entrance'):
+            if k in L:
+                recs[name][k] = L[k]
+        if 'signs' in L:
+            recs[name]['signs'] = [[*(round(v, 3) for v in f[:7]), *f[7:]] for f in L['signs']()]
         if 'detail' in L:                           # the node tools/cluster-lod.mjs builds its dense hierarchy from
             recs[name]['detail'] = node_name(name, 'detail')
     doc = dict(about=f'Hand-built landmarks of the {models.CITY.title()} map (tools/blender/landmarks/landmarks.py). Frame: the bake '
@@ -220,12 +238,16 @@ def manifest(stats, sizes, used):
                switch=dict(mid=SWITCH[0], far=SWITCH[1], about='metres from the origin where the mid and the far level '
                            'take over: what their thin members were sized for'),
                tiles={t: materials.tile_files(t) for t in used}, landmarks=recs)
+    if merge:                                       # (--only --game: into the set there is)
+        with open(os.path.join(PUBLIC, 'landmarks.json')) as f:
+            old = json.load(f)
+        doc = dict(old, tiles={**doc['tiles'], **old['tiles']}, landmarks={**old['landmarks'], **recs})
     with open(os.path.join(PUBLIC, 'landmarks.json'), 'w') as f:
         json.dump(doc, f, indent=1)
     return doc
 
 
-def night_layer(out, used, sizes, doc):
+def night_layer(out, used, sizes, doc, stats):
     """A city whose module sets LIT: the night masks of its used tiles (materials.paint_lit) beside the game files,
     named in landmarks.json (tiles.<t>.lit) with the night layer's settings (`night`); the set's size again."""
     for t, path in materials.paint_lit(out, [t for t in used if t in LIT.get('tiles', used)]).items():
@@ -235,8 +257,8 @@ def night_layer(out, used, sizes, doc):
     doc['night'] = dict({k: v for k, v in LIT.items() if k != 'tiles'}, about='tiles.<t>.lit: R window glass, G a number per window, B the light (< 0.5 warm, '
                         'to 0.9 cool, 1 always on in the vertex colour); the game lights them by the city\'s night factor')
     sizes['total'] = sum(v for k, v in sizes.items() if k != 'total')
-    if sizes['total'] > DOWNLOAD:
-        raise ContractError(f'the landmarks are {sizes["total"]} bytes to download, budget {DOWNLOAD}')
+    if first_load(sizes, stats) > DOWNLOAD:
+        raise ContractError(f'the landmarks are {first_load(sizes, stats)} bytes to download, budget {DOWNLOAD}')
     with open(os.path.join(PUBLIC, 'landmarks.json'), 'w') as f:
         json.dump(doc, f, indent=1)
     return doc
@@ -264,16 +286,16 @@ def main():
     for name, lv in levels.items():
         path = os.path.join(out, name + '.glb')
         export(list(lv.values()), path)
-        stats[name] = check(name, path, not only)
+        stats[name] = check(name, path, not only or '--game' in argv)
         print(f'{name:16s}' + ''.join(f'{stats[name][lod]["triangles"]:>7}' for lod in levels_of(name)))
     print('check:', len(stats), 'landmarks at every level')
-    if not only:
+    if not only or '--game' in argv:
         used = used_tiles(stats)
-        sizes = write_game(out, tiles, used)
+        sizes = write_game(out, tiles, used, stats)
         print('game files:', sizes)
-        doc = manifest(stats, sizes, used)
+        doc = manifest(stats, sizes, used, bool(only))
         if LIT:
-            doc = night_layer(out, used, sizes, doc)
+            doc = night_layer(out, used, sizes, doc, stats)
         with open(os.path.join(out, 'stats.json'), 'w') as f:
             json.dump(dict(levels=stats, files=sizes, manifest=doc), f, indent=1)
     bpy.context.preferences.filepaths.save_version = 0

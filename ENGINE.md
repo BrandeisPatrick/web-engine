@@ -978,6 +978,9 @@ coarser clusters; no level switch pops, because neighbouring cuts differ by unde
   manifest entry names a `detail` node, a fourth level modelled for a person at its foot (Atlanta's twin tower:
   `detail=<triangle budget>` in its record of `tools/blender/landmarks/atlanta.py`), gets its `dense` hierarchy from
   that node, untessellated: the desktop draws it, the phone the hierarchy of the near level.
+- **An atlas of pictures** (shop windows, striped awnings side by side in one texture): name its material in
+  `--pictures` (default `shops`). There a picture's edge is a seam, so a coarser level never runs into the next picture;
+  a tiled wall must not be listed, or it stops simplifying across its tiles.
 - **Draw**: `readClusterLOD(gltf)` -> `[{ name, prims, lod }]`; `new ClusterLODBatch({ threshold, hysteresis,
   shadow, shadowError, cull })`, `add(model, matrix)` per placed model, `scene.add(batch.build())`, then every frame
   after the camera moved `batch.update(camera, drawingBufferHeight)`. One mesh per material over every model (one
@@ -1452,6 +1455,9 @@ letter spans). Cells: `brand:<id>` (its sign shape), `front:<id>` (a blade, disc
 - **Neon** (brands with `neon`): the tube cells, glass by day, bright at night in the gas's colour (deeper than the drawn
   tube; a pale tube takes the backer's hue) with a soft glow on the backer (PostFX bloom does the rest), a rare stutter,
   now and then a dead letter (the cell's letter spans). A tall blade of a city's own takes the brand's `neonv` cell.
+- **A city's own boards** (`add(key, faces)`): `kind` 'front', 'blade' (tall, both sides), 'flag' (square, both sides),
+  'tall' (one side, up a wall) or 'wall' (painted on brick, dark at night). A face that `wants` a brand gets it; the
+  others are dealt one. A brand with `street: true` in `names.json` (a shop of a modelled street) is in no deck.
 - **Crowns** (`crowns(world)`): each place's crown letters near the top of its tallest record (30 m and up), on its
   two widest walls that face apart, lit at night. A place whose `records` give `top` (metres above the ground) hangs
   its name under that height instead: a tower whose crown stands back from its walls carries it on its parapet.

@@ -130,7 +130,8 @@ export function travelControls(game, mini) {
       if (game.metro?.recovery?.jump(dest)) return;
       // The large map is continuous. Warm the new neighbourhood before moving
       // the car so a jump never starts on missing pavement.
-      await world.streamer?.prewarm({ x, z, y: world.getGroundHeight(x, z) + 3, h: 3 }, { radius: 350 });
+      await Promise.all([world.streamer?.prewarm({ x, z, y: world.getGroundHeight(x, z) + 3, h: 3 }, { radius: 350 }),
+        world.landmarks?.prewarm?.(x, z)]); // and the shopping streets modelled there
       if (!panel.closest('.cmap.open')) return;
       stop();
       const heading = dest.h;

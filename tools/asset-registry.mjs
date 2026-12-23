@@ -353,6 +353,25 @@ for (const [i, n] of names.entries()) {
     preview: { az: 20, el: 10 },
   },
   {
+    id: 'atlanta-streets', name: 'Atlanta shopping streets (Blender)', category: 'building', usedBy: ['atlanta-drive'],
+    files: [
+      ...['virginia-highland', 'little-five-points', 'inman-park'].flatMap((n) => ['.glb', '.clod.glb', '-dense.clod.glb'].map((e) => `samples/public/atlanta/landmarks/${n}${e}`)),
+      ...['bond', 'shops'].flatMap((t) => ['diff', 'nor', 'arm'].map((m) => `samples/public/atlanta/landmarks/tile_${t}_${m}.jpg`)),
+      'samples/public/atlanta/landmarks/tile_shops_lit.png',
+    ],
+    credit: { file: 'samples/public/atlanta/landmarks/CREDITS.md', row: 'Every file in this folder', author: 'the repository', licence: 'MIT (the repository licence)', source: 'made for this repository', url: 'https://github.com/BrandeisPatrick/web-engine' },
+    tags: ['street', 'shops', 'storefront', 'brick', 'awning', 'cinema', 'marquee', 'fire station', 'patio', 'string lights', 'mural', 'glb', 'blender', 'lod', 'atlanta'],
+    facts: { models: 3, levels: 'detail (desktop: 13,557, 11,862 and 7,407 triangles), near (phones: 3,287, 3,258 and 1,879), mid (<= 772), far (<= 428), four nodes per file', clusterLod: '<id>.clod.glb (near) and <id>-dense.clod.glb (detail)', loading: 'lazy: 420 in landmarks.json: the game fetches a street when the camera comes within 420 m', nightLayer: 'tile_shops_lit.png: the rooms behind the shop windows', bakedWith: 'blender -b --factory-startup -P tools/blender/landmarks/landmarks.py -- --city atlanta --only virginia-highland,little-five-points,inman-park --game; npm run landmarks:clusters' },
+    description: 'Three of Atlanta\'s shopping streets, building by building, modelled in Blender from code (tools/blender/landmarks/atlanta_streets.py): the crossing of North Highland and Virginia Avenue with its brick rows of the 1920s, the cut corner, the pub\'s row, two terraces with umbrellas and strings of bulbs, and the fire station of 1925 with its arched engine door; and Euclid Avenue at Little Five Points with its painted shops, the cinema of 1940 with a pylon and marquee, two murals and the plaza; and Inman Park\'s corner of Edgewood and Elizabeth with its patio and the streetcar barn of 1889. Every building stands on its real outline at its own floor height, so the rows step with the hill; the fronts have recessed doors, transom lights, display windows, awnings, corbelled, stepped, gabled or tiled parapets, lamps and blank sign boards (the game hangs invented brands on them). Heights and colours are likenesses, not a survey. Origin: a point on the middle of the street at its ground; x east, z south, metres.',
+    snippet: `import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+const n = 'virginia-highland';                                  // or 'little-five-points', 'inman-park'
+const gltf = await loader.loadAsync(${B} + 'atlanta/landmarks/' + n + '.glb');
+scene.add(gltf.scene.children.find((c) => c.userData.name === n + '.detail')); // n, n + '.mid', n + '.far': the other levels`,
+    preview: { az: 160, el: 24 },
+  },
+  {
     id: 'chicago-landmarks', name: 'Chicago landmark buildings (Blender)', category: 'building', usedBy: ['chicago-drive'],
     files: [
       ...['tower-antennas', 'tower-setback-spire', 'tower-round-twins', 'tower-deco-pyramid', 'tower-clock', 'tower-diamond'].map((n) => `samples/public/chicago/landmarks/${n}.glb`),

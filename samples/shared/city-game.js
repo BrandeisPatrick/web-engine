@@ -393,6 +393,7 @@ async function boot(game, tag) {
   if (SG) {
     const signs = game.signs = world.signs = new Signs({ ...SG, kit: world.buildingKit, range: 260 });
     signs.crowns(world);
+    if (world.landmarks && world.landmarks.hang) world.landmarks.hang(signs);
     scene.add(signs.group); world.plugins.push(signs);
   }
   // the world's textures into GPU blocks, while the GPU has nothing else to do and the rest is set up here
@@ -657,7 +658,7 @@ async function boot(game, tag) {
       for (let k = 0; k < 800 && idle < 3; k++) {
         holdTraffic(() => world.update(0.016, camera.position));
         await new Promise((r) => setTimeout(r, 25));
-        idle = St.stats.pending || St.stats.building ? 0 : idle + 1;
+        idle = St.stats.pending || St.stats.building || world.landmarks?.pending ? 0 : idle + 1; // (and the landmarks loaded by distance)
       }
       world.time = t;
     },

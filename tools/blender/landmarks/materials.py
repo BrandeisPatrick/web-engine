@@ -47,6 +47,12 @@ colour, so every material on one tile is ONE glTF material and one draw call a l
   bands      an office floor a row and a bay a column: a pale precast spandrel with a joint on the bay line and a drip
              under it, over a ribbon of dark blue-green glass with slim mullions; the glass keeps its own colour, so a
              material's colour tints the precast (Atlanta's pair in the north)
+  bond       plain brickwork in common bond, eight stretchers across and sixteen courses up (1.6 x 1.07 m), a tone a brick:
+             near white, so a wall is any brick or any paint its material gives (Atlanta's shopping streets)
+  shops      twenty-one pictures for the same streets: ten shop windows, a door, sash windows, transom lights, striped
+             canvas, a corbel table, clay tiles, a fire station's door, pasted bills (SHOPS names the cells; a face takes
+             one whole cell, its uvs set by the model). The rooms and the goods in the windows are the ones the city's
+             other shops show (samples/public/buildings/shops.webp, made by tools/blender/buildings/shops.py)
   plain      32 pixels, four flat finishes (matte, smooth, steel, gloss) for the materials without a pattern: a
              face of one sits at the middle of its cell
 
@@ -714,6 +720,205 @@ def plain(c):
     return 1.0
 
 
+def bond(c):
+    """Common bond: two courses of headers in sixteen, the rest stretchers in running bond; a tone a brick, one in nine
+    burnt darker, a pale joint."""
+    row = np.floor(c.Y * 16).astype(int) % 16
+    heads, odd = (row == 5) | (row == 13), row % 2 == 1
+    tone = np.where(heads, c.per_cell(171, 16, 16), np.where(odd, c.per_cell(172, 8, 16, 0.5), c.per_cell(173, 8, 16)))
+    burnt = tone > 0.89
+    c.col *= np.where(burnt, 0.60, 0.74 + 0.16 * tone)[..., None]
+    c.col *= (1 + c.noise(9, 174, 0.02))[..., None]
+    c.rough[:] = 0.80 + 0.12 * tone
+    n = np.where(heads, 16, 8)
+    bed = 1 - c.span((c.fy * 16) % 1, 0.07, 0.93, c.py * 16)
+    head = (1 - c.span((c.fx * n + 0.5 * (odd & ~heads)) % 1, 0.03, 0.97, c.px * n)) * (1 - bed)
+    joint = np.clip(bed + head, 0, 1)
+    c.lay(joint * 0.8, (0.94, 0.93, 0.90), rough=0.95, ao=0.8)
+    c.lay(joint, hgt=-0.6)
+    return 2.2
+
+
+# the cells of the shops tile: (column, row from the bottom, columns, rows) in quarters of it; ten rooms, the rest halves
+SHOPS = dict(clothes=(0, 0, 1, 1), grocer=(1, 0, 1, 1), bakery=(2, 0, 1, 1), cafe=(3, 0, 1, 1), books=(0, 1, 1, 1), plants=(1, 1, 1, 1), barber=(2, 1, 1, 1),
+             folding=(3, 1, 1, 1), bar=(0, 2, 1, 1), hardware=(1, 2, 1, 1), door=(2, 2, 0.5, 1), sash=(2.5, 2, 0.5, 1), sash_blind=(3, 2, 0.5, 1),
+             clay=(3.5, 2, 0.5, 1), bay=(0, 3, 1, 1), stripe_green=(1, 3, 1, 0.5), stripe_red=(1, 3.5, 1, 0.5), stripe_blue=(2, 3, 1, 0.5),
+             corbel=(2, 3.5, 1, 0.5), transom=(3, 3, 1, 0.5), bills=(3, 3.5, 1, 0.5))
+# the rooms: their place in the shop windows' atlas (tools/blender/buildings/shops.py: 4 x 3 cells of 512 x 672 px)
+ROOMS = dict(clothes=0, grocer=1, bakery=2, cafe=3, books=4, plants=5, barber=6, folding=7, hardware=9, bar=10)
+ROOM_ATLAS = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..', 'samples', 'public', 'buildings', 'shops.webp')
+
+
+def shop_uv(name, u, v, e=0.006):
+    """A point (0..1, 0..1) of one picture of the shops tile in the tile's uvs, a texel and a half inside its edges."""
+    x, y, w, h = SHOPS[name]
+    return (x + e + u * (w - 2 * e)) / 4, (y + e + v * (h - 2 * e)) / 4
+
+
+def _rooms():
+    """The atlas the city's own shop windows show, linear, its top row first: (height, width, rgba)."""
+    import bpy
+    img = bpy.data.images.load(ROOM_ATLAS)
+    w, h = img.size
+    a = np.empty(w * h * 4, np.float32)
+    img.pixels.foreach_get(a)
+    bpy.data.images.remove(img)
+    a = a.reshape(h, w, 4)[::-1].copy()
+    a[..., :3] **= 2.2
+    return a
+
+
+_shop_glow = None        # the light of the rooms behind the shops tile's glass, kept for its night mask
+
+
+def shops(c):
+    global _shop_glow
+    n = c.n
+    glow = np.zeros((n, n), np.float32)
+    rng = np.random.default_rng(181)
+
+    class Cell:
+        """One cell: rectangles in its own 0..1 coordinates (the canvas takes them while it is being painted)."""
+        def __init__(self, name):
+            x, y, w, h = SHOPS[name]
+            self.on = (c.X >= x) & (c.X < x + w) & (c.Y >= y) & (c.Y < y + h)
+            c.fx, c.fy, c.px, c.py = (c.X - x) / w, (c.Y - y) / h, c.cx / n / w, c.cy / n / h
+
+        def box(self, x0, x1, y0, y1, rgb, rough=0.6, light=None, **kw):
+            m = c.rect(x0, x1, y0, y1) * self.on
+            c.lay(m, rgb, rough=rough, **kw)
+            if light is not None:
+                glow[:] = glow * (1 - m) + light * m
+            return m
+
+        def disc(self, x, y, rx, ry, rgb, light=None):
+            d = np.hypot((c.fx - x) / rx, (c.fy - y) / ry)
+            m = np.clip((1 - d) / (c.px / min(rx, ry)) + 0.5, 0, 1) * self.on
+            c.lay(m, rgb)
+            if light is not None:
+                glow[:] = glow * (1 - m) + light * m
+
+        def halo(self, x, y, r, k):
+            """Lamp light on the room behind."""
+            f = np.exp(-(((c.fx - x) / r) ** 2 + ((c.fy - y) / r) ** 2)) * k * self.on
+            c.col[:] = c.col + f[..., None] * np.array((1.0, 0.78, 0.5), np.float32)
+            glow[:] = np.maximum(glow, f * 1.2)
+
+        def room(self, wall, floor, light=0.10):
+            self.box(-0.1, 1.1, -0.1, 1.1, wall, rough=0.10, light=light, metal=0.0)
+            self.box(-0.1, 1.1, -0.1, 0.16, floor)
+            up = np.clip(c.fy, 0, 1) * self.on
+            c.col[:] = c.col * (1 - 0.45 * up[..., None])                      # darker to the ceiling
+
+        def pane(self, bars=(), rails=(), w=0.02, rgb=(0.09, 0.09, 0.09), edge=0.03):
+            """The glass's sheen (a slanting reflection of the sky) and the sash round it."""
+            c.rough[:] = np.where(self.on, 0.07, c.rough)
+            sheen = np.clip(1 - np.abs((c.fx + 0.55 * c.fy) - 0.95) / 0.16, 0, 1) * 0.07 + np.clip(c.fy - 0.55, 0, 1) * 0.12
+            c.col[:] = c.col + (sheen * self.on)[..., None] * np.array((0.75, 0.88, 1.0), np.float32)
+            c.metal[:] = np.where(self.on, 0.12, c.metal)
+            for x in bars:
+                self.box(x - w / 2, x + w / 2, -0.1, 1.1, rgb, rough=0.5, light=0.0, metal=0.0, hgt=0.4)
+            for y in rails:
+                self.box(-0.1, 1.1, y - w / 2, y + w / 2, rgb, rough=0.5, light=0.0, metal=0.0, hgt=0.4)
+            for r in ((-0.1, edge, -0.1, 1.1), (1 - edge, 1.1, -0.1, 1.1), (-0.1, 1.1, -0.1, edge), (-0.1, 1.1, 1 - edge, 1.1)):
+                self.box(*r, rgb, rough=0.5, light=0.0, metal=0.0, hgt=0.5)
+
+        def shop(self, name):
+            """The room behind the glass and what stands in the window, as the city's other shop windows show them, seen
+            square on: the part of the front from 0.5 to 2.8 m over the floor, 3.2 m wide."""
+            k = ROOMS[name]
+            left, top, seen = k % 4 * 512, k // 4 * 672, 0.5 + 2.3 * np.clip(c.fy, 0, 1)
+            def look(y0, rows, metres, base):
+                out = 0
+                for a in (-0.25, 0.25):                                        # two of the atlas's pixels to one of ours
+                    u = np.clip((c.fx + a * c.px) * 512 - 0.5, 0, 510.99)
+                    v = np.clip((1 - (seen - base) / metres) * rows - 0.5, 0, rows - 1.01)
+                    i, j = np.floor(u).astype(int), np.floor(v).astype(int)
+                    du, dv = (u - i)[..., None], (v - j)[..., None]
+                    at = lambda jj, ii: atlas[top + y0 + jj, left + ii]
+                    out = out + ((at(j, i) * (1 - du) + at(j, i + 1) * du) * (1 - dv) + (at(j + 1, i) * (1 - du) + at(j + 1, i + 1) * du) * dv) / 2
+                return out
+            room, show = look(0, 384, 3.0, 0.0), look(384, 288, 1.8, 0.45)
+            solid = np.clip((show[..., 3] - 24 / 255) / (1 - 24 / 255), 0, 1) * (seen < 2.25)
+            rgb = room[..., :3] * 0.52 * (1 - solid[..., None]) + show[..., :3] * 0.80 * solid[..., None]
+            c.col[:] = np.where(self.on[..., None], rgb, c.col)
+            glow[:] = np.where(self.on, 0.95 - 0.30 * solid, glow)            # the picture lit from inside, the goods less than the room
+
+    atlas = _rooms()
+    white, dark = (0.80, 0.80, 0.80), (0.09, 0.09, 0.09)
+    for name in ROOMS:
+        q = Cell(name)
+        q.shop(name)
+        if name == 'folding':                                                  # glazed leaves that fold open to a patio
+            q.pane((0.25, 0.5, 0.75), (0.30, 0.66), 0.022, white, 0.03)
+        else:
+            q.pane((0.5,) if name in ('clothes', 'cafe', 'books', 'barber', 'hardware') else (0.33, 0.67) if name in ('bar', 'plants') else (), (), 0.014, dark, 0.02)
+    q = Cell('door')                                                          # one glazed leaf in a wood frame
+    q.box(-0.1, 1.1, -0.1, 1.1, (0.62, 0.62, 0.62), rough=0.55, light=0.0)
+    q.box(0.13, 0.87, 0.20, 0.94, (0.11, 0.10, 0.09), rough=0.08, light=0.16, metal=0.12, hgt=-0.8)
+    q.box(0.15, 0.85, 0.60, 0.92, (0.17, 0.15, 0.13), rough=0.08, light=0.22)
+    q.box(0.36, 0.64, 0.62, 0.74, (0.75, 0.72, 0.64), light=0.4)              # the card in the door: open
+    q.box(0.13, 0.87, 0.03, 0.15, (0.50, 0.50, 0.50), rough=0.55, hgt=-0.4)
+    q.box(0.90, 0.95, 0.40, 0.56, (0.68, 0.52, 0.24), rough=0.35, metal=0.8, hgt=0.6)
+    q = Cell('transom')                                                       # small panes of ribbed glass over the shopfront
+    tone = c.per_cell(185, 12, 6)
+    q.box(-0.1, 1.1, -0.1, 1.1, (0.30, 0.33, 0.33), rough=0.22, light=0.30, metal=0.1)
+    c.col[:] = np.where(q.on[..., None], c.col * (0.65 + 0.6 * tone[..., None]), c.col)
+    lead = np.clip(2 - c.span((c.fx * 12) % 1, 0.06, 0.94, c.px * 12) - c.span((c.fy * 3) % 1, 0.05, 0.95, c.py * 3), 0, 1) * q.on
+    c.lay(lead, (0.10, 0.10, 0.10), rough=0.5, hgt=0.4)
+    glow *= 1 - lead
+    for name, blind in (('sash', 0.0), ('sash_blind', 0.42)):                 # double-hung windows, near white frames
+        q = Cell(name)
+        q.box(-0.1, 1.1, -0.1, 1.1, (0.075, 0.08, 0.085), rough=0.06, light=0.10, metal=0.15)
+        if blind:
+            q.box(0.0, 1.0, 1 - blind, 1.0, (0.60, 0.56, 0.47), rough=0.5, light=0.34)
+        else:
+            q.box(0.0, 0.24, 0.0, 1.0, (0.44, 0.42, 0.38), rough=0.5, light=0.22)                # curtains drawn aside
+            q.box(0.76, 1.0, 0.0, 1.0, (0.44, 0.42, 0.38), rough=0.5, light=0.22)
+        q.pane((0.5,) if blind else (), (0.5,), 0.045, (0.80, 0.80, 0.78), 0.07)
+        q.box(0.0, 1.0, 0.455, 0.478, (0.30, 0.30, 0.30))
+    for name, rgb in (('stripe_green', (0.045, 0.17, 0.105)), ('stripe_red', (0.38, 0.05, 0.04)), ('stripe_blue', (0.05, 0.12, 0.27))):
+        q = Cell(name)
+        s = c.span((c.fx * 6) % 1, 0.0, 0.5, c.px * 6)[..., None]
+        c.col[:] = np.where(q.on[..., None], np.array(rgb, np.float32) * s + np.array((0.76, 0.73, 0.65), np.float32) * (1 - s), c.col)
+        c.rough[:] = np.where(q.on, 0.92, c.rough)
+    q = Cell('corbel')                                                        # brick teeth, three courses deep, twelve a cell
+    q.box(-0.1, 1.1, -0.1, 1.1, (0.80, 0.80, 0.80), rough=0.88)
+    teeth = c.span((c.fx * 12) % 1, 0.22, 0.78, c.px * 12) * c.span(c.fy, 0.28, 0.70, c.py) * q.on
+    c.lay(teeth, (0.90, 0.90, 0.90), hgt=1.0)
+    c.shadow((1 - teeth) * c.span(c.fy, 0.28, 0.70, c.py) * q.on, 0.75)
+    c.shadow(c.rect(-0.1, 1.1, 0.14, 0.28) * c.span((c.fx * 12 + 0.12) % 1, 0.22, 0.78, c.px * 12) * q.on, 0.45)
+    c.lay(c.span((c.fy * 9) % 1, 0.0, 0.10, c.py * 9) * q.on * 0.6, (0.95, 0.94, 0.90), hgt=-0.3)
+    q = Cell('clay')                                                          # barrel tiles: five columns, six rows
+    lap, roll = (c.fy * 6) % 1, 0.5 - 0.5 * np.cos(2 * np.pi * c.fx * 5)
+    k = (0.45 + 0.55 * roll) * (0.72 + 0.28 * lap) * (0.80 + 0.30 * c.per_cell(187, 10, 6))
+    c.col[:] = np.where(q.on[..., None], k[..., None], c.col)
+    c.rough[:] = np.where(q.on, 0.85, c.rough)
+    c.hgt[:] = np.where(q.on, roll * 1.5 + lap * 0.5, c.hgt)
+    q = Cell('bay')                                                           # the engine's door: panels, a row of lights
+    q.box(-0.1, 1.1, -0.1, 1.1, (0.86, 0.86, 0.86), rough=0.42, light=0.0)
+    for i in range(6):
+        for j in range(5):
+            x0, x1, y0, y1 = i / 6 + 0.018, (i + 1) / 6 - 0.018, j / 5 + 0.022, (j + 1) / 5 - 0.022
+            if j == 3:
+                q.box(x0, x1, y0, y1, (0.07, 0.075, 0.08), rough=0.07, light=0.4, metal=0.15, hgt=-0.8)
+            else:
+                m = q.box(x0, x1, y0, y1, (0.76, 0.76, 0.76), hgt=-0.5)
+                c.shadow(m * c.rect(x0, x1, y1 - 0.02, y1), 0.5)
+    q = Cell('bills')                                                         # gig bills pasted on a wall, two rows deep
+    q.box(-0.1, 1.1, -0.1, 1.1, (0.30, 0.13, 0.09), rough=0.9, light=0.0)
+    ink = [(0.62, 0.08, 0.06), (0.05, 0.22, 0.30), (0.80, 0.55, 0.08), (0.12, 0.10, 0.12), (0.70, 0.66, 0.56), (0.42, 0.10, 0.34), (0.08, 0.32, 0.16), (0.74, 0.28, 0.06)]
+    for i in range(16):
+        x, y = 0.012 + (i % 8) * 0.123 + rng.uniform(-0.01, 0.01), 0.05 + (i // 8) * 0.46 + rng.uniform(-0.03, 0.03)
+        a, b = ink[int(rng.integers(8))], ink[int(rng.integers(8))]
+        q.box(x, x + 0.112, y, y + 0.42, a, rough=0.85)
+        q.disc(x + 0.056, y + 0.26, 0.036, 0.085, b if b != a else (0.80, 0.76, 0.66))
+        for k in range(3):
+            q.box(x + 0.014, x + 0.098 - 0.02 * k, y + 0.04 + k * 0.045, y + 0.062 + k * 0.045, (0.80, 0.77, 0.68) if a != ink[4] else (0.08, 0.08, 0.09))
+    _shop_glow = np.clip(glow, 0, 1)
+    return 2.0
+
+
 def office(c):
     c.glass(np.ones_like(c.fx), 111, 0.54, 0.74, rough=0.05, hgt=0.0)
     blind = (c.per_cell(112) > 0.6) * c.rect(0.05, 0.95, 0.85 - 0.45 * c.per_cell(113), 0.97)
@@ -755,7 +960,8 @@ def tint(mat, shade):
 
 
 # cells: bays across and floors up in one tile; size in pixels; nscale: the glTF normal scale (a mirror's panes lean
-# by a degree, three levels of an 8 bit map, so they are painted steeper and scaled back: JPEG noise shrinks with it)
+# by a degree, three levels of an 8 bit map, so they are painted steeper and scaled back: JPEG noise shrinks with it);
+# half: the maps kept at half that size; lit: the pixels of the night mask (else 128)
 TILES = {
     'piers':     dict(paint=piers, cells=(2, 2), size=512),
     'punched':   dict(paint=punched, cells=(2, 2), size=512),
@@ -778,6 +984,8 @@ TILES = {
     'decks':     dict(paint=decks, cells=(4, 4), size=512),
     'office':    dict(paint=office, cells=(8, 4), size=512),
     'fluted':    dict(paint=fluted, cells=(8, 4), size=512),
+    'bond':      dict(paint=bond, cells=(1, 1), size=512, half=('arm',)),
+    'shops':     dict(paint=shops, cells=(4, 4), size=1024, half=('nor', 'arm'), lit=512),
 }
 
 
@@ -808,6 +1016,9 @@ def paint(out_dir):
         out[name] = {}
         for k, f in tile_files(name).items():
             out[name][k] = os.path.join(out_dir, f)
+            if k in t.get('half', ()):
+                a = maps[k]
+                maps[k] = (a[::2, ::2] + a[1::2, ::2] + a[::2, 1::2] + a[1::2, 1::2]) / 4
             _save(maps[k], out[name][k], QUALITY[k])
     return out
 
@@ -890,7 +1101,15 @@ def _lit_grouped(c, glass, seed, runs, warm, twins=()):
     c.col[..., 2] = b[c.iy, c.ix]
 
 
+def _lit_shops(c):
+    """The rooms behind the shops tile's glass (paint() runs before), always on: each shines in its own colours."""
+    k = _shop_glow.shape[0] // c.n
+    c.col[..., 0] = _shop_glow.reshape(c.n, k, c.n, k).mean((1, 3)) * 0.75
+    c.col[..., 2] = 1.0
+
+
 LIT = {
+    'shops':   _lit_shops,
     'piers':   lambda c: _lit_windows(c, c.span(c.fx, PIER / 2 + 0.03, 1 - PIER / 2 - 0.03, c.px) * c.span(c.fy, 0.31, 0.96, c.py), 101),
     'punched': lambda c: _lit_windows(c, c.rect(0.20, 0.80, 0.34, 0.92), 102),
     'curtain': lambda c: _lit_windows(c, c.rect(0.04, 0.96, 0.21, 0.97), 103),
@@ -919,7 +1138,7 @@ def paint_lit(out_dir, used):
         if name not in LIT:
             continue
         t = TILES[name]
-        c = Canvas(128 if name != 'plain' else t['size'], *t['cells'])
+        c = Canvas(t.get('lit', 128) if name != 'plain' else t['size'], *t['cells'])
         c.col[:] = 0.0
         LIT[name](c)
         out[name] = os.path.join(out_dir, lit_file(name))

@@ -4,6 +4,7 @@ import { shop } from '../../shared/street/shops.js';
 import { lampPier, rail } from '../../shared/street/park.js';
 import { fountain } from '../../shared/street/fountain.js';
 import { bench, flowerBox } from '../../shared/street/fixtures.js';
+import { onStreet, paving, planters, stops } from './streets.js';
 
 // Centre on road, direction along the kerb, bank (+1 on the right), setback
 // to front wall, width, purpose. Block coordinates are in the Atlanta map frame.
@@ -16,13 +17,10 @@ const rows = [
   [4851, -2640, -0.49, -0.872, -1, 31, 63, 'college'], // Emory
   [4844, -2653, -0.49, -0.872, 1, 39, 74, 'college'],
   [568.08, -9821, 0.01, -1, 1, 40, 33, 'civic'], // City Springs
-  // The same 15 m bays in different sequences on the shopping streets.
-  [3310.48, -2624.49, 0.181, 0.984, -1, 12.8, 45, 'village'], // North Highland
+  // The same 15 m bays in different sequences on the shopping streets. (North Highland, Euclid and Inman Park's
+  // corner of Edgewood are modelled building by building: tools/blender/landmarks/atlanta_streets.py, their ground in streets.js.)
   [2238.79, 701.64, 1, -0.009, -1, 15.4, 45, 'corner'], // Edgewood
   [2238.79, 701.64, 1, -0.009, 1, 15.4, 45, 'village'],
-  [3118.87, 287.53, 0.694, -0.72, -1, 12.8, 45, 'main'], // Inman Park
-  [3782.51, -484.16, 0.985, -0.17, -1, 12.8, 45, 'village'], // Euclid and Moreland
-  [3821.47, -452.30, 0.004, -1, 1, 15, 45, 'corner'],
   [4345.53, 2146.86, 0.964, -0.268, -1, 13.6, 45, 'main'], // Glenwood
   [241.18, 2814.51, 0.01, -1, 1, 13.6, 45, 'corner'], // Summerhill
   [-1861.05, 2056.26, 0.746, -0.666, -1, 14.8, 45, 'village'], // Peters
@@ -39,6 +37,7 @@ const rows = [
 });
 
 export function onBlock(x, z, r = 0, shopsOnly = false) {
+  if (onStreet(x, z, r, shopsOnly)) return true;
   for (const b of rows) {
     if (shopsOnly && !b.shops) continue;
     const u = x - b.x, v = z - b.z;
@@ -50,6 +49,8 @@ export function onBlock(x, z, r = 0, shopsOnly = false) {
 }
 
 export function dressBlocks(map) {
+  for (const p of paving) map.plazas.push({ p });
+  for (const [x, z] of planters) map.trees.push([x, z]);
   for (const { kind, at, box, shops, width, front, yaw } of rows) {
     if (shops) {
       map.buildings.push({ p: box(0, -8.5, width, 17), t: 'retail',
@@ -91,6 +92,10 @@ const mixes = {
 };
 
 export function districtFronts(models, { offset, colliders }) {
+  for (const [a, b, r, h] of stops) {
+    const x = a - offset.x, z = b - offset.z, g = models.ground(a, b);
+    colliders.add(x - r, g - 0.3, x + r, g + h, z - r, z + r, 1);
+  }
   for (const { kind, at, yaw, width, front, shops } of rows) {
     function put(key, u, d, build, y = 0.056, span = 0) {
       const [x, z] = at(u, d);

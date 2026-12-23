@@ -250,6 +250,14 @@
   "skinned": 0,
   "points": 0
  },
+ "atlanta-streets": {
+  "triangles": 13557,
+  "meshes": 3,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 0,
+  "points": 0
+ },
  "atlanta-suburban-traditional": {
   "triangles": 928,
   "meshes": 1,

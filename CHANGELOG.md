@@ -23,6 +23,10 @@
   the left arches one saw into the cabin). In Atlanta the seams drawn round the parking sensors have a sensor in them, and
   the saloon's valance no longer lies across its tail pipes. `tools/checks/car-ab.mjs` takes `--cars=` (several cars in one
   page load) and its pictures load the city streamed: all of Atlanta at once no longer fits in a tab.
+- Atlanta has three of its shopping streets building by building: Virginia-Highland, Little Five Points and Inman Park,
+  on their real outlines (`tools/blender/landmarks/atlanta_streets.py`), with invented shops whose windows match their
+  signs. A landmark with `lazy: <metres>` in `landmarks.json` is fetched when the camera comes near, not in the first
+  load; `Signs.add` takes a brand a board asks for (`wants`) and the kinds 'flag', 'tall' and 'wall'.
 - Atlanta's first load on the desktop tier takes 23.6 s instead of 32.9 (Apple M2, production build, a fresh Chrome
   profile, means of three), with the same city: every vertex, instance and collider is bit for bit what it was. The road,
   terrain, bridge and street furniture passes look things up by number instead of by text, keep what they read twice and

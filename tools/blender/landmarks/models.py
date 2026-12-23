@@ -24,7 +24,8 @@ import os
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.abspath(os.path.join(HERE, '..', '..', '..'))
 GROUND = (0.0, 0.8, 80.0, 1.0)      # Mesh.grade of a tower: its foot stands among other buildings, in less sky
-BUDGETS = {'tower': {'near': 6000, 'mid': 1500, 'far': 300}, 'large': {'near': 12000, 'mid': 1500, 'far': 300}}
+BUDGETS = {'tower': {'near': 6000, 'mid': 1500, 'far': 300}, 'large': {'near': 12000, 'mid': 1500, 'far': 300},
+           'street': {'near': 12000, 'mid': 1500, 'far': 500}}     # a street is some thirty buildings, a dozen triangles each
 CITY = MAP = None
 LANDMARKS, ORIGINS, PICTURES = {}, {}, {}
 _records = None

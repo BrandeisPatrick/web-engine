@@ -246,6 +246,39 @@ stalls, parked cars and driveways go through the map's own car parks and roads.
 Each site adds its outline to `map.pads`, so that terrain can be levelled under it,
 and takes the height of its lights and colliders from `ctx.groundAt`.
 
+### Shopping streets
+
+Virginia-Highland (the crossing of North Highland and Virginia Avenue), Little Five
+Points (Euclid Avenue from the cinema to Moreland) and Inman Park (Edgewood Avenue at
+Elizabeth Street, with the streetcar barn) are modelled building by building in
+`tools/blender/landmarks/atlanta_streets.py`. A street is a landmark: 10 to 40 small
+buildings on their OpenStreetMap outlines, each at its own floor height, in one model.
+A table row gives a building's outline, which way it faces, its height, brick, windows,
+awning and parapet. Heights and colours are likenesses of the type, not a survey.
+
+`lazy: 420` in `landmarks.json` keeps them out of the first load. The game fetches a
+street when the camera comes within 420 m; its claims and colliders are there from the
+start. Every shop has an invented name (`VAHI_NAMES`, `L5P_NAMES`, `INMAN_NAMES`), and its
+window shows the room that goes with it: a book shop's shelves under a book shop's sign,
+no two neighbours alike. The rooms are the ones the city's other shop windows show
+(`samples/public/buildings/shops.webp`), baked into `tile_shops`. The model carries no
+letters: `signs` in the record lists the boards and the brand each asks for, and the sign
+layer draws them from the city's atlas inside its one draw call. Shops that exist only here
+have `street: true` in `names.json`; run `tools/sign-atlas.mjs` after adding one.
+
+`samples/atlanta-drive/metro/streets.js` holds the ground round them: where to pave from
+the walk to the fronts, what to keep clear of lots, trees and street furniture, and the
+railings and planters a car can hit. The table's ground heights were read from the game,
+so read them again if the terrain, or a filling station's levelled lot beside a street,
+changes. The two filling stations next to the streets are fixed rows (`FIXED`) in
+`place-stores.mjs`.
+
+```sh
+blender -b --factory-startup -P tools/blender/landmarks/landmarks.py -- \
+  --city atlanta --only virginia-highland,little-five-points,inman-park --game
+npm run landmarks:clusters
+```
+
 ### Materials and sources
 
 The sill and shutters use physical geometry. The glass shader draws the narrow

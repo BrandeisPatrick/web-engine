@@ -22,6 +22,17 @@ const signs = new Signs({ index, texture: new THREE.Texture(), kit: fakeKit, ran
 const F = kit.pieces['sign-fascia'].signFace, B = kit.pieces['blade-sign'].signFace;
 check('the kit says where its sign band and blade faces are', F && B && Math.abs(F[2] - F[5]) < 1e-3 && B[3] - B[0] > 0.1, `band ${F && F.map((v) => +v.toFixed(3))}, blade ${B && B.map((v) => +v.toFixed(3))}`);
 
+// a city's own boards: a shop of a modelled street hangs only where a board asks for it
+{
+  const at = { x: 0, y: 3, z: 0, nx: 0, nz: 1, w: 6, h: 0.6 };
+  const [front, flag, tall, wall, dealt] = signs.add('own', [{ ...at, kind: 'front', wants: 'dogear-alley' }, { ...at, kind: 'flag', wants: 'brass-possum', w: 0.8, h: 0.9 }, { ...at, kind: 'tall', wants: 'moonvine', w: 1.5, h: 6 }, { ...at, kind: 'wall', wants: 'fizzwell' }, { ...at, kind: 'front' }]);
+  const set = signs.sets.get('own'), street = new Set(JSON.parse(fs.readFileSync(new URL('../samples/atlanta-drive/names.json', import.meta.url))).brands.filter((b) => b.street).map((b) => b.id));
+  check('a board that asks for a brand gets it: a band, a flag with two sides, a tube sign up a pylon, a painted wall that stays dark at night',
+    front.brand === 'dogear-alley' && flag.brand === 'brass-possum' && tall.brand === 'moonvine' && wall.brand === 'fizzwell' && set.length === 6 && set[3].mode === M.NEON && set[4].gain === 0, set.map((f) => f.brand).join(', '));
+  check("the modelled streets' shops are in the atlas and in no deck", street.size > 10 && [...street].every((id) => signs.brands.has(id)) && !Object.values(signs.deck).flat().some((b) => street.has(b.id)) && !street.has(dealt.brand), `${street.size} shops`);
+  signs.remove('own');
+}
+
 // a wall facing +x (normal (1, 0)): a 6 m shop band at y 3.5, a blade over it, as Buildings.js storefront() puts them
 const plan = new KitPlan(), I = kit.index, len = 6, ky = 0.46 / 0.75;
 plan.put(I['sign-fascia'], 10, 3.5, 4, 1, 0, len - 3.2, 0, 1, ky, 0.5, 10, 4, 0, 0x804020, 0);

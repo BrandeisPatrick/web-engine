@@ -30,6 +30,7 @@ import math
 from materials import MATS
 from mesh import Front, Mesh, area, circle, min_rect, offset, oculus, opening, outline, outward, rect, ring_at, scale, simplify, RECESS, SOFFIT, SKIRT
 import atlanta_sites
+import atlanta_streets
 from models import GROUND, bbox_centre as _bbox_centre, centre, edges, inside, local, records, turned
 
 
@@ -1164,9 +1165,9 @@ LANDMARKS = {
                         origin_is='centre of the footprint\'s bounding box'),
     'tower-stepped': dict(replaces='Truist Plaza Building', height=275.0, kind='tower', build=tower_stepped,
                           origin_is='centre of the bounding box of the parts over 100 m (the shaft)'),
-    'tower-twin': dict(replaces='191 Peachtree Tower', height=234.7, kind='tower', build=tower_twin, detail=40000,
+    'tower-twin': dict(replaces='191 Peachtree Tower', height=234.7, kind='tower', build=tower_twin, detail=40000, entrance=[284.5, 177.4],
                        origin_is='centre of the bounding box of the parts over 200 m'),
-    'tower-cylinder': dict(replaces='The Westin Peachtree Plaza, Atlanta', height=269.0, kind='tower', build=tower_cylinder,
+    'tower-cylinder': dict(replaces='The Westin Peachtree Plaza, Atlanta', height=269.0, kind='tower', build=tower_cylinder, entrance=[262, 129.5],
                            origin_is='centre of the round tower (fitted to its outline, the lift tube left out)'),
     'capitol': dict(replaces='The Georgia State Capitol', height=83.0, kind='large', build=capitol,
                     origin_is='centre of the dome (the map\'s dome part)'),
@@ -1175,11 +1176,13 @@ LANDMARKS = {
 }
 ORIGINS.update(atlanta_sites.ORIGINS)
 LANDMARKS.update(atlanta_sites.LANDMARKS)
+ORIGINS.update(atlanta_streets.ORIGINS)
+LANDMARKS.update(atlanta_streets.LANDMARKS)
 # The night layer (landmarks.night_layer), kept to the glow cell of the plain tile: the twin tower's lobbies, lanterns
 # and crowns light at night; the windows of them all stay dark, as they were (a mask for each window tile would light
 # them with the city's, a few KB more on both tiers).
-LIT = dict(frac=0.8, gain=0.6, tiles=('plain',))
+LIT = dict(frac=0.8, gain=0.6, tiles=('plain', 'shops'))
 # the pictures (pictures.py): the skyline from the south edge of the map at eye height, looking north over the
 # middle of downtown; where each near view's camera stands (x east, y north; else south-south-west)
 PICTURES = dict(skyline=dict(eye=(-250.0, 2200.0), look=(30.0, -1000.0), lens=31),
-                near_from={'capitol': (-0.92, -0.39), 'stadium': (0.64, -0.77), **atlanta_sites.PICTURES})
+                near_from={'capitol': (-0.92, -0.39), 'stadium': (0.64, -0.77), **atlanta_sites.PICTURES, **atlanta_streets.PICTURES})

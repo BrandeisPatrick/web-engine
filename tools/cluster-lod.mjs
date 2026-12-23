@@ -13,7 +13,9 @@
 // cell its uv), so material borders are seams it may shorten but never cross, while hard normals and uv splits do not
 // stop it (the landmarks' flat-shaded faces split every corner: unwelded, nothing simplifies). A simplified triangle's
 // corners take the original vertex of their class whose normal, uv and colour continue the input triangle it lies on,
-// or a new vertex with those values extrapolated (linear uvs on walls stay exact).
+// or a new vertex with those values extrapolated (linear uvs on walls stay exact). On an atlas of pictures (`--pictures`:
+// shop windows, striped awnings side by side) an extrapolated uv would run into the next picture, so there a corner's uv
+// is part of its class, and a mirrored face has corners of its own: a picture's edge is a seam.
 // `--tessellate=N` first splits every triangle into four N times, edge midpoints moved onto the smooth surface the
 // normals describe (Phong tessellation, alpha 0.75; hard and open edges stay straight): a denser model to prove the
 // hierarchy draws detail where it shows.
@@ -35,6 +37,7 @@
 //                   modelled fourth level: Atlanta's twin tower) has its dense file built from that, untessellated;
 //                   `--thin=id:K,...` those landmarks' errors times K, so they keep their detail K times further off (a
 //                   wheel's spokes, an open crown: the simplifier weighs a rod by its width and drops it whole)
+//     --pictures    the materials that are an atlas of pictures, by name (default shops: Atlanta's shopping streets)
 //                   A Blender bake of the set rewrites
 //                   landmarks.json without these entries (the game then draws the three levels): run it again after
 //                   one (`npm run landmarks:clusters` for Atlanta)
@@ -193,17 +196,31 @@ function mergeSpheres(list) {
  * Build the hierarchy of a mesh from levelMesh (wedges and triangles; changed in place: new wedges are appended).
  * Returns { mesh, tris: { w (wedge triples), v (welded triples) }, P (welded positions), posOf (welded -> position id),
  * groups: [{ sphere, error, level }], clusters: [{ tris, sphere, prod, cons, level }], levels, ms }. `thin` multiplies
- * the simplifier's errors (--thin).
+ * the simplifier's errors (--thin); `pictures`: the material indices that are an atlas of pictures.
  */
-export function buildClusterLOD(mesh, { thin = 1 } = {}) {
-  const t0 = performance.now(), m = mesh;
+export function buildClusterLOD(mesh, { thin = 1, pictures = [] } = {}) {
+  const t0 = performance.now(), m = mesh, atlas = new Set(pictures), twin = new Map(), mirrored = new Set();
+  // a picture beside its mirror image has the same uv at the edge they share: the mirrored one gets corners of its own
+  for (let t = 0; atlas.size && t < m.tri.length; t += 3) {
+    const [a, b, c] = [m.tri[t] * 2, m.tri[t + 1] * 2, m.tri[t + 2] * 2];
+    if (!atlas.has(m.mat[m.tri[t]]) || (m.uv[b] - m.uv[a]) * (m.uv[c + 1] - m.uv[a + 1]) >= (m.uv[c] - m.uv[a]) * (m.uv[b + 1] - m.uv[a + 1])) continue;
+    for (let k = 0; k < 3; k++) {
+      const w = m.tri[t + k];
+      if (!twin.has(w)) {
+        twin.set(w, m.mat.length); mirrored.add(m.mat.length);
+        for (const [arr, n] of [[m.pos, 3], [m.nor, 3], [m.uv, 2], [m.col, 4], [m.mat, 1]]) for (let i = 0; i < n; i++) arr.push(arr[w * n + i]);
+      }
+      m.tri[t + k] = twin.get(w);
+    }
+  }
   // appearance class of a wedge: its material, and the uv of a one-cell face (all corners one uv: a colour of the plain tile)
   const cell = new Map();
   for (let t = 0; t < m.tri.length; t += 3) {
     const [a, b, c] = [m.tri[t], m.tri[t + 1], m.tri[t + 2]];
     if (m.uv[a * 2] === m.uv[b * 2] && m.uv[a * 2] === m.uv[c * 2] && m.uv[a * 2 + 1] === m.uv[b * 2 + 1] && m.uv[a * 2 + 1] === m.uv[c * 2 + 1]) for (const w of [a, b, c]) cell.set(w, `${m.uv[a * 2]},${m.uv[a * 2 + 1]}`);
   }
-  const V = weld(m.pos, (w) => `${m.mat[w]}/${cell.get(w) || ''}`), P = V.pos, nv = V.first.length;
+  const pic = (w) => (atlas.has(m.mat[w]) ? `${mirrored.has(w) ? '-' : '+'}${m.uv[w * 2].toFixed(4)},${m.uv[w * 2 + 1].toFixed(4)}` : '');
+  const V = weld(m.pos, (w) => `${m.mat[w]}/${cell.get(w) || pic(w)}`), P = V.pos, nv = V.first.length;
   const posOf = weld(P, () => '').of; // welded vertex -> position id (material seams share one)
   const TW = [], TV = []; // wedge and welded triples of every triangle, the original ones first
   for (let t = 0; t < m.tri.length; t += 3) {
@@ -451,9 +468,10 @@ export function stats(h) {
 }
 
 /** Read `file`, build the hierarchy of `node`, write the .clod.glb; resolves the stats with the bytes and the ms. */
-export async function clusterFile(file, { node, out, tessellate: tess = 0, thin = 1 } = {}) {
+export async function clusterFile(file, { node, out, tessellate: tess = 0, thin = 1, pictures = 'shops' } = {}) {
   const t0 = performance.now(), glb = await readGlb(fs.readFileSync(file)), name = node || path.basename(file, '.glb');
-  const mesh = tessellate(levelMesh(glb, name), tess), h = buildClusterLOD(mesh, { thin }), s = stats(h);
+  const atlas = (glb.json.materials || []).flatMap((M, i) => (pictures.split(',').includes(M.name) ? [i] : []));
+  const mesh = tessellate(levelMesh(glb, name), tess), h = buildClusterLOD(mesh, { thin, pictures: atlas }), s = stats(h);
   const bytes = writeClusterGlb(glb.json, name, packClusterLOD(h), { extras: mesh.extras, lod: { levels: h.levels, triangles: s.triangles, rootError: s.rootError } });
   const dest = out || file.replace(/\.glb$/, '.clod.glb');
   fs.writeFileSync(dest, bytes);
@@ -468,6 +486,7 @@ if (isMain(import.meta.url)) {
     tessellate: { type: 'number', def: 0, help: 'split every triangle into four this many times first (Phong-smoothed)' },
     manifest: { type: 'string', help: 'a landmarks.json: build every landmark of it and write its `clusters` entry' },
     dense: { type: 'string', help: 'with --manifest: id:N,... also <id>-dense.clod.glb, tessellated N times, in `dense`' },
+    pictures: { type: 'string', def: 'shops', help: 'materials that are an atlas of pictures, by name, comma-separated' },
     thin: { type: 'string', help: 'with --manifest: id:K,... errors times K: thin members kept K times further off' },
   });
   if (help || (!files.length && !opts.manifest)) { console.log('usage: node tools/cluster-lod.mjs <file.glb ...> [--node=name] [--out=file] [--tessellate=N] [--manifest=landmarks.json [--dense=id:N,...] [--thin=id:K,...]]'); process.exit(help ? 0 : 1); }
@@ -478,7 +497,7 @@ if (isMain(import.meta.url)) {
     const dense = table(opts.dense), thins = table(opts.thin);
     for (const [id, L] of Object.entries(man.landmarks)) for (const [key, tess, suffix, node] of [['clusters', 0, '', L.nodes ? L.nodes.near : id],
       ...(L.detail ? [['dense', 0, '-dense', L.detail]] : dense[id] ? [['dense', dense[id], '-dense', L.nodes ? L.nodes.near : id]] : [])]) {
-      const r = await clusterFile(path.join(dir, L.file), { node, tessellate: tess, thin: thins[id], out: path.join(dir, `${id}${suffix}.clod.glb`) });
+      const r = await clusterFile(path.join(dir, L.file), { node, tessellate: tess, thin: thins[id], pictures: opts.pictures, out: path.join(dir, `${id}${suffix}.clod.glb`) });
       L[key] = { file: r.file, ...(tess && { tessellate: tess }), ...(thins[id] && { thin: thins[id] }), levels: r.levels.length, clusters: r.clusters, triangles: r.triangles, rootError: r.rootError, bytes: r.bytes, ms: r.ms };
       row(r);
     }

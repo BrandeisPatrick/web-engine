@@ -42,6 +42,12 @@ const KINDS = [
   { id: 'fuel', from: ['fuel'], plans: ['fuel-6', 'fuel-4'], brands: ['lodestar', 'amberway', 'trailhead'], reach: 90, apart: 260, brand: 900 },
   { id: 'burger', from: ['drive-through'], plans: ['burger'], brands: ['smashline'], reach: 120, apart: 1000 },
 ];
+// Beside the modelled shopping streets (tools/blender/landmarks/atlanta_streets.py) the small plan, so that the real
+// buildings next door keep their ground. These rows stand as they are, before anything is searched for.
+const FIXED = [
+  ['fuel', ['fuel-4', 'lodestar', 3350.81, -2453.07, -79.64, 3.1, 3.1]], // Virginia-Highland
+  ['fuel', ['fuel-4', 'amberway', 3810.39, -433.84, 89.76, 3.8, 3.8]], // Little Five Points
+];
 const MAIN = /^(trunk|primary|secondary|tertiary)$/;
 
 const delta = unpackMap(JSON.parse(gunzipSync(readFileSync(at('samples/public/atlanta/map/metro.json.gz')))));
@@ -156,6 +162,7 @@ function tryPlace(plan, brand, seg, t, side) {
 
 // ---- one place at a time, the rarest kinds first
 const pois = JSON.parse(readFileSync(store, 'utf8')), placed = [], tally = {};
+for (const [kind, row] of FIXED) placed.push({ kind, brand: row[1], row, s: placeStore(row), far: 0 });
 const spread = n => { const h = Math.sin(n * 127.1) * 43758.5453; return h - Math.floor(h); };
 for (const kind of KINDS) for (const from of kind.from) {
   const list = pois.filter(p => p[0] === from).map(([, x, z, dt]) => {

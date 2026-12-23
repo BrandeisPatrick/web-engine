@@ -4,11 +4,14 @@
 // is inside a landmark's footprint (the outlines of the records it replaces, the ring of its site), while the neighbours
 // stay. A landmark with a site may have no record at all; one outside city.json stands in Atlanta's suburbs, whose plots
 // join the map later (the second claim, city-game.js). No road runs through what a site puts in the car's way.
+// The distance-loaded ones (`lazy`): nothing fetched out of range, the nearest first and one at a time, built in small
+// steps, hidden again far away, tried again after a failed fetch, whole at once for a jump on the map.
 // node test/landmarks.mjs
 import { unpackMap } from '../src/world/MapPack.js';
 import fs from 'node:fs';
 import zlib from 'node:zlib';
-import { claimLandmarks, foundation, standOn } from '../samples/shared/city-landmarks.js';
+import * as THREE from 'three';
+import { claimLandmarks, foundation, lazyLandmarks, standOn } from '../samples/shared/city-landmarks.js';
 import { outline } from '../samples/atlanta-drive/metro/architecture/plots.js';
 import { pointInRing } from '../src/world/geom.js';
 
@@ -43,6 +46,41 @@ check('the cities with landmarks include Atlanta and Chicago', ['atlanta', 'chic
   foundation([ring], 5, () => 5, 0.1, none, []);
   check('no foundation on level ground', none.length === 0 && standOn([ring], () => 5).y === 5);
 }
+{ // the distance-loaded landmarks, on a set made here: a quad each, one group, no levels
+  const model = () => {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 9, 0, 0, 9, 9, 0, 0, 9, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
+    return { prims: [{ geometry: g, material: shared }], lod: { G: 0, C: 1, M: 1, groups: new Float32Array(0), spheres: Float32Array.of(4.5, 4.5, 0, 7), links: Int32Array.of(-1, -1), offsets: Uint32Array.of(0, 6) } };
+  };
+  const shared = new THREE.MeshBasicMaterial({ name: 'plain' }), asked = [], scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(60, 1, 0.1, 5000);
+  let clock = 0, fail = 1, cast = 0;
+  const set = { read: async (id) => { asked.push(id); if (id === 'c' && fail-- > 0) throw new Error('offline'); return { lod: model(), fresh: [] }; } };
+  const L = lazyLandmarks(set, [{ id: 'a', x: 1000, y: 3, z: 0, r: 20, h: 9, lazy: 500 }, { id: 'b', x: 1100, y: 3, z: 0, r: 20, h: 9, lazy: 500 }, { id: 'c', x: -2000, y: 3, z: 0, r: 20, h: 9, lazy: 500 }],
+    { scene, now: () => (clock += 0.25), shadows: () => cast++ });
+  const frame = async (x) => { camera.position.set(x, 5, 40); camera.lookAt(x + (x < 0 ? -9 : 9), 5, 0); camera.updateMatrixWorld(); L.update(camera.position, camera, 1000); await new Promise((r) => setTimeout(r)); };
+  const warn = console.warn; console.warn = () => {};
+  for (let i = 0; i < 9; i++) await frame(0);
+  check('lazy landmarks: nothing fetched out of range', !asked.length && !scene.children.length && !L.pending);
+  await frame(700);
+  check('lazy landmarks: the nearest one in range first, one at a time', asked.join() === 'a' && L.pending === 1, asked.join());
+  for (let i = 0; i < 9; i++) await frame(700);
+  check('lazy landmarks: then the next, both in the scene on the loaded material, their shadows told', asked.join() === 'a,b' && scene.children.length === 2 && scene.children.every((g) => g.children[0].material === shared) && cast === 2 && !L.pending, asked.join());
+  const at = new THREE.Box3().setFromBufferAttribute(L.marks[0].batch.slots[0].mesh.geometry.attributes.position);
+  check('lazy landmarks: at their place on the ground', at.min.x === 1000 && at.min.y === 3 && scene.children.every((g) => g.visible));
+  await frame(0);
+  check('lazy landmarks: hidden past their range, kept', scene.children.every((g) => !g.visible) && L.marks[0].batch);
+  await frame(-1900); await frame(-1900); clock += 100;
+  await frame(-1900);
+  check('lazy landmarks: a failed fetch waits', asked.filter((id) => id === 'c').length === 1 && !L.pending);
+  clock += 1e4;
+  for (let i = 0; i < 9; i++) await frame(-1900);
+  check('lazy landmarks: and is tried again', asked.filter((id) => id === 'c').length === 2 && L.marks[2].batch);
+  const J = lazyLandmarks(set, [{ id: 'a', x: 0, y: 0, z: 0, r: 20, h: 9, lazy: 500 }], { scene: new THREE.Scene() });
+  await J.prewarm(9000, 0); const none = !J.marks[0].batch;
+  await J.prewarm(100, 0);
+  check('lazy landmarks: a jump loads what stands there, without frames', none && !!J.marks[0].batch && !J.pending);
+  console.warn = warn;
+}
 for (const city of cities) {
   const dir = new URL(`${city}/landmarks/`, pub);
   const manifest = JSON.parse(fs.readFileSync(new URL('landmarks.json', dir), 'utf8'));
@@ -56,6 +94,11 @@ for (const city of cities) {
     own[id] = B.filter((b) => names.includes(b.n) && Math.hypot(centre(b.p)[0] - ox, centre(b.p)[1] - oz) <= L.footprint_radius);
     if (names.length || !L.site) check(`${city} ${id}: matches map records named as it replaces within its radius`, own[id].length >= 1 && names.every((n) => own[id].some((b) => b.n === n)), own[id].length);
     check(`${city} ${id}: origin inside the map`, !out || (metro && L.site && inside(L.origin, metro.bounds)), L.origin.join(', '));
+    if (L.signs) { // the boards of its shops: each asks for a brand the city's atlas has a sign of, of the board's kind
+      const atlas = JSON.parse(fs.readFileSync(new URL('../signs/signs.json', dir), 'utf8')), cell = { front: ['front', 'brand'], wall: ['brand'], flag: ['flag', 'brand'], tall: ['neonv', 'brand'] };
+      const lost = L.signs.filter(([, , , , , , , kind, who]) => !atlas.brands.some((b) => b.id === who) || !cell[kind]?.some((c) => atlas.cells[`${c}:${who}`]));
+      check(`${city} ${id}: every board has a name the sign atlas can letter`, L.signs.length > 0 && !lost.length, lost.length ? [...new Set(lost.map((s) => `${s[7]} ${s[8]}`))].join(', ') : `${L.signs.length} boards, ${new Set(L.signs.map((s) => s[8])).size} names`);
+    }
     if (L.site) {
       const { ring, solid } = L.site, roads = map.roads.concat(metro ? metro.roads : []);
       check(`${city} ${id}: its site is a ring round its origin with solids of a height`, ring.length > 2 && solid.length && solid.every((s) => s.p.length > 2 && s.h > 0 && s.h <= L.height), solid.map((s) => s.h).join(', '));
