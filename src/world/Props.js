@@ -1158,6 +1158,7 @@ export class Props {
     // A six-metre roof can obstruct a reserved entrance or a sign even
     // when the stop's centre is clear of the approach.
     if (this.reserve && [p, ...ends].some(q => this.reserve(q.x, q.z, 1.4))) return;
+    if (this.keep && this.keep.hit(p.x, p.z)) return; // another street's crossing beside this one
     const y = Math.min(this.baseY(p.x, p.z), ...ends.map((q) => this.baseY(q.x, q.z))); // legs reach the low end
     const yaw = yawNegZ(dir * p.dz, -dir * p.dx); // open side (local -Z) toward the kerb
     const box = big ? this.kit.pieces.transitShelter.meta : SHELTER_BOX;
