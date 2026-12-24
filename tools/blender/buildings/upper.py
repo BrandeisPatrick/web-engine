@@ -282,9 +282,10 @@ def chair(P, x, z, q, mat=M):
 def balcony_set(lod):
     """Two folding chairs and a round table with a cup and a plant on it, 1.7 x 0.6."""
     e = dict(kind='wall', replaces='new (a balcony)', nearTris=900, W=1.7, H=0.95, note='centred: x -0.85 .. 0.85, z 0.2 .. 0.8')
-    if lod == 'far':
-        return None, e
     P = Parts(lod)
+    if P.far:
+        P.box((-0.8, 0, 0.3), (0.8, 0.75, 0.7), M, ('y-', 'z-'))
+        return P, e
     chair(P, -0.6, 0.5, 1); chair(P, 0.6, 0.5, -1)
     n = P.seg(8)
     P.lathe([(0.3, 0.7), (0.3, 0.725)], M, 8, c=(0, 0.5))
@@ -310,9 +311,11 @@ def leaves(P, x, y, z, r, h, seed=0):
 def balcony_green(lod):
     """A long planter of trailing green at a balcony's rail and a potted shrub beside it, 1.8 x 0.8."""
     e = dict(kind='wall', replaces='new (a balcony)', nearTris=1100, W=1.8, H=1.2, note='centred: x -0.9 .. 0.9, z 0.25 .. 1.05')
-    if lod == 'far':
-        return None, e
     P = Parts(lod)
+    if P.far:
+        P.box((-0.9, 0.2, 0.75), (0.35, 0.65, 1.05), G, ('y-', 'z-'))
+        P.box((0.45, 0.3, 0.3), (0.85, 1.1, 0.7), G, ('y-', 'z-'))
+        return P, e
     P.box((-0.9, 0, 0.78), (0.35, 0.32, 1.04), F, ('y+',))
     P.face([(-0.88, 0.28, 0.8), (0.33, 0.28, 0.8), (0.33, 0.28, 1.02), (-0.88, 0.28, 1.02)], M, (0, 1, 0))
     shrubs(P, -0.86, 0.32, 0.28, 0.78, 1.04, 0.42, seed=3)
@@ -510,8 +513,8 @@ PIECES = [
     ('win-grid', grid, (180, 0)),
     ('win-guard', guard, (700, 0)),
     ('win-ribbon-fin', ribbon_fin, (160, 0)),
-    ('balcony-set', balcony_set, (330, 0)),
-    ('balcony-green', balcony_green, (300, 0)),
+    ('balcony-set', balcony_set, (330, 8)),
+    ('balcony-green', balcony_green, (300, 16)),
     ('wall-duct', wall_duct, (30, 8)),
     ('wall-duct-head', wall_duct_head, (60, 24)),
     ('wall-unit', wall_unit, (90, 14)),

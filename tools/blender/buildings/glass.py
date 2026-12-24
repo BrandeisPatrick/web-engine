@@ -158,21 +158,44 @@ def wall(kind, sp=SP):
     def build(lod):
         e = ex(NEAR[kind], out=DEPTH[kind])
         P = Parts(lod)
-        panel(P, kind, 0, 0, W0, H0, sp, False, not P.far)
+        if P.far:
+            return strips(P, kind, 1, 1, sp), e
+        panel(P, kind, 0, 0, W0, H0, sp, False, True)
         return P, e
     build.__doc__ = f'One bay by one floor of the {kind} curtain wall, its spandrel {sp} of the floor.'
     return build
+
+
+# (mullion's width, its depth, material; the slab line's height, depth, material; whether its underside shows)
+STRIP = dict(cap=(0.07, 0.09, A, 0.06, 0.07, A, 0), fin=(0.05, 0.38, F, 0.05, 0.05, A, 0), ibeam=(0.1, 0.19, M, 0.09, 0.05, M, 0),
+             shade=(0.05, 0.05, A, 0.07, 0.72, F, 1), box=(0.14, 0.28, F, 0.19, 0.28, F, 1), baguette=(0.05, 0.05, A, 0.05, 0.05, A, 0))
+
+
+def strips(P, kind, nx, ny, sp):
+    """nx bays by ny floors as whole strips: a mullion a bay its full height, a face a slab (and a spandrel's top on mid)."""
+    w, d, mat, h, e, hm, under = STRIP[kind]
+    X, Y = nx * W0, ny * H0
+    for i in range(nx):
+        x = i * W0 + (0 if kind != 'box' else w / 2)
+        P.box((x - w / 2, 0, 0), (x + w / 2, Y, d), mat, ('z-', 'y-', 'y+'), bev=0)
+    for j in range(ny):
+        y = j * H0 + (sp * H0 if kind == 'shade' else 0)
+        P.face([(0, y - h / 2, e), (X, y - h / 2, e), (X, y + h / 2, e), (0, y + h / 2, e)], hm, (0, 0, 1))
+        if under:
+            P.face([(0, y - h / 2, 0), (X, y - h / 2, 0), (X, y - h / 2, e), (0, y - h / 2, e)], hm, (0, -1, 0))
+        if kind == 'baguette':                                                                      # its rods as one band before the spandrel
+            P.face([(0, y + 0.05, 0.12), (X, y + 0.05, 0.12), (X, y + sp * H0, 0.12), (0, y + sp * H0, 0.12)], C, (0, 0, 1))
+        elif not P.far and kind != 'shade' and sp:
+            y += sp * H0
+            P.face([(0, y - h / 2, e), (X, y - h / 2, e), (X, y + h / 2, e), (0, y + h / 2, e)], hm, (0, 0, 1))
+    return P
 
 
 def tall(kind, sp=SP):
     def build(lod):
         nx, ny = 2, 4
         e = ex(NEAR[kind], W0 * nx, H0 * ny, (2.0, 4.4), (11.0, 24.0), out=DEPTH[kind], note='two bays by four floors, for the storeys over the detailed ones')
-        P = Parts('mid' if lod == 'near' else lod)
-        for i in range(nx):
-            for j in range(ny):
-                panel(P, kind, i * W0, j * H0, W0, H0, sp, False, False)
-        return P, e
+        return strips(Parts('mid' if lod == 'near' else lod), kind, nx, ny, sp), e
     build.__doc__ = f'Eight panels of the {kind} curtain wall in one, plain.'
     return build
 
@@ -410,8 +433,8 @@ for _k, _b in (('cap', (70, 20)), ('fin', (40, 20)), ('ibeam', (50, 24)), ('shad
     PIECES.append((f'cw-{_k}', wall(_k), _b))
     if _k in ('cap', 'ibeam', 'fin'):
         PIECES.append((f'cw-{_k}-deep', wall(_k, 0.33), _b))
-        PIECES.append((f'cw-{_k}-deep-tall', tall(_k, 0.33), (200, 200)))
-    PIECES.append((f'cw-{_k}-tall', tall(_k), (330, 330)))
+        PIECES.append((f'cw-{_k}-deep-tall', tall(_k, 0.33), (40, 24)))
+    PIECES.append((f'cw-{_k}-tall', tall(_k), (50, 32)))
 PIECES += [
     ('slot-fluted', slot('fluted'), (150, 8)),
     ('slot-deco', slot('deco'), (150, 8)),
