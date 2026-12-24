@@ -240,6 +240,7 @@ export async function dressNyc(game) {
   // to 0.3; the city's hum by the darkness
   let atmoVer = -1;
   const furniture = world.group.getObjectByName('street-furniture');
+  world.group.traverse((o) => { if (o.name === 'sidewalks') o.castShadow = false; }); // (15 cm high)
   const followHour = () => {
     const a = world.atmo;
     if (a.version === atmoVer) return;
