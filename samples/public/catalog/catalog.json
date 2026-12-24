@@ -10992,7 +10992,7 @@
     "url": "https://www.openstreetmap.org/copyright",
     "creditsFile": "samples/public/atlanta/CREDITS.md"
    },
-   "bytes": 3302905,
+   "bytes": 3514539,
    "facts": {
     "area": "Atlanta and connected neighborhoods, with outlying distances compressed for play",
     "bakedWith": "tools/bake-map.mjs --lat 33.7606 --lon -84.3905 --size 2800 --outer 9000 --bridge-ext 0,0 --keep-outlines 0.6"

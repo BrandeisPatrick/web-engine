@@ -310,7 +310,7 @@ node samples/atlanta-drive/tools/place-stores.mjs
 node test/atlanta-sites.mjs
 node test/atlanta-regions.mjs
 node test/atlanta-world.mjs --jobs=2      # the engine's map checks, about 13 minutes and 7 GB each
-node test/atlanta-drives.mjs              # a car on its physics from Downtown to every edge
+node --import ./test/helpers/dom-shim.mjs samples/atlanta-drive/tools/drives.mjs   # a car on its physics from Downtown to every edge
 ```
 
 A site must be clear of roads, sidewalks, water, parks, named buildings, landmarks and
