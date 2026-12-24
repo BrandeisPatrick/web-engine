@@ -88,6 +88,8 @@
 //                    wind and squeal loops, impacts)
 //   props(game)      LooseProps spots; propTypes: their types; roadWorks: a road name: road works in its parking
 //                    lane ahead of the start
+//   life             building sites, road works, sirens, markets ...: the city's mix (its life.js; street-life.js; game.life);
+//                    ?nolife: none, ?life=<seed>: other places
 //   streets          { keep(road, style), name(x, z), reset(game), decks }: which roads name the HUD and take R.
 //                    decks keeps the car and the street name on the current level at a grade separation.
 //   trimMemory       MapWorld.trimMemory options, applied after placing signs
@@ -115,6 +117,7 @@ import { phoneArea, areaDrive, openArea, AREA_STREAMING } from './travel/area.js
 import { travelControls } from './travel/travel.js';
 import { findPlace } from './travel/routes.js';
 import { FOCUS } from './cities.js';
+import { cityLife } from './street-life.js';
 
 // keyboard (W S / arrows, A D, Space or X handbrake, R back on the street, B look back), gamepad (RT / LT,
 // left stick, B / right-stick click handbrake, X reset) and touch: the engine's driving actions without the
@@ -371,9 +374,10 @@ async function boot(game, tag) {
   const hourOf = game.hourOf = (v) => (v == null || v === 'city' ? city.time : Number.isFinite(+v) ? +v : Object.hasOwn(presets, v) ? presets[v] : v);
   const shaded = city.name === 'atlanta-drive' || city.name === 'chicago-drive';
   const cone = { cosInner: 0.89, cosOuter: 0.36 };
+  const life = cityLife(game); // building sites, road works, sirens, markets (street-life.js; ?nolife: none)
   const world = game.world = new MapWorld({
     scene, renderer, terrain: false, physics: true,
-    data: { ...map, farlandUrl: false },
+    data: { ...map, farlandUrl: false }, life: life && life.plan,
     timeOfDay: hourOf(game.time),
     // ?nofar: neither the far city's boxes nor the far cars (the city's streaming.far and traffic far), for an A/B
     traffic: flag('notraffic') || !S.world.traffic ? false : { ...(typeof S.world.traffic === 'number' ? { count: S.world.traffic } : { density: S.world.traffic }), seed: 11, hd: params.has('nohd') ? false : S.world.trafficHd || false, ...(CT && { area: CT.area, far: CT.far }), ...(city.traffic && city.traffic(game)), ...(flag('nofar') && { far: null }) },
@@ -576,6 +580,7 @@ async function boot(game, tag) {
   const RS = world.roadside; // the gore barrels of the freeway kit (and the drums of the edge's work zones, world.edges)
   const spots = [...(city.props ? city.props(game) : []), ...(city.roadWorks ? roadWorksAhead(game, city.roadWorks) : []), ...(RS ? RS.spots : []), ...(world.edges ? world.edges.spots : [])];
   const loose = game.loose = spots.length ? new LooseProps({ scene, physics, spots, types: { ...(city.propTypes || LOOSE_TYPES), ...(RS && RS.looseTypes) }, castShadow: S.world.looseShadows !== false, cell: look.props?.looseCell, settle: 90 }) : null;
+  if (life) { await life.ready(); life.keepOff(spots); }
   const msg = { reset: 'BACK ON THE STREET', ...city.messages };
   const top = world.terrain.ready ? 160 : 40; // (over the highest ground of a hilly map)
   if (msg.edge && world.streamOpts?.streamColliders) world.charted.streamWalls(physics.grid, EDGE, -20, top);
@@ -604,6 +609,7 @@ async function boot(game, tag) {
       const p = game.player;
       p.fixedUpdate(dt);
       if (loose) { const hit = loose.couple(p.vc); loose.step(dt); if (p.knock) p.knock(hit, loose); }
+      if (life) life.fixed(dt, p);
     },
     update(dt, alpha) {
       const p = game.player;
@@ -611,6 +617,7 @@ async function boot(game, tag) {
       p.update(dt, alpha, atmo.darkness);
       if (loose) loose.render(alpha);
       rig.update(dt);
+      if (life && !harness.frozen) life.update(dt, alpha, p);
       if (p.afterRig) p.afterRig(dt);
     },
     lateUpdate(dt) {
@@ -682,6 +689,7 @@ async function boot(game, tag) {
       // sends at once what play sends over frames (the building kit's instances)
       holdTraffic(() => { for (let i = 0; i < 3; i++) world.update(1, cam.position); world.update(0, cam.position); });
       if (world.traffic && world.traffic.refreshHD) world.traffic.refreshHD(cam.position); // the detailed-car rings round the posed camera
+      if (life) life.update(0, 1); // (the scenes round the posed camera)
       if (Bn.after) Bn.after(cam);
       if (game.people) game.people.scatter(cam.position.x, cam.position.z, 4711); // the same people for the same view
       stillSky();
@@ -777,6 +785,7 @@ async function boot(game, tag) {
   const wallStates = world.walls?.near ? [() => world.walls.warmCaster()] : [];
   // warm-up states: motion blur on; the sun's lens flare on screen (its programs draw only when the sun is in view:
   // Atlanta linked three of them 32 s into a drive); the look's own (dress `warm`)
+  if (life) wallStates.push(...life.warm());
   const states = [...wallStates, ...((D && D.warm) || [])];
   if (blur) states.push(() => { blurOn(true); return () => blurOn(false); });
   if (atmo.flare) states.push(() => { const f = atmo.flare, p = f.position.clone(), v = f.visible; f.position.copy(camera.position).addScaledVector(camera.getWorldDirection(new Vector3()), 1000); f.visible = true; f.updateMatrixWorld(); return () => { f.position.copy(p); f.visible = v; f.updateMatrixWorld(); }; });

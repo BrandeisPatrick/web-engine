@@ -13,6 +13,7 @@ import { HUD, applyTheme } from './hud.js';
 import { arrival, loadingView } from './arrival.js';
 import { finishCar } from './coachwork.js';
 import EDGES from './edges.json'; // designed ends for the original downtown map only
+import { LIFE } from './life.js';
 
 const F = cityFleet('atlanta-drive'); // Atlanta's Blender cars (samples/shared/fleet.js)
 const requestedCar = new URLSearchParams(location.search).get('car');
@@ -152,6 +153,7 @@ startCity({
   roadWorks: 'Fort Street Northeast',
   streets: { keep: (r, st) => !r.b && !st.minor, decks: true },
   messages: { edge: 'ROAD ENDS · R TO TURN BACK' },
+  life: LIFE, // building sites, road works, sirens, markets (../shared/street-life.js; ?nolife)
   bench: atlantaBench,
   ready: (game) => {
     game.metro?.recovery?.ready();

@@ -1614,6 +1614,32 @@ night (the sun 12 to 20 degrees down and lower) adds a few stars and takes the s
 in play too (`followHour`, `samples/nyc-night/dress.js`); its `duskLooks` carries the night keyframes from -20
 degrees. Miami's 1 to 4 keys are gone: the setting is the one way.
 
+### Street life (`src/world/StreetLife.js`, `StreetLifePlan.js`, `StreetLifeScenes.js`, `WorksKit.js`)
+What goes on in a city: building sites with cranes and diggers at work, road works that close a lane, vans double parked,
+food trucks, markets, a stage, a film shoot, a race or a parade on a shut street, steam, an open hydrant, pigeons, a siren
+the traffic pulls over for, a refuse lorry on its round, a news helicopter, an airship, fireworks after dark. All four
+cities have it on both tiers, each with its own mix (`samples/<city>/life.js`, the city's `life` setting; `samples/shared/street-life.js` runs it); `?nolife` leaves it out,
+`?life=<seed>` picks other places.
+- **Where: `planStreetLife(data, { seed, mix, spacing, plots, shut, clear, charted })`.** Plain data from the prepared map,
+  no three, no browser, 60 to 400 ms a city; the same seed gives the same plan. Give it to MapWorld as `life: (data, world)
+  => plan`: it is called once the map is prepared, before anything is built. One street site a cell of `spacing` metres: the
+  kind is drawn first (`mix`), then a place it fits. A site stands on a straight stretch clear of every other road, driveway,
+  track and junction. It keeps to the parking lane; a driving lane is taken only where another goes the same way beside
+  it, and then it is in `plan.traffic.closures`. A building site takes a plain, unnamed block of the map (`_lm = 'life'`, so
+  nothing is built there) every `plots` metres. A race or a parade shuts one street between two junctions
+  (`plan.traffic.closed`), at least `shut` metres apart. `plan.clear` is ground kept free of parked cars, trees and furniture.
+- **What: `SCENES`**, one function a kind, in the site's own frame: pieces, colliders, loose things (`LooseProps` types), a
+  place for each person, what moves per frame, particles, sounds. The file's header is the contract. A new kind is one
+  function there, one rule in the plan, one share in a city's mix.
+- **When: `new StreetLife({ world, physics, plan, kit, renderer, sfx, air, roles })`.** Scenes are built within `reach` (300 m;
+  phones 150) of the camera, one a frame, and taken down behind it. Per step `couple(car)` and `step(dt)` as LooseProps, per
+  frame `update(dt, camera.position, darkness, alpha, car)`. Its colliders are a dynamic provider of the PhysicsWorld.
+- **People.** None is drawn here. `life.people()` lists a place for each: `{ id, kind, pose, x, y, z, yaw, site, path, speed }`;
+  `life.peopleVersion` goes up when the list changes.
+- **Cost.** `WorksBatch` draws every piece of every scene in three draws a pass (standing, moving, see-through), near and far
+  levels by distance; dust, steam and sparks are one or two GPU particle systems, there only while something flies.
+  The kit is 1.4 MB (phones 0.16 MB): `tools/blender/works/README.md`.
+
 ### Streaming (building tiles, `src/world/TileStreamer.js`)
 `MapWorld` builds the city's building geometry per tile around the camera instead of all at load (default with a
 renderer; `streaming: false` or `?nostream=1` = the full build, kept for A/B and used headless).
@@ -1863,6 +1889,14 @@ Measurements: [design notes, "From Streaming"](docs/DESIGN-NOTES.md#from-streami
   80 m and every parked car within 50 m has a soft contact shadow under it (one instanced draw). The city demos'
   desktop tier: HD up to 8 cars / 320,000 triangles within 40 m, mid up to 24 / 230,000 within 90 m (Atlanta, with
   fewer cars about: 10 / 450,000 within 50 m and 32 / 440,000 within 120 m); phones mid only (Atlanta 12 within 45 m).
+- **Closed lanes, shut streets, vehicles with a role** (`traffic: { area: { closures, closed, roles } }`, opt-in; a city's
+  street life sets them). `closures`, `[x, z, ux, uz, half length, half width]`: no car spawns on that part of a lane, and the
+  cars on it move to the lane beside it in the 75 m before, into a gap or one by one between the cars there (the zip). A
+  lane with none beside it stays open (`stats.shutSkipped`). `closed`, `[x, z, radius]`: a street whose middle lies in one has no
+  lanes. `roles`, `{ type, role, L, W, H, Hc, WB, every }`: vehicles after the fleet, not counted in it, with no mesh in Traffic
+  (`traffic.pose(i)` says where they are). A `siren` comes from out of view towards the camera and goes on past a red light once the
+  way is clear; cars ahead of it and coming towards it keep right and nearly stop. A `refuse` lorry keeps right and
+  stops every 25 to 45 m. Without the options every step is the same as before (`test/street-life-traffic.mjs`).
 - **Cars to the horizon** (`traffic: { far: { spacing, near, fade, far, max, minRank } }`, opt-in; Atlanta's
   `CITY_TRAFFIC` sets it). The fleet lives within a few hundred metres of the camera (the recycle radius; a freeway
   car in view is kept to 640 m), and past that the freeway was empty. `FarTraffic.js` (`traffic.far`) adds cars that

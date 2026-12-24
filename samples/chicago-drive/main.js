@@ -17,6 +17,7 @@ import { MAP_URL, MORNING, chicagoWorld, chicagoPostFX, chicagoStart, dressChica
 import { prepareChicago } from './districts.js';
 import { chicagoBench } from './poses.js';
 import { HUD, applyTheme } from './hud.js';
+import { LIFE } from './life.js';
 
 const F = cityFleet('chicago-drive'); // Chicago's Blender cars (samples/shared/fleet.js)
 
@@ -79,6 +80,7 @@ startCity({
   roadWorks: 'West Lake Street',
   streets: { keep: (r, st) => !r.b && !st.minor, decks: true },
   messages: { edge: 'ROAD ENDS · R TO TURN BACK' },
+  life: LIFE, // building sites, road works, sirens, markets (../shared/street-life.js; ?nolife)
   bench: chicagoBench,
   // (what only the load read of the map; ?keepcpu keeps it)
   ready: (game) => { if (!game.params.has('keepcpu')) for (const k of ['pois', 'uses', 'grounds', 'platforms', 'stations', 'signals', 'lamps', 'parking', 'plazas']) if (game.world.data[k]) game.world.data[k] = []; const { player, ...rest } = game; window.__chicago = { ...rest, ...game.dress, car: player, atmo: game.world.atmo, quality: game.Q }; },

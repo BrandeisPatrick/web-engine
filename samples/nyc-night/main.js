@@ -29,6 +29,7 @@ import { oldShare, prepareNyc } from './districts.js';
 import { startPlaces, savedStart } from './starts.js';
 import { duskLooks, nightGrade, nightLook, nightLut, NYC_SUN, DUSK_HOURS } from './look.js';
 import { HUD, applyTheme } from './hud.js';
+import { LIFE } from './life.js';
 
 /** MapWorld's settings (`area`: a phone holds only the regions round the car, which streams its own way). */
 const nycWorld = async ({ camera, S, desk, lookName, params, flag, area }) => ({
@@ -139,6 +140,7 @@ startCity({
   messages: { edge: 'EDGE OF THE MAP · R TO TURN BACK' },
   bench: (game) => { startPlaces(game); return nycBench(game); }, // (the car exists, nothing is warmed up yet)
   clearLoad: true, // (gigabytes of the load's garbage, cleared before the start card)
+  life: LIFE, // building sites, road works, sirens, markets (../shared/street-life.js; ?nolife)
   ready: (game) => { // window.__nyc: the game (not `player`: the drive test checks there is no walker), its look, the car as `drive`
     // what only the load and the dressing read goes: placement lists, footprints (made again tile by tile), far raster pages
     if (!game.flag('keepcpu')) game.world.trimMemory(game.renderer, { dropPlacement: true });

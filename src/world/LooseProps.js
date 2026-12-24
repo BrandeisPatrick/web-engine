@@ -13,7 +13,8 @@
 //                 Pass `types: { ...LOOSE_TYPES, crate: {...} }` to add a game's own.
 //   new LooseProps({ scene, physics, spots: [{ type, x, z, y?, yaw? }], types = LOOSE_TYPES, castShadow = true })
 //                 physics: the PhysicsWorld (ground and static colliders the props stand on and hit); y defaults to
-//                 the ground height there. Bodies start awake and fall asleep where they settle.
+//                 the ground height there. draw: (body, matrix) => void draws them in the caller's own way (StreetLife's
+//                 batch) in place of the InstancedMeshes; scene and castShadow are not read then. Bodies start awake and fall asleep where they settle.
 //   step(dt)      the fixed step (after couple). Asleep props cost an isAwake read each.
 //   couple(car)   a VehicleController (position, quaternion, velocity, spec.obb, spec.mass) against the props: returns
 //                 the strongest hit's closing speed this step (m/s, 0 when none); hitPosition / hitType say where and what
@@ -101,17 +102,17 @@ const _o = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion() }
 export class LooseProps {
   /**
    * @param {{ scene: THREE.Object3D, physics: import('../physics/PhysicsWorld.js').PhysicsWorld, spots: LooseSpot[],
-   *   types?: Record<string, LooseType>, castShadow?: boolean, cell?: number, settle?: number }} o
+   *   types?: Record<string, LooseType>, castShadow?: boolean, cell?: number, settle?: number, contacts?: number, draw?: ((body: any, matrix: THREE.Matrix4) => void) | null }} o
    *   cell: group the same type by its starting cell (metres) for frustum culling on large maps.
    *   Groups share geometry and follow their members' actual positions even outside that cell.
    *   settle: a prop first drops onto the ground when the car of couple() is this near (metres), and sleeps until then:
    *   for hundreds of them over a large map. Default: all of them in the first steps.
    */
-  constructor({ scene, physics, spots, types = LOOSE_TYPES, castShadow = true, cell = 0, settle = Infinity }) {
-    this.scene = scene;
+  constructor({ scene, physics, spots, types = LOOSE_TYPES, castShadow = true, cell = 0, settle = Infinity, contacts = 8192, draw = null }) {
+    this.scene = scene; this.draw = draw;
     this.types = types; this.settle = settle;
     const maxBodies = Math.max(64, spots.length);
-    this.dyn = new DynamicsWorld({ physics, substeps: 2, maxBodies, maxContacts: 8192, sleep: { linear: 0.08, angular: 0.08, time: 0.6 } });
+    this.dyn = new DynamicsWorld({ physics, substeps: 2, maxBodies, maxContacts: contacts, sleep: { linear: 0.08, angular: 0.08, time: 0.6 } });
     /** @type {{ id: number, type: string, batch: string, slot: number, T: LooseType, pose: { position: THREE.Vector3, quaternion: THREE.Quaternion }, smooth: PoseInterpolator, start: number[], awake: boolean, draw: boolean, fresh: boolean }[]} */
     this.bodies = [];
     /** @type {Record<string, THREE.InstancedMesh>} */
@@ -129,7 +130,7 @@ export class LooseProps {
       counts.get(id).n++;
     }
     this.material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.05, side: THREE.DoubleSide, name: 'loose-props' });
-    for (const [id, { type: t, n }] of counts) {
+    for (const [id, { type: t, n }] of draw ? [] : counts) {
       if (!geos.has(t)) geos.set(t, types[t].geometry());
       const mesh = new THREE.InstancedMesh(geos.get(t), this.material, n);
       mesh.castShadow = castShadow; mesh.receiveShadow = true; mesh.name = `loose-${t}`; movingCaster(mesh);
@@ -146,7 +147,7 @@ export class LooseProps {
       const id = this.dyn.addBody({ shape: boxShape(h[0], h[1], h[2]), position: [s.x, y, s.z], quaternion: [_q.x, _q.y, _q.z, _q.w], mass: T.mass, friction: 0.6, restitution: 0.15, angularDamping: 1, kind: 'prop' });
       const pose = { position: new THREE.Vector3(s.x, y, s.z), quaternion: _q.clone() };
       const batch = key(s);
-      this.bodies.push({ id, type: s.type, batch, slot: this.meshes[batch].count++, T, pose, smooth: new PoseInterpolator(pose), start: [s.x, y, s.z, _q.x, _q.y, _q.z, _q.w], awake: true, draw: true, fresh: settle < Infinity });
+      this.bodies.push({ id, type: s.type, batch, slot: draw ? this.bodies.length : this.meshes[batch].count++, T, pose, smooth: new PoseInterpolator(pose), start: [s.x, y, s.z, _q.x, _q.y, _q.z, _q.w], awake: true, draw: true, fresh: settle < Infinity });
       if (settle < Infinity) { this.dyn.sleep(id); this.bodies[this.bodies.length - 1].awake = false; }
     }
     this.render(1);
@@ -217,6 +218,7 @@ export class LooseProps {
       if (b.awake) b.smooth.apply(_o, alpha); else b.smooth.apply(_o, 1); // asleep: its final pose, then nothing until it wakes
       // (an if, not `b.awake ? alpha : 1`: TurboFan boxes that double-or-Smi for the call, 16 B per prop)
       _m.compose(_o.position, _o.quaternion, ONE);
+      if (this.draw) { this.draw(b, _m); if (!b.awake) b.draw = false; continue; }
       const mesh = this.meshes[b.batch];
       mesh.setMatrixAt(b.slot, _m);
       mesh.instanceMatrix.needsUpdate = true;

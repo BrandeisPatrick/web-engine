@@ -26,12 +26,12 @@
   "sound": "Sound"
  },
  "counts": {
-  "total": 234,
+  "total": 235,
   "byCategory": {
    "vehicle": 21,
    "character": 4,
    "building": 53,
-   "prop": 56,
+   "prop": 57,
    "vegetation": 10,
    "boat": 5,
    "sign": 9,
@@ -47,12 +47,12 @@
    "sound": 3
   },
   "byKind": {
-   "file": 74,
+   "file": 75,
    "code": 160
   },
   "byScope": {
    "engine": 74,
-   "demo": 160
+   "demo": 161
   },
   "notReusable": 10
  },
@@ -4742,6 +4742,69 @@
    "description": "Trash can from the Night NYC drive's street kit: a Poly Haven scan merged, simplified and UV-packed into one shared atlas by samples/nyc-night/tools/bake-street.mjs (meshes 'can', 'can_rust', each with a _lod1 in street.gltf). The demo places them along its streets (streetkit.js).",
    "snippet": "import * as THREE from 'three';\nimport { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';\nconst dir = import.meta.env.BASE_URL + 'nyc/street/';                    // atlas512/ holds the phone atlas\nconst gltf = await new GLTFLoader().loadAsync(dir + 'street.gltf');\nconst tex = (f, srgb) => new THREE.TextureLoader().loadAsync(dir + f).then((t) => { t.flipY = false; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; return t; });\nconst [map, normalMap, arm] = await Promise.all([tex('atlas_diff.jpg', true), tex('atlas_nor.jpg'), tex('atlas_arm.jpg')]);\nconst material = new THREE.MeshStandardMaterial({ map, normalMap, roughnessMap: arm, metalnessMap: arm, aoMap: arm, roughness: 0.85, metalness: 1 });\nmaterial.normalScale.set(1, -1);\nconst mesh = new THREE.Mesh(gltf.scene.getObjectByName('can').geometry, material);\nscene.add(mesh);",
    "preview": {}
+  },
+  {
+   "id": "works-kit",
+   "name": "Works kit (Blender)",
+   "category": "prop",
+   "categoryLabel": "Prop",
+   "kind": "file",
+   "scope": "demo",
+   "demo": null,
+   "where": {
+    "files": [
+     "samples/public/works/kit.glb",
+     "samples/public/works/lite.glb"
+    ]
+   },
+   "usedBy": [
+    "atlanta-drive",
+    "nyc-night",
+    "chicago-drive",
+    "miami-drive"
+   ],
+   "via": "MapWorld",
+   "reusable": true,
+   "reason": null,
+   "credit": {
+    "source": "made for this repository",
+    "author": "the repository",
+    "licence": "MIT (the repository licence)",
+    "url": "https://github.com/BrandeisPatrick/web-engine",
+    "creditsFile": "samples/public/works/CREDITS.md"
+   },
+   "bytes": 1599632,
+   "facts": {
+    "pieces": 86,
+    "levels": "kit.glb: 128034 triangles; lite.glb: 7020 triangles",
+    "bakedWith": "python tools/blender/works/works_kit.py -- (bpy 5.3.1)",
+    "triangles": 246566
+   },
+   "tags": [
+    "construction",
+    "crane",
+    "excavator",
+    "scaffolding",
+    "road works",
+    "fire engine",
+    "ambulance",
+    "food truck",
+    "market",
+    "stage",
+    "parade",
+    "helicopter",
+    "glb",
+    "blender",
+    "lod"
+   ],
+   "thumb": "catalog/thumbs/works-kit.jpg",
+   "preview3d": true,
+   "description": "What a city's street life is made of, built in Blender from code (tools/blender/works/, the contract in its README.md): excavator, wheel loader, tipper, concrete mixer, flat lorry, tower crane and mobile crane, split at their joints; hoarding, gate, scaffolding with netting and a fan, steel frame, floors, lift core, site cabins, skip, generator, light tower, stacks of material; trench, plates, arrow board, signs, cones, drums and barricades; fire engine, ambulance, refuse lorry, delivery van; food truck, market stall, canopy, stage, film camera and lamps, race arch, parade floats, flags; helicopter, airship, pigeons, open hydrant, steam stack. Colour and wear in the vertex colours, no textures; plain words only on signs, no brands. StreetLife.js (world) places and moves them (WorksKit.js draws them in three draws a pass).",
+   "snippet": "import * as THREE from 'three';\nimport { loadWorksKit, WorksBatch } from '@vibe/engine/world';\nconst kit = await loadWorksKit(import.meta.env.BASE_URL + 'works/'), batch = new WorksBatch(kit, { near: 4 });\n[['mixer', -9], ['mobileCrane', -4], ['fireEngine', 1.5], ['foodTruck', 6], ['arrowBoard', 10]].forEach(([n, x]) => batch.add(n, new THREE.Matrix4().makeTranslation(x, 0, 0), { color: 0xe8c14a }));\nbatch.update(0, new THREE.Vector3(0, 2, -14), 0);        // per frame: update(dt, camera.position, night 0..1)\nscene.add(batch.group);",
+   "preview": {
+    "az": 200,
+    "el": 14
+   }
   },
   {
    "id": "engine-furniture-aframe",

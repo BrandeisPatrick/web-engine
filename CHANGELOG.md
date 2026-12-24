@@ -107,6 +107,16 @@
   never shown being hit. The whole crowd is one draw call per pass (`PeopleCrowd`, `StreetPeople`; `samples/public/people/`:
   2.6 MB, phones 0.34 MB). `?nopeople` leaves them out, `?people=<n>` sets how many. `/dev/people.html` shows the kit. They replace
   New York's downloaded figures (`samples/nyc-night/pedestrians.js`).
+- The cities have something going on. Building sites with hoarding, a rising steel frame, a tower crane that slews and lifts,
+  and an excavator that digs; road works that close a lane, with cones, drums and an arrow board; vans double parked,
+  scaffolding, food trucks, markets, a stage, a film shoot, a race and a parade on shut streets, steam stacks, an open
+  hydrant, broken-down cars, pigeons that fly up, a news helicopter, an airship, and fireworks over the water at night. The
+  places are picked from each city's map by rule and by seed, each city with its own mix (`samples/<city>/life.js`,
+  `src/world/StreetLife.js`; `?nolife` leaves it out). 86 new pieces, modelled in Blender from code (`tools/blender/works/`).
+- The traffic merges past a closed lane, keeps out of shut streets, and pulls over for a fire engine or an ambulance with its
+  siren on; a refuse lorry makes its round (`TrafficSim` options `closures`, `closed`, `roles`; off unless set).
+- `LooseProps` can hand its poses to the caller to draw (`draw`), MapWorld takes a plan from the prepared map (`life`), and
+  the sound kit has ten street sounds (`LIFE_SOUNDS`).
 - Maps can grow far past what the Overpass servers and a phone allow. The map tools read a downloaded OpenStreetMap extract
   (`tools/osm-extract.py`, `OSM_EXTRACT=<file>`), `bake-map --add` bakes the coast again over a larger outer square, and a
   city bakes in a minute. With `map.area` a phone downloads and builds only the regions round the car, and a drive on
