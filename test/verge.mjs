@@ -2,21 +2,18 @@
 // every baked city as its demo builds it: a driver on a freeway or ramp sees no bare base ground beside the road (more
 // than TOL m of it within 25 m of the paving, over more than BARE of the line), every ramp edge is guided (rail, barrier,
 // wall, kerb, other paving or a delineator post: unguided at most UNGUIDED of the edges and no stretch over RUN m), and
-// every exit's nose has its impact barrels. New York's demo
-// leaves the freeway kit out (`roadside: false`: 600 m of expressway at the map's edge, and the kit's 0.9 MB download),
-// so its ramps' guidance is printed, not judged.
+// every exit's nose has its impact barrels.
 // Run: node --import ./test/helpers/dom-shim.mjs test/verge.mjs
 import { bareGround } from '../src/world/BareGround.js';
 import { RBIT } from '../src/world/RoadNetwork.js';
 import { vergeCheck } from '../tools/verge-check.mjs';
 
 const BARE = 0.005, UNGUIDED = 0.05, RUN = 30;
-const NOKIT = new Set(['nyc']); // the demos built without the freeway kit
 let failures = 0;
 const check = (name, ok, got = '', judged = true) => { if (!ok && judged) failures++; console.log(`${ok ? 'PASS' : judged ? 'FAIL' : 'SEEN'}  ${name}${got !== '' ? `  (${got})` : ''}`); };
 for (const city of ['atlanta', 'chicago', 'nyc', 'miami']) {
-  const r = await vergeCheck(new URL(`../samples/public/${city}/map/city.json`, import.meta.url).pathname, { city, kit: !NOKIT.has(city) });
-  const j = true, g = !NOKIT.has(city), long = r.ramps.places.filter((p) => p.m > RUN);
+  const r = await vergeCheck(new URL(`../samples/public/${city}/map/city.json`, import.meta.url).pathname, { city });
+  const j = true, g = true, long = r.ramps.places.filter((p) => p.m > RUN);
   // Trimmed games read the three binary masks from bits. Exercise direct queries before a
   // map tool asks for a whole byte plane, then verify every byte and a second trim.
   const v = r.world.verge;

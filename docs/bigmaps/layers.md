@@ -119,7 +119,6 @@ The per-city tables (35), phase 2's delete list:
 | `test/road-smoothness.mjs:34` | `KNOWN` |
 | `test/roadside.mjs:37` | `MIN` |
 | `test/street-kit.mjs:76` | `OWN` |
-| `test/verge.mjs:12` | `NOKIT` |
 | `test/world-bridges.mjs:47` | `CITIES` |
 | `test/world-bridges.mjs:48` | `RULE_CITIES` |
 | `test/browser/bench.mjs:28` | `PAGE_PATH` |
