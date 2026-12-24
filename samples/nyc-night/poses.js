@@ -2,7 +2,9 @@
 // sidewalk edge, looking west down the street canyon into the afterglow), `square` (inside the bowtie looking at the
 // densest wall of screens), `sidewalk` (by the storefronts, where the walk demo's third-person view stood behind its
 // walker); with ?lookposes=1 also the close views where exposure and lamp pools show (picture review, not the perf
-// bench) and `glow`, a street lamp head (feature-matrix's bloom rows). The car is out of every pose (hidden, its lights dark): the poses are the city's. Also what the captures
+// bench) and `glow`, a street lamp head (feature-matrix's bloom rows). Over the rest of the map, seen from the road as
+// the car's driver would: `fidi`, `soho`, `village`, `uptown`, `dumbo` (area.json's start places), `bridge` (on the
+// Brooklyn Bridge, Manhattan ahead), `drive` (FDR Drive) and `park` (along Central Park). The car is out of every pose (hidden, its lights dark): the poses are the city's. Also what the captures
 // hold still and the live frames move of this city's look, and its own knobs.
 import { roadStyle } from '@vibe/engine/world';
 import { updateSignage } from './signage.js';
@@ -71,6 +73,12 @@ export function nycBench(game) {
     return best || { sx: PLAZA.x, sz: PLAZA.z, nx: -WEST.z, nz: WEST.x };
   })();
   const at = (cam, x, y, z, tx, ty, tz) => { cam.position.set(x, y, z); cam.up.set(0, 1, 0); cam.lookAt(tx, ty, tz); };
+  // a view down the road from one of the map's start places (area.json), 2.2 m over the lane, tilted up a little
+  const down = (name) => (cam) => {
+    const S = world.starts.find((s) => s.name === name), [x, z] = S.p, gy = world.getGroundHeight(x, z), dx = -Math.sin(S.h), dz = -Math.cos(S.h);
+    at(cam, x, gy + 2.2, z, x + dx * 200, gy + 18, z + dz * 200);
+    hide();
+  };
   let posedAt = null; // the sidewalk pose's spot: the people are placed around it
   const hide = () => { game.hideCar(); posedAt = null; };
   const poses = {
@@ -99,6 +107,12 @@ export function nycBench(game) {
       const px = l.sx + nx * 2.4, pz = l.sz + nz * 2.4, back = cam.aspect < 1 ? 5.6 : 4.2;
       posedAt = { x: px, z: pz };
       at(cam, px - WEST.x * back + nx * 0.9, gy + 1.8, pz - WEST.z * back + nz * 0.9, px + WEST.x * 40 - nx * 2, gy + 4.5, pz + WEST.z * 40 - nz * 2);
+    },
+    fidi: down('Financial District'), soho: down('SoHo'), village: down('Washington Square'), uptown: down('Upper West Side'), dumbo: down('DUMBO'), drive: down('FDR Drive'), park: down('Museum Mile'),
+    bridge(cam) { // on the Brooklyn Bridge's Manhattan-bound lanes, a third of the way over
+      const o = world.offset, x = -620 - o.x, z = 5868 - o.z, gy = physics.getGroundHeight(x, z);
+      at(cam, x, gy + 2.2, z, -1200 - o.x, gy + 60, 5262 - o.z);
+      hide();
     },
     ...(params.has('lookposes') ? {
       road(cam) { // the middle of the crosstown carriageway, looking west down the street

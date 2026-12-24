@@ -5,6 +5,7 @@
 // larger, and the speed bottom centre.
 import { UILayer, Panel, Flash, Readout, setTheme, injectStyle, UIDom } from '@vibe/engine/ui';
 import { cityMinimap } from '../shared/city-minimap.js';
+import { districtAt } from './districts.js';
 
 export const ACCENT = '#ffb347';
 const CSS = `
@@ -32,6 +33,7 @@ export class HUD {
     injectStyle('nyc-hud', CSS);
     document.body.classList.toggle('ny-touch', !!touch);
     const { el } = UIDom;
+    this.offset = world.offset;
     const L = this.layer = new UILayer({ parent: document.body });
     const sp = new Panel({ parent: L, corner: 'tl', className: 'ny-street' });
     this.name = el('div', 'name', sp.el, '7th Avenue');
@@ -59,8 +61,9 @@ export class HUD {
     if (this._t < 0.25) return;
     this._t = 0;
     this.dir.textContent = DIRS[Math.round(deg / 45) % 8];
-    if (street !== this._street) { this._street = street; this.name.textContent = street || 'Midtown'; }
-    if (cross !== this._cross) { this._cross = cross; this.cross.textContent = cross ? `at ${cross}` : 'Midtown Manhattan'; }
+    const place = districtAt(x + this.offset.x, z + this.offset.z).name, on = street || place, sub = cross ? `at ${cross}` : place;
+    if (on !== this._street) { this._street = on; this.name.textContent = on; }
+    if (sub !== this._cross) { this._cross = sub; this.cross.textContent = sub; }
     if (this.fps) this.fps.textContent = `${Math.round(engine.profiler.frame.fps)} fps`;
   }
 }
