@@ -101,17 +101,20 @@ def top_field(b, table, ease, end, amp, seed, hem, neck=None, taper=0.0, cuff=No
 
 
 def seam_top(b, end, hem, cuffs=.05, extra=None, hemw=.022):
-    """Hem and cuff stitching, the armhole, and the garment's own outlines."""
+    """The stitching of hem and cuffs, and the garment's own outlines (extra). Every distance is positive out on the cloth and
+    negative past its line (a hem's edge, inside a pocket): then the shader's line, where it is zero, closes."""
     def g(p):
         q = mirror(p)
-        t, u, v = arm_frame(q)
-        d = np.minimum(np.abs(p[:, 2] - hem - hemw) + .0, .03)
-        arm = np.where(t > .05, end - cuffs - t, .03)
-        body_ = np.where(q[:, 0] < .20, p[:, 2] - hem - hemw, .03)
-        s = np.where(t > .10, np.where(q[:, 0] > .20, arm, body_), body_)
-        s = np.where((p[:, 2] > 1.30) & (q[:, 0] < .26), t + .012 - .03 * (p[:, 1] ** 2) / .01, s)
-        return s if extra is None else np.where(np.abs(extra(p)) < np.abs(s), extra(p), s)
+        t, _, _ = arm_frame(q)
+        d = np.where(q[:, 0] < .22, np.where(t < .20, p[:, 2] - hem - hemw, .03), np.where(p[:, 2] > hem + .10, .03, .03))
+        d = np.where((t > .10) & (q[:, 0] > .20), np.minimum(.03, end - cuffs - t), d)
+        return d if extra is None else np.minimum(d, extra(p))
     return g
+
+
+def patch(core, inside, n, thick=.0030, **k):
+    """A patch pocket, a flap: a thin layer of cloth lying on the garment `core` where inside(p) < 0."""
+    return P(k.pop('slot', 'top'), lambda p: np.maximum(np.maximum(core(p) - thick, -(core(p) + .004)), inside(p)), n, **k)
 
 
 def skin_arms(b, frm, n=(700, 160, 28, 0), under=None):
@@ -151,7 +154,7 @@ def tee(b, ease=.012, seed=3):
     hem = .905 if b == 'm' else .935
     end = .205 if b == 'm' else .150
     f = top_field(b, T, ease + .006, end, .0052, seed, hem, dict(front=1.452, side=1.492, back=1.512))
-    neck = lambda p: collar_cut(p, 1.452, 1.512, 1.492) + .016
+    neck = lambda p: -(collar_cut(p, 1.452, 1.512, 1.492) + .016)
     return [P('top', f, N3, seam=seam_top(b, end, hem, .018, neck)), skin_arms(b, end - .03)]
 
 
@@ -173,7 +176,7 @@ def tank(b, seed=5, under=None):
         t, _, _ = arm_frame(q)
         d = smax(smax(smin(B.torso(p, b), B.arm(q, b), .035), np.minimum(1.24 - p[:, 2], .16 - q[:, 0]), .01), t - FULL - .008, .004)
         return np.maximum(d, -((under or f)(p) + .006))
-    return [P('top', f, (2200, 400, 90, 20), seam=lambda p: collar_cut(p, 1.392, 1.462, 1.478) + .013), P('skin', arms, (1500, 300, 60, 8))]
+    return [P('top', f, (2200, 400, 90, 20), seam=lambda p: -(collar_cut(p, 1.392, 1.462, 1.478) + .013)), P('skin', arms, (1500, 300, 60, 8))]
 
 
 def _collar(b, r0=.0600, lean=.020, drop=.030, front=.010, y0=.014, zt=1.527, thick=.0034):
@@ -203,14 +206,10 @@ def shirt(b, long_=True, tucked=True, seed=11):
     end = FULL - .008 if long_ else .215
     f = top_field(b, T, ease + .004, end, .0056, seed, hem, dict(front=1.462, side=1.500, back=1.515), taper=.010, cuff=.0022 if long_ else None)
 
-    def lines(p):
-        front = p[:, 1] < 0
-        place = np.where(front, np.abs(p[:, 0]) - .016, .03)
-        pk = np.maximum(np.abs(p[:, 0] - .078) - .046, np.abs(p[:, 2] - 1.325) - .054)
-        yoke = np.where(p[:, 1] > .03, p[:, 2] - 1.415, .03)
-        return np.minimum(np.minimum(place, np.where(front, pk, .03)), np.where(np.abs(yoke) < .02, yoke, .03))
+    lines = lambda p: np.where(p[:, 1] < 0, np.abs(p[:, 0]) - .016, .03)
     out = [P('top', f, N3, seam=seam_top(b, end, hem, .058 if long_ else .02, lines)),
            P('top', _collar(b), (760, 120, 0, 0), lo=(-.11, -.10, 1.40), hi=(.11, .11, 1.56), h=.0024, k='chest')]
+    out.append(patch(f, lambda p: np.maximum(np.maximum(np.abs(p[:, 0] - .078) - .046, np.abs(p[:, 2] - 1.325 + .010 * (np.abs(p[:, 0] - .078) < .02)) - .052), p[:, 1]), (70, 0, 0, 0), .0022, lo=(.02, -.20, 1.25), hi=(.14, -.04, 1.40), h=.0055))
     zs = [1.455 - .085 * i for i in range(1, 7)]
     out.append(P('button', buttons([(0, front_y(T, z) - .0040, z) for z in zs if z > hem + .02]), (90, 0, 0, 0), lo=(-.01, -.19, .9), hi=(.01, -.05, 1.5), h=.0022))
     if not long_:
@@ -228,7 +227,7 @@ def sweater(b, seed=17):
         q = mirror(p)
         t, _, _ = arm_frame(q)
         return f0(p) + .007 * smooth(hem + .055, hem + .035, p[:, 2]) * (q[:, 0] < .21) + .004 * smooth(end - .060, end - .045, t)
-    neck = lambda p: collar_cut(p, 1.480, 1.520, 1.508) + .018
+    neck = lambda p: -(collar_cut(p, 1.480, 1.520, 1.508) + .018)
     ring = P('top', lambda p: np.maximum(np.abs(ln2(np.abs(p[:, 0]), (p[:, 1] - .014) / 1.05) - (.066 if b == 'm' else .058)) - .0055, np.abs(p[:, 2] - 1.499 - .15 * (p[:, 1] - .014)) - .012) - .002,
              (260, 60, 0, 0), lo=(-.10, -.10, 1.44), hi=(.10, .11, 1.56), h=.003, k='chest')
     return [P('top', f, N3, seam=seam_top(b, end, hem, .052, neck, .045)), ring]
@@ -293,16 +292,11 @@ def _jacket(b, ease, hang, hem, button, seed, amp, lapel=.052, shirt_slot='top2'
         back = np.maximum(np.abs(neck - .0700 * k - .50 * np.maximum(0, 1.520 - z)) - .0035, np.maximum(1.478 - z, z - 1.520))
         return smin(d, np.where(p[:, 1] > -.045, back, .03), .006)
 
-    def lines(p):
-        q = mirror(p)
-        fr = p[:, 1] < .03
-        pz = 1.02 if not tail else .98
-        flap = np.maximum(np.abs(q[:, 0] - .105) - .062, np.abs(p[:, 2] - pz) - .022)
-        chest = np.maximum(np.abs(p[:, 0] - .088) - .042, np.abs(p[:, 2] - 1.315) - .009)
-        back = np.where(p[:, 1] > .06, p[:, 0], .03)
-        s = np.where(fr, np.minimum(flap, chest), .03)
-        return np.where(np.abs(back) < np.abs(s), back, s)
-    out = [P('top', f, n, lo=(-.62, -.26, hem - .02), seam=seam_top(b, end, hem, .11, lines, .0), kind=kind),
+    pz = 1.02 if not tail else .98
+    flap = lambda p: np.maximum(np.maximum(np.abs(np.abs(p[:, 0]) - .108) - .060, np.abs(p[:, 2] - pz - .06 * (np.abs(p[:, 0]) - .108)) - .021), p[:, 1] - .02)
+    welt = lambda p: np.maximum(np.maximum(np.abs(p[:, 0] - .092) - .040, np.abs(p[:, 2] - 1.318 - .10 * (p[:, 0] - .092)) - .0085), p[:, 1])
+    out = [P('top', f, n, lo=(-.62, -.26, hem - .02), seam=seam_top(b, end, hem, .11, None, .012), kind=kind),
+           patch(f, lambda p: np.minimum(flap(p), welt(p)), (170, 40, 0, 0), .0040, lo=(-.20, -.24, pz - .05), hi=(.20, .04, 1.35), h=.0050, kind=kind),
            P('top', lap, (1100, 180, 0, 0), lo=(-.17, -.22, button - .02), hi=(.17, .12, 1.56), h=.0042)]
     U = cloth(b, .004, .1, 1.05)
 
@@ -326,7 +320,7 @@ def _jacket(b, ease, hang, hem, button, seed, amp, lapel=.052, shirt_slot='top2'
     pts = [(.0, front_y(T, z) - .005, z) for z in ((button - .012, button - .11) if not tail else tuple(button - .012 - .12 * i for i in range(4)))]
     if tail:
         pts += [(.075, front_y(T, z, .075) - .006, z) for _, _, z in pts]
-    out.append(P('button', buttons(pts, .0085), (110, 0, 0, 0), lo=(-.02, -.24, hem), hi=(.09, -.05, 1.5), h=.0032, kind=kind))
+    out.append(P('leather', buttons(pts, .0080), (110, 0, 0, 0), lo=(-.02, -.24, hem), hi=(.09, -.05, 1.5), h=.0032, kind=kind))
     return out
 
 
@@ -373,24 +367,23 @@ def bomber(b, seed=47):
     T = cloth(b, .018, .8 if b == 'm' else .5, .88)
     f0 = out[0]['f']
     zipper = lambda p: np.where(p[:, 1] < 0, p[:, 0], .03)
+    band_ = lambda p: np.where(p[:, 1] < 0, np.abs(p[:, 0]) - .014, .03)
     out[0]['f'] = lambda p: f0(p) + .004 * np.exp(-(zipper(p) / .005) ** 2)
     s0 = out[0]['seam']
-    out[0]['seam'] = lambda p: np.where(np.abs(zipper(p)) < np.abs(s0(p)), zipper(p), s0(p))
-    slant = lambda p: np.minimum(capsule(mirror(p), (.135, front_y(T, 1.0, .13) - .002, .99), (.095, front_y(T, 1.1, .09) - .004, 1.10), .0035), .05)
-    out.append(P('metal', slant, (100, 0, 0, 0), lo=(-.16, -.2, .97), hi=(.16, -.03, 1.12), h=.003))
+    out[0]['seam'] = lambda p: np.minimum(s0(p), band_(p))
     return out
 
 
 def vest(b, seed=53):
     """A long-sleeved shirt under a high-visibility vest with its reflective bands: road and building workers."""
-    out = tee(b, .010, seed) if False else sweater(b, seed)
+    out = sweater(b, seed)
     T = cloth(b, .030, .9 if b == 'm' else .7, .86)
     hem = .895
 
     def v(p, grow=0.0):
         q = mirror(p)
         d = tube(p, T) - grow - .0050 * ridge(noise(p, (9, 9, 12), seed)) * smooth(1.40, 1.0, p[:, 2]) - .004 * ridge(noise(p, (15, 9, 3), seed))
-        d = smin(d, capsule(q, (.03, .020, 1.508), (.165, .012, 1.462), .046), .05)
+        d = smin(d, B.yoke(q, b, .021), .05)
         d = smax(d, -(ln2((q[:, 0] - .245) / .072, (p[:, 2] - 1.385) / .125) - 1) * .07, .006)
         d = smax(d, hem - p[:, 2], .005)
         cut = np.where(p[:, 1] < .02, .095 * np.clip((p[:, 2] - 1.27) / .22, 0, 1.2) + .003 - q[:, 0], -.03)
@@ -400,7 +393,9 @@ def vest(b, seed=53):
         q = mirror(p)
         z = p[:, 2]
         r = np.minimum(np.minimum(np.abs(z - 1.165) - .025, np.abs(z - 1.020) - .025), np.maximum(np.abs(q[:, 0] - .118) - .025, 1.165 - z))
-        return np.maximum(v(p, .0024), r)
+        return np.maximum(np.maximum(v(p, .0050), r), -(v(p) + .004))
+    under = out[0]['f']                                   # nothing of the shirt under the vest: it could only show through
+    out[0]['f'] = lambda p: np.maximum(under(p), -(v(p) + .010))
     return out + [P('hivis', v, (2000, 420, 90, 20)), P('reflect', bands, (1500, 320, 50, 0), h=.0055)]
 
 
@@ -418,7 +413,7 @@ def _skirt(b, zt, hem, flare, seed, fold=.012, pleats=0, waist=.0, n=(2400, 420,
         d = smax(d, hem + .004 * noise(p, (12, 12, 0), seed) - p[:, 2], .004)
         d = smax(d, p[:, 2] - zt, .004)
         return smax(d, -(tube(p, T) + .020 + .5 * np.maximum(0, p[:, 2] - hem - .02)), .003)     # hollow at the hem
-    return P(slot, f, n, lo=(-.34, -.30, hem - .02), hi=(.34, .32, zt + .02), h=.0065, kind='loose', seam=lambda p: np.where(p[:, 2] > hem + .10, zt - .032 - p[:, 2], p[:, 2] - hem - .018))
+    return P(slot, f, n, lo=(-.34, -.30, hem - .02), hi=(.34, .32, zt + .02), h=.0065, kind='loose', seam=lambda p: np.minimum(zt - .032 - p[:, 2], p[:, 2] - hem - .018))
 
 
 def dress(b='f', seed=61, sleeves=True):
@@ -437,7 +432,7 @@ def dress(b='f', seed=61, sleeves=True):
             d = smax(d, -(ln2((q[:, 0] - .198) / .060, (p[:, 2] - 1.395) / .100) - 1) * .06, .006)
         d = smax(d, 1.055 - p[:, 2], .004)
         return smax(d, collar_cut(p, 1.405, 1.505, 1.485), .005)
-    out = [P('top', f, (2200, 400, 80, 18), seam=lambda p: collar_cut(p, 1.405, 1.505, 1.485) + .014),
+    out = [P('top', f, (2200, 400, 80, 18), seam=lambda p: -(collar_cut(p, 1.405, 1.505, 1.485) + .014)),
            _skirt(b, 1.075, .50, ((.70, .030, .026), (.49, .066, .064)), seed + 3, .013, slot='top')]
 
     def chest(p):
@@ -487,21 +482,18 @@ def _legs(b, ease, end, amp, seed, wide=0.0, stack=1.0, zt=1.048, taper=0.0):
 
 
 def _trouser_lines(end, jeans=False, zt=1.048):
-    def g(p):
-        q = mirror(p)
-        z, fr = p[:, 2], p[:, 1] < 0
-        belt = zt - .036 - z
-        fly = np.where(fr & (z > .90), np.abs(p[:, 0] - .002) - (.020 if jeans else .0) if jeans else p[:, 0], .03)
-        pocket = np.where(fr, (q[:, 0] - .115) + .6 * (z - .985), .03)
-        pocket = np.where((z > .915) & (z < 1.01), pocket, .03)
-        back = np.where(~fr & (z < 1.0), np.maximum(np.abs(q[:, 0] - .078) - .058, np.maximum(np.abs(z - .930) - .068, -.03)), .03)
-        side = np.where(z < .88, p[:, 1] - .012, .03)
-        side = np.where(q[:, 0] > .10, side, .03)
-        s = belt
-        for k in (fly, pocket, back, side):
-            s = np.where(np.abs(k) < np.abs(s), k, s)
-        return np.where(z < end + .05, np.where(np.abs(z - end - .025) < np.abs(s), z - end - .025, s), s)
+    def g(p):                                             # the waistband, the fly's stitching, the hem
+        fly = np.where(p[:, 1] < 0, np.maximum(np.abs(p[:, 0] - .010) - .022, .915 - p[:, 2]), .03)
+        return np.minimum(np.minimum(zt - .036 - p[:, 2], p[:, 2] - end - .025), fly)
     return g
+
+
+def _seat_pockets(f, n=(150, 0, 0, 0)):
+    """The two patch pockets on the seat: straight tops, pointed below."""
+    def inside(p):
+        x, z = np.abs(np.abs(p[:, 0]) - .078), p[:, 2]
+        return np.maximum(np.maximum(x - .056, z - .985), np.maximum(.868 + .30 * x - z, .02 - p[:, 1]))
+    return patch(f, inside, n, .0028, slot='bottom', lo=(-.16, .02, .84), hi=(.16, .19, 1.0), h=.0055)
 
 
 LEGBOX = dict(lo=(-.26, -.22, .0), hi=(.26, .24, 1.08), h=.0065)
@@ -516,7 +508,8 @@ def trousers(b, seed=73):
 
 
 def jeans(b, seed=79):
-    return [P('bottom', _legs(b, .008 if b == 'm' else .005, .040, .0062, seed, taper=.0 if b == 'm' else .006, stack=1.3), (2200, 440, 90, 20), seam=_trouser_lines(.040, True), **LEGBOX)]
+    f = _legs(b, .008 if b == 'm' else .005, .040, .0062, seed, taper=.0 if b == 'm' else .006, stack=1.3)
+    return [P('bottom', f, (2200, 440, 90, 20), seam=_trouser_lines(.040, True), **LEGBOX), _seat_pockets(f)]
 
 
 def joggers(b, seed=83):
@@ -539,7 +532,7 @@ def cargo(b, seed=97):
     pk = lambda p: np.maximum(np.abs(p[:, 2] - .640) - .085, np.maximum(np.abs(p[:, 1] - .005) - .065, .115 - np.abs(p[:, 0])))
     out[0]['f'] = lambda p: f0(p) - .010 * smooth(.004, -.006, pk(p))
     s0 = out[0]['seam']
-    out[0]['seam'] = lambda p: np.where(np.abs(pk(p)) < np.abs(s0(p)), pk(p), s0(p))
+    out[0]['seam'] = lambda p: np.minimum(s0(p), pk(p))
     return out
 
 
@@ -594,7 +587,7 @@ def _shoe(p, b, grow, sole, heel=0.0, tall=0.0, welt=.004):
 
 def oxford(b):
     up = lambda p: smax(smax(_shoe(p, b, .0045, .012)[0], p[:, 2] - .083 + .25 * np.maximum(0, -(p[:, 1] - .01)) - .2 * np.maximum(0, p[:, 1] - .03), .004), .004 - p[:, 2], .002)
-    lines = lambda p: np.where(p[:, 1] < -.03, np.abs(p[:, 1] + .150 + 1.2 * (np.abs(p[:, 0]) - .098) ** 2 / .05) - .001, .03)
+    lines = lambda p: p[:, 1] + .150 + 1.2 * (np.abs(p[:, 0]) - .098) ** 2 / .05
     lace = lambda p: np.minimum.reduce([capsule(mirror(p), (.084, y, .080 + (-.052 - y) * -.42), (.118, y - .004, .080 + (-.052 - y) * -.42), .0024) for y in (-.052, -.068, -.084, -.100)])
     return [P('shoe', up, (900, 200, 34, 0), seam=lines, **FB), P('sole', lambda p: _shoe(p, b, .0045, .013, .010)[1], (420, 90, 0, 0), **FB),
             P('shoe', lambda p: smax(leg(mirror(p), LEG[b], .003), np.maximum(p[:, 2] - .16, .05 - p[:, 2]), .004), (160, 40, 0, 0), **FB), P('sole', lace, (120, 0, 0, 0), h=.0024, lo=(-.13, -.12, .05), hi=(.13, -.03, .12))]
@@ -602,7 +595,7 @@ def oxford(b):
 
 def trainer(b):
     up = lambda p: smax(smax(_shoe(p, b, .0085, .02)[0], p[:, 2] - .092 + .22 * np.maximum(0, -(p[:, 1] - .01)) - .25 * np.maximum(0, p[:, 1] - .04), .008), .006 - p[:, 2], .002)
-    lines = lambda p: np.where(np.abs(p[:, 1] + .02) < .10, (p[:, 2] - .045) + .35 * (p[:, 1] + .02), .03)
+    lines = lambda p: np.minimum(p[:, 1] + .158, .066 - p[:, 1] - .4 * (p[:, 2] - .05))
     lace = lambda p: np.minimum.reduce([capsule(mirror(p), (.080, y, .088 + (-.050 - y) * -.44), (.120, y - .005, .088 + (-.050 - y) * -.44), .0034) for y in (-.050, -.068, -.086, -.104)])
     sock = P('sock', lambda p: smax(leg(mirror(p), LEG[b], .004), np.maximum(p[:, 2] - .155, .05 - p[:, 2]), .006), (200, 44, 0, 0), **FB)
     return [P('shoe', up, (900, 200, 34, 0), seam=lines, **FB), P('sock', lambda p: _shoe(p, b, .0085, .026)[1] - .001, (460, 100, 0, 0), **FB), sock, P('sock', lace, (130, 0, 0, 0), h=.0026, lo=(-.13, -.12, .05), hi=(.13, -.03, .12))]
@@ -615,7 +608,7 @@ def boot(b, work=False):
         q = mirror(p)
         d = smin(_shoe(p, b, .0095, .02)[0], smax(leg(q, LEG[b], .013), np.maximum(p[:, 2] - top, .05 - p[:, 2]), .008), .025)
         return smax(d - .0022 * ridge(noise(p, (20, 20, 45), 4)) * bump(p[:, 2], .105, .035), .004 - p[:, 2], .002)
-    lines = lambda p: np.where(p[:, 1] < -.10, p[:, 1] + .150, np.where(p[:, 2] > .10, p[:, 2] - top + .02, .03))
+    lines = lambda p: np.minimum(p[:, 1] + .150, top - .02 - p[:, 2])
     return [P('shoe', up, (1100, 230, 40, 0), seam=lines, **dict(FB, hi=(.20, .13, .23))), P('sole', lambda p: _shoe(p, b, .0095, .026 if work else .022, .010, 0, .005)[1], (440, 96, 0, 0), **FB)]
 
 
@@ -646,7 +639,7 @@ def backpack(b, seed=113):
         d = box(p, (0, y + .072, 1.255), (.135, .062, .195), .050)
         d = smin(d, box(p, (0, y + .135, 1.170), (.105, .028, .090), .026), .012)
         return d - .0050 * ridge(noise(p, (11, 11, 11), seed))
-    lines = lambda p: np.where(p[:, 1] > y + .1, np.maximum(np.abs(p[:, 0]) - .092, np.abs(p[:, 2] - 1.175) - .070), np.abs(p[:, 1] - y - .07) - .003)
+    lines = lambda p: np.where(p[:, 1] > y + .1, np.maximum(np.abs(p[:, 0]) - .092, np.abs(p[:, 2] - 1.175) - .070), .03)
 
     def straps(p):
         q = mirror(p)
@@ -681,7 +674,7 @@ def crossbody(b, seed=131):
         s = tube(p, T)
         s = smin(s, capsule(mirror(p), (.03, .020, 1.508), (.150, .012, 1.460), .046), .05)
         return np.maximum(np.maximum(np.maximum(np.abs(c + .01) - .012, s - .008), -(s + .006)), np.maximum(.99 - p[:, 2], p[:, 2] - 1.56))
-    return [P('accent', f, (520, 110, 20, 0), lo=(-.28, -.15, .89), hi=(-.15, .09, 1.07), h=.006, kind='hips', seam=lambda p: p[:, 2] - .965), P('accent', strap, (420, 90, 0, 0), lo=(-.26, -.22, .95), hi=(.24, .2, 1.56), h=.0050)]
+    return [P('accent', f, (520, 110, 20, 0), lo=(-.28, -.15, .89), hi=(-.15, .09, 1.07), h=.006, kind='hips', seam=lambda p: np.maximum(p[:, 2] - .975, -.03)), P('accent', strap, (420, 90, 0, 0), lo=(-.26, -.22, .95), hi=(.24, .2, 1.56), h=.0050)]
 
 
 def briefcase(b):

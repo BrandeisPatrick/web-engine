@@ -4,8 +4,8 @@
 // shop fronts and lobbies (groundfloors.js), window frames and AC units (windowkit.js), tower crowns (crowns.js),
 // water tanks and sidewalk sheds (structures.js), the street kit (street.js), the street lamps' pools, the facade
 // light (facades.js), wall relief and grime (walls.js), roof lines (rooftops.js), light in the air (airglow.js), steam
-// from vents (steam.js), the city's hum (CityAmbience) and people on the sidewalks who step clear of the car
-// (pedestrians.js). Also the map frame (geo), the square, and the car's start on 7th Avenue.
+// from vents (steam.js) and the city's hum (CityAmbience). Its people: samples/shared/city-people.js.
+// Also the map frame (geo), the square, and the car's start on 7th Avenue.
 import * as THREE from 'three';
 import { Assets } from '@vibe/engine/core';
 import { registerRenderLoaders, applyPatches, weathering } from '@vibe/engine/render';
@@ -14,7 +14,6 @@ import { roadStyle, applyFoliageLightingTo, screenSpots } from '@vibe/engine/wor
 import { makeStreetsWet, makeCityEnv } from './wet.js';
 import { buildSignage, updateSignage, quietBuildingSigns } from './signage.js';
 import { Steam } from './steam.js';
-import { Pedestrians } from './pedestrians.js';
 import { buildStructures } from './structures.js';
 import { CarShadows } from './carshadows.js';
 import { buildStreet } from './street.js';
@@ -50,7 +49,6 @@ export function loadNyc(game) {
   const { engine, renderer, S } = game;
   assets = new Assets({ base: NYC });
   registerRenderLoaders(assets, renderer, { ktx2: false, meshopt: false });
-  if (S.nyc.pedestrians) for (const [k, f] of [['man', 'BusinessMan'], ['suit', 'ManInSuit'], ['woman', 'Woman']]) assets.add(k, { type: 'gltf', url: `models/${f}.glb`, weight: 1 });
   engine.addSystem(assets.system({ loadWeight: 1 }), 'assets');
   // photographed interiors for the open shops (Poly Haven CC0 indoor HDRIs, tone-mapped to 512 x 256 equirect JPGs) and
   // the night environment for glass, cars and the damp street (a CC0 urban night HDRI, dimmed)
@@ -209,7 +207,7 @@ export async function dressNyc(game) {
   const steam = new Steam({ scene, renderer, gpu: NY.gpuParticles, vents, lights: signs.lights, lamps: lampPos, budget: NY.steam });
   // the city's hum (CityAmbience, no gulls: no water near Midtown)
   const hum = new CityAmbience(game.audio, { gulls: false, level: 0.8 });
-  // the Broadway plaza point nearest the square (the people's first scatter and the sidewalk bench pose's shop front)
+  // the Broadway plaza point nearest the square (the sidewalk bench pose's shop front)
   const PLAZA = (() => {
     let best = null, bd = Infinity;
     for (const r of data.roads) {
@@ -226,11 +224,6 @@ export async function dressNyc(game) {
     if (!best) { const sp = world.getSpawn(); best = { x: sp.position.x + 8, z: sp.position.z }; }
     return best;
   })();
-  // people on the sidewalks, stepping clear of the car (carInfo)
-  const people = [['man', 1.78], ['suit', 1.76], ['woman', 1.66]].map(([k, height]) => assets.peek(k) && { gltf: assets.peek(k), height, textured: k === 'woman' }).filter(Boolean);
-  const peds = NY.pedestrians && people.length ? new Pedestrians({ scene, world, sources: people, count: NY.pedestrians, center: SQUARE, radius: 520, seed: 4711, postfx }) : null;
-  if (peds) peds.scatter(game.start.x, game.start.z, 4711);
-  const carInfo = { x: 0, z: 0, fx: 0, fz: -1, hl: 2.4, hw: 0.95, speed: 0 };
   // the night, in play too (the sun 12 to 20 deg down and lower): a few stars, the sky's share of the facade light down
   // to 0.3; the city's hum by the darkness
   let atmoVer = -1;
@@ -249,7 +242,7 @@ export async function dressNyc(game) {
   let time = 0;
   return {
     beforeRender: followHour,
-    SQUARE, PLAZA, WEST, signs, steam, wet, ground, kit, crowns, air, roofs, walls, facadeGrade, carShadows, peds, lampPos, pinEnv,
+    SQUARE, PLAZA, WEST, signs, steam, wet, ground, kit, crowns, air, roofs, walls, facadeGrade, carShadows, lampPos, pinEnv,
     update(dt) {
       time += dt;
       updateSignage(signs, time);
@@ -259,9 +252,6 @@ export async function dressNyc(game) {
       pinEnv();
       const p = game.player, c = p.vc;
       hum.update(dt, { speedN: Math.min(c.speed / 40, 1) });
-      carInfo.x = c.position.x; carInfo.z = c.position.z; carInfo.fx = -Math.sin(c.heading); carInfo.fz = -Math.cos(c.heading);
-      carInfo.hl = p.spec.length / 2; carInfo.hw = p.spec.width / 2; carInfo.speed = c.speed;
-      if (peds) peds.update(dt, carInfo.x, carInfo.z, carInfo);
     },
     info: () => `${signs.lights.length} sign lights`,
   };

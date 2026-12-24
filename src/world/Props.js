@@ -1261,6 +1261,9 @@ export class Props {
     // glass and chain-link in a second, blended one (the same instances)
     this.furnMat = createFurnitureMaterial();
     this.headMat = this.furnMat; // lamp heads glow through the furniture material's night emission
+    /** Where people may sit: [x, y, z, yaw, 0 a bench (seat toward local -Z) or 1 a café set (two chairs along local X)] (StreetPeople.js). */
+    this.seats = [];
+    for (const t of ['bench', 'pastelBench', 'cafeSet']) for (const f of this.F.types.get(t) || []) this.seats.push([f.x, f.y, f.z, f.yaw, t === 'cafeSet' ? 1 : 0]);
     const K = this.kit ? this.kit.pieces : null;
     const entries = [];
     for (const [type, list] of this.F.types) {

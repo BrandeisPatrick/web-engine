@@ -36,6 +36,8 @@ const SUITES = [
   { file: 'terrain.mjs', shim: true },
   // New York as its page builds it, on its real ground (the runs without it build every map flat)
   ...['world-bridges.mjs', 'deck-barriers.mjs', 'buried-roads.mjs', 'road-smoothness.mjs'].map((file) => ({ file, shim: true, args: NYC_HILLS, name: `${file} on New York's hills` })),
+  // the pedestrians (world/People.js, StreetPeople.js): the kit's files, dressing, the clips' feet, walks, crossings, clear of cars
+  { file: 'people.mjs', shim: true },
   { file: 'road-pieces.mjs' },
   // the map builder's outlines (tools/bake-map.mjs --area, --add): the cut, the ends, the facilities, an add that moves nothing
   { file: 'bake-area.mjs' },

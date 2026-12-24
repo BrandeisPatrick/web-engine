@@ -9,7 +9,7 @@ import { updateSignage } from './signage.js';
 
 export function nycBench(game) {
   const { world, params, physics } = game, D = game.dress, data = world.data;
-  const { SQUARE, PLAZA, WEST, signs, steam, carShadows, facadeGrade, air, pinEnv, peds, lampPos, ground, wet } = D;
+  const { SQUARE, PLAZA, WEST, signs, steam, carShadows, facadeGrade, air, pinEnv, lampPos, ground, wet } = D;
   const stands = (x, z, r, h) => physics.queryColliders(x, z, r, []).some((c) => c.maxY > world._groundAt(x, z) + h); // something over h m high there
   const clear = (x, z) => !stands(x, z, 1.2, 0.8);
   const XTOWN = (() => { // hero view: a crosstown street near the square with a long straight run to the west
@@ -71,8 +71,7 @@ export function nycBench(game) {
     return best || { sx: PLAZA.x, sz: PLAZA.z, nx: -WEST.z, nz: WEST.x };
   })();
   const at = (cam, x, y, z, tx, ty, tz) => { cam.position.set(x, y, z); cam.up.set(0, 1, 0); cam.lookAt(tx, ty, tz); };
-  let posedAt = null; // the sidewalk pose's spot: the people are placed around it
-  const hide = () => { game.hideCar(); posedAt = null; };
+  const hide = () => { game.hideCar(); };
   const poses = {
     avenue(cam) {
       const A = XTOWN, rx = -A.dz, rz = A.dx, off = A.hw + Math.min(1.6, (A.sw || 2) * 0.55);
@@ -97,7 +96,6 @@ export function nycBench(game) {
       hide();
       const l = SIDE, gy = world.getGroundHeight(l.sx, l.sz), nx = l.nx, nz = l.nz;
       const px = l.sx + nx * 2.4, pz = l.sz + nz * 2.4, back = cam.aspect < 1 ? 5.6 : 4.2;
-      posedAt = { x: px, z: pz };
       at(cam, px - WEST.x * back + nx * 0.9, gy + 1.8, pz - WEST.z * back + nz * 0.9, px + WEST.x * 40 - nx * 2, gy + 4.5, pz + WEST.z * 40 - nz * 2);
     },
     ...(params.has('lookposes') ? {
@@ -164,8 +162,6 @@ export function nycBench(game) {
       pinEnv();
       steamAcc = steam.vents.map((v) => v.acc);
       steam.preroll(4, cam);
-      if (peds) peds.scatter(cam.position.x, cam.position.z, 4711);
-      if (posedAt && peds) peds.update(0, posedAt.x, posedAt.z);
     },
     live: {
       begin() { liveT = 12.5; },

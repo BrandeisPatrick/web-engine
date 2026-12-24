@@ -1,10 +1,10 @@
 """people_kit: the pedestrians of the city demos, sculpted, dressed, rigged and animated from code.
 
-  python people_kit.py [--out dir] [--jobs n] [--only a,b] [--no-files]      (bpy from PyPI: README.md)
+  python people_kit.py [--out dir] [--jobs n] [--only a,b] [--no-files]      (bpy from PyPI: README.md; --no-files: build the parts, write no game files)
 
 Builds every part (parts.py) at four levels and the clips (motion.py), and writes
   samples/public/people/people.glb       every part at every level: meshes <part>.near / .mid / .low / .far on one
-                                         skeleton of 32 bones, and the clips; meshopt-compressed (gltfpack)
+                                         skeleton of 30 bones, and the clips; meshopt-compressed (gltfpack)
   samples/public/people/people-lite.glb  the phones' file: the parts of LITE without their near level, the clips of LITE
 The parts are kept in <out>/cache until a source file changes. The contract is README.md beside this file; check() reads
 the files back and raises on a broken rule.
@@ -64,7 +64,7 @@ def add_mesh(name, L, rig, mat):
     me.from_pydata(L['v'].tolist(), [], L['t'].tolist())
     me.polygons.foreach_set('use_smooth', np.ones(len(me.polygons), bool))
     me.normals_split_custom_set_from_vertices(L['n'].tolist())
-    c = me.color_attributes.new('Color', 'BYTE_COLOR' if False else 'FLOAT_COLOR', 'POINT')
+    c = me.color_attributes.new('Color', 'FLOAT_COLOR', 'POINT')
     c.data.foreach_set('color', L['col'].astype(np.float32).ravel())
     me.color_attributes.active_color = c
     me.materials.append(mat)
@@ -173,6 +173,8 @@ def main():
         stats[n] = {lv: len(L['t']) for lv, L in zip(parts.LEVELS, built[n]) if L}
         ALL.update((n, lv) for lv in stats[n])
     json.dump(stats, open(os.path.join(out, 'stats.json'), 'w'), indent=0)
+    if '--no-files' in argv:
+        return print(json.dumps(stats))
     os.makedirs(PUBLIC, exist_ok=True)
     for file, most in FILES.items():
         lite = 'lite' in file
