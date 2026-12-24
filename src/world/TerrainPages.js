@@ -31,8 +31,7 @@ export function pageIndex(count, n, boxOf) {
     for (let p = 0; p < count; p++) at[p + 1] += at[p];
     const list = new Uint32Array(at[count]), next = at.slice(0, count);
     each((i, j, k) => { list[next[k * px + j]++] = i; });
-    this.list = list;
-    return this;
+    return { at, list }; // (without fill: its closure holds what boxOf read, the corridors as they were given)
   } };
 }
 

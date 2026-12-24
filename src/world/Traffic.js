@@ -38,7 +38,7 @@ import { shadowCount, shadowFrustum } from './ShadowPasses.js';
 import { releaseStaticGeometry } from '../render/Memory.js';
 import { movingCaster } from '../render/ShadowCache.js';
 import { lateJob } from '../core/LoadJobs.js';
-import { TrafficSim, TRAFFIC_TYPES, POSE_STRIDE, buildSignalInfos, playerInfoFrom, vehicleSlices } from './TrafficSim.js';
+import { TrafficSim, TRAFFIC_TYPES, POSE_STRIDE, buildSignalInfos, playerInfoFrom, vehicleSlices, packRoads, unpackRoads } from './TrafficSim.js';
 import { FarTraffic } from './FarTraffic.js';
 
 const TYPES = TRAFFIC_TYPES;
@@ -243,9 +243,10 @@ export class Traffic {
     if (this.worker && !this.snap) { this._trimLate = true; return; } // (its sim is not built yet: once it is)
     if (this.mode !== 'worker' || !this.snap || this._deferred || !sim) return;
     const held = new TrafficSim({
-      roads: sim.roads, signals: sim.sigInfos, baked: sim.baked, spawn: sim.spawn,
+      signals: sim.sigInfos, baked: sim.baked, spawn: sim.spawn,
       seed: sim.seed, count: sim.target, density: sim.density, mix: sim.mix, ...this.area,
     });
+    this._put = packRoads(sim.roads); // (a city's roads as nested lists: 18 MB of Atlanta's)
     held.vehicles = sim.vehicles;
     held.typeCounts = sim.typeCounts;
     held.sigState = sim.sigState;
@@ -258,6 +259,7 @@ export class Traffic {
   _restoreSim() {
     if (!this._deferred) return;
     this._sim.vehicles = [];
+    this._sim.roads = unpackRoads(this._put); this._put = null;
     this._sim.build();
     this._deferred = false;
   }

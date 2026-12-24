@@ -1787,6 +1787,36 @@ export class TrafficSim {
   }
 }
 
+/** The lists of numbers of a road of TrafficSim.roadsFrom: its points and its heights. */
+const PATHS = ['pts', 'lanePts'];
+const whole = (list, ok) => { for (const v of list) if (!ok(v)) return false; return true; }; // (a lane's points can have holes, which every() skips)
+const isSame = (a, b) => { if (a.length !== b.length) return false; for (let i = 0; i < a.length; i++) if (a[i][0] !== b[i][0] || a[i][1] !== b[i][1]) return false; return true; };
+/**
+ * The roads of TrafficSim.roadsFrom put away: every point and height in one Float64Array, for a sim that is only kept to
+ * be built again (Traffic.trimWorkerGraph). unpackRoads(packRoads(roads)) is deep-equal to the roads.
+ */
+export function packRoads(roads) {
+  const flat = [], styles = new Map(), rows = roads.map((R) => {
+    const row = { ...R }, k = JSON.stringify(R.st);
+    if (styles.has(k)) row.st = styles.get(k); else styles.set(k, R.st);
+    for (const k of PATHS) if (Array.isArray(R[k]) && whole(R[k], (p) => p && p.length === 2)) {
+      if (k !== 'pts' && isSame(R[k], R.pts)) { row[k] = row.pts; continue; } // (most lanes lie as their road does)
+      row[k] = [flat.length, R[k].length]; for (const p of R[k]) flat.push(p[0], p[1]);
+    } else if (R[k]) row[k] = { as: R[k] };
+    if (Array.isArray(R.hs) && whole(R.hs, (h) => typeof h === 'number')) { row.hs = [flat.length, R.hs.length]; for (const h of R.hs) flat.push(h); } else if (R.hs) row.hs = { as: R.hs };
+    return row;
+  });
+  return { rows, flat: Float64Array.from(flat) };
+}
+export function unpackRoads({ rows, flat }) {
+  return rows.map((row) => {
+    const R = { ...row, st: { ...row.st, sh: row.st.sh && [...row.st.sh] } };
+    for (const k of PATHS) if (row[k]) R[k] = row[k].as || Array.from({ length: row[k][1] }, (_, i) => [flat[row[k][0] + 2 * i], flat[row[k][0] + 2 * i + 1]]);
+    if (row.hs) R.hs = row.hs.as || Array.from(flat.subarray(row.hs[0], row.hs[0] + row.hs[1]));
+    return R;
+  });
+}
+
 /** Height of a bridge edge's own deck profile (e.hs along e.pts) at the point of the centreline nearest (x, z). */
 function edgeRefHeight(e, x, z) {
   const P = e.pts, H = e.hs;
