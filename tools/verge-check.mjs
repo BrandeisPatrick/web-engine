@@ -172,7 +172,7 @@ export async function vergeCheck(file, { city = '', kit = true, verge = true } =
   let map = JSON.parse(fs.readFileSync(file, 'utf8'));
   let roads;
   if (city === 'atlanta') { const A = await import('../samples/atlanta-drive/dress.js'); map = A.prepareAtlanta(map) || map; roads = { cut: A.ATL_ROADS.cut }; }
-  else if (city === 'chicago') { const { CHI_ROADS: C } = await import('../samples/chicago-drive/dress.js'); roads = { bridgeRules: C.bridgeRules, bascule: C.bascule }; }
+  else if (city === 'chicago') { const { CHI_ROADS: C } = await import('../samples/chicago-drive/dress.js'); roads = { bridgeRules: C.bridgeRules, cut: C.cut, bascule: C.bascule }; }
   else if (city === 'nyc' || city === 'miami') roads = { bridgeRules: true }; // their decks by the standard's rules, as their demos build them
   const rd = (p) => { const b = fs.readFileSync(new URL(`../samples/public/${p}`, import.meta.url)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); };
   const roadside = kit ? { kit: await parseRoadsideKit({ hero: rd('roadside/kit-hero.glb'), mid: rd('roadside/kit.glb') }) } : undefined;

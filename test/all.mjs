@@ -28,6 +28,8 @@ const SUITES = [
   { file: 'rail-crossings.mjs', shim: true },
   // every raised deck holds a car (standard 2.5): a barrier collider wherever a drop is beside a deck's edge, the city car driven into them
   { file: 'deck-barriers.mjs', shim: true },
+  // a map's own word on which freeway ways go down into a cutting or up a viaduct, and a ramp's barriers over one (world/Cutting.js)
+  { file: 'cut-flags.mjs', shim: true },
   // freeway merges, exits and lane tapers (world/RoadMerges.js): lane lengths, flush tapers, gores, edges, decks, traffic
   { file: 'road-merges.mjs' },
   // road markings read from the map (world/RoadMarkings.js, standard 1.6): turns, stop bars, yield lines, box, bus lane

@@ -25,6 +25,19 @@ body.ch-touch .ch-credit{display:none}
 `;
 const DIRS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 
+/** A line without the points that lie within 0.4 m of the straight between the ones kept. */
+function straight(p) {
+  if (p.length < 3) return p;
+  const out = [p[0]]; let a = p[0], last = p[1];
+  for (let i = 2, from = 1; i < p.length; i++) {
+    const b = p[i], dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz) || 1;
+    for (let k = from; k < i; k++) if (Math.abs((p[k][0] - a[0]) * dz - (p[k][1] - a[1]) * dx) / L > 0.4) { out.push(last); a = last; from = i - 1; break; }
+    last = b;
+  }
+  out.push(p[p.length - 1]);
+  return out;
+}
+
 /** The engine theme in this demo's colours (before the GameShell, so its loading screen and cards use them). */
 export const applyTheme = () => setTheme({ accent: ACCENT, ok: '#7be08c', warn: '#ffb057' });
 
@@ -45,12 +58,16 @@ export class HUD {
     // the L on the map too (city.json `el`), as a railway
     const data = world.getMinimapData(), track = world.data.el.map((t) => t.p);
     data.roads = data.roads.concat(track); data.roadClasses = data.roadClasses.concat(track.map(() => 'rail')); data.roadLanes = data.roadLanes.concat(track.map(() => 0));
+    data.roads = data.roads.map(straight); // (the road plan's lines have a point every few metres)
     this.minimap = cityMinimap({ layer: L, world, data, palette: MAP, corner: touch ? 'tl' : 'bl', size: touch ? 150 : 200 });
     this.speed = new Panel({ parent: L, corner: 'br', className: 'ch-speed' }).add(new Readout({ label: 'SPEED', value: '0', unit: 'km/h' }));
     el('div', 'ch-credit', L.el, 'Map © OpenStreetMap contributors');
     this.flash = new Flash({ parent: L });
-    this._t = 1; this._street = ''; this._cross = '';
+    this._t = 1; this._street = ''; this._cross = ''; this.places = world.starts || [];
   }
+
+  /** The district (x, z) is in: the nearest of the map's named places. */
+  district(x, z) { let n = 'The Loop', d = Infinity; for (const p of this.places) { const e = Math.hypot(p.p[0] - x, p.p[1] - z); if (e < d) { d = e; n = p.name; } } return n.replace(/ at .*/, ''); }
 
   /** Per frame: the player's car, the street and cross street (game.street) and, with ?profile, the frame rate. */
   update(dt, { player, street: [street, cross], engine }) {
@@ -63,8 +80,8 @@ export class HUD {
     if (this._t < 0.25) return;
     this._t = 0;
     this.dir.textContent = DIRS[Math.round(deg / 45) % 8];
-    if (street !== this._street) { this._street = street; this.name.textContent = (street || 'The Loop').replace(/^(North|South|East|West) /, ''); }
-    if (cross !== this._cross) { this._cross = cross; this.cross.textContent = cross ? `at ${cross.replace(/^(North|South|East|West) /, '')}` : 'The Loop'; }
+    if (street !== this._street) { this._street = street; this.name.textContent = (street || this.district(c.position.x, c.position.z)).replace(/^(North|South|East|West) /, ''); }
+    if (cross !== this._cross) { this._cross = cross; this.cross.textContent = cross ? `at ${cross.replace(/^(North|South|East|West) /, '')}` : this.district(c.position.x, c.position.z); }
     if (this.fps) this.fps.textContent = `${Math.round(engine.profiler.frame.fps)} fps`;
   }
 }
