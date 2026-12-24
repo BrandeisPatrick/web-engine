@@ -240,7 +240,7 @@ export async function dressNyc(game) {
   // to 0.3; the city's hum by the darkness
   let atmoVer = -1;
   const furniture = world.group.getObjectByName('street-furniture'), crownsOf = [];
-  world.group.traverse((o) => { if (/^veg-/.test(o.name) && o.castShadow) crownsOf.push(o); });
+  world.group.traverse((o) => { if (/^(veg-|building-kit:)/.test(o.name) && o.castShadow) crownsOf.push(o); });
   world.group.traverse((o) => { if (o.name === 'sidewalks') o.castShadow = false; }); // (15 cm high)
   const followHour = () => {
     const a = world.atmo;
@@ -255,11 +255,11 @@ export async function dressNyc(game) {
     bridges.setDarkness(a.darkness);
 // by day; at night only the moon casts them, too faint for 700,000 triangles in a tree-lined street (each piece of
     // furniture has its contact shadow: street.js)
-    for (const o of furniture ? [furniture, ...crownsOf] : crownsOf) o.castShadow = a.darkness < 0.5;
+    for (const o of furniture ? [furniture, ...crownsOf] : crownsOf) o.castShadow = a.sunEl > -2 * DEG;
   };
-  // the far shores' blocks and the banks' stones: only from within 1.2 km of the water (inland the streets hide them)
+  // the far shores' blocks and the banks' stones: only from within 650 m of the water (inland the streets hide them)
   const shoreline = []; world.group.traverse((o) => { if (/^(context-blocks|riprap|seawalls|pier-dressing)$/.test(o.name)) shoreline.push(o); });
-  const nearWater = ({ x, y, z }) => { if (y > 60) return true; for (const r of [150, 400, 800, 1200]) for (let a = 0; a < 6.28; a += Math.PI / 6) if (!world.isLand(x + Math.cos(a) * r, z + Math.sin(a) * r)) return true; return false; };
+  const nearWater = ({ x, y, z }) => { if (y > 60) return true; for (const r of [150, 350, 650]) for (let a = 0; a < 6.28; a += Math.PI / 6) if (!world.isLand(x + Math.cos(a) * r, z + Math.sin(a) * r)) return true; return false; };
   let shoreAt = null;
   const shore = (p) => { if (shoreAt && Math.hypot(p.x - shoreAt.x, p.z - shoreAt.z) < 60 && Math.abs(p.y - shoreAt.y) < 30) return; shoreAt = { x: p.x, y: p.y, z: p.z }; const on = nearWater(p); for (const o of shoreline) o.visible = on; };
   followHour();

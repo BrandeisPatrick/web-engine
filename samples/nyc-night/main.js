@@ -82,7 +82,7 @@ startCity({
         // sidewalk for <= 0.012 / 255 mean (0.01 would save 0.1 ms more and take a soft far highlight off the pavement)
         lights: { clustered: true, clusteredRange: 200, cutoff: 0.0025 },
         world: { windowShadows: false, // (the frames' and air conditioners' own shadows: 1.6 M triangles in a street of brownstones, a line or two of pixels at night)
-          farCull: { rails: 1200, lenses: 700, decals: 450 }, buildingLod: 380, detailFloors: 9, streamRadius: 640, streamSpawn: 600, // (farCull: what is under half a pixel past these metres; the building kit's pieces to 380 m and on nine floors, whole buildings to 640: a street of brownstones went over the triangles at the kit's 600 and 900)
+          farCull: { rails: 1200, lenses: 700, decals: 450 }, buildingLod: 330, detailFloors: 8, streamRadius: 600, streamSpawn: 600, // (farCull: what is under half a pixel past these metres; the building kit's pieces to 330 m and on eight floors, whole buildings to 600: a street of brownstones went over the triangles at the kit's 600 and 900)
           traffic: { freeway: 8, street: 9.5 }, trafficHd: { count: 8, radius: 40, tris: 320000, midCount: 24, midRadius: 90, midTris: 230000, parked: true } },
         nyc: { pedestrians: 16, signRange: 150, cars: 16, steam: 1, textures: 'textures', pbrSize: 2048, maxScreens: 90, gpuParticles: true },
       },
