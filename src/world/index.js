@@ -13,7 +13,7 @@ export { isFreeway } from './Cutting.js';
 // the ground where the driver looks: the sidewalks' walk material and its city styles, mown lawns, car parks in bays
 export { createWalkMaterial, walkStyle, WALK_STYLES, LAWN, layoutLot } from './Ground.js';
 export {
-  BuildingBuilder, TileBuildingBuilder, NullBuf, GeoBuf, createFacadeMaterials, enableFacadeDetail, MODE, enc, tintBytes, tintOf, insetRing, offsetRing, longAxis, UNIT_WINDOW_TRIS, DEFAULT_BUILDING_STYLE, buildingStyle, footing,
+  BuildingBuilder, TileBuildingBuilder, BuildingHeights, NullBuf, GeoBuf, createFacadeMaterials, enableFacadeDetail, MODE, enc, tintBytes, tintOf, insetRing, offsetRing, longAxis, UNIT_WINDOW_TRIS, DEFAULT_BUILDING_STYLE, buildingStyle, footing,
 } from './Buildings.js';
 export { FACADE, WIN_RECTS, makeFacadeTextures, PBR, PBR_SETS, GROUND_SETS, loadPbrTextures } from './FacadeTextures.js';
 export { Props } from './Props.js';
