@@ -80,6 +80,24 @@
   garage (`KitHouse.js`). A side wall that shows down an alley has windows, back doors, ducts, ladders and condensers
   (`BuildingBuilder.sideWall`). There are eight more window designs, chairs and plants on balconies, and terraces, planters,
   fans, dishes and phone antennas on roofs. Miami's generated buildings have weights of their own (`samples/miami-drive/kit-mix.js`). `/dev/building-kit.html?kinds=towers` and `?kinds=houses` show them.
+- Miami, Chicago and New York have their own trees near the car, in place of round blobs of a few big leaves (desktop).
+  Miami: live oak, gumbo limbo with its copper bark, laurel fig, sea grape, royal poinciana in flower, royal, coconut and
+  cabbage palms. Chicago and New York: honey locust, London plane, pin oak, linden, ginkgo, elm and callery pear. Each has a
+  trunk, limbs and sprays of its own leaves; a palm's fronds near the car are leaflets of real geometry. All of it, leaf by
+  leaf, is modelled in Blender from code (`tools/blender/vegetation/plant_sheet.py`, one 0.6 to 0.7 MB picture a set) and
+  drawn by `vegetation: { species: 'subtropical' | 'north', leaves, hero: true }`. `?noplants` shows the old trees.
+- Planting along the streets by rule (`Planting.js`, desktop, all four cities): clipped hedges and flowering shrubs at the
+  feet of buildings that stand on a lawn and inside the parks' street edges, low plants in the open tree pits, real shrubs
+  in the sidewalks' planters and pots, tall grass past the freeways' edges and
+  along grassed banks. Atlanta keeps its own trees and wears the northern sheet for the planting alone (`plantSheet`).
+- Trees of a plant sheet cost less than the blobs did: they fall to their far level at 48 m and to a picture at 213 m, whatever
+  the tier's `reach`, and cast their shadow through the far level alone. Chicago's Grant Park view went from 6.1 to 2.6
+  million triangles.
+- Miami's beach is pale sand by day (it was brown gravel), trodden near the camera, with a broken line of weed at the last
+  tide's edge.
+- Grass blades as geometry on every lawn within 12 m of the camera, in all four cities (`ground: { blades: true }`,
+  `LawnBlades.js`, desktop, one draw; `?noblades` leaves them out).
+- `/dev/plants.html`: every tree of a set and its planting in a row, in seconds, for judging a change.
 - Maps can grow far past what the Overpass servers and a phone allow. The map tools read a downloaded OpenStreetMap extract
   (`tools/osm-extract.py`, `OSM_EXTRACT=<file>`), `bake-map --add` bakes the coast again over a larger outer square, and a
   city bakes in a minute. With `map.area` a phone downloads and builds only the regions round the car, and a drive on

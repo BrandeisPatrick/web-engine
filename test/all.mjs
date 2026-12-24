@@ -131,6 +131,7 @@ const SUITES = [
   { file: 'load-shortcuts.mjs', shim: true },
   // Vegetation's near split: the cells round the camera give the whole walk's set; thinTo leaves trees out evenly
   { file: 'near-trees.mjs' },
+  { file: 'planting.mjs' },
   { file: 'map-pack.mjs' },
   { file: 'hill-surfaces.mjs' },
   // the allocation gates' helper (test/helpers/alloc.mjs): a window below its floor is retried, and fails when it stays

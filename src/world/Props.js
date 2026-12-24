@@ -44,6 +44,7 @@ import * as THREE from 'three';
 import { RBIT, samplePolyline } from './RoadNetwork.js';
 import { pointInPoly, ringBounds, signedArea, mulberry32, hashStr, clamp } from './geom.js';
 import { buildTreeMeshes } from './Vegetation.js';
+import { placePlanting, pavedAt } from './Planting.js';
 import { BRIDGE, NEIGHBOURHOOD, PARK_CLEAR } from './standard.js';
 import { SegmentHash } from '../physics/spatial.js';
 import { NearestLights } from '../render/NearestLights.js';
@@ -301,6 +302,7 @@ export class Props {
     this.rnd = mulberry32(seed);
     this.group = new THREE.Group();
     this.group.name = 'props';
+    this.boxes = []; // the planters and pots, for a plant sheet's shrubs in them: [x, z, the rim's height]
     this.lampHeads = [];      // [x,y,z,gain?], relative to a 260 cd street lamp
     this.signals = [];        // {heads:[{idx:[r,y,g], group}], peds:[{idx, group}], offset, state}
     this.pointLights = [];
@@ -341,6 +343,11 @@ export class Props {
     this.buildPlazaFurniture();
     if (this.kit) this.counts.streetKit = dressStreets(this);
     if (this.look.kerbs) { homeKerbs(this); arterialKerbs(this); utilityMarks(this); }
+    if (this.trees && this.trees.plant) { // hedges, beds and grasses by rule (Planting.js), for the species sets that wear a plant sheet
+      const P = this.treeOpts.plants || {}, paved = pavedAt(this.data.plazas);
+      this.trees.plant(placePlanting({ raster: this.raster, net: this.net, grassAt: P.grassAt || (() => null), free: P.free || undefined, isLand: this.isLand || undefined, buildings: this.data.buildings, parks: this.data.parks, waters: this.data.water, paved, trees: this.trees.placements, planters: this.boxes }), (x, z) => this.rasterFree(x, z, 0.5, RBIT.SIDEWALK | RBIT.ROAD | RBIT.SERVICE) && !paved(x, z));
+    }
+    this.boxes = null;
     this.finishFurniture();
     this.buildPointLights();
     return this.group;
@@ -1129,7 +1136,7 @@ export class Props {
           const y = this.baseY(p.x, p.z);
           F.add('planter', p.x, y, p.z, yawX(p.dx, p.dz), { color: new THREE.Color().setHSL(0.24 + rnd() * 0.08, 0.35 + rnd() * 0.2, 0.42 + rnd() * 0.12) });
           this.grid.add(p.x, p.z); this.grid.add(q.x, q.z); this.grid.add(q2.x, q2.z);
-          pieceColliders(this.colliders, PLANTER_BOX, p.x, y, p.z, yawX(p.dx, p.dz)); cnt.planters++;
+          pieceColliders(this.colliders, PLANTER_BOX, p.x, y, p.z, yawX(p.dx, p.dz)); cnt.planters++; this.boxes.push([p.x, p.z, 0.72]);
         }
       }
       if (drivable) this.roadDecals(R, at, rnd, cnt);
@@ -1197,7 +1204,7 @@ export class Props {
               if (!ok(p, 0.32, 0.8)) continue;
               const y = this.baseY(p[0], p[1]);
               F.add('pot', p[0], y, p[1], rnd() * 6.28, { color: c });
-              this.grid.add(p[0], p[1]); this.collide(p[0], y, p[1], 0.3, 0.3, 1.3); cnt.pots++;
+              this.grid.add(p[0], p[1]); this.collide(p[0], y, p[1], 0.3, 0.3, 1.3); cnt.pots++; this.boxes.push([p[0], p[1], 0.6]);
             }
           }
         }

@@ -162,12 +162,14 @@ export const SPAWN = { downtown: { x: 266.40, z: 118.01, heading: 3.1253 }, conn
 export async function atlantaWorld({ camera, S, desk, lights, flag = () => false, params = new URLSearchParams() }) { // the dev pages pass no query
   const leaves = new Image();
   leaves.src = `${ATL}trees/leaf-cards.webp`;
-  const [, designs] = await Promise.all([leaves.decode(), desk && !flag('nodesign') ? fetch(`${ATL}map/designs.json`).then((r) => r.json()) : null]);
+  const plants = desk && !flag('noplants') ? new Image() : null; // the hedges, shrubs and grasses (Planting.js) on the northern streets' plant sheet
+  if (plants) plants.src = `${import.meta.env.BASE_URL}nyc/plants/sheet.webp`;
+  const [, designs] = await Promise.all([leaves.decode(), desk && !flag('nodesign') ? fetch(`${ATL}map/designs.json`).then((r) => r.json()) : null, plants && plants.decode()]);
   const detail = !flag('nodetails') ? (await import('./details/index.js')).streetDetails({ desk, flag, lights }) : null;
   return {
     ...(detail && { plugins: [detail], props: { reserve: detail.reserve, looseCell: 180 } }),
     // On the desktop tier: the Connector's verge woods stand in shrub masses and tall grass (Vegetation undergrowth)
-    vegetation: { species: 'southeast', leaves, hero: S.atl.treeHero, max: S.atl.trees, undergrowth: desk,
+    vegetation: { species: 'southeast', leaves, hero: S.atl.treeHero, max: S.atl.trees, undergrowth: desk, ...(plants && { plantSheet: plants, plants: {} }),
       leafTint: {
         willowOak: [.33,.41,.21,.48], waterOak: [.26,.37,.17,.55], magnolia: [.23,.32,.17,.60],
         loblolly: [.21,.32,.21,.59], crapeMyrtle: [.35,.40,.2,.37], dogwood: [.37,.46,.23,.38],
@@ -189,7 +191,7 @@ export async function atlantaWorld({ camera, S, desk, lights, flag = () => false
     verge: true, // grass or concrete beside every road, kerbed islands behind the exits' gores (WORLD_STANDARD 6)
     // sidewalk flags with granite kerbs and a brick band on the main streets, mown lawns, car parks in bays (WORLD_STANDARD 7)
     // (chipped kerbs, leaves in the gutters under the street trees, grit before the corners)
-    ground: { walk: 'atlanta', lawn: true, lots: true, worn: !flag('noworn'), litter: !flag('nolitter') },
+    ground: { walk: 'atlanta', lawn: true, lots: true, worn: !flag('noworn'), litter: !flag('nolitter'), blades: desk && !flag('noblades') },
     // the city past the streamed building tiles: a box per building, so the skyline and the blocks reach the horizon
     // at highway speed (world/FarBuildings.js)
     streaming: { far: true },

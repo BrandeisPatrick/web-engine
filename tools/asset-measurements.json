@@ -1036,6 +1036,14 @@
   "skinned": 0,
   "points": 0
  },
+ "miami-plants": {
+  "triangles": 2,
+  "meshes": 1,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 0,
+  "points": 0
+ },
  "miami-prop-bin": {
   "triangles": 144,
   "meshes": 1,
@@ -1118,6 +1126,14 @@
  },
  "miami-white_stucco": {
   "triangles": 3968,
+  "meshes": 1,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 0,
+  "points": 0
+ },
+ "north-plants": {
+  "triangles": 2,
   "meshes": 1,
   "instanced": 0,
   "instances": 0,

@@ -8,6 +8,7 @@
 import { DEFAULT_LOOKS } from '@vibe/engine/render';
 import { DEFAULT_GRADE } from '@vibe/engine';
 import { KIT_WEIGHTS } from './kit-mix.js';
+import { plantSheet } from '../shared/plant-sheet.js';
 import { buildEl } from './el.js';
 import { buildGate } from './gate.js';
 import { inLoop } from './districts.js';
@@ -30,7 +31,9 @@ function clearLooks() {
 const WALK = { flag: 1.524, kerb: 'concrete', tone: [0.39, 0.385, 0.37] };
 
 /** MapWorld's look options: the sun, the river level, the buildings. */
-export function chicagoWorld({ camera, S, params, desk, area, flag = (k) => params.has(k) }) {
+export async function chicagoWorld({ camera, S, params, desk, area, flag = (k) => params.has(k) }) {
+  // desktop: the northern streets' own trees and planting on the plant sheet (Vegetation.js 'north'; ?noplants: the old ones)
+  const plants = await plantSheet({ desk, flag, camera }, 'north', `${import.meta.env.BASE_URL}nyc/plants/sheet.webp`);
   return {
     filler: false, // past the outline the edge's own houses, shops and canopy stand (edges)
     // the roads closed where they leave the map, a fence between them, the land going on past it (world/Edges.js; ?noedges)
@@ -48,8 +51,8 @@ export function chicagoWorld({ camera, S, params, desk, area, flag = (k) => para
     verge: true, // grass or concrete beside every road, kerbed islands behind the exits' gores (WORLD_STANDARD 6)
     // concrete flags and tree pits, mown lawns, car parks in bays, chipped kerbs, leaves and grit in the gutters
     // (WORLD_STANDARD 7 and 10; ?noground, ?noworn, ?nolitter leave them out)
-    ground: { walk: WALK, lawn: true, lots: true, worn: !flag('noworn'), litter: !flag('nolitter') },
-    vegetation: { max: 120000, impostorCell: 1400, mix: { garden: [['round', 0.4], ['oak', 0.35], ['planeB', 0.25]] }, // (no palms or cypresses in its gardens)
+    ground: { walk: WALK, lawn: true, lots: true, worn: !flag('noworn'), litter: !flag('nolitter'), blades: desk && !flag('noblades') },
+    vegetation: { max: 120000, impostorCell: 1400, ...(plants || { mix: { garden: [['round', 0.4], ['oak', 0.35], ['planeB', 0.25]] } }), // (no palms or cypresses in its gardens)
       ...(!desk && { thinTo: 45000 }) }, // the street trees and the parks' (districts.js), about 86,000: only those near are drawn as models
     // (a city this wide: road surface in sections, on a phone only the near ones and the sidewalks near; far buildings
     // in smaller squares; the raster's far pages packed)

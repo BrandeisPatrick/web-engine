@@ -148,7 +148,8 @@ export async function dressNyc(game) {
   // street trees at dusk: a dark foliage albedo (the engine's is a daylight green), lit as leaves (VegMaterials.js
   // applyFoliageLighting: wrap, lamp light through the leaves, a rim against the glow, more sky) instead of black masses
   const isTree = (m, o) => /^veg-/.test(o.name);
-  world.group.traverse((o) => { if (o.isMesh && isTree(o.material, o) && o.material && o.material.color) o.material.color.setRGB(0.24, 0.26, 0.21); });
+  const treeMats = new Set(); // (their albedo comes back by day: followHour)
+  world.group.traverse((o) => { if (o.isMesh && isTree(o.material, o) && o.material && o.material.color) { o.material.color.setRGB(0.24, 0.26, 0.21); treeMats.add(o.material); } });
   applyFoliageLightingTo(world.group, { wrap: 0.5, translucency: 0.5, rim: 1.0, ambient: 0.35, tint: [1.0, 0.8, 0.5] }, isTree);
   // shop fronts, lobbies and what is fixed to the wall at street level, as geometry (groundfloors.js)
   const streetKit0 = new Kit(), streetMat = groundMaterial();
@@ -253,6 +254,8 @@ export async function dressNyc(game) {
     if (postfx) postfx.set('lut.strength', 1 - THREE.MathUtils.smoothstep(a.sunEl / DEG, -3, 8));
     a.sky.material.uniforms.uStars.value = 0.08 * k;
     facadeGrade.uniforms.uNycGrade.value.z = 1 - 0.7 * k;
+    const day = THREE.MathUtils.smoothstep(a.sunEl / DEG, -2, 12);
+    for (const m of treeMats) m.color.setRGB(0.24 + 0.66 * day, 0.26 + 0.64 * day, 0.21 + 0.67 * day);
     hum.setEnvironment({ darkness: a.darkness });
     bridges.setDarkness(a.darkness);
 // by day; at night only the moon casts them, too faint for 700,000 triangles in a tree-lined street (each piece of

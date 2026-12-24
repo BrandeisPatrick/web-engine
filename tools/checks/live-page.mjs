@@ -135,7 +135,8 @@ for (let n = 1; !fs.existsSync(at('quit.js')); ) {
     for (const m of src.matchAll(/^\/\/abshot (\S+)/gm)) fs.writeFileSync(m[1], Buffer.from(await page.evaluate('abPicture()'), 'base64'));
     for (const m of src.matchAll(/^\/\/shot (\S+)(?: (\d+) (\d+))?/gm)) {
       await page.setViewportSize({ width: +(m[2] || 1280), height: +(m[3] || 720) });
-      await page.evaluate(() => { const H = window.__sample; window.gpu(true); if (H.frozen) { H.render(); H.render(); return null; } return window.frames(4); });
+      // (two frames first: the engine takes the new size in one, which clears the canvas)
+      await page.evaluate(async () => { const H = window.__sample; await window.frames(2); if (H.frozen) { H.render(); H.render(); return null; } return window.frames(4); });
       await page.screenshot({ path: m[1], timeout: 180000 });
       await page.evaluate(() => window.gpu(false));
       await page.setViewportSize(SMALL);

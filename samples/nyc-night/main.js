@@ -19,6 +19,7 @@
 // ?notraffic, ?nohd, ?nostream=1, ?nofiller, ?nostreet, ?nowalls, ?keepcpu, ?nofx=1, ?cascades=N, ?touch=1,
 // ?profile=N. window.__nyc for the console.
 import { startCity } from '../shared/city-game.js';
+import { plantSheet } from '../shared/plant-sheet.js';
 import { CARS, DEFAULT_CAR, NYC_FLEET } from './cars.js';
 import { drivable } from '../shared/fleet.js';
 import { KIT_WEIGHTS } from './kit-mix.js';
@@ -30,7 +31,7 @@ import { duskLooks, nightGrade, nightLook, nightLut, NYC_SUN, DUSK_HOURS } from 
 import { HUD, applyTheme } from './hud.js';
 
 /** MapWorld's settings (`area`: a phone holds only the regions round the car, which streams its own way). */
-const nycWorld = ({ camera, S, desk, lookName, params, flag, area }) => ({
+const nycWorld = async ({ camera, S, desk, lookName, params, flag, area }) => ({
   filler: !area && !params.has('nofiller'), // the low context ring beyond the baked square (A/B: ?nofiller)
   atmosphere: {
     camera, shadows: S.shadows, sun: NYC_SUN, looks: duskLooks(lookName), // every hour's (the hour can change in play)
@@ -52,13 +53,15 @@ const nycWorld = ({ camera, S, desk, lookName, params, flag, area }) => ({
   verge: true, // grass or concrete beside every road, kerbed islands behind the exits' gores (WORLD_STANDARD 6)
   // 5 ft flags, mown lawns, car parks in bays, chipped kerbs, leaves and grit in the gutters (WORLD_STANDARD 7 and 10;
   // ?noground, ?noworn, ?nolitter leave them out)
-  ground: { walk: 'nyc', lawn: true, lots: true, worn: !flag('noworn'), litter: !flag('nolitter') },
+  ground: { walk: 'nyc', lawn: true, lots: true, worn: !flag('noworn'), litter: !flag('nolitter'), blades: desk && !flag('noblades') },
   // the city past the streamed tiles as a box per building (world/FarBuildings.js; ?nofar). The rest holds a map this
   // size in memory: a building's collider boxes come with its tile (the grid stands 29 degrees off the axes, so each is
   // many small boxes), the ground raster past 1.1 km stays packed, roads and shells are culled by cells
   streaming: { far: { cell: 900, trim: !desk }, ...(!area && { streamColliders: true, rasterRadius: 1100, roadTile: 1024, roadCell: 256, shellCell: 40 }),
     ...(params.has('bench') && { budgetMs: 40, maxConcurrent: 8, uploadBytesPerFrame: 6e7 }) }, // (a bench pose jumps kilometres: its tiles are built before the capture)
-  vegetation: { max: desk ? 30000 : 12000, impostorCell: 1400 }, // the city's mapped street trees, and Central Park's
+  // the city's mapped street trees, and Central Park's; desktop: the northern streets' own trees and planting on the plant
+  // sheet (Vegetation.js 'north'; ?noplants: the old ones)
+  vegetation: { max: desk ? 30000 : 12000, impostorCell: 1400, ...await plantSheet({ desk, flag, camera }, 'north', `${NYC}plants/sheet.webp`) },
   edges: { thin: true }, // the bridges' landings and 110th Street: roads closed at the outline, blocks going on past it
 });
 

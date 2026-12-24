@@ -31,6 +31,24 @@ export function vegUV(name) {
   return { u0: r.x / S, v0: r.y / S, u1: (r.x + r.w) / S, v1: (r.y + r.h) / S };
 }
 
+// A plant sheet: a city's whole atlas made in Blender (tools/blender/vegetation/plant_sheet.py, the same rectangles as its
+// RECT: change both). t0..t5 six branches (or a fan palm's leaf), frond a feather palm's frond with its foot at u 0, leaflet
+// four opaque strips (a fresh, a deep and a dead leaflet, a royal palm's green shaft), s0 and s1 flowering shrubs, s2 a
+// clipped hedge's face, s3 grass (SHEET_STEP px apart: one mesh wears any of them), b0..b3 bark
+export const SHEET_STEP = 428;
+export const SHEET_REGIONS = {
+  ...Object.fromEntries([0, 1, 2, 3, 4, 5].map((i) => [`t${i}`, { x: 12 + 572 * (i % 3), y: 12 + 572 * ((i / 3) | 0), w: 560, h: 560, leaf: true }])),
+  frond: { x: 12, y: 1160, w: 1560, h: 420, leaf: true },
+  leaflet: { x: 1588, y: 1160, w: 128, h: 420, bark: true },
+  ...Object.fromEntries([0, 1, 2, 3].map((i) => [`s${i}`, { x: 12 + SHEET_STEP * i, y: 1596, w: 420, h: 420, leaf: true }])),
+  ...Object.fromEntries([0, 1, 2, 3].map((i) => [`b${i}`, { x: 1740 + 152 * (i % 2), y: 12 + 1024 * (i >> 1), w: 136, h: 1000, bark: true }])),
+};
+/** vegUV of a plant sheet's region. */
+export function sheetUV(name) {
+  const r = SHEET_REGIONS[name], S = VEG_ATLAS_SIZE;
+  return { u0: r.x / S, v0: r.y / S, u1: (r.x + r.w) / S, v1: (r.y + r.h) / S };
+}
+
 const hsl = (h, s, l, a = 1) => `hsla(${h.toFixed(1)},${Math.max(0, s).toFixed(1)}%,${Math.max(0, Math.min(100, l)).toFixed(1)}%,${a})`;
 
 // ------------------------------------------------------------------ leaf shapes (local: petiole at 0,0, tip at 0,-L)
@@ -432,6 +450,20 @@ export function makeVegAtlas(seed = 7, leaves = null) {
     if (leaves.width > 2 * t) ctx.drawImage(leaves, 2 * t, 0, leaves.width - 2 * t, leaves.height, b.x, b.y, b.w, b.h);
   }
 
+  return finishAtlas(ctx, R);
+}
+
+/** The atlas of a plant sheet (SHEET_REGIONS): its picture as it is, finished like the painted one. @param {CanvasImageSource} sheet */
+export function makeSheetAtlas(sheet) {
+  if (typeof document === 'undefined') return null;
+  const ctx = ctx2d(makeCanvas(VEG_ATLAS_SIZE));
+  ctx.drawImage(sheet, 0, 0, VEG_ATLAS_SIZE, VEG_ATLAS_SIZE);
+  return finishAtlas(ctx, SHEET_REGIONS);
+}
+
+/** Leaf colour under the clear texels, the barks' gutters, the mip chain that keeps each region's coverage. */
+function finishAtlas(ctx, R) {
+  const S = VEG_ATLAS_SIZE;
   const img = ctx.getImageData(0, 0, S, S);
   const d = new Uint8Array(img.data.buffer);
   // global: unpainted texels -> neutral dark green, alpha 0

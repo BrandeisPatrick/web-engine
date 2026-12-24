@@ -15,6 +15,7 @@
 import { inputRamp } from '@vibe/engine';
 import { PAD_BUTTONS as B } from '@vibe/engine/input';
 import { startCity, DRIVE_ACTIONS } from '../shared/city-game.js';
+import { plantSheet } from '../shared/plant-sheet.js';
 import { cityFleet, drivable } from '../shared/fleet.js';
 import { miamiWorldOptions, prepareMiamiData, MIAMI_MAP_URL } from './world.js';
 import { BASE, miamiPostFX, miamiPlugins, loadMiami, miamiStart, dressMiami, createHero, miamiProps, miamiSound, duneReset, duneName } from './dress.js';
@@ -94,7 +95,7 @@ startCity({
   // the hero car and skip their downloads; the mix ignores a type that is not loaded)
   models: ({ desk }) => (desk ? MIAMI_FLEET.types : []),
   traffic: ({ Q }) => ({ ...TRAFFIC[Q.tier], mix: MIAMI_FLEET.mix() }),
-  world: async (game) => miamiWorldOptions({ q: game.S, camera: game.camera, flag: game.flag, plugins: await miamiPlugins(game) }),
+  world: async (game) => { const [plugins, sheet] = await Promise.all([miamiPlugins(game), plantSheet(game, 'subtropical', `${BASE}miami/plants/sheet.webp`)]); return miamiWorldOptions({ q: game.S, camera: game.camera, flag: game.flag, plugins, sheet }); },
   lightSlots: 128, // neon 0..95, the car 100..106
   load: loadMiami,
   postfx: miamiPostFX,

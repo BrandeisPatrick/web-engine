@@ -26,7 +26,7 @@
   "sound": "Sound"
  },
  "counts": {
-  "total": 231,
+  "total": 233,
   "byCategory": {
    "vehicle": 21,
    "character": 3,
@@ -38,7 +38,7 @@
    "road": 3,
    "water": 2,
    "texture-set": 25,
-   "texture": 10,
+   "texture": 12,
    "sky": 10,
    "environment": 10,
    "effect": 2,
@@ -47,12 +47,12 @@
    "sound": 3
   },
   "byKind": {
-   "file": 71,
+   "file": 73,
    "code": 160
   },
   "byScope": {
    "engine": 74,
-   "demo": 157
+   "demo": 159
   },
   "notReusable": 10
  },
@@ -9351,6 +9351,114 @@
    "description": "Poly Haven PBR scan used by the Night NYC drive as its 'stucco_b' surface. The engine's TextureSets loads it by manifest id.",
    "snippet": "import * as THREE from 'three';\nimport { loadTextureManifest, loadTextureSet } from '@vibe/engine/render';\nconst base = import.meta.env.BASE_URL + 'nyc/textures/';\nconst manifest = await loadTextureManifest(base);\nconst set = await loadTextureSet('whitewashed_brick', { renderer, base, manifest });\nconst ball = new THREE.Mesh(new THREE.SphereGeometry(1, 64, 32), new THREE.MeshStandardMaterial({ map: set.map, normalMap: set.normalMap, roughnessMap: set.roughnessMap }));\nscene.add(ball);",
    "preview": {}
+  },
+  {
+   "id": "north-plants",
+   "name": "Northern street plant sheet (Blender)",
+   "category": "texture",
+   "categoryLabel": "Texture",
+   "kind": "file",
+   "scope": "demo",
+   "demo": null,
+   "where": {
+    "files": [
+     "samples/public/nyc/plants/sheet.webp"
+    ]
+   },
+   "usedBy": [
+    "nyc-night",
+    "chicago-drive"
+   ],
+   "via": null,
+   "reusable": true,
+   "reason": null,
+   "credit": {
+    "source": "made for this repository",
+    "author": "the repository",
+    "licence": "MIT (the repository licence)",
+    "url": "https://github.com/BrandeisPatrick/web-engine",
+    "creditsFile": "samples/public/nyc/CREDITS.md"
+   },
+   "bytes": 620084,
+   "facts": {
+    "size": "2048 x 2048",
+    "tiles": "honey locust, London plane, pin oak, linden, ginkgo, elm, hydrangea, salvia and coneflowers, privet hedge, feather reed grass, four barks",
+    "bakedWith": "python tools/blender/vegetation/plant_sheet.py -- --set north"
+   },
+   "tags": [
+    "leaves",
+    "atlas",
+    "blender",
+    "trees",
+    "hedge",
+    "flowers",
+    "grass",
+    "bark",
+    "plane",
+    "new york",
+    "chicago"
+   ],
+   "thumb": "catalog/thumbs/north-plants.jpg",
+   "preview3d": false,
+   "description": "The street trees and planting of Chicago and New York modelled leaf by leaf in Blender and rendered from above. The whole vegetation atlas of buildTreeMeshes({ species: 'north', leaves, hero: true }) (SHEET_REGIONS in VegTextures.js); the game loads it with samples/shared/plant-sheet.js.",
+   "snippet": "import * as THREE from 'three';\nconst map = await new THREE.TextureLoader().loadAsync(import.meta.env.BASE_URL + 'nyc/plants/sheet.webp'); map.colorSpace = THREE.SRGBColorSpace;\nconst sheet = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.MeshBasicMaterial({ map, transparent: true }));\nscene.add(sheet);",
+   "preview": {
+    "mode": "flat",
+    "studio": false
+   }
+  },
+  {
+   "id": "miami-plants",
+   "name": "South Florida plant sheet (Blender)",
+   "category": "texture",
+   "categoryLabel": "Texture",
+   "kind": "file",
+   "scope": "demo",
+   "demo": "miami-drive",
+   "where": {
+    "files": [
+     "samples/public/miami/plants/sheet.webp"
+    ]
+   },
+   "usedBy": [
+    "miami-drive"
+   ],
+   "via": null,
+   "reusable": true,
+   "reason": null,
+   "credit": {
+    "source": "made for this repository",
+    "author": "the repository",
+    "licence": "MIT (the repository licence)",
+    "url": "https://github.com/BrandeisPatrick/web-engine",
+    "creditsFile": "samples/public/miami/CREDITS.md"
+   },
+   "bytes": 708172,
+   "facts": {
+    "size": "2048 x 2048",
+    "tiles": "live oak, gumbo limbo, laurel fig, sea grape, royal poinciana, a cabbage palm's fan, a feather frond, hibiscus, bougainvillea, cocoplum hedge, fountain grass, four barks",
+    "bakedWith": "python tools/blender/vegetation/plant_sheet.py -- --set miami"
+   },
+   "tags": [
+    "leaves",
+    "atlas",
+    "blender",
+    "trees",
+    "hedge",
+    "flowers",
+    "grass",
+    "bark",
+    "palm",
+    "miami"
+   ],
+   "thumb": "catalog/thumbs/miami-plants.jpg",
+   "preview3d": false,
+   "description": "South Florida's trees and shrubs modelled leaf by leaf in Blender and rendered from above. The whole vegetation atlas of buildTreeMeshes({ species: 'subtropical', leaves, hero: true }) (SHEET_REGIONS in VegTextures.js); the game loads it with samples/shared/plant-sheet.js.",
+   "snippet": "import * as THREE from 'three';\nconst map = await new THREE.TextureLoader().loadAsync(import.meta.env.BASE_URL + 'miami/plants/sheet.webp'); map.colorSpace = THREE.SRGBColorSpace;\nconst sheet = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.MeshBasicMaterial({ map, transparent: true }));\nscene.add(sheet);",
+   "preview": {
+    "mode": "flat",
+    "studio": false
+   }
   },
   {
    "id": "atlanta-leaf-cards",
