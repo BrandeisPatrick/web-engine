@@ -6,7 +6,7 @@
 //
 // The setting: { mix: how often a kind comes against the others (StreetLifePlan.js), spacing: metres from one to the next,
 //   plots: metres between building sites, shut: between streets shut for a race or a parade, clear: where it keeps
-//   away from, [[x, z, radius]] in the bake frame, air: { heli, blimp: [x, z] it circles (bake frame), fireworks over the
+//   away from, [[x, z, radius]] in the bake frame, open: streets never shut, air: { heli, blimp: [x, z] it circles (bake frame), fireworks over the
 //   water after dark }, siren, refuse: [s, s] how long the vehicles the traffic drives for it stay away }
 //
 //   const life = cityLife(game);                       // before the world; null: none (no mix, ?nolife)

@@ -70,11 +70,12 @@ export function plotOf(ring) {
 
 /**
  * @param {any} data  the map (MapData.prepareMapData's)
- * @param {{ seed?: number, mix?: Record<string, number>, spacing?: number, plots?: number, shut?: number, clear?: number[][], charted?: { has(x: number, z: number): boolean } | null, steam?: number, max?: number }} [o]
+ * @param {{ seed?: number, mix?: Record<string, number>, spacing?: number, plots?: number, shut?: number, clear?: number[][], charted?: { has(x: number, z: number): boolean } | null, open?: string[], max?: number }} [o]
  *   mix: how often each kind comes, against the others (0 or absent: never); spacing: metres between sites; plots:
- *   metres between building sites (0: none); shut: metres between shut streets (0: none); max: sites at most
+ *   metres between building sites (0: none); shut: metres between shut streets (0: none); max: sites at most; open: names of streets
+ *   never shut for a race or a parade (a start's own street never is)
  */
-export function planStreetLife(data, { seed = 1, mix = {}, spacing = 150, plots = 420, shut = 900, clear = [], charted = null, max = 3000 } = {}) {
+export function planStreetLife(data, { seed = 1, mix = {}, spacing = 150, plots = 420, shut = 900, clear = [], charted = null, max = 3000, open = [] } = {}) {
   const sites = [], taken = new Cells(128), out = { sites, clear: [], traffic: { closures: [], closed: [] }, counts: {} };
   const roads = data.roads.map((r) => (r && r.p && r.p.length > 1 ? { r, st: roadStyle(r) } : null));
   const R = new Cells(32), B = new Cells(32), T = new Cells(16);
@@ -206,9 +207,11 @@ export function planStreetLife(data, { seed = 1, mix = {}, spacing = 150, plots 
       }
       return away >= 1 && into >= 1 && away + into >= 3;
     };
+    // never the street a start stands on, however far along it: the drive goes down it
+    const main = new Set(open); for (const c of clear) for (const e of R.at(c[0], c[1])) if (e[5] >= 0 && segD(c[0], c[1], e) < e[4] + 25) main.add(roads[e[5]].r.n);
     const cand = [];
     roads.forEach((q, i) => {
-      if (!q || q.r.b || q.r.ly || q.st.link || !/^(secondary|tertiary|unclassified|residential)$/.test(q.st.base) || q.st.hw < 4.2) return;
+      if (!q || q.r.b || q.r.ly || q.st.link || (q.r.n && main.has(q.r.n)) || !/^(secondary|tertiary|unclassified|residential)$/.test(q.st.base) || q.st.hw < 4.2) return;
       const p = q.r.p, c = cumOf(i);
       let k0 = 0;
       for (let k = 1; k < p.length; k++) {
