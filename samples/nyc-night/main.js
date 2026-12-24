@@ -25,9 +25,42 @@ import { KIT_WEIGHTS } from './kit-mix.js';
 import { NYC, loadNyc, dressNyc, nycStart, kitFronts } from './dress.js';
 import { nycBench } from './poses.js';
 import { oldShare, prepareNyc } from './districts.js';
-import { startPlaces } from './starts.js';
+import { startPlaces, savedStart } from './starts.js';
 import { duskLooks, nightGrade, nightLook, nightLut, NYC_SUN, DUSK_HOURS } from './look.js';
 import { HUD, applyTheme } from './hud.js';
+
+/** MapWorld's settings (`area`: a phone holds only the regions round the car, which streams its own way). */
+const nycWorld = ({ camera, S, desk, lookName, params, flag, area }) => ({
+  filler: !area && !params.has('nofiller'), // the low context ring beyond the baked square (A/B: ?nofiller)
+  atmosphere: {
+    camera, shadows: S.shadows, sun: NYC_SUN, looks: duskLooks(lookName), // every hour's (the hour can change in play)
+    moonScatter: desk ? 0.35 : 0.2, moonIntensity: 0.14, // a weak moon: its building shadows edge the lamp pools softly, not as hard bright slabs
+    moon: { azimuth: 200, elevation: 48 }, maxCasterHeight: 420, skyGain: 0.2,
+  },
+  spawn: { at: { x: -17.2, z: 14.1, heading: 2.637 } }, // 7th Avenue at the square (the world's origin: everything seeded by place stays where it was)
+  // decks by the world standard (section 2; the map's designed places: map-edits.json); ladder crosswalks, red bus
+  // lanes, "don't block the box" (RoadMarkings.js); a street surface with depth: lips at patches, manhole covers and
+  // kerb inlets as geometry (WORLD_STANDARD 10; ?norelief: flat)
+  roads: { bridgeRules: true, markings: 'nyc', relief: !flag('norelief') },
+  // Midtown: shop fronts on nearly every street-facing ground floor (Buildings.js storeProb, opt-in; shop fronts: groundfloors.js)
+  // massing off: crowns.js, rooftops.js and groundfloors.js dress the towers, and the engine's massing cost 0.2 ms a
+  // bench pose on a page already at the edge of 60 frames a second at 3440x1440
+  buildings: { tileSize: desk ? 520 : 400, cellSize: desk ? 260 : 200, style: { oldProb: oldShare, victorianProb: () => 0.01, storeProb: { prewar: 0.8, other: 0.95, curtain: 0.92, anyType: true }, storeDressing: desk && !flag('nokitfronts') ? kitFronts : false, frontages: true, kitMix: KIT_WEIGHTS, storeSills: true, massing: false, kit: 'upper', walkupEscapes: 0.5, entrances: true } }, // the facade kit's windows, trim and fire escapes on the desktop tier (BuildingKit.js); shop fronts stay groundfloors.js's, a walk-up in five has none (its stoop or door: the kit's)
+  // Midtown's real ground: 7 to 23 m above the sea, up from the Hudson (tools/city-terrain.mjs; ?noterrain: flat, for a comparison)
+  terrain: flag('noterrain') ? false : { paged: true }, terrainUrl: `${NYC}map/terrain.bin.gz`,
+  pbrSize: S.nyc.pbrSize,
+  verge: true, // grass or concrete beside every road, kerbed islands behind the exits' gores (WORLD_STANDARD 6)
+  // 5 ft flags, mown lawns, car parks in bays, chipped kerbs, leaves and grit in the gutters (WORLD_STANDARD 7 and 10;
+  // ?noground, ?noworn, ?nolitter leave them out)
+  ground: { walk: 'nyc', lawn: true, lots: true, worn: !flag('noworn'), litter: !flag('nolitter') },
+  // the city past the streamed tiles as a box per building (world/FarBuildings.js; ?nofar). The rest holds a map this
+  // size in memory: a building's collider boxes come with its tile (the grid stands 29 degrees off the axes, so each is
+  // many small boxes), the ground raster past 1.1 km stays packed, roads and shells are culled by cells
+  streaming: { far: { cell: 900, trim: !desk }, ...(!area && { streamColliders: true, rasterRadius: 1100, roadTile: 1024, roadCell: 256, shellCell: 40 }),
+    ...(params.has('bench') && { budgetMs: 40, maxConcurrent: 8, uploadBytesPerFrame: 6e7 }) }, // (a bench pose jumps kilometres: its tiles are built before the capture)
+  vegetation: { max: desk ? 30000 : 12000, impostorCell: 1400 }, // the city's mapped street trees, and Central Park's
+  edges: { thin: true }, // the bridges' landings and 110th Street: roads closed at the outline, blocks going on past it
+});
 
 startCity({
   name: 'nyc-night', tag: 'nyc',
@@ -65,41 +98,12 @@ startCity({
   engine: { far: 3200, fov: 62 },
   textures: ({ S }) => ({ base: `${NYC}${S.nyc.textures}/`, manifestIds: true }), // the roles' folders: texture-sets.json ids (walls.js)
   // ---------------------------------------------------------------- the city
-  map: { url: `${NYC}map/city.json.gz`, prepare: prepareNyc },
+  map: { url: `${NYC}map/city.json.gz`, prepare: prepareNyc, area: {} }, // phones: only the regions round the car (samples/shared/travel/area.js)
+  travel: { title: 'New York' }, // the map's starts (area.json) as destinations on the full map (M), a route on the corner map
   landmarks: `${NYC}landmarks/`, // the fourteen hand-built buildings, windows lit with the city's (samples/shared/city-landmarks.js)
   signs: `${NYC}signs/`, // its brands (names.json; world/Signs.js) on the shop boards signage.js hangs, LED screens on an avenue corner
   time: DUSK_HOURS, // late dusk (the afterglow down the cross streets); ?t=night = 1 a.m.
-  world: ({ camera, S, desk, lookName, params, flag }) => ({
-    filler: !params.has('nofiller'), // the low context ring beyond the baked square (A/B: ?nofiller)
-    atmosphere: {
-      camera, shadows: S.shadows, sun: NYC_SUN, looks: duskLooks(lookName), // every hour's (the hour can change in play)
-      moonScatter: desk ? 0.35 : 0.2, moonIntensity: 0.14, // a weak moon: its building shadows edge the lamp pools softly, not as hard bright slabs
-      moon: { azimuth: 200, elevation: 48 }, maxCasterHeight: 420, skyGain: 0.2,
-    },
-    spawn: { at: { x: -17.2, z: 14.1, heading: 2.637 } }, // 7th Avenue at the square (the world's origin: everything seeded by place stays where it was)
-    // decks by the world standard (section 2; the map's designed places: map-edits.json); ladder crosswalks, red bus
-    // lanes, "don't block the box" (RoadMarkings.js); a street surface with depth: lips at patches, manhole covers and
-    // kerb inlets as geometry (WORLD_STANDARD 10; ?norelief: flat)
-    roads: { bridgeRules: true, markings: 'nyc', relief: !flag('norelief') },
-    // Midtown: shop fronts on nearly every street-facing ground floor (Buildings.js storeProb, opt-in; shop fronts: groundfloors.js)
-    // massing off: crowns.js, rooftops.js and groundfloors.js dress the towers, and the engine's massing cost 0.2 ms a
-    // bench pose on a page already at the edge of 60 frames a second at 3440x1440
-    buildings: { tileSize: desk ? 520 : 400, cellSize: desk ? 260 : 200, style: { oldProb: oldShare, victorianProb: () => 0.01, storeProb: { prewar: 0.8, other: 0.95, curtain: 0.92, anyType: true }, storeDressing: desk && !flag('nokitfronts') ? kitFronts : false, frontages: true, kitMix: KIT_WEIGHTS, storeSills: true, massing: false, kit: 'upper', walkupEscapes: 0.5, entrances: true } }, // the facade kit's windows, trim and fire escapes on the desktop tier (BuildingKit.js); shop fronts stay groundfloors.js's, a walk-up in five has none (its stoop or door: the kit's)
-    // Midtown's real ground: 7 to 23 m above the sea, up from the Hudson (tools/city-terrain.mjs; ?noterrain: flat, for a comparison)
-    terrain: flag('noterrain') ? false : { paged: true }, terrainUrl: `${NYC}map/terrain.bin.gz`,
-    pbrSize: S.nyc.pbrSize,
-    verge: true, // grass or concrete beside every road, kerbed islands behind the exits' gores (WORLD_STANDARD 6)
-    // 5 ft flags, mown lawns, car parks in bays, chipped kerbs, leaves and grit in the gutters (WORLD_STANDARD 7 and 10;
-    // ?noground, ?noworn, ?nolitter leave them out)
-    ground: { walk: 'nyc', lawn: true, lots: true, worn: !flag('noworn'), litter: !flag('nolitter') },
-    // the city past the streamed tiles as a box per building (world/FarBuildings.js; ?nofar). The rest holds a map this
-    // size in memory: a building's collider boxes come with its tile (the grid stands 29 degrees off the axes, so each is
-    // many small boxes), the ground raster past 1.1 km stays packed, roads and shells are culled by cells
-    streaming: { far: { cell: 900, trim: !desk }, streamColliders: true, rasterRadius: 1100, roadTile: 1024, roadCell: 256, shellCell: 40,
-      ...(params.has('bench') && { budgetMs: 40, maxConcurrent: 8, uploadBytesPerFrame: 6e7 }) }, // (a bench pose jumps kilometres: its tiles are built before the capture)
-    vegetation: { max: desk ? 30000 : 12000, impostorCell: 1400 }, // the city's mapped street trees, and Central Park's
-    edges: { thin: true }, // the bridges' landings and 110th Street: roads closed at the outline, blocks going on past it
-  }),
+  world: (game) => { savedStart(game); return nycWorld(game); },
   // cabs; a walking game's fleet: kept within ~300 m of the camera (denser streets, same fleet)
   models: ({ desk }) => (desk ? NYC_FLEET.types : NYC_FLEET.cars.map((c) => c.type)), // New York's Blender cars (the saloon is the default car); phones: only the drivable ones
   traffic: ({ desk }) => ({ mix: NYC_FLEET.mix({ taxi: 0.3, police: 0.02, bus: 0.04, pickup: 0.02 }), area: { recycleRadius: desk ? 320 : 260, spawnRadius: desk ? 250 : 200, minCars: desk ? 16 : 9, anticipate: true, populateOnJump: true }, far: desk ? { spacing: 280, max: 180 } : { spacing: 300, max: 100 } }),
