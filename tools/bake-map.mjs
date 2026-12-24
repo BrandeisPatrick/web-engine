@@ -44,8 +44,9 @@ export const SPEC = {
 };
 
 // configuration (set by configure() from the options; read by the functions below at call time). AREA: what is
-// charted (a box region without --area; chart() sets an outline), every feature's cut and keep test.
-let ROOT, OUT, CACHE, REFRESH, CENTER, SIZE, OUTER, UA, COS0, CITY, CITY_BB, OH, OUTER_BB, AREA;
+// charted (a box region without --area; chart() sets an outline), every feature's cut and keep test. COVERED: the names
+// of the roads whose covered stretches area.json keeps however long (`covered`).
+let ROOT, OUT, CACHE, REFRESH, CENTER, SIZE, OUTER, UA, COS0, CITY, CITY_BB, OH, OUTER_BB, AREA, COVERED = new Set();
 export function configure(o = {}) {
   const d = (k) => (o[k] !== undefined ? o[k] : SPEC[k.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase())].def);
   ROOT = process.cwd();
@@ -59,7 +60,7 @@ export function configure(o = {}) {
   SIZE = Math.max(CITY.maxX - CITY.minX, CITY.maxZ - CITY.minZ);
   CITY_BB = bboxFor(CITY.minX, CITY.minZ, CITY.maxX, CITY.maxZ);
   setOuter(d('outer'));
-  AREA = boxRegion(CITY);
+  AREA = boxRegion(CITY); COVERED = new Set();
 }
 const setOuter = (v) => { OUTER = v; OH = OUTER / 2; OUTER_BB = bboxFor(-OH, -OH, OH, OH); };
 
@@ -720,7 +721,7 @@ const ROAD_ABOVE = 20;
  * its middle) nor of a bridge (layer above 0). A road under a deck, a railway or a building, not a real tunnel nor a
  * lower street level; a run that leaves the city's box is not judged and stays out.
  */
-function coveredRuns(ways) {
+function coveredRuns(ways) { // (and every covered way whose name area.json lists in `covered`)
   const surface = new Set(), named = new Map(), cand = [], at = new Map(), kept = new Set(), land = new Map(), lines = [], ground = [];
   for (const w of ways) {
     if (!w.nodes || !DRIVABLE.has(w.tags.highway)) continue;
@@ -733,6 +734,7 @@ function coveredRuns(ways) {
       for (const id of w.nodes) { if (!named.has(id)) named.set(id, new Set()); named.get(id).add(w.tags.name); }
       continue;
     }
+    if (COVERED.has(w.tags.name)) { kept.add(w.id); for (const id of w.nodes) surface.add(id); continue; } // area.json: a road of the surface, however long
     if (!UNDER_KEPT.test(w.tags.highway) || parseFloat(w.tags.layer) > 0) continue;
     cand.push(w);
     for (const id of w.nodes) { if (!at.has(id)) at.set(id, []); at.get(id).push(w); }
@@ -801,10 +803,11 @@ function stacked(w, lines) {
 export function bakeRoads(elements, out) {
   const roadWays = elements.filter((e) => e.type === 'way' && e.tags && e.tags.highway && e.geometry && e.geometry.length >= 2);
   const { kept, land } = coveredRuns(roadWays), under = (w) => isUnder(w.tags) && !kept.has(w.id);
+  const deck = (w) => isYes(w.tags.bridge) || (kept.has(w.id) && parseFloat(w.tags.layer) > 0); // (a viaduct's covered piece, kept by name, is part of its deck)
   const deg = new Map(), anyNonBridge = new Set();
   for (const w of roadWays) {
     const t = w.tags, tunnel = under(w);
-    if (!tunnel && !isYes(t.bridge) && w.nodes) for (const id of w.nodes) anyNonBridge.add(id);
+    if (!tunnel && !deck(w) && w.nodes) for (const id of w.nodes) anyNonBridge.add(id);
     if (!MAJOR.has(t.highway) || tunnel || !w.nodes) continue;
     const n = w.nodes, closed = n[0] === n[n.length - 1];
     n.forEach((id, i) => {
@@ -827,7 +830,7 @@ export function bakeRoads(elements, out) {
     if (!DRIVABLE.has(cls) && !MINOR_KEEP.has(cls)) continue;
     if (t.footway === 'sidewalk' || t.footway === 'crossing' || t.cycleway === 'crossing' || t.path === 'sidewalk') continue;
     if (under(w)) continue;
-    const bridge = isYes(t.bridge) ? 1 : 0;
+    const bridge = deck(w) ? 1 : 0;
     if (bridge && !DRIVABLE.has(cls)) continue; // skybridges / footbridges are skipped
     let pts = w.geometry.map((g) => proj(g.lat, g.lon));
     if (kept.has(w.id)) w.nodes.forEach((id, i) => { if (land.has(id)) pts[i] = land.get(id); }); // up onto the road above
@@ -1201,7 +1204,9 @@ async function corridorLines(p) {
  * least that box plus 1 km each way. Returns the v2 fields { charted, parts, starts, bounds }.
  */
 async function chart(file, old, dry) {
-  const a = JSON.parse(fs.readFileSync(path.resolve(file), 'utf8')), shapes = old ? (old.rings || [rectRing(old.box)]).map((ring) => ({ ring })) : [];
+  const a = JSON.parse(fs.readFileSync(path.resolve(file), 'utf8'));
+  COVERED = new Set(a.covered || []);
+  const shapes = old ? (old.rings || [rectRing(old.box)]).map((ring) => ({ ring })) : [];
   for (const p of a.parts) {
     if (p.kind === 'core') { if (!old) shapes.push({ ring: rectRing(CITY) }); } else if (p.ring) shapes.push({ ring: p.ring });
     else if (p.circle) shapes.push({ line: [p.circle.slice(0, 2)], r: p.circle[2] });
@@ -1239,19 +1244,22 @@ export function chartedEnds(data) {
  * --add: the new pieces `news` (roads or rail, class in `key`) against the map's own `list` at the edge of its area
  * `old`. A piece that lies along one of the map's ways running past that edge (a box bake's motorway bridge) is that
  * way again: dropped. An end on the edge goes on from the map's way of its class that ends there (moved onto that end,
- * within 2 m); with none there the piece is dropped (the map does not carry that way to its edge: an edit dropped it).
+ * within 2 m; its own street's end up to 2 m inside the edge, within 4 m); with none there the piece is dropped (the map does not carry that way to its edge: an edit dropped it).
  * Where the edge cut the map's way under 0.5 m before a junction, the map's ends there move onto that junction (the
  * one change to the map's own ways: no step under 0.5 m, where a road's mitre doubles).
  */
 function stitch(news, list, old, key) {
   const past = list.filter((r) => r.p.some(([x, z]) => !old.inside(x, z))), P = segIndex(past.flatMap((r) => segsOf(r.p)));
   const ends = list.flatMap((r) => [0, r.p.length - 1].filter((i) => old.edges.dist(r.p[i][0], r.p[i][1], 0.5) <= 0.5).map((i) => [r.p[i], r[key], r, i]));
+  // (ends up to 2 m inside the edge: the last piece to it, under 2 m, was left out when the map was baked)
+  const short = list.flatMap((r) => [0, r.p.length - 1].filter((i) => old.inside(...r.p[i]) && old.edges.dist(r.p[i][0], r.p[i][1], 2) <= 2).map((i) => [r.p[i], r[key], r, i]));
   const n = { joined: 0, dropped: 0, orphans: [] };
   const keep = news.filter((r) => {
     if (past.length && r.p.every(([x, z]) => P.dist(x, z, 1.5) <= 1.5)) { n.dropped++; return false; }
     for (const i of [r.p.length - 1, 0]) {
       if (old.edges.dist(r.p[i][0], r.p[i][1], 0.1) > 0.1) continue;
-      const m = ends.find(([e, c]) => c === r[key] && Math.hypot(e[0] - r.p[i][0], e[1] - r.p[i][1]) < 2);
+      const at = (l, d) => l.find(([e, c]) => c === r[key] && Math.hypot(e[0] - r.p[i][0], e[1] - r.p[i][1]) < d);
+      const m = at(ends, 2) || (r.n && at(short.filter(([, , w]) => w.n === r.n), 4)); // (or its own street's end a little inside)
       if (!m) { n.dropped++; n.orphans.push(`${r[key]} at ${r.p[i].map(Math.round)}`); return false; }
       r.p[i] = [...m[0]]; n.joined++;
       const q = r.p[i ? i - 1 : 1];
