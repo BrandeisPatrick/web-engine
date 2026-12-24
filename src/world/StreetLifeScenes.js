@@ -232,7 +232,7 @@ export const SCENES = {
     S.put('filmLight', x - 0.1, -7.6, { yaw: -PI * 0.7 }); S.put('filmLight', x + 0.1, 1.2, { yaw: -PI * 0.32 }); S.put('filmFlag', x + 0.2, -10.4, { yaw: -PI * 0.75 });
     S.put('directorSet', x + 0.1, 3.8, { yaw: -PI / 2 }); S.put('signEvent', 0.75, L / 2 + 12, { free: true });
     for (let i = 0; i < 9; i++) S.loose(i % 4 ? 'lCone' : 'lBarricade', -W + 0.25, L / 2 - 0.5 - i * (L - 1) / 8, PI / 2);
-    S.person('adult', 'filming', x + 0.7, -3.4, PI / 2); S.person('adult', 'sitting', x - 0.4, 3.8, -PI / 2, 0.6); S.person('adult', 'acting', 1.7, -3.2, PI); S.person('adult', 'acting', 1.7, -4.6, 0);
+    S.person('adult', 'filming', x + 0.7, -3.4, PI / 2); S.person('adult', 'sitting', x + 0.1, 4.3, -PI / 2, 0.17); S.person('adult', 'acting', 1.7, -3.2, PI); S.person('adult', 'acting', 1.7, -4.6, 0);
   },
 
   // ---------------------------------------------------------------- the plot of a building going up
@@ -342,7 +342,7 @@ export const SCENES = {
       }
       if (gone && !left && (gone += dt) > 25 && !(c && Math.hypot(c[0], c[1]) < 30)) { gone = 0; for (const b of birds) { b.go = b.done = false; b.up = -1; b.x = S.jit(3.6); b.z = S.jit(3.6); } }
     });
-    S.person('adult', 'sitting', 3.4, 3.6, 0.5);
+    S.person('adult', 'watching', 3.9, 4.0, 0.7);
   },
 
   // ---------------------------------------------------------------- a street shut to traffic (the origin on its right kerb)

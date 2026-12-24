@@ -2,7 +2,7 @@
 // samples/<city>/life.js), the plan made while
 // the map is prepared, the works kit loaded beside the world, the scenes run by StreetLife (world/StreetLife.js), the
 // siren and the refuse truck handed to the traffic, the car's knocks. ?nolife leaves all of it out; ?life=<seed>: another
-// set of places. game.life: the StreetLife (life.people(): a place for each person of the scenes, for the people's code).
+// set of places. game.life: the StreetLife (life.people(): a place for each person of the scenes, drawn by life-people.js).
 //
 // The setting: { mix: how often a kind comes against the others (StreetLifePlan.js), spacing: metres from one to the next,
 //   plots: metres between building sites, shut: between streets shut for a race or a parade, clear: where it keeps
@@ -14,6 +14,7 @@
 //   await life.ready();                                // the world is loaded: the kit parsed, the scenes round the start
 //   life.fixed(dt, player);  life.update(dt, alpha, player);     // after the car's step; after the world
 import { LIFE_SOUNDS } from '@vibe/engine/audio';
+import { lifePeople } from './life-people.js';
 import { loadWorksKit, planStreetLife, StreetLife } from '@vibe/engine/world';
 
 const BASE = import.meta.env.BASE_URL;
@@ -32,7 +33,7 @@ export function cityLife(game) {
     if (C.refuse) roles.push({ type: 'life-refuseTruck', piece: 'refuseTruck', role: 'refuse', ...UNITS.refuseTruck, every: C.refuse, first: 4 });
   }
   const kitP = loadWorksKit(`${BASE}works/`, { lite: phone }).catch((e) => { console.warn('[life] no works kit', e); return null; });
-  let plan = null, life = null;
+  let plan = null, life = null, crew;
   return {
     /** MapWorld's `life` option. */
     plan(data, world) {
@@ -64,7 +65,12 @@ export function cityLife(game) {
     fixed(dt, player) { if (!life) return; const hit = life.couple(player.vc); life.step(dt); if (player.knock) player.knock(hit, life); },
     /** Engine.warmUp states: what the scenes draw only now and then. */
     warm: () => (life && life.fx ? [() => life.warm()] : []),
-    update(dt, alpha, player) { if (life) life.update(dt, game.camera.position, game.world.atmo.darkness, alpha, player && player.vc); },
+    update(dt, alpha, player) {
+      if (!life) return;
+      life.update(dt, game.camera.position, game.world.atmo.darkness, alpha, player && player.vc);
+      if (crew === undefined) crew = lifePeople(game, life); // (the city's people kit is in place by the first frame; null: none)
+      if (crew) crew.update(dt);
+    },
     /** The road works the city lays itself (LooseProps spots): the scenes keep off them. */
     keepOff(spots) { if (life) for (const s of spots) life.drop(s.x, s.z, 6); },
   };
