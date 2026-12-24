@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { unpackMap } from '../src/world/MapPack.js';
-import { cutMetro } from '../samples/atlanta-drive/tools/regions.mjs';
+import { coarse, cutMetro } from '../samples/atlanta-drive/tools/regions.mjs';
 import { LISTS, LOTS, RINGS, lotKey, nearMetro, startOf } from '../samples/atlanta-drive/metro/regions.js';
 import { readMetro } from '../samples/atlanta-drive/tools/maps.mjs';
 
@@ -20,10 +20,11 @@ for (const list of LISTS) {
   for (const key of roads.lots) for (const row of (await load(key + '.json'))[list]) { assert.equal(lotKey(row[0], row[1]), key); all.push(row); }
   assert.deepEqual(sorted(all), sorted(metro[list]), list);
 }
-for (const k of Object.keys(metro)) if (!LISTS.includes(k) && !RINGS.includes(k)) assert.deepEqual(roads[k], metro[k], k);
+for (const k of Object.keys(metro)) if (!LISTS.includes(k) && !RINGS.includes(k)) assert.deepEqual(roads[k], k === 'roads' ? metro[k].map(coarse) : metro[k], k);
+metro.roads.forEach((r, i) => r.p.forEach((p, j) => assert.ok(Math.hypot(p[0] - roads.roads[i].p[j][0], p[1] - roads.roads[i].p[j][1]) <= (j && j < r.p.length - 1 ? 0.0708 : 0))));
 
 const slim = JSON.parse(files.get('city.json'));
-for (const k of ['roads', 'buildings', 'parks', 'parking', 'trees', 'ends', 'starts', 'water']) assert.deepEqual(slim[k], city[k], k);
+for (const k of ['roads', 'buildings', 'parks', 'parking', 'trees', 'ends', 'starts', 'water']) assert.deepEqual(slim[k], k === 'roads' ? city[k].map(coarse) : city[k], k);
 
 const downtown = { x: 266.4, z: 118.01, heading: 3.1253 }, whole = gzipSync(JSON.stringify(metro)).length;
 for (const [query, want] of [[{}, downtown], [{ id: 'emory' }, metro.starts.find(s => s.id === 'emory')], [{ id: city.starts[1].name.toLowerCase().replaceAll(' ', '-') }, city.starts[1]],

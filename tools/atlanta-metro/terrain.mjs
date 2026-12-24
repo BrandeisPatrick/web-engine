@@ -42,6 +42,7 @@ const DATUM = 300, OUTER = 0.45;   // m: heights are eased toward this level, to
 const MARGIN = 2600;               // ground past the map's bounds (the view past its edge)
 const FINE = 20, COARSE = 40;      // cells (m): the true-scale part, the metro
 const SIGMA = [16, 62];            // smoothing (m, map frame): the true-scale part, the squeezed part
+const ASIDE = 700;                 // m from a road
 const MOUNTAIN = { x: 11391, z: -2622, r: 760 };
 const PIT = { sigma: 260, deep: 30, grow: 130 }; // a quarry: this far (m) under the mean of the ground round it
 
@@ -208,6 +209,10 @@ export async function bakeAtlantaTerrain(o) {
     const x = outer.x0 + i * COARSE, z = outer.z0 + k * COARSE;
     if (x > fine.x0 + deep && x < fine.x1 - deep && z > fine.z0 + deep && z < fine.z1 - deep) outer.h[k * outer.nx + i] = outer.h[k * outer.nx + i - 1];
   }
+  // Farther than ASIDE from every road the ground is only a view: half metres there, a fifth less to download.
+  const near = new Uint8Array(outer.nx * outer.nz);
+  for (const r of city.roads.concat(metro.roads)) r.p.forEach((p, i) => { const q = r.p[i - 1] || p, n = Math.ceil(Math.hypot(p[0] - q[0], p[1] - q[1]) / 200) || 1; for (let j = 1; j <= n; j++) stamp(outer, near, q[0] + (p[0] - q[0]) * j / n, q[1] + (p[1] - q[1]) * j / n, ASIDE); });
+  outer.h.forEach((v, q) => { if (!near[q]) outer.h[q] = Math.round(v / 5) * 5; });
   const info = { source: 'USGS 3DEP by way of the AWS Terrain Tiles (Terrarium)', base, frame: 'the map bake frame, squeezed past 4250 m' };
   const bytes = zlib.gzipSync(encodeTerrain({ fine, outer, info, smooth: true }), { level: 9 });
   fs.writeFileSync(o.out, bytes);

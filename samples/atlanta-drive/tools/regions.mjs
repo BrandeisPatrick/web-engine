@@ -11,8 +11,11 @@ import { LISTS, LOTS, RINGS, lotKey } from '../metro/regions.js';
 // (metro/index.js), the facilities by nothing in the game yet.
 const UNREAD = ['uses', 'pois', 'grounds', 'stations', 'platforms'];
 
+/** A road as a phone gets it: to the decimetre between its junctions, but for the decks. An eighth of its bytes. */
+export const coarse = (r) => (r.b ? r : { ...r, p: r.p.map((q, i) => (i && i < r.p.length - 1 ? q.map((v) => Math.round(v * 10) / 10) : q)) });
+
 export function cutMetro(metro, city) {
-  const cells = new Map(), rest = { ...metro };
+  const cells = new Map(), rest = { ...metro, roads: metro.roads.map(coarse) };
   const cell = (key) => { if (!cells.has(key)) cells.set(key, Object.fromEntries(LISTS.map((l) => [l, []]))); return cells.get(key); };
   for (const name of LISTS) {
     delete rest[name];
@@ -28,6 +31,6 @@ export function cutMetro(metro, city) {
   // (the downtown map's starts: the area is chosen before that map has come)
   const files = new Map([['roads.json', JSON.stringify({ ...packMap(rest), lots: [...cells.keys()], places: city.starts })]]);
   for (const [key, cell] of cells) files.set(`${key}.json`, JSON.stringify(packMap(cell, { min: 8 })));
-  files.set('city.json', JSON.stringify(Object.fromEntries(Object.entries(city).filter(([k]) => !UNREAD.includes(k)))));
+  files.set('city.json', JSON.stringify({ ...Object.fromEntries(Object.entries(city).filter(([k]) => !UNREAD.includes(k))), roads: city.roads.map(coarse) }));
   return files;
 }

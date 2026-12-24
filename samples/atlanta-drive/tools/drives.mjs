@@ -1,30 +1,27 @@
 // The combined Atlanta driven for real, without a browser: the world as the game builds it on its hills, a road car on
 // its physics, along the game's own route guide from Downtown to places at every edge of the map (or --to=a,b from
 // --from=id). A route fails on a fall under the ground, a hit that stops the car, a way that leaves the road, or no
-// arrival. A long check, beside test/atlanta-world.mjs; not in npm test.
-//   node test/atlanta-drives.mjs [--from=downtown] [--to=emory,hapeville] [--city]   (--city: no freeways)
-import './helpers/dom-shim.mjs';
+// arrival. A long check, as test/atlanta-world.mjs; not in npm test.
+//   node --import ./test/helpers/dom-shim.mjs samples/atlanta-drive/tools/drives.mjs [--from=downtown] [--to=emory,hapeville] [--city]   (--city: no freeways)
 import { readFileSync } from 'node:fs';
-import { gunzipSync } from 'node:zlib';
 import * as THREE from 'three';
-import { MapWorld, roadStyle } from '../src/world/index.js';
-import { VehicleController, ROAD_CAR_SPEC } from '../src/physics/VehicleController.js';
-import { decodeTerrain } from '../src/world/terrain-codec.js';
-import { prepareAtlanta, ATL_ROADS } from '../samples/atlanta-drive/dress.js';
-import { addCorridors } from '../samples/atlanta-drive/metro/index.js';
-import { wayfinding } from '../samples/atlanta-drive/metro/places.js';
-import { roadsideStores } from '../samples/atlanta-drive/metro/stores.js';
-import { RouteGuide, findPlace } from '../samples/atlanta-drive/metro/routes.js';
-import { readMetro } from '../samples/atlanta-drive/tools/maps.mjs';
+import { MapWorld, roadStyle } from '@vibe/engine/world';
+import { VehicleController, ROAD_CAR_SPEC } from '@vibe/engine/physics';
+import { prepareAtlanta, ATL_ROADS } from '../dress.js';
+import { addCorridors } from '../metro/index.js';
+import { wayfinding } from '../metro/places.js';
+import { roadsideStores } from '../metro/stores.js';
+import { RouteGuide, findPlace } from '../metro/routes.js';
+import { readMetro } from './maps.mjs';
 
 for (const k of ['info', 'warn']) console[k] = () => {};
 const args = Object.fromEntries(process.argv.slice(2).map(a => a.replace(/^--/, '').split('=')).map(([k, v]) => [k, v ?? true]));
-const file = name => readFileSync(new URL('../samples/public/atlanta/map/' + name, import.meta.url));
+const file = name => readFileSync(new URL('../../public/atlanta/map/' + name, import.meta.url));
 const metro = readMetro();
 const map = prepareAtlanta(addCorridors(JSON.parse(file('city.json')), metro, wayfinding(metro, true), null, roadsideStores(JSON.parse(file('sites.json')).sites, true)));
 const places = map.starts.map(s => ({ ...s, p: [...s.p] })), roads = structuredClone(map.roads);
 const world = new MapWorld({ scene: new THREE.Scene(), renderer: null, physics: true, traffic: false, streaming: false,
-  data: { map, farlandUrl: false, terrain: decodeTerrain(gunzipSync(file('terrain.bin.gz'))) }, terrain: { paged: true }, roads: ATL_ROADS, verge: true, ground: { walk: 'atlanta', lawn: true, lots: true }, edges: { inset: 6 } });
+  data: { map, farlandUrl: false }, terrainUrl: `data:application/octet-stream;base64,${file('terrain.bin.gz').toString('base64')}`, terrain: { paged: true }, roads: ATL_ROADS, verge: true, ground: { walk: 'atlanta', lawn: true, lots: true }, edges: { inset: 6 } });
 await world.load();
 const { offset } = world, physics = world.physics || world.createPhysics();
 console.log('world ready,', roads.length, 'roads,', world.stats.colliders, 'colliders');
