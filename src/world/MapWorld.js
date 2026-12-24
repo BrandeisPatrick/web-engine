@@ -175,7 +175,7 @@ function streamingOptions(o) {
 /** Building shell meshes that get a local origin at the tiling step (Buildings.js GeoBuf.build names). */
 const PARTED = { seawalls: 30, 'pier-dressing': 30, 'beach-sand': 60, 'beach-sand-north': 60, 'dune-road-surface': 40 }; // m: merged meshes drawn by parts of that size (render/PartDraw.js)
 const FIELDS = { 'context-blocks': 160, 'edge-houses': 120, 'edge-shops': 120, 'edge-clumps': 120, riprap: 60 }; // m: the squares an InstanceField of them is drawn by
-const ROAD_PART = 48; // m: the squares a road tile is drawn by (TileBatch parts)
+const ROAD_PART = 72; // m: the squares a road tile is drawn by (TileBatch parts)
 const BUILDING_SHELL_NAMES = new Set(['buildings', 'buildings-far', 'buildings-near-walls']);
 const DETAIL_FAR = 160; // m at reach 1: the concrete's detail (SolidBuf.detail) is drawn on the tiles within this of the camera
 
@@ -1727,7 +1727,7 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
       if (!c || (!batch && m.geometry.boundingSphere && m.geometry.boundingSphere.radius < c)) continue; // already tile-sized
       // the merged arrays handed back at once (Atlanta's phone: about 0.1 GB), but a full build's buildings (pooled buffers)
       const compact = C.structureRest && (m.name === 'sidewalks' || m.name === 'sidewalks+structures');
-      out.push({ mesh: m, how: { bands: ring(c), minTris: compact ? 220 : 64, restCell: compact ? C.structureRest : 0, release: m.name !== 'buildings', batch, parts: batch && this.occlusion && m.name !== 'ground-decals' && m.name !== 'tactile-pads' && m.name !== 'ponds' ? 64 : 0 } }); // (small flat things: whole tiles, their parts cost more to look at than they save)
+      out.push({ mesh: m, how: { bands: ring(c), minTris: compact ? 220 : 64, restCell: compact ? C.structureRest : 0, release: m.name !== 'buildings', batch, parts: batch && this.occlusion && m.name !== 'ground-decals' && m.name !== 'tactile-pads' && m.name !== 'ponds' ? 80 : 0 } }); // (small flat things: whole tiles, their parts cost more to look at than they save)
     }
     return out;
   }

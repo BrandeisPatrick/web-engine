@@ -1027,7 +1027,7 @@ A street in a city shows a few ten thousand triangles; whole tiles, cells and ba
   rays). A wall counts only as far as it is drawn (Buildings.js), and may be open up to 1 m deep. Other walls that hide:
   an object with `userData.occluders` (6 numbers a wall) given to `occlusion.add` (Miami's hotels do this).
 - **Who asks.** The world's batches (`CulledBatchedMesh.occlusion`: furniture, parked cars, road pieces, the freeway kit), the
-  tiles of the ground, walks and roads by 48 to 64 m squares (`chunkMesh`'s `parts`; the ground's nodes by sixteenths),
+  tiles of the ground, walks and roads by 72 to 80 m squares (`chunkMesh`'s `parts`; the ground's nodes by sixteenths),
   building shells, near walls and quays by stretches of their triangles (`render/PartDraw.js`), the window units
   (`WindowSheet.js`) and the facade kit (`BuildingKit.js`), signal lenses, trees, and every other mesh as a whole.
 - **Instances by number** (`render/InstanceSheet.js`). A cell's window units or facade pieces go once into rows of one float

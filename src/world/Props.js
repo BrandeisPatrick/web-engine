@@ -196,9 +196,16 @@ function lensesInSight(P, occlusion) {
   const B = P.bulbs;
   if (!B || !B.instanceColor) return null;
   if (!P.lensNear) { P.lensReach = Infinity; lensReach(P, B); P.group.add(P.lensNear); }
-  const M = B.instanceMatrix.array, units = []; // a head's lenses, a pedestrian's one: first, how many, round what point
-  for (const s of P.signals) { for (const h of s.heads) units.push(h.idx[1], h.idx[0], 3); for (const p of s.peds) units.push(p.idx, p.idx, 1); }
-  const U = Int32Array.from(units), N = P.lensNear, planes = new Float64Array(24), pose = new Pose(), near2 = P.lensReach ** 2, at = P._lensAt;
+  const M = B.instanceMatrix.array, units = [], junctions = []; // a head's lenses, a pedestrian's one: round which, the first, how many; a junction's: x, y, z, radius, past its last unit
+  for (const s of P.signals) {
+    const u0 = units.length;
+    for (const h of s.heads) units.push(h.idx[1], h.idx[0], 3);
+    for (const p of s.peds) units.push(p.idx, p.idx, 1);
+    const box = new THREE.Box3(), ball = new THREE.Sphere();
+    for (let u = u0; u < units.length; u += 3) box.expandByPoint(_p.set(M[units[u] * 16 + 12], M[units[u] * 16 + 13], M[units[u] * 16 + 14]));
+    if (units.length > u0) { box.getBoundingSphere(ball); junctions.push(ball.center.x, ball.center.y, ball.center.z, ball.radius, units.length); }
+  }
+  const U = Int32Array.from(units), J = Float64Array.from(junctions), N = P.lensNear, planes = new Float64Array(24), pose = new Pose(), near2 = P.lensReach ** 2, at = P._lensAt;
   const seen = new Uint8Array(units.length / 3);
   let list = new Int32Array(B.count), was = new Int32Array(B.count), drawn = -1;
   P.lensView = {
@@ -207,7 +214,15 @@ function lensesInSight(P, occlusion) {
       pose.set(camera, planes);
       const E = camera.matrixWorld.elements, occ = occlusion.ready(camera) ? occlusion : null;
       let n = 0;
-      for (let u = 0; u < U.length; u += 3) {
+      for (let u = 0, j = 0, end = 0; u < U.length; u += 3) {
+        if (u === end) { // the next junction, all of it beside the view: on to the one after
+          end = J[j + 4];
+          const r = J[j + 3] + 1 + 0.004 * Math.hypot(J[j] - E[12], J[j + 2] - E[14]);
+          let on = true;
+          for (let p = 0; p < 24 && on; p += 4) on = planes[p] * J[j] + planes[p + 1] * J[j + 1] + planes[p + 2] * J[j + 2] + planes[p + 3] >= -r;
+          j += 5;
+          if (!on) { u = end - 3; continue; }
+        }
         const o = U[u] * 16, x = M[o + 12], y = M[o + 13], z = M[o + 14], d2 = (x - E[12]) ** 2 + (z - E[14]) ** 2;
         if (d2 > near2) continue;
         const r = 1 + 0.004 * Math.sqrt(d2); // (a far disc is drawn at least two pixels across: farLenses)
