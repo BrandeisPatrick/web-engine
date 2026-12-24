@@ -73,13 +73,34 @@ let exact = 0, over = 0, onRoad = -1e9, n = 0;
 const isRoad = (x, z) => roads.some(({ pts: P, core }) => { const p = P[0], q = P[P.length - 1], dx = q[0] - p[0], dz = q[1] - p[1]; return Math.abs((x - p[0]) * dz - (z - p[1]) * dx) / Math.hypot(dx, dz) < core * 0.8; });
 for (const key of G.shown) {
   const { lv, s, x0, z0 } = nodeAt(key), R = mesh.getGeometryRangeAt(mesh.getGeometryIdAt(G.nodes.get(key).slot));
-  for (let t = 0; t < 2048; t += lv ? 1 : 97) {
-    const v = [0, 1, 2].map((e) => idx.getX(R.indexStart + t * 3 + e)), p = [0, 1, 2].map((c) => v.reduce((m, e) => m + pos.getComponent(e, c), 0) / 3);
+  for (let t = 0; t < 2304; t += lv ? 1 : 97) {
+    const v = [0, 1, 2].map((e) => idx.getX(R.indexStart + t * 3 + e));
+    if (Math.max(...v) >= R.vertexStart + 33 * 33) continue; // a skirt's
+    const p = [0, 1, 2].map((c) => v.reduce((m, e) => m + pos.getComponent(e, c), 0) / 3);
     if (Math.abs(p[0]) > 1950 || Math.abs(p[2]) > 1950) continue;
     const d = p[1] - A.topAt(p[0], p[2]);
     if (!lv) exact = Math.max(exact, Math.abs(d)); else { n++; if (d > 0) over++; if (isRoad(p[0], p[2])) onRoad = Math.max(onRoad, d); }
     if (p[0] < x0 || p[0] > x0 + s || p[2] < z0 || p[2] > z0 + s) exact = 1e9;
   }
+}
+{ // drawn by sixteenths (o.parts): the same triangles, each in the box of its part, the lawns' too
+  const H = new GroundLod(A, new THREE.MeshBasicMaterial(), { far: 1800, parts: true }, { list: [{ ring: park, holes: [] }], material: new THREE.MeshBasicMaterial() });
+  H.update(-900, -300, true);
+  let bad = 0, tris = 0, lawn = 0;
+  for (const m of [H.mesh, H.lawns.mesh]) for (const e of H.nodes.values()) {
+    const slot = m === H.mesh ? e.slot : e.lawn;
+    if (slot < 0) continue;
+    const id = m.getGeometryIdAt(slot), R = m.getGeometryRangeAt(id), P = m.geometry.attributes.position, I = m.geometry.index, { of, at } = m.parts;
+    let end = 0;
+    for (let q = at[id]; q < at[id + 1]; q++) {
+      const o = q * 8;
+      if (of[o + 6] !== end) bad++;
+      end = of[o + 6] + of[o + 7];
+      for (let i = of[o + 6]; i < end; i++) { const v = I.getX(R.indexStart + i); for (let c = 0; c < 3; c++) if (!(P.getComponent(v, c) >= of[o + c] - 1e-2 && P.getComponent(v, c) <= of[o + 3 + c] + 1e-2) && !(I.getX(R.indexStart + i - i % 3) === I.getX(R.indexStart + i - i % 3 + 1))) bad++; }
+      if (m === H.mesh) tris += of[o + 7] / 3; else lawn += of[o + 7] / 3;
+    }
+  }
+  check('drawn by sixteenths: every triangle in the box of its part', bad === 0 && tris === H.nodes.size * 2304 && lawn > 0, `${bad} outside, ${tris} and ${lawn} triangles`);
 }
 check('the near ground is the surface itself', exact < 1e-3, exact.toExponential(1));
 check('the far ground lies under what stands on it', over / n < 0.004, `${over} of ${n} cells above it`);
