@@ -1,4 +1,8 @@
-// drives.mjs map.json : the fleet's saloon from Ocean Drive to every start and every edge, along the map's own roads, on the world's physics (Node)
+// Drives out of South Beach, no browser: the fleet's saloon on VehicleController in the world's own PhysicsWorld goes from
+// Ocean Drive to every start and to places at every edge of the map (or back), along the shortest way on the map's roads
+// (its one-way streets kept), slowing for the turns. Per drive: length, time, hits (3 m/s or more lost at once, with the
+// colliders there), falls, the farthest it was off the line, whether it arrived.
+//   node --import ./test/helpers/dom-shim.mjs samples/miami-drive/tools/drive-out.mjs samples/public/miami/map/city.json [name regexp] [back]
 import fs from 'node:fs'; import * as THREE from 'three';
 import { MapWorld, registerVehicleModel, roadStyle } from '@vibe/engine/world'; import { VehicleController } from '@vibe/engine/physics';
 import { FLEET_CARS, carSpec } from '../../shared/fleet.js';
@@ -34,5 +38,5 @@ function drive(name,L){const P=L.map(([x,z])=>[x-o.x,z-o.z]),V=plan(P),vc=new Ve
   if(vc.position.y<w.getGroundHeight(vc.position.x,vc.position.z,vc.position.y+1)-1)falls++;if(v2<.5&&t>5){if((stuck+=4/120)>6)break;}else stuck=0;
   if(Math.hypot(P.at(-1)[0]-x,P.at(-1)[1]-z)<12&&seg>P.length-6)done=true;}
  log(`${done&&!hits.length&&!falls?'OK  ':'BAD '} ${name.padEnd(24)} ${(len/1000).toFixed(1)} km ${t.toFixed(0)} s top ${top.toFixed(0)} hits ${hits.length} ${hits.join(' | ')} falls ${falls} off ${off.toFixed(1)} at ${offAt} done ${done}${done?'':` stopped ${Math.round(vc.position.x+o.x)},${Math.round(vc.position.z+o.z)}`}`);return done&&!hits.length&&!falls;}
-const from=nearest(550.4,-9.6); const T=starts.slice(1).map(s=>[s.name,s.p]).concat([['north edge Collins',[1351,-4480]],['north edge I-95',[-6968,-4470]],['north edge Biscayne',[-5140,-4480]],['west edge Dolphin',[-8985,-465]],['west edge Dolphin b',[-8985,-418]],['west edge Airport Exp.',[-8985,-3767]],['west edge SW 7th',[-8985,1343]],['south edge US 1',[-8335,3550]],['south edge Rickenbacker',[-6300,3540]]]);
+const from=nearest(550.4,-9.6); const T=starts.slice(1).map(s=>[s.name,s.p]).concat([['north edge Collins',[1351,-4480]],['north edge I-95',[-6968,-4470]],['north edge Biscayne',[-5140,-4480]],['west edge Dolphin',[-12960,-690]],['27th Avenue',[-10335,-1500]],['west edge Airport Exp.',[-10430,-3770]],['west edge SW 7th',[-10430,1343]],['west edge SW 8th',[-10430,1450]],['Coral Way',[-10300,2900]],['south edge US 1',[-8335,3550]],['south edge Rickenbacker',[-6300,3540]]]);
 const only=process.argv[3]; const rev=process.argv[4]==='back'; for(const [n,p] of T){ if(only&&!new RegExp(only).test(n))continue; let S=null; for(const g of nearAny(...p)){ S=rev?route(g,from):route(from,g); if(S)break; } if(!S){log('NONE',n,'no road leads there');continue;} drive(n,line(S)); }

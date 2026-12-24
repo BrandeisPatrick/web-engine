@@ -1,7 +1,9 @@
 { "parts": [
   {"name": "South Beach", "kind": "core"},
   {"name": "Mid Beach, the islands and the causeways", "kind": "district", "ring": [[-4100, -4500], [2100, -4500], [2100, 2350], [-1000, 2350], [-1500, 1500], [-4100, 1000]]},
-  {"name": "Downtown, Brickell, Wynwood and Little Havana", "kind": "district", "ring": [[-9000, -4500], [-4090, -4500], [-4090, 2000], [-4700, 2700], [-5900, 3560], [-9000, 3560]]}
+  {"name": "Downtown, Brickell, Wynwood and Little Havana", "kind": "district", "ring": [[-9000, -4500], [-4090, -4500], [-4090, 2000], [-4700, 2700], [-5900, 3560], [-9000, 3560]]},
+  {"name": "West to 27th Avenue", "kind": "district", "ring": [[-10450, -4500], [-8990, -4500], [-8990, 3560], [-10450, 3560]]},
+  {"name": "Dolphin Expressway to the airport", "kind": "corridor", "ref": "SR 836 Toll", "line": [[-10300, -650], [-10600, -690], [-11530, -790], [-11990, -830], [-12400, -805], [-12850, -745]], "drive": 150, "backdrop": 500}
  ],
  "starts": [
   {"name": "Ocean Drive", "p": [550.4, -9.6], "h": -0.1948},
@@ -17,5 +19,6 @@
   {"name": "Little Havana", "p": [-8000.3, 1412.9], "h": -1.534},
   {"name": "Overtown", "p": [-6349.7, -894.7], "h": 0.041},
   {"name": "Interstate 95", "p": [-6917.2, -2499.7], "h": 0.039},
-  {"name": "Allapattah", "p": [-8001.1, -1829.4], "h": -1.535}
+  {"name": "Allapattah", "p": [-8001.1, -1829.4], "h": -1.535},
+  {"name": "Airport approach", "p": [-11291.4, -729.4], "h": 1.249}
  ] }

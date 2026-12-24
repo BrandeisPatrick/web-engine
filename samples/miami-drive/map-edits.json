@@ -788,6 +788,162 @@
      "motorway_link -5775,-901>-5805,-905"
     ]
    ]
+  },
+  {
+   "says": "the Dolphin Expressway at 27th, 37th and 42nd Avenues, and the Airport Expressway at 27th Avenue: ramps of 50 to 330 m, some beside each other",
+   "builds": "the main carriageways and the ramps that can climb; 19 ramps are left out, with the pieces that led only to them",
+   "why": "as at the Midtown Interchange: they cannot reach the deck they join at 8 %, or lie on its paving at another height",
+   "steps": [
+    [
+     "drop",
+     "motorway_link -12817,-709>-12778,-737",
+     "motorway_link -12897,-594>-12817,-709"
+    ],
+    [
+     "drop",
+     "motorway_link -10772,-654>-10594,-652",
+     "motorway_link -10594,-652>-10567,-653",
+     "motorway_link -10567,-653>-10536,-654",
+     "motorway_link -10536,-654>-10444,-655",
+     "motorway_link -10444,-655>-10404,-655"
+    ],
+    [
+     "drop",
+     "motorway_link -10450,-3757>-10438,-3758"
+    ],
+    [
+     "drop",
+     "motorway_link -12882,-819>-12947,-741",
+     "motorway_link -12875,-838>-12882,-819",
+     "motorway_link -12869,-867>-12875,-838",
+     "motorway_link -12872,-925>-12869,-867"
+    ],
+    [
+     "drop",
+     "motorway_link -10604,-710>-10714,-684",
+     "motorway_link -10559,-719>-10604,-710",
+     "motorway_link -10548,-721>-10559,-719",
+     "motorway_link -10480,-734>-10548,-721",
+     "motorway_link -10400,-751>-10480,-734"
+    ],
+    [
+     "drop",
+     "motorway_link -12781,-919>-12692,-877",
+     "motorway_link -12692,-877>-12722,-841",
+     "motorway_link -12722,-841>-12767,-825",
+     "motorway_link -12767,-825>-12816,-806",
+     "motorway_link -12816,-806>-12947,-741",
+     "motorway_link -12947,-741>-12985,-720",
+     "motorway_link -12789,-890>-12781,-919"
+    ],
+    [
+     "drop",
+     "motorway_link -11808,-789>-11647,-796"
+    ],
+    [
+     "drop",
+     "motorway_link -12818,-689>-12653,-880"
+    ],
+    [
+     "drop",
+     "motorway_link -9000,-3774>-9109,-3799",
+     "motorway_link -9109,-3799>-9119,-3800"
+    ],
+    [
+     "drop",
+     "motorway_link -12688,-748>-12425,-806"
+    ],
+    [
+     "drop",
+     "motorway_link -11811,-868>-11836,-876",
+     "motorway_link -11836,-876>-11886,-884"
+    ],
+    [
+     "drop",
+     "motorway_link -10174,-3724>-10014,-3734"
+    ],
+    [
+     "drop",
+     "motorway_link -10260,-758>-10313,-812"
+    ],
+    [
+     "drop",
+     "motorway_link -10305,-610>-10264,-657"
+    ],
+    [
+     "drop",
+     "motorway_link -10300,-663>-10264,-657",
+     "motorway_link -10264,-657>-10201,-666",
+     "motorway_link -10201,-666>-10037,-667"
+    ],
+    [
+     "drop",
+     "motorway_link -9592,-3789>-9622,-3786",
+     "motorway_link -9622,-3786>-9638,-3784"
+    ],
+    [
+     "drop",
+     "motorway_link -9571,-3682>-9550,-3698"
+    ],
+    [
+     "drop",
+     "motorway_link -10140,-3759>-10314,-3813",
+     "motorway_link -10314,-3813>-10351,-3821"
+    ],
+    [
+     "drop",
+     "motorway_link -9476,-432>-9087,-399"
+    ]
+   ]
+  },
+  {
+   "says": "the Dolphin Expressway has four lanes at 24th Avenue and at 27th Avenue's ramps, whose paving touches the other carriageway's",
+   "builds": "three there",
+   "why": "two decks side by side each need their barrier",
+   "steps": [
+    [
+     "lanes",
+     3,
+     "motorway -9684,-547>-9765,-588"
+    ],
+    [
+     "lanes",
+     3,
+     "motorway -9599,-503>-9684,-547"
+    ],
+    [
+     "lanes",
+     3,
+     "motorway -10559,-679>-10355,-700"
+    ]
+   ]
+  },
+  {
+   "says": "a stub of Northwest 19th Avenue ends under the Dolphin Expressway, and a school's driveway crosses its own loop",
+   "builds": "neither",
+   "why": "the stub runs into the deck's pier; the crossing leaves a 5 cm step",
+   "steps": [
+    [
+     "drop",
+     "residential -9024,-477>-9023,-556"
+    ],
+    [
+     "drop",
+     "service -10354,-4003>-10366,-3954"
+    ]
+   ]
+  },
+  {
+   "says": "Northwest 22nd Avenue's bridge over the Miami River comes down in 50 m past North River Drive, which it crosses",
+   "builds": "its deck runs on over the 63 m of ground north of it",
+   "why": "6.2 m down in 50 m is a 13 % grade",
+   "steps": [
+    [
+     "extend",
+     "secondary -9510,-1169>-9513,-1349",
+     "secondary -9513,-1349>-9514,-1412"
+    ]
+   ]
   }
  ]
 }
