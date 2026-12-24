@@ -24,7 +24,7 @@ def hoarding(P):
         bar(P, TIMBER_RGB, (0.045, 1.9, 0.12), (0.045, 0.02, 1.0), 0.07, 0.04, TIMBER, r=0)
 
 
-@piece('hoardingSign', 'site', 900, 12)
+@piece('hoardingSign', 'site', 900, 30)
 def hoarding_sign(P):
     """A notice for the hoarding (its back at z = 0): site safety, in plain words."""
     cb(P, WHITE, (-0.6, 0.0, -0.02), (0.6, 0.9, 0.0), PAINT, 0.003)
@@ -35,7 +35,7 @@ def hoarding_sign(P):
     letters(P, 'NO ENTRY', (0, 0.12, -0.024), 0.08, (0.5, 0.02, 0.02))
 
 
-@piece('siteGate', 'site', 420, 60, L=4.8)
+@piece('siteGate', 'site', 420, 120, L=4.8)
 def site_gate(P):
     """A pair of chain-link gates over 4.8 m from x = 0, standing open into the site (+Z) by the engine's choice: shut here."""
     for x0 in (0.03, 2.43):
@@ -139,7 +139,7 @@ def frame_deck(P):
             cb(P, STEEL, (x - 0.12, -0.19, 0), (x + 0.12, -0.13, FB), GALV, 0.0, bottom=True, top=False)
 
 
-@piece('frameRail', 'site', 60, 12, L=FB)
+@piece('frameRail', 'site', 60, 40, L=FB)
 def frame_rail(P):
     """Edge protection along +X for one bay: posts, two wires, an orange net."""
     for x in (0.1, 3.0, 5.9):
@@ -171,7 +171,7 @@ def frame_core(P):
     tint(P, s, (0.33, 0.32, 0.30))
 
 
-@piece('rebar', 'site', 220, 40, L=FB)
+@piece('rebar', 'site', 220, 80, L=FB)
 def rebar(P):
     """Starter bars out of the top of a core wall, 6 m along X, 1.3 m high."""
     n = 6 if P.far else 24
@@ -215,7 +215,7 @@ def _container(P, rgb, y, win=True, L=6.0, W=2.44, H=2.59):
         cb(P, WHITE, (-0.15, y + 2.25, -W / 2 - 0.12), (0.15, y + 2.38, -W / 2), LAMP, 0.01, bottom=True)
 
 
-@piece('siteOffice', 'site', 2600, 60)
+@piece('siteOffice', 'site', 2600, 70)
 def site_office(P):
     """Two cabins stacked, a stair and landing to the upper one, facing -Z."""
     _container(P, WHITE, 0.1)
@@ -239,7 +239,7 @@ def site_office(P):
         pipe(P, YELLOW, (x, 0, -2.28), (x, 3.75, -2.28), 0.03, PAINT, 6)
 
 
-@piece('toilet', 'site', 220, 30)
+@piece('toilet', 'site', 220, 50)
 def toilet(P):
     """A site toilet, 1.1 m square, 2.3 m high."""
     cb(P, WHITE, (-0.55, 0.0, -0.55), (0.55, 2.05, 0.55), TINT, 0.05)
@@ -250,7 +250,7 @@ def toilet(P):
     cb(P, DARK, (0.28, 1.0, -0.6), (0.36, 1.12, -0.57), PLASTIC, 0.0)
 
 
-@piece('skip', 'site', 700, 70, lite=True)
+@piece('skip', 'site', 700, 140, lite=True)
 def skip(P):
     """An open 6 m skip of rubble and offcuts, its low end to -X, 2.3 m wide in z."""
     prof = [(-2.6, 1.0), (-1.9, 0.12), (2.0, 0.12), (2.7, 1.5), (-2.6, 1.5)]
@@ -277,7 +277,7 @@ def skip(P):
             bx(P, TIMBER_RGB if i % 3 else (0.4, 0.17, 0.1), c, (1.3 if i % 3 else 0.35, 0.05 if i % 3 else 0.2, 0.18), TIMBER if i % 3 else CONC, rx=0.3 * math.sin(a), ry=a, rz=0.35 * math.cos(a))
 
 
-@piece('generator', 'site', 1100, 50)
+@piece('generator', 'site', 1100, 160)
 def generator(P):
     """A towable silenced generator, 2.6 m long."""
     cb(P, YELLOW, (-0.6, 0.45, -1.2), (0.6, 1.55, 1.2), PAINT, 0.06, bottom=True)
@@ -292,7 +292,7 @@ def generator(P):
     pipe(P, STEEL, (0.3, 1.55, 0.7), (0.3, 1.8, 0.7), 0.04, GALV, 8)
 
 
-@piece('lightTower', 'site', 1250, 90, lite=True)
+@piece('lightTower', 'site', 1250, 320, lite=True)
 def light_tower(P):
     """A towable light tower, four floodlights 7 m up, tilted down to -Z."""
     cb(P, YELLOW, (-0.55, 0.45, -0.9), (0.55, 1.3, 0.9), PAINT, 0.05, bottom=True)
@@ -310,7 +310,7 @@ def light_tower(P):
 
 
 # ---------------------------------------------------------------- material
-@piece('stackPipes', 'site', 900, 60)
+@piece('stackPipes', 'site', 900, 80)
 def stack_pipes(P):
     """Concrete drain pipes, a 5-4-3 stack, 2.4 m long along Z."""
     for i, n in enumerate((4, 3, 2)):
@@ -330,7 +330,7 @@ def stack_pipes(P):
             tint(P, s, (0.12, 0.115, 0.11))
 
 
-@piece('stackTimber', 'site', 820, 40)
+@piece('stackTimber', 'site', 820, 60)
 def stack_timber(P):
     """Bundles of boards on bearers, 3.6 m long along Z."""
     for x in (-0.65, 0.65):
@@ -363,7 +363,7 @@ def stack_blocks(P):
                     cb(P, (0.2, 0.2, 0.19), (x + q - 0.004, 0.14 + i * 0.2, -0.503 + j * 0.505), (x + q + 0.004, 0.33 + i * 0.2, -0.002 + j * 0.505), CONC, 0)
 
 
-@piece('stackRebar', 'site', 300, 40)
+@piece('stackRebar', 'site', 300, 60)
 def stack_rebar(P):
     """Bundles of reinforcing bar on timbers, 6 m along Z."""
     for z in (-2, 0, 2):
@@ -418,7 +418,7 @@ def trench(P):
             pipe(P, YELLOW, (-0.55, 0.16, z), (0.55, 0.16, z), 0.035, PAINT, 6)
 
 
-@piece('roadPlate', 'roadworks', 60, 12)
+@piece('roadPlate', 'roadworks', 60, 30)
 def road_plate(P):
     """A 2.4 x 1.8 m steel plate over a trench, its edges packed with asphalt."""
     s = len(P.faces)
@@ -437,7 +437,7 @@ def spoil(P):
             bx(P, (0.035, 0.035, 0.037), (0.35 * math.sin(a), 0.32 + 0.08 * math.cos(a * 2), -1.2 + i * 0.33), (0.4, 0.08, 0.3), CONC, rx=0.5 * math.sin(a * 3), ry=a, rz=0.4 * math.cos(a))
 
 
-@piece('arrowBoard', 'roadworks', 1950, 120, lite=True)
+@piece('arrowBoard', 'roadworks', 1950, 320, lite=True)
 def arrow_board(P):
     """A trailer arrow board, its lamps facing +Z (the traffic that comes from behind): an arrow to -X, lit in turn."""
     for s in (-1, 1):
@@ -479,19 +479,19 @@ def _diamond(P, lines, y=1.55, size=0.86):
         letters(P, t, (0, y + 0.17 * ((len(lines) - 1) / 2 - i), 0.03), 0.115, DARK, face=1, bold=0.015)
 
 
-@piece('signWork', 'roadworks', 1500, 24, lite=True)
+@piece('signWork', 'roadworks', 1500, 70, lite=True)
 def sign_work(P):
     """An orange diamond on a folding stand, read from +Z: ROAD WORK AHEAD."""
     _diamond(P, ('ROAD', 'WORK', 'AHEAD'))
 
 
-@piece('signLane', 'roadworks', 1500, 24)
+@piece('signLane', 'roadworks', 1500, 70)
 def sign_lane(P):
     """The same: RIGHT LANE CLOSED."""
     _diamond(P, ('RIGHT', 'LANE', 'CLOSED'))
 
 
-@piece('signEvent', 'roadworks', 1500, 24)
+@piece('signEvent', 'roadworks', 1500, 70)
 def sign_event(P):
     """The same: EVENT AHEAD."""
     _diamond(P, ('EVENT', 'AHEAD'))
@@ -518,7 +518,7 @@ def l_drum(P):
     pipe(P, (0.85, 0.30, 0.02), (0, 0.46, -0.03), (0, 0.46, 0.03), 0.06, HAZARD, 8)
 
 
-@piece('lBarricade', 'loose', 320, 110, lite=True, half=[0.62, 0.55, 0.3], mass=14, e=0.2)
+@piece('lBarricade', 'loose', 320, 120, lite=True, half=[0.62, 0.55, 0.3], mass=14, e=0.2)
 def l_barricade(P):
     """An A-frame barricade 1.24 m wide along X: two striped rails and a flasher, read from both sides."""
     for x in (-0.55, 0.55):
@@ -538,7 +538,7 @@ def l_barricade(P):
     pipe(P, (0.85, 0.30, 0.02), (0.45, 0.47, -0.035), (0.45, 0.47, 0.035), 0.08, HAZARD, 10)
 
 
-@piece('lCrowd', 'loose', 420, 70, lite=True, half=[1.15, 0.55, 0.25], mass=16, e=0.2)
+@piece('lCrowd', 'loose', 420, 150, lite=True, half=[1.15, 0.55, 0.25], mass=16, e=0.2)
 def l_crowd(P):
     """A steel crowd barrier 2.3 m along X."""
     c = [(-1.1, -0.35, 0), (-1.1, 0.45, 0), (-1.0, 0.55, 0), (1.0, 0.55, 0), (1.1, 0.45, 0), (1.1, -0.35, 0)]
@@ -553,7 +553,7 @@ def l_crowd(P):
         bar(P, STEEL, (x, -0.54, 0), (x, -0.33, 0), 0.03, mat=GALV)
 
 
-@piece('lCrate', 'loose', 260, 30, half=[0.3, 0.16, 0.22], mass=5, e=0.25)
+@piece('lCrate', 'loose', 260, 170, half=[0.3, 0.16, 0.22], mass=5, e=0.25)
 def l_crate(P):
     """A slatted crate of fruit (the engine tints the fruit)."""
     for y in (-0.14, -0.02, 0.1):
@@ -568,7 +568,7 @@ def l_crate(P):
         col(P, WHITE, kit.blob, P, (x, 0.1, z), (0.075, 0.07, 0.07), TINT, nu=6, nv=3, seed=i, rough=0.05)
 
 
-@piece('lBin', 'loose', 200, 30, half=[0.26, 0.45, 0.26], mass=7, e=0.2)
+@piece('lBin', 'loose', 200, 80, half=[0.26, 0.45, 0.26], mass=7, e=0.2)
 def l_bin(P):
     """A litter drum with a black bag."""
     col(P, WHITE, P.lathe, [(0.23, -0.45), (0.26, 0.32)], TINT, 8 if P.far else 14, caps=(True, False))

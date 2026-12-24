@@ -109,7 +109,7 @@ def exc_stick(P):
         pipe(P, STEEL, (-0.22, y, 0), (0.22, y, 0), 0.07, GALV, 8)
 
 
-@piece('excBucket', 'machines', 420, 90, lite=True)
+@piece('excBucket', 'machines', 420, 160, lite=True)
 def exc_bucket(P):
     """Hangs from its pin (the origin), its mouth facing +Z, five teeth."""
     w = 0.6
@@ -180,7 +180,7 @@ def loader_arm(P):
 
 
 # ---------------------------------------------------------------- lorries
-@piece('tipper', 'lorries', 5200, 560)
+@piece('tipper', 'lorries', 5200, 580)
 def tipper(P):
     """A three-axle tipper (the cab at -Z, 7.9 m long). Its body, `tipperBed`, hinges at (0, 1.2, 3.35)."""
     chassis(P, -2.6, 3.7, (-2.75, 1.35, 2.7))
@@ -219,7 +219,7 @@ def tipper_bed(P):
     tint(P, s0, (0.15, 0.10, 0.065))
 
 
-@piece('mixer', 'lorries', 5000, 560)
+@piece('mixer', 'lorries', 5000, 680)
 def mixer(P):
     """A concrete mixer lorry; its drum (`mixerDrum`) turns on the axis from (0, 2.05, -1.15) up to (0, 2.65, 3.05)."""
     chassis(P, -2.6, 3.8, (-2.75, 1.4, 2.75))
@@ -276,7 +276,7 @@ def mixer_drum(P):
         tint(P, s, BLUEW)
 
 
-@piece('flatbed', 'lorries', 3600, 460)
+@piece('flatbed', 'lorries', 3600, 580)
 def flatbed(P):
     """A two-axle flat lorry with a stack of pipes and a load of boards."""
     chassis(P, -2.4, 3.9, (-2.55, 2.4))
@@ -359,7 +359,7 @@ def crane_top(P):
         col(P, (0.8, 0.02, 0.02), P.tube, p, (p[0], p[1] + 0.25, p[2]), 0.12, 'Works Aviation', 6)
 
 
-@piece('craneTrolley', 'cranes', 260, 40, lite=True)
+@piece('craneTrolley', 'cranes', 260, 50, lite=True)
 def crane_trolley(P):
     """The trolley under the jib (the origin at the jib's bottom chord), its two sheaves."""
     cb(P, DARK, (-0.75, -0.25, -0.6), (0.75, -0.08, 0.6), IRON, 0.02, bottom=True)
@@ -367,7 +367,7 @@ def crane_trolley(P):
         pipe(P, STEEL, (-0.08, -0.3, z), (0.08, -0.3, z), 0.2, GALV, 10)
 
 
-@piece('craneHook', 'cranes', 360, 60, lite=True)
+@piece('craneHook', 'cranes', 360, 90, lite=True)
 def crane_hook(P):
     """The hook block, hanging from its sheave (the origin); a load hangs from (0, -1.0, 0)."""
     for s in (-1, 1):
@@ -376,7 +376,7 @@ def crane_hook(P):
     col(P, DARK, P.sweep, [(0, -0.45, 0), (0, -0.7, 0), (0, -0.85, -0.12), (0, -1.0, 0), (0, -0.88, 0.14)], 0.045, IRON, 5 if P.far else 8)
 
 
-@piece('loadBeams', 'cranes', 360, 80, lite=True)
+@piece('loadBeams', 'cranes', 360, 160, lite=True)
 def load_beams(P):
     """A sling and three steel beams, hung from (0, 0, 0)."""
     for sx in (-1, 1):
@@ -397,7 +397,7 @@ def rope(P):
 
 
 # ---------------------------------------------------------------- mobile crane
-@piece('mobileCrane', 'cranes', 6400, 700)
+@piece('mobileCrane', 'cranes', 6400, 840)
 def mobile_crane(P):
     """A four-axle 40 t mobile crane on its outriggers; its house `mobHouse` slews at (0, 1.5, 1.3)."""
     r = 0.62
@@ -432,7 +432,7 @@ def mob_house(P):
     pipe(P, STEEL, (-0.4, 0.8, 1.95), (0.4, 0.8, 1.95), 0.3, GALV, 12)
 
 
-@piece('mobBoom', 'cranes', 700, 120, reach=24.0)
+@piece('mobBoom', 'cranes', 700, 140, reach=24.0)
 def mob_boom(P):
     """The telescopic boom out to -Z from its pin (the origin), 24 m, in four sections; the hook rope leaves (0, 0.1, -24.2)."""
     for i, (a, b) in enumerate(((1.0, -9.5), (-9.4, -14.6), (-14.5, -19.6), (-19.5, -24.0))):

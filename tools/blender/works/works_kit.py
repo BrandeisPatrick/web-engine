@@ -45,6 +45,7 @@ def make(sp, lod):
     cap = sp['near' if lod == 'near' else 'far']
     if lod == 'far':
         if tris > cap:
+            print(f'{sp["name"]}: far {tris} collapsed to {cap}')
             m = ob.modifiers.new('far', 'DECIMATE')
             m.ratio = cap / tris * 0.92
             apply(ob)

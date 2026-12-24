@@ -204,7 +204,7 @@ export class WorksBatch {
   add(name, matrix, { moving = false, color = null, far = 0 } = {}) {
     const P = this.kit.pieces[name], B = moving ? this.moving : this.still, e = matrix.elements;
     if (!P || (P.geo[0] && B.instanceCount >= B.maxInstanceCount) || (P.see[0] && this.see.instanceCount >= this.see.maxInstanceCount)) return null;
-    const s = Math.max(Math.hypot(e[0], e[1], e[2]), Math.hypot(e[8], e[9], e[10])), r = P.r * Math.min(4, s);
+    const s = Math.max(Math.hypot(e[0], e[1], e[2]), Math.hypot(e[8], e[9], e[10])), r = P.r * (s < 1e-6 ? 1 : Math.min(4, s)); // (set down with no size yet: its own)
     /** @type {WorksHandle} */
     const h = { piece: P, batch: B, id: -1, see: -1, level: -1, x: e[12], y: e[13], z: e[14], near: this.nearK * (28 + 5.5 * r), far: far || Math.min(this.farAt, 60 + 75 * r) };
     if (P.geo[0]) { h.id = B.addInstance(B.userData.ids.get(P.geo[0])); B.setMatrixAt(h.id, matrix); B.setColorAt(h.id, _c.set(color ?? 0xffffff)); }

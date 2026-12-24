@@ -4715,10 +4715,10 @@
     "url": "https://github.com/BrandeisPatrick/web-engine",
     "creditsFile": "samples/public/works/CREDITS.md"
    },
-   "bytes": 1533632,
+   "bytes": 1599632,
    "facts": {
     "pieces": 86,
-    "levels": "kit.glb: 122733 triangles; lite.glb: 5324 triangles",
+    "levels": "kit.glb: 128034 triangles; lite.glb: 7020 triangles",
     "bakedWith": "python tools/blender/works/works_kit.py -- (bpy 5.3.1)",
     "triangles": 246566
    },

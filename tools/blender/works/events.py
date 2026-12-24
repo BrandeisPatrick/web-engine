@@ -21,7 +21,7 @@ def _lightbar(P, y, z, w=1.7):
 
 
 # ---------------------------------------------------------------- service vehicles (their front -Z, the origin mid-length on the road)
-@piece('fireEngine', 'service', 7800, 760, lite=True, L=9.2, W=2.5, H=3.3, WB=5.2)
+@piece('fireEngine', 'service', 7800, 810, lite=True, L=9.2, W=2.5, H=3.3, WB=5.2)
 def fire_engine(P):
     """A pumper: crew cab, pump panel, lockers, hose bed, ladders on the roof, light bars and strobes."""
     r, w = 0.52, 1.25
@@ -75,7 +75,7 @@ def fire_engine(P):
     tail_lamps(P, 4.5, 0.72, 2.5)
 
 
-@piece('ambulance', 'service', 4600, 520, lite=True, L=6.9, W=2.3, H=2.95, WB=4.0)
+@piece('ambulance', 'service', 4600, 580, lite=True, L=6.9, W=2.3, H=2.95, WB=4.0)
 def ambulance(P):
     """A box ambulance: a van's nose and a square body, an orange-red band, a blue star of plain bars."""
     r, w = 0.40, 1.12
@@ -120,7 +120,7 @@ def ambulance(P):
     cb(P, SILVER, (-w, 0.42, 3.3), (w, 0.5, 3.6), GALV, 0.01, bottom=True)
 
 
-@piece('refuseTruck', 'service', 5600, 620, lite=True, L=8.8, W=2.5, H=3.3, WB=4.8)
+@piece('refuseTruck', 'service', 5600, 710, lite=True, L=8.8, W=2.5, H=3.3, WB=4.8)
 def refuse_truck(P):
     """A rear-loading refuse lorry: a flat cab, a ribbed body, the hopper open at the back, beacons."""
     g = (0.10, 0.24, 0.12)
@@ -159,7 +159,7 @@ def refuse_truck(P):
     tail_lamps(P, 4.34, 0.52, 2.45)
 
 
-@piece('boxVan', 'service', 4900, 340, lite=True, L=6.4)
+@piece('boxVan', 'service', 4900, 480, lite=True, L=6.4)
 def box_van(P):
     """A delivery van with a square body in the instance colour, its back open: shelves and parcels, hazards on."""
     r, w = 0.38, 1.05
@@ -191,7 +191,7 @@ def box_van(P):
     tail_lamps(P, 3.14, 0.5, 2.1)
 
 
-@piece('handTruck', 'service', 1000, 30)
+@piece('handTruck', 'service', 1000, 190)
 def hand_truck(P):
     """A sack truck with three parcels."""
     for s in (-1, 1):
@@ -203,7 +203,7 @@ def hand_truck(P):
         cb(P, (c, 0.29, 0.16), (-0.2 + 0.01 * i, y, -0.26 + 0.07 * i), (0.2, y + h - 0.01, 0.02 + 0.07 * i), TIMBER, 0.008)
 
 
-@piece('triangle', 'service', 120, 12)
+@piece('triangle', 'service', 120, 60)
 def triangle(P):
     """A red warning triangle on the road, its face to +Z."""
     for k in range(3):
@@ -214,7 +214,7 @@ def triangle(P):
 
 
 # ---------------------------------------------------------------- food trucks, market
-@piece('foodTruck', 'market', 5200, 440, lite=True, L=6.6)
+@piece('foodTruck', 'market', 5200, 510, lite=True, L=6.6)
 def food_truck(P):
     """A step van turned kitchen: its hatch to +X (the kerb), an awning up on struts, a counter, a menu, strings of lamps."""
     w = 1.1
@@ -233,7 +233,6 @@ def food_truck(P):
     # the hatch: a lit kitchen behind it, the counter, the awning
     z0, z1, y0, y1 = -1.3, 1.9, 1.25, 2.3
     panel(P, (0.75, 0.55, 0.32), [(w + 0.008, y0, z0), (w + 0.008, y0, z1), (w + 0.008, y1, z1), (w + 0.008, y1, z0)][::-1], 'Works Kitchen', False)
-    P.faces[-1] = P.faces[-1]
     cb(P, SILVER, (w - 0.02, y0 - 0.05, z0 - 0.1), (w + 0.42, y0, z1 + 0.1), GALV, 0.008, bottom=True)
     if not P.far:
         for i in range(7):                                         # sauce bottles, boxes, a hood and shelves in the hatch
@@ -265,7 +264,7 @@ def food_truck(P):
     tail_lamps(P, 3.3, 0.6, 2.1)
 
 
-@piece('stall', 'market', 1500, 130, lite=True)
+@piece('stall', 'market', 1500, 150, lite=True)
 def stall(P):
     """A 3 m market stall: a pitched canopy in the instance colour, a table with a cloth, crates and heaps; open to -Z."""
     for x in (-1.45, 1.45):
@@ -341,7 +340,7 @@ def bunting(P):
 
 
 # ---------------------------------------------------------------- the stage
-@piece('stage', 'stage', 4600, 420)
+@piece('stage', 'stage', 4600, 1060)
 def stage(P):
     """A 6 x 4 m stage 0.7 m high open to -Z: a truss arch with lamps, a back cloth, speakers, a drum kit, stands."""
     cb(P, (0.05, 0.05, 0.055), (-3, 0.0, -2), (3, 0.7, 2), TIMBER, 0.01)
@@ -394,7 +393,7 @@ def stage(P):
 
 
 # ---------------------------------------------------------------- the film shoot
-@piece('filmCamera', 'film', 900, 90)
+@piece('filmCamera', 'film', 900, 210)
 def film_camera(P):
     """A cinema camera on a dolly on 4 m of track along X, looking to -Z."""
     for z in (-0.31, 0.31):
@@ -415,7 +414,7 @@ def film_camera(P):
     cb(P, DARK, (0.3, 0.24, 0.1), (0.55, 0.62, 0.35), FABRIC, 0.03)
 
 
-@piece('filmLight', 'film', 420, 50)
+@piece('filmLight', 'film', 420, 130)
 def film_light(P):
     """A big lamp on a wheeled stand, 3.4 m up, facing -Z, with barn doors."""
     for k in range(3):
@@ -429,7 +428,7 @@ def film_light(P):
         bx(P, (0.5, 0.42, 0.3), (0.3 * s, 0.09, 0.3 * s), (0.28, 0.12, 0.18), FABRIC)
 
 
-@piece('filmFlag', 'film', 120, 24)
+@piece('filmFlag', 'film', 120, 80)
 def film_flag(P):
     """A 2.4 m white silk in a frame on two stands."""
     for x in (-1.3, 1.3):
@@ -440,7 +439,7 @@ def film_flag(P):
         bar(P, SILVER, (-1.25, y, z), (1.25, y, z), 0.03, mat=GALV)
 
 
-@piece('directorSet', 'film', 700, 60)
+@piece('directorSet', 'film', 700, 320)
 def director_set(P):
     """Two folding chairs and a monitor cart, facing -Z."""
     for x in (-0.5, 0.35):
@@ -476,7 +475,7 @@ def race_arch(P):
         letters(P, '2:14:07', (0, 4.8, f * 0.156), 0.3, (1.0, 0.45, 0.05), face=f, mat=LAMP, bold=0.01)
 
 
-@piece('featherFlag', 'parade', 120, 16)
+@piece('featherFlag', 'parade', 120, 50)
 def feather_flag(P):
     """A 3.4 m feather flag in the instance colour on a cross base."""
     pipe(P, DARK, (0, 0, 0), (0, 3.4, 0), 0.018, IRON, 5)
@@ -506,7 +505,7 @@ def _float(P, body, trim):
             wheel(P, s * 1.15, 0.3, z, 0.3, 0.2)
 
 
-@piece('floatStar', 'parade', 4200, 380)
+@piece('floatStar', 'parade', 4200, 520)
 def float_star(P):
     """A parade float: stairs up to a great gold star with rays, balloons at the corners."""
     _float(P, (0.05, 0.12, 0.38), (0.75, 0.52, 0.06))
@@ -536,7 +535,7 @@ def _balloons(P, at):
 TINTLESS = PAINT
 
 
-@piece('floatWhale', 'parade', 4600, 380)
+@piece('floatWhale', 'parade', 4600, 1010)
 def float_whale(P):
     """A parade float: a smiling whale over waves, a spout of streamers, balloons."""
     _float(P, (0.03, 0.30, 0.32), (0.85, 0.85, 0.82))
@@ -569,7 +568,7 @@ def float_whale(P):
 
 
 # ---------------------------------------------------------------- flags
-@piece('flagPole', 'parade', 260, 40, lite=True)
+@piece('flagPole', 'parade', 260, 130, lite=True)
 def flag_pole(P):
     """An 8 m pole with a plain three-band flag in the instance colour, 2.4 x 1.4 m, flying to +X."""
     pipe(P, SILVER, (0, 0, 0), (0, 8, 0), 0.055, GALV, 8, r1=0.035)
@@ -586,7 +585,7 @@ def flag_pole(P):
 
 
 # ---------------------------------------------------------------- in the air
-@piece('heli', 'air', 2600, 320, lite=True)
+@piece('heli', 'air', 2600, 330, lite=True)
 def heli(P):
     """A news helicopter, its nose to -Z, 9 m long; the main rotor (`rotor`) at (0, 2.35, 0.1), the tail one at (0.3, 1.9, 6.6)."""
     n, prof = (8 if P.far else 16), [(0.12, -2.35), (0.62, -1.9), (0.88, -1.1), (0.95, 0.0), (0.8, 1.1), (0.42, 2.0), (0.2, 2.6)]
@@ -653,7 +652,7 @@ def blimp(P):
         letters(P, 'HELLO CITY', (s * 5.24, 0, 0), 2.2, (0.03, 0.05, 0.12), axis='x', face=s, bold=0.02)
 
 
-@piece('pigeon', 'air', 160, 24, lite=True)
+@piece('pigeon', 'air', 160, 60, lite=True)
 def pigeon(P):
     """A pigeon's body, 0.32 m long, its head to -Z, standing on y = 0; the wings (`pigeonWing`) at (+-0.05, 0.17, 0)."""
     n = 4 if P.far else 8
@@ -677,7 +676,7 @@ def pigeon_wing(P):
     tint(P, s, (0.22, 0.23, 0.26))
 
 
-@piece('openHydrant', 'street', 420, 60)
+@piece('openHydrant', 'street', 420, 190)
 def open_hydrant(P):
     """A hydrant with its side cap off, a wrench on top; the jet leaves (0.2, 0.45, 0) to +X."""
     red = (0.45, 0.03, 0.02)
@@ -688,7 +687,7 @@ def open_hydrant(P):
     bar(P, SILVER, (-0.25, 0.82, 0.05), (0.2, 0.82, -0.02), 0.03, 0.02, GALV)
 
 
-@piece('steamStack', 'street', 260, 50)
+@piece('steamStack', 'street', 260, 150)
 def steam_stack(P):
     """A 3 m orange and white steam vent stack over a manhole, a cone at each side."""
     y = 0.0

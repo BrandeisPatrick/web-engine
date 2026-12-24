@@ -182,12 +182,9 @@ def letters(P, text, c, height, rgb, axis='z', face=-1, mat=PAINT, bold=0.0):
 
 
 def panel(P, rgb, pts, mat=PAINT, back=True):
-    """One flat plate through pts, seen from both sides."""
+    """One flat plate through pts, seen from both sides whichever way pts run (back False: glass on a body; the same)."""
     s = len(P.faces)
-    if back:
-        P.plate(pts, mat)
-    else:
-        P.face(pts, mat)
+    P.plate(pts, mat)
     return tint(P, s, rgb)
 
 
