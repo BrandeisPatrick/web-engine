@@ -204,7 +204,7 @@ function ends(d, west) {
 export function raiseFreeways(d, { west = -4300, after = false } = {}) {
   const n = { tagged: 0, cut: 0, narrowed: 0, under: 0, express: 0, moved: 0, lanes: 0 }, street = new Map();
   for (const r of d.roads) if (!FREE.test(r.c) && !WALK.test(r.c)) for (const p of r.p) (street.get(pk(p)) || street.set(pk(p), []).get(pk(p))).push(r);
-  for (const r of d.roads) if (WALK.test(r.c)) { // (two points of a footpath closer than 0.5 m: one)
+  for (const r of d.roads) if (WALK.test(r.c) && r.p[0][0] < west) { // (two points of a footpath closer than 0.5 m: one)
     const P = r.p.filter((p, i) => i === 0 || i === r.p.length - 1 || (Math.hypot(p[0] - r.p[i - 1][0], p[1] - r.p[i - 1][1]) >= 0.6 && Math.hypot(p[0] - r.p.at(-1)[0], p[1] - r.p.at(-1)[1]) >= 0.6));
     if (P.length < r.p.length && P.length > 1) { if (r.x) { r.x = r.x.map((k) => P.indexOf(r.p[k])).filter((k) => k >= 0); if (!r.x.length) delete r.x; } r.p = P; }
   }
