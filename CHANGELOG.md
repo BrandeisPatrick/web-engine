@@ -41,6 +41,10 @@
     deck counted as solid (Buildings.js).
   - New: `render/InstanceSheet.js`, `render/InstanceField.js`, `render/PartDraw.js`, `world/WindowSheet.js`, `MapWorld.inSight`.
     `BuildingKit` keeps its pieces in a texture and draws by lists; a change of level no longer sends 3 to 7 MB over frames.
+  - The pictures are the old ones but for wind, clouds, glints and a few hairline cracks that let hidden walls through (at
+    most 86 of 834,624 pixels clearly different in Atlanta and Chicago with the clock stopped); on the phone tier in Chicago, to the byte.
+  - For new pieces: a window unit's new attribute must also go into `WindowSheet.js`; a wall drawn with a hole needs no
+    occluder there (Buildings.js); a game's static group goes through `world.inSight`.
   - Not measured: the frame time on a Mac. Each frame sends a few small list textures before it is drawn; the freeway
     walls (WallKit) stay out of it, whose changing lists once cost a 43 to 66 ms frame. Run `played-frame --highway`.
 - Maps can grow far past what the Overpass servers and a phone allow. The map tools read a downloaded OpenStreetMap extract
