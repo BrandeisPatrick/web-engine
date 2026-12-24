@@ -54,7 +54,7 @@ function fillBounds(bm, id) {
 
 const _none = new Int32Array(0);
 const GAP = 3 * 40; // indices of a hidden stretch drawn rather than skipped: a draw costs more
-const AHEAD = {}, shown = (o) => { for (let p = o; p; p = p.parent) if (!p.visible) return false; return true; };
+const _flat = new Float64Array(24), _all = new Float64Array(6), AHEAD = {}, shown = (o) => { for (let p = o; p; p = p.parent) if (!p.visible) return false; return true; };
 const MAX_LISTS = 16; // cameras remembered (view, cascades, probes); past that the lists start over
 
 export class CulledBatchedMesh extends THREE.BatchedMesh {
@@ -191,15 +191,19 @@ export class CulledBatchedMesh extends THREE.BatchedMesh {
    * their geometry says (identity matrices, not moved).
    */
   _stretches(ids, n, cam, occlusion) {
-    const { of, at } = this.parts, P = viewPlanes(cam), info = this._geometryInfo, cap = this._cap, occ = occlusion && this.material.depthTest && occlusion.ready(cam) ? occlusion : null;
+    const { of, at } = this.parts, P = this._ahead && occlusion ? occlusion.planes : viewPlanes(cam), info = this._geometryInfo, cap = this._cap, occ = occlusion && this.material.depthTest && occlusion.ready(cam) ? occlusion : null;
     const R = this._runs || (this._runs = { ids: new Int32Array(256), starts: new Int32Array(256), counts: new Int32Array(256) });
+    const seen = occ ? this.parts.seen || (this.parts.seen = new Uint8Array(of.length / 8)) : null, box = this.parts.box;
     let m = 0;
     for (let k = 0; k < n; k++) {
-      const id = ids[k], i0 = info[id].start, last = cap ? cap[id] : 0x7fffffff;
+      const id = ids[k], within = !!box && boxInPlanes(P, box, id * 6) === 2, i0 = info[id].start, last = cap ? cap[id] : 0x7fffffff;
       let from = -1, to = -1;
       for (let q = at[id], e = at[id + 1]; q <= e; q++) {
         const o = q * 8;
-        if (q < e && (of[o + 6] >= last || !boxInPlanes(P, of, o) || (occ && occ.hides(of[o], of[o + 1] - 0.1, of[o + 2], of[o + 3], of[o + 4] + 0.1, of[o + 5])))) continue;
+        if (q < e) {
+          if (of[o + 6] >= last || (!within && !boxInPlanes(P, of, o))) continue;
+          if (occ && occ.asks(seen, q)) { if (occ.hides(of[o], of[o + 1] - 0.1, of[o + 2], of[o + 3], of[o + 4] + 0.1, of[o + 5])) { seen[q] = 0; continue; } seen[q] = 1; }
+        }
         if (q < e && from >= 0 && of[o + 6] - to < GAP) { to = of[o + 6] + of[o + 7]; continue; } // (a short gap is drawn: a draw costs more)
         if (from >= 0) {
           if (m === R.ids.length) for (const a of ['ids', 'starts', 'counts']) { const b = new Int32Array(2 * m); b.set(R[a]); R[a] = b; }
@@ -219,6 +223,15 @@ export class CulledBatchedMesh extends THREE.BatchedMesh {
     if (this.sortObjects || !shown(this)) return;
     const p = camera.projectionMatrix.elements, a = p[0], b = p[5], has = this._lists.get(this.perObjectFrustumCulled ? camera : null);
     if (has && has.pose && this._still(has, camera)) return;
+    const B = this.isTileBatch && this.perObjectFrustumCulled && has && has.pose && !this._visibilityChanged && this.occlusion && this.geometry.boundingBox, e = this.matrixWorld.elements;
+    if (B) { // a tile of the world (a road's) all out of sight: no more is asked
+      const Q = _all, a = B.min, c = B.max;
+      Q[0] = a.x + e[12]; Q[1] = a.y + e[13]; Q[2] = a.z + e[14]; Q[3] = c.x + e[12]; Q[4] = c.y + e[13]; Q[5] = c.z + e[14];
+      if (!boxInPlanes(this.occlusion.planes, Q, 0) || this.occlusion.hides(Q[0], Q[1], Q[2], Q[3], Q[4], Q[5])) {
+        has.n = 0; has.onVer = this._onVer; has.geoVer = this._geoVer; has.pose.set(camera);
+        return;
+      }
+    }
     p[0] *= 0.99; p[5] *= 0.99; this._ahead = true;
     try { this.onBeforeRender(renderer, AHEAD, camera, this.geometry, this.material); } finally { p[0] = a; p[5] = b; this._ahead = false; }
     const L = this._lists.get(this.perObjectFrustumCulled ? camera : null);
@@ -262,7 +275,9 @@ export class CulledBatchedMesh extends THREE.BatchedMesh {
         _m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(this.matrixWorld);
         _frustum.setFromProjectionMatrix(_m, camera.coordinateSystem, camera.reversedDepth);
         const occ = !this._arrange && this.occlusion && this.material.depthTest && this.occlusion.ready(camera) ? this.occlusion : null, W = this.matrixWorld.elements, wx = W[12], wy = W[13], wz = W[14];
-        const P = _frustum.planes, S = this._sph, stale = this._stale, info = this._instanceInfo;
+        const P = _flat, S = this._sph, stale = this._stale, info = this._instanceInfo;
+        for (let p = 0; p < 6; p++) { const pl = _frustum.planes[p], q = p * 4; P[q] = pl.normal.x; P[q + 1] = pl.normal.y; P[q + 2] = pl.normal.z; P[q + 3] = pl.constant; }
+        const seen = occ ? (this._seen && this._seen.length === stale.length ? this._seen : (this._seen = new Uint8Array(stale.length))) : null;
         for (let k = 0; k < onN; k++) {
           const id = on[k], o = id * 4;
           if (stale[id]) {
@@ -273,8 +288,10 @@ export class CulledBatchedMesh extends THREE.BatchedMesh {
           }
           const x = S[o], y = S[o + 1], z = S[o + 2], r = -S[o + 3];
           let inside = true;
-          for (let p = 0; p < 6; p++) { const pl = P[p], nn = pl.normal; if (nn.x * x + nn.y * y + nn.z * z + pl.constant < r) { inside = false; break; } }
-          if (inside && !(occ && occ.hidesSphere(x + wx, y + wy, z + wz, 0.1 - r))) vis[n++] = id;
+          for (let q = 0; q < 24; q += 4) if (P[q] * x + P[q + 1] * y + P[q + 2] * z + P[q + 3] < r) { inside = false; break; }
+          if (!inside) continue;
+          if (occ && occ.asks(seen, id)) { if (occ.hidesSphere(x + wx, y + wy, z + wz, 0.1 - r)) { seen[id] = 0; continue; } seen[id] = 1; }
+          vis[n++] = id;
         }
       } else { vis.set(on.subarray(0, onN)); n = onN; }
       if (this._arrange) n = this._arrange(vis, n, camera); else if (this.parts) n = this._stretches(vis, n, camera, scene ? this.occlusion : null);

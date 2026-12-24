@@ -103,7 +103,7 @@ export class WindowSheet {
     }
     const s = this._set(mesh.material, mesh), runs = windowRuns(P, D, n), box = new Float32Array([Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity]);
     for (let r = 0; r < runs.length; r += RUN) for (let k = 0; k < 3; k++) { box[k] = Math.min(box[k], runs[r + k]); box[3 + k] = Math.max(box[3 + k], runs[r + 3 + k]); }
-    const c = { key, near, lod, n, runs, box, first: s.sheet.add(d, n), data: d, info: A.iInfo, version: A.iInfo.version, t: 0, d2: 0 };
+    const c = { key, near, lod, n, runs, seen: new Uint8Array(runs.length / RUN), box, first: s.sheet.add(d, n), data: d, info: A.iInfo, version: A.iInfo.version, t: 0, d2: 0 };
     s.cells.push(c); this.cells.set(key, { s, c });
     near.remove(mesh); mesh.geometry.dispose();
     this.stats.cells++; this.stats.units += n; this._ver++;
@@ -154,7 +154,8 @@ export class WindowSheet {
       const B = c.box, at = boxInPlanes(P, B, 0);
       if (!at || (occ && occ.hides(B[0], B[1], B[2], B[3], B[4], B[5]))) continue;
       for (let r = 0, R = c.runs; r < R.length; r += RUN) {
-        if ((at === 1 && !boxInPlanes(P, R, r)) || (occ && occ.hides(R[r], R[r + 1], R[r + 2], R[r + 3], R[r + 4], R[r + 5]))) continue;
+        if (at === 1 && !boxInPlanes(P, R, r)) continue;
+        if (occ && occ.asks(c.seen, r / RUN)) { if (occ.hides(R[r], R[r + 1], R[r + 2], R[r + 3], R[r + 4], R[r + 5])) { c.seen[r / RUN] = 0; continue; } c.seen[r / RUN] = 1; }
         L.span(c.first + R[r + 6], R[r + 7]);
       }
     }

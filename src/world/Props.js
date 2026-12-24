@@ -199,6 +199,7 @@ function lensesInSight(P, occlusion) {
   const M = B.instanceMatrix.array, units = []; // a head's lenses, a pedestrian's one: first, how many, round what point
   for (const s of P.signals) { for (const h of s.heads) units.push(h.idx[1], h.idx[0], 3); for (const p of s.peds) units.push(p.idx, p.idx, 1); }
   const U = Int32Array.from(units), N = P.lensNear, planes = new Float64Array(24), pose = new Pose(), near2 = P.lensReach ** 2, at = P._lensAt;
+  const seen = new Uint8Array(units.length / 3);
   let list = new Int32Array(B.count), was = new Int32Array(B.count), drawn = -1;
   P.lensView = {
     prepare(renderer, camera) {
@@ -212,7 +213,9 @@ function lensesInSight(P, occlusion) {
         const r = 1 + 0.004 * Math.sqrt(d2); // (a far disc is drawn at least two pixels across: farLenses)
         let on = true;
         for (let p = 0; p < 24 && on; p += 4) on = planes[p] * x + planes[p + 1] * y + planes[p + 2] * z + planes[p + 3] >= -r;
-        if (on && !(occ && occ.hidesSphere(x, y, z, r))) for (let i = U[u + 1], e = i + U[u + 2]; i < e; i++) list[n++] = i;
+        if (!on) continue;
+        if (occ && occ.asks(seen, u / 3)) { if (occ.hidesSphere(x, y, z, r)) { seen[u / 3] = 0; continue; } seen[u / 3] = 1; }
+        for (let i = U[u + 1], e = i + U[u + 2]; i < e; i++) list[n++] = i;
       }
       let same = n === drawn;
       for (let k = 0; k < n && same; k++) same = list[k] === was[k];

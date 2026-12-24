@@ -196,6 +196,9 @@ const _cp = new THREE.Vector3(), _box = new THREE.Box3();
 //   if (occ.ready(camera)) ... occ.hides(x0, y0, z0, x1, y1, z1), occ.hidesSphere(x, y, z, r)   (the same for many
 //                       pieces at once, world space, without the margin; before the render too: a system that writes its
 //                       lists in update() asks with the camera where it will be drawn from)
+//   occ.asks(seen, k)   whether a list has to ask for its piece k now: one hidden the last time (seen[k] 0) every time, so that
+//                       it is drawn in the frame it shows; one that showed every eighth, so what goes out of sight is drawn a
+//                       few frames longer. seen: a byte a piece, the list's own, set by what hides() answered. All after a jump.
 //   occ.enabled = false (A/B)
 const NB = 96, NEAR = 8;
 const wallDist2 = (x, z, x0, z0, x1, z1) => { // from the point to the box round the wall, seen from above
@@ -221,6 +224,8 @@ export class OcclusionCuller {
     this.meshes = new Set();
     /** What draws by a list of its own for each pass ({ prepare(renderer, camera) }): prepare() has the view's made before the frame. */
     this.lists = new Set();
+    /** The frustum prepare() makes the lists for (a percent wider than the view), for its lists. */
+    this.planes = new Float64Array(24); this._ahead = new Pose();
     this.stats = { occluders: 0, walls: 0, tested: 0, hidden: 0, ms: 0, builds: 0 };
     this._renderer = null; this._orig = null; this._frame = -1;
     this._rows = 0; this._occ = new Float32Array(0);
@@ -232,6 +237,7 @@ export class OcclusionCuller {
     this._memo = new Map();
     this._world = new WeakMap(); // mesh -> { t: [x, y, z] of matrixWorld, w: world walls, k: their corners' keys }
     this._poly = new Float32Array(24); this._tmp = new Float32Array(24); this._ends = new Float64Array(8);
+    this.tick = 0; this.jump = true; this._was = new Float64Array(6); // asks()'s
     this._near2 = Array.from({ length: NB }, () => ({ n: 0, c: [], i: [] })); // a build's walls by distance: whose (_worldWalls), which
   }
   attach(renderer, camera) {
@@ -256,6 +262,7 @@ export class OcclusionCuller {
     const cam = this.camera, r = this._renderer;
     if (!cam || !r || !this.enabled) return;
     cam.updateWorldMatrix(true, false);
+    this.ready(cam); this._ahead.set(cam, this.planes);
     for (const l of this.lists) l.prepare(r, cam);
   }
   add(mesh) { if (mesh.userData.occluders) { this.meshes.add(mesh); this._stale = this._at.stale = true; } }
@@ -268,6 +275,8 @@ export class OcclusionCuller {
     this.stats.ms += performance.now() - t0;
     return h;
   }
+
+  asks(seen, k) { return this.jump || seen[k] === 0 || ((this.tick + k) & 7) === 0; }
 
   /** The grid made for `cam` as it stands (its matrixWorldInverse up to date): hides() and hidesSphere() answer for it. */
   ready(cam) {
@@ -301,6 +310,12 @@ export class OcclusionCuller {
 
   _build(cam) {
     const t0 = performance.now(), V = this._V, P = this._P, M = cam.matrixWorld.elements;
+    { // a jump, or a turn of more than some 15 degrees
+      const w = this._was;
+      this.tick = (this.tick + 1) & 0xffff;
+      this.jump = (M[12] - w[0]) ** 2 + (M[13] - w[1]) ** 2 + (M[14] - w[2]) ** 2 > 100 || M[8] * w[3] + M[9] * w[4] + M[10] * w[5] < 0.96;
+      w[0] = M[12]; w[1] = M[13]; w[2] = M[14]; w[3] = M[8]; w[4] = M[9]; w[5] = M[10];
+    }
     V.set(cam.matrixWorldInverse.elements); P.set(cam.projectionMatrix.elements); this._near = cam.near; this._stale = false;
     const cols = this.cols, rows = Math.max(1, Math.round(cols * P[0] / P[5])), n = cols * rows;
     if (this._occ.length !== n) {
@@ -518,6 +533,7 @@ export class OcclusionCuller {
   }
 
   _worldWalls(mesh) {
+    mesh.updateWorldMatrix(true, false); // (a tile attached in this update has not been through a render yet)
     const e = mesh.matrixWorld.elements;
     let c = this._world.get(mesh);
     if (c && c.t[0] === e[12] && c.t[1] === e[13] && c.t[2] === e[14]) return c;

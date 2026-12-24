@@ -91,6 +91,7 @@ class InstanceField {
         this.place[id] = at++; this.square[id] = c;
       }
     });
+    this._seen = new Uint8Array(cells.length);
     for (const b of this.blocks) { const { min, max } = b.all; b.box = new Float32Array([min.x, min.y, min.z, max.x, max.y, max.z]); b.all = null; }
     this.off = new Uint8Array(n); // hidden, by place
     this.sheet = new InstanceSheet(renderer, { texels: T, rows: Math.ceil(n / 256) });
@@ -132,7 +133,8 @@ class InstanceField {
       if (!at || (occ && occ.hides(B[0], B[1], B[2], B[3], B[4], B[5]))) continue;
       for (let c = b.from, o = c * C; c < b.to; c++, o += C) {
         const n = R[o + 7], h = R[o + 8];
-        if (h === n || (at === 1 && !boxInPlanes(P, R, o)) || (occ && occ.hides(R[o], R[o + 1], R[o + 2], R[o + 3], R[o + 4], R[o + 5]))) continue;
+        if (h === n || (at === 1 && !boxInPlanes(P, R, o))) continue;
+        if (occ && occ.asks(this._seen, c)) { if (occ.hides(R[o], R[o + 1], R[o + 2], R[o + 3], R[o + 4], R[o + 5])) { this._seen[c] = 0; continue; } this._seen[c] = 1; }
         if (!h) L.span(this.first + R[o + 6], n); else for (let i = R[o + 6], e = i + n; i < e; i++) if (!off[i]) L.push(this.first + i);
       }
     }

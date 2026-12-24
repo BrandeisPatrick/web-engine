@@ -76,6 +76,14 @@ assert.ok(!box(one, 0, 2, -20.5, 0.4) && box(one, 0, 2, -23, 0.4), 'within the r
 assert.ok(!box(one, 0, 2, -18, 0.4) && !box(one, 40, 2, -40, 0.4), 'in front of it, past its end: drawn');
 look(0.13, 2, -40, 0.13, 2.2, -10); assert.ok(!box(one, 0, 2, 0, 1), 'a wall seen from behind covers nothing');
 
+// ---- walls of a mesh moved since the last render count from where it stands now; a mesh taken away hides nothing
+look(0.13, 2, 0.4, 0.13, 2.2, -10);
+{
+  const m = mesh([20, -20, -20, -20, -2, 40]), o = new OcclusionCuller(); o.attach(renderer, cam); m.position.z = -100; o.add(m);
+  assert.ok(!box(o, 0, 2, -60, 1) && box(o, 0, 2, -140, 1), 'its walls where it was put, before any render');
+  o.remove(m); assert.ok(!box(o, 0, 2, -140, 1), 'gone with it');
+}
+
 // ---- a jittered lens gives the same answers from the same grid
 look(41, 1.6, 0, 41, 6, 100); occ.ready(cam);
 const n0 = occ.stats.builds, ask = () => { const a = []; seed = 5; for (let i = 0; i < 400; i++) a.push(box(occ, 41 + (rnd() - 0.5) * 200, 3, 30 + rnd() * 300, 1)); return a; }, a0 = ask();

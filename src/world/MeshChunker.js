@@ -318,6 +318,8 @@ export class TileBatch extends CulledBatchedMesh {
     this.geometry.userData.ownArrays = true; // finished: a world's trimMemory (render/Memory.js) hands its arrays back after the upload
     this._shadow = false; this._view = null;
     this.parts = parts;
+    if (parts) { parts.box = new Float32Array(n * 6); this.boxes.forEach((b, i) => parts.box.set([b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z], i * 6)); }
+    this._hid = new Uint8Array(n);
     /** @type {import('../render/Culling.js').OcclusionCuller|null} */
     this.occlusion = null;
     this._arrange = (ids, n, cam) => this._order(ids, n, cam);
@@ -344,7 +346,18 @@ export class TileBatch extends CulledBatchedMesh {
   _order(ids, n, cam) {
     if (!this._shadow) {
       const occ = this.occlusion;
-      if (occ && this.perObjectFrustumCulled && this.material.depthTest) { let m = 0; for (let k = 0; k < n; k++) if (!occ.hiddenBox(cam, _b.copy(this.boxes[ids[k]]).applyMatrix4(this.matrixWorld))) ids[m++] = ids[k]; n = m; }
+      if (occ && this.perObjectFrustumCulled && this.material.depthTest) {
+        const E = this.matrixWorld.elements, still = E[0] === 1 && E[5] === 1 && E[10] === 1, h = occ.margin, seen = this._hid, on = occ.ready(cam);
+        let m = 0;
+        for (let k = 0; k < n; k++) {
+          const id = ids[k], { min: a, max: b } = this.boxes[id];
+          if (on && still) {
+            if (occ.asks(seen, id)) { if (occ.hides(a.x + E[12] - h, a.y + E[13] - h, a.z + E[14] - h, b.x + E[12] + h, b.y + E[13] + h, b.z + E[14] + h)) { seen[id] = 0; continue; } seen[id] = 1; }
+          } else if (occ.hiddenBox(cam, _b.copy(this.boxes[id]).applyMatrix4(this.matrixWorld))) continue;
+          ids[m++] = id;
+        }
+        n = m;
+      }
       const K = this._key, C = this._centre;
       _pv.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
       for (let k = 0; k < n; k++) { const id = ids[k]; K[id] = _c.set(C[id * 3], C[id * 3 + 1], C[id * 3 + 2], 1).applyMatrix4(this.matrixWorld).applyMatrix4(_pv).z; }

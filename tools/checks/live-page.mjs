@@ -14,6 +14,7 @@
 //                                        ({ differ, max, box }); the two pictures kept for `//abshot <file.png>`
 // Lines of their own in a command: `//shot <file.png> [width height]` saves the picture after it, `//heap` adds the heap
 // after a collection, as the budget counts it (typed arrays too), and the download. The view between pictures is small (counts depend on its shape, 2268 x 1473, not on its size).
+// `//cpu` a CPU profile of the command: the functions with the most time of their own.
 // A change to a source file reloads the page and loses these helpers: serve another checkout, or start it again.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -123,7 +124,14 @@ for (let n = 1; !fs.existsSync(at('quit.js')); ) {
   const src = fs.readFileSync(at(`${n}.js`), 'utf8'), t = Date.now();
   let out;
   try {
+    const cpu = /^\/\/cpu/m.test(src);
+    if (cpu) { await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 100 }); await cdp.send('Profiler.start'); }
     out = JSON.stringify(await page.evaluate(`(async () => { ${src}\n })()`));
+    if (cpu) {
+      const { profile } = await cdp.send('Profiler.stop'), of = new Map(profile.nodes.map((q) => [q.id, q.callFrame])), ms = new Map();
+      profile.samples.forEach((id, i) => { const f = of.get(id), k = `${f.functionName || '(anon)'} ${f.url.split('/').pop().split('?')[0]}:${f.lineNumber + 1}`; ms.set(k, (ms.get(k) || 0) + profile.timeDeltas[i] / 1000); });
+      out += `\n${[...ms].sort((x, y) => y[1] - x[1]).slice(0, 25).map(([k, v]) => `${v.toFixed(1)} ms ${k}`).join('\n')}`;
+    }
     for (const m of src.matchAll(/^\/\/abshot (\S+)/gm)) fs.writeFileSync(m[1], Buffer.from(await page.evaluate('abPicture()'), 'base64'));
     for (const m of src.matchAll(/^\/\/shot (\S+)(?: (\d+) (\d+))?/gm)) {
       await page.setViewportSize({ width: +(m[2] || 1280), height: +(m[3] || 720) });

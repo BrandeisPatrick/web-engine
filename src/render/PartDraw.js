@@ -49,7 +49,7 @@ let S = new Int32Array(256), C = new Int32Array(256); // the stretches: first in
  * The stretches of `parts` in a pass: { n, S, C } (S, C: shared arrays, till the next call). planes: viewPlanes';
  * tx, ty, tz: where the mesh stands; from, to: the indices to keep to; occ: an OcclusionCuller made ready for the view, or null.
  */
-export function partStretches(parts, planes, tx, ty, tz, from = 0, to = Infinity, occ = null, out = { n: 0, S, C }) {
+export function partStretches(parts, planes, tx, ty, tz, from = 0, to = Infinity, occ = null, out = { n: 0, S, C }, seen = null) {
   let n = 0, a = -1, b = -1;
   for (let o = 0; o < parts.length; o += P) {
     let i0 = parts[o + 6], i1 = i0 + parts[o + 7];
@@ -57,7 +57,8 @@ export function partStretches(parts, planes, tx, ty, tz, from = 0, to = Infinity
     const x0 = parts[o] + tx, y0 = parts[o + 1] + ty, z0 = parts[o + 2] + tz, x1 = parts[o + 3] + tx, y1 = parts[o + 4] + ty, z1 = parts[o + 5] + tz;
     let inside = true;
     for (let p = 0; p < 24; p += 4) { const u = planes[p], v = planes[p + 1], w = planes[p + 2]; if (u * (u > 0 ? x1 : x0) + v * (v > 0 ? y1 : y0) + w * (w > 0 ? z1 : z0) + planes[p + 3] < 0) { inside = false; break; } }
-    if (!inside || (occ && occ.hides(x0 - 0.05, y0 - 0.05, z0 - 0.05, x1 + 0.05, y1 + 0.05, z1 + 0.05))) continue;
+    if (!inside) continue;
+    if (occ && (!seen || occ.asks(seen, o / P))) { if (occ.hides(x0 - 0.05, y0 - 0.05, z0 - 0.05, x1 + 0.05, y1 + 0.05, z1 + 0.05)) { if (seen) seen[o / P] = 0; continue; } if (seen) seen[o / P] = 1; }
     if (i0 < from) i0 = from; if (i1 > to) i1 = to;
     if (a >= 0 && i0 - b < GAP) { b = i1; continue; }
     if (a >= 0) { if (n === S.length) grow(); S[n] = a; C[n++] = b - a; }
@@ -83,7 +84,7 @@ export function installPartDraw(renderer, camera, occlusion = null) {
     for (let i = 0; i < 16 && same; i++) same = pv[i] === V[i];
     if (!same || pv[16] !== Q[0] || pv[17] !== Q[5] || pv[18] !== Q[8] || pv[19] !== Q[9]) { cam = c; frame = I.render.frame; pv.set(V); pv[16] = Q[0]; pv[17] = Q[5]; pv[18] = Q[8]; pv[19] = Q[9]; viewPlanes(c, planes); }
     const occ = occlusion && scene !== null && c === camera && material.depthTest && occlusion.ready(c) ? occlusion : null;
-    const D = geometry.drawRange, d0 = D.start, d1 = D.count, r = partStretches(parts, planes, E[12], E[13], E[14], d0, d0 + d1, occ, R);
+    const D = geometry.drawRange, d0 = D.start, d1 = D.count, r = partStretches(parts, planes, E[12], E[13], E[14], d0, d0 + d1, occ, R, occ ? object.partsSeen || (object.partsSeen = new Uint8Array(parts.length / P)) : null);
     if (!r.n) return undefined;
     D.start = r.S[0]; D.count = r.C[0];
     own.call(this, c, scene, geometry, material, object, group);
