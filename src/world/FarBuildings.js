@@ -15,6 +15,7 @@
 //   far.show(ids, false) when a tile is built, far.show(ids, true) when it is freed;  far.update(darkness)
 //   far.counts  { buildings, cells, tris, hidden };  far.farthest(test, x, z)  the farthest box in view (checks)
 import * as THREE from 'three';
+import { instanceField } from '../render/InstanceField.js';
 import { createBlockMaterial } from './Shore.js';
 import { visiblePrefix } from '../render/Culling.js';
 
@@ -63,6 +64,7 @@ export class FarBuildings {
     this.box = null;                            // per box: centre x, y, z, radius (farthest)
     this.group = new THREE.Group(); this.group.name = 'far-buildings';
     this.material = null;
+    this.field = null; // inField's
     this.counts = { buildings: 0, cells: 0, tris: 0, hidden: 0 };
   }
 
@@ -110,6 +112,9 @@ export class FarBuildings {
     return this.group;
   }
 
+  /** The boxes as one draw of those in sight (render/InstanceField.js), before any is hidden; the meshes stay as the list of them. */
+  inField(o) { this.field = instanceField(this.meshes, o); }
+
   /** Show (on) or hide the boxes of these buildings (a tile freed or built): one upload range per mesh touched. */
   show(ids, on) {
     const SM = this.slotMesh, SI = this.slotIdx, touched = new Map();
@@ -119,6 +124,7 @@ export class FarBuildings {
       if (mi < 0) continue;
       const im = this.meshes[mi], i = SI[id], a = im.instanceMatrix.array;
       if ((a[i * 16 + 15] !== 0) === on) continue; // already so
+      if (this.field) this.field.show(mi, i, on);
       // Only cells overlapping a resident district need a restore copy.
       if (!on && !im.userData.hidden) im.userData.full = a.slice();
       a.set(on ? im.userData.full.subarray(i * 16, i * 16 + 16) : ZERO, i * 16);
@@ -128,7 +134,7 @@ export class FarBuildings {
       const r = touched.get(im);
       if (!r) touched.set(im, [i, i]); else { if (i < r[0]) r[0] = i; if (i > r[1]) r[1] = i; }
     }
-    for (const [im, [i0, i1]] of touched) {
+    if (!this.field) for (const [im, [i0, i1]] of touched) {
       const at = im.instanceMatrix;
       at.addUpdateRange(i0 * 16, (i1 - i0 + 1) * 16);
       at.needsUpdate = true;

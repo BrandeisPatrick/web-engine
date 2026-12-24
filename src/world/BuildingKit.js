@@ -55,7 +55,7 @@ import { LevelClock } from '../render/LODGroup.js';
 import { applyPatches } from '../render/MaterialPatches.js';
 import { microDetail } from '../render/MicroDetail.js';
 import { InstanceSheet, InstanceList, GLSL_SHEET } from '../render/InstanceSheet.js';
-import { viewPlanes, boxInPlanes } from '../render/Culling.js';
+import { viewPlanes, boxInPlanes, Pose } from '../render/Culling.js';
 
 /**
  * Level distances (m, horizontal from the camera): the near level within the first, then the mid level with the parts
@@ -499,7 +499,8 @@ export class BuildingKit {
     const self = this;
     this.counts = { plans: 0, placements: 0, drawn: 0, meshes: 0, triangles: 0, get instances() { return self._inRange(); } }; // instances: in range at their levels, drawn: of those what the last view drew
     this.version = 0; // counts the plans' changes (add, remove): what draws on the kit's pieces (world/Signs.js) rebuilds by it
-    this._clock = new LevelClock(); this._dirty = true;
+    this._clock = new LevelClock(); this._dirty = true; this._ver = 0; this._pl = new Float64Array(24); // _ver: the changes of what is drawn
+    if (occlusion) occlusion.lists.add(this);
     uniforms.uKitMid.value = KIT_FAR; uniforms.uKitUnit.value = KIT_FAR_FROM;
   }
 
@@ -581,7 +582,7 @@ export class BuildingKit {
     }
     this.counts.plans = this.plans.size; this.counts.placements = placements;
     if (!this._clock.due(dt, cam, this._dirty)) return;
-    this._dirty = false;
+    this._dirty = false; this._ver++;
     this.U.uKitEye.value.copy(cam);
     // the meshes any plan in range may draw at the levels its distance allows
     for (const m of this._all) m.visible = false;
@@ -595,6 +596,7 @@ export class BuildingKit {
 
   // a plan's placements into the sheet, in its groups' order
   _send(e) {
+    this._ver++;
     const A = e.plan.a, n = e.plan.n, d = new Float32Array(n * F4);
     for (let i = 0, q = 0; i < n; i++, q += F4) {
       const o = e.order[i] * S, kz = A[o + 17];
@@ -625,16 +627,24 @@ export class BuildingKit {
     return l;
   }
 
+  /** The view's list ahead of the frame (OcclusionCuller.prepare). */
+  prepare(renderer, camera) {
+    for (const e of this.plans.values()) if (e.lod && e.lod.isLOD) e.lod.update(camera);
+    this._list(camera, camera, false).ids.send(renderer);
+  }
+
   /** What a pass draws: made at its first mesh, kept for the others ({ count: instances by mesh number }). */
   _list(camera, view, shadow) {
     const frame = this.renderer ? this.renderer.info.render.frame : 0, u = shadow ? this._ud : this._u;
     let T = this.lists.get(camera);
     if (!T) {
       if (this.lists.size > 15) { for (const t of this.lists.values()) t.ids.dispose(); this.lists.clear(); }
-      this.lists.set(camera, T = { ids: new InstanceList(), count: new Int32Array(this._all.length), frame: -1, V: new Float64Array(32) });
+      this.lists.set(camera, T = { ids: new InstanceList(), count: new Int32Array(this._all.length), frame: -1, ver: -1, pose: new Pose() });
     }
-    if (T.frame !== frame || !sameView(T.V, camera)) {
-      T.frame = frame; T.V.set(camera.matrixWorldInverse.elements); T.V.set(camera.projectionMatrix.elements, 16);
+    if ((camera !== view && T.frame !== frame) || T.ver !== this._ver || !T.pose.same(camera)) {
+      T.frame = frame; T.ver = this._ver;
+      T.pose.set(camera, this._pl);
+      if (camera !== view) viewPlanes(camera, this._pl);
       this._choose(T, camera, camera === view && this.occlusion && this.occlusion.ready(camera) ? this.occlusion : null, shadow);
     }
     u.uList.value = T.ids.texture; u.uSheet.value = this.sheet && this.sheet.texture;
@@ -642,7 +652,7 @@ export class BuildingKit {
   }
 
   _choose(T, camera, occ, shadow) {
-    const P = viewPlanes(camera), c = this.U.uKitEye.value, L = KIT_LEVELS.length, of = this._of, all = this._all, count = T.count.fill(0), M = all.length;
+    const P = this._pl, c = this.U.uKitEye.value, L = KIT_LEVELS.length, of = this._of, all = this._all, count = T.count.fill(0), M = all.length;
     let ids = this._ids, ms = this._mesh1, n = 0;
     for (const e of this.plans.values()) {
       const { plan, groups: R, order, box: b, first, far: F } = e, B = plan.box;
@@ -673,4 +683,3 @@ export class BuildingKit {
 const KIT_AHEAD = 60, R2 = KIT_LEVELS.map((d) => d * d), U2 = KIT_FAR_FROM * KIT_FAR_FROM; // KIT_AHEAD: metres past its range a plan is sent to the GPU
 /** A plan's cell shows its near level now. */
 const shows = (e) => !e.lod || (e.lod.isLOD ? e.lod.getCurrentLevel() === 0 : e.lod.visible);
-const sameView = (V, c) => { const a = c.matrixWorldInverse.elements, b = c.projectionMatrix.elements; for (let i = 0; i < 16; i++) if (V[i] !== a[i] || V[16 + i] !== b[i]) return false; return true; };

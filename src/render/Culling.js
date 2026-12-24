@@ -56,6 +56,29 @@ export function boxInPlanes(P, R, o) {
   return all;
 }
 
+/**
+ * The pose a list was made for: same(camera) while the camera stands and looks as then, a jitter of its lens (TAA's, under
+ * two pixels) aside. set(camera, out) also gives the planes of a view 1 % wider, so the list holds under that jitter.
+ */
+export class Pose {
+  constructor() { this.v = new Float64Array(16); this.p = new Float64Array(4); }
+  same(camera) {
+    const V = camera.matrixWorldInverse.elements, P = camera.projectionMatrix.elements, v = this.v, p = this.p;
+    for (let i = 0; i < 16; i++) if (V[i] !== v[i]) return false;
+    return P[0] === p[0] && P[5] === p[1] && Math.abs(P[8] - p[2]) < 0.004 && Math.abs(P[9] - p[3]) < 0.004;
+  }
+  set(camera, out) {
+    const P = camera.projectionMatrix.elements;
+    this.v.set(camera.matrixWorldInverse.elements); this.p[0] = P[0]; this.p[1] = P[5]; this.p[2] = P[8]; this.p[3] = P[9];
+    if (!out) return out;
+    if (!camera.isPerspectiveCamera) return viewPlanes(camera, out);
+    P[0] *= 0.99; P[5] *= 0.99;
+    viewPlanes(camera, out);
+    P[0] = this.p[0]; P[5] = this.p[1];
+    return out;
+  }
+}
+
 export class ChunkCuller {
   /**
    * @param {object} [o]
@@ -192,6 +215,8 @@ export class OcclusionCuller {
     this.enabled = true;
     this.camera = null;
     this.meshes = new Set();
+    /** What draws by a list of its own for each pass ({ prepare(renderer, camera) }): prepare() has the view's made before the frame. */
+    this.lists = new Set();
     this.stats = { occluders: 0, walls: 0, tested: 0, hidden: 0, ms: 0, builds: 0 };
     this._renderer = null; this._orig = null; this._frame = -1;
     this._rows = 0; this._occ = new Float32Array(0);
@@ -217,6 +242,16 @@ export class OcclusionCuller {
   detach() {
     if (this._renderer) this._renderer.renderBufferDirect = this._orig;
     this._renderer = null; this._orig = null;
+  }
+  /**
+   * The view's lists made now and sent to the GPU, by the camera's pose (after everything of the frame has moved): in the
+   * middle of a pass an upload splits it in two on Apple's GPUs. What changes after it is made again as it is drawn.
+   */
+  prepare() {
+    const cam = this.camera, r = this._renderer;
+    if (!cam || !r || !this.enabled) return;
+    cam.updateWorldMatrix(true, false);
+    for (const l of this.lists) l.prepare(r, cam);
   }
   add(mesh) { if (mesh.userData.occluders) { this.meshes.add(mesh); this._stale = true; } }
   remove(mesh) { if (this.meshes.delete(mesh)) this._stale = true; this._world.delete(mesh); }

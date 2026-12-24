@@ -84,6 +84,8 @@ import { workerPool } from '../core/WorkerPool.js';
 import { SceneCopy } from '../render/SceneCopy.js';
 import { OcclusionCuller, ChunkCuller } from '../render/Culling.js';
 import { CulledBatchedMesh } from '../render/CulledBatch.js';
+import { meshParts, installPartDraw } from '../render/PartDraw.js';
+import { instanceField } from '../render/InstanceField.js';
 import { WindowSheet } from './WindowSheet.js';
 import { createMemoryTrim, releaseStaticGeometry } from '../render/Memory.js';
 import { Waterfront, createGroundMaterial } from './Shore.js';
@@ -171,6 +173,8 @@ function streamingOptions(o) {
   return { ...DEFAULT_STREAMING, ...(o.streaming && typeof o.streaming === 'object' ? o.streaming : {}) };
 }
 /** Building shell meshes that get a local origin at the tiling step (Buildings.js GeoBuf.build names). */
+const FIELDS = { 'edge-houses': 120, 'edge-shops': 120, 'edge-clumps': 120, riprap: 60 }; // m: the squares an InstanceField of them is drawn by
+const ROAD_PART = 48; // m: the squares a road tile is drawn by (TileBatch parts)
 const BUILDING_SHELL_NAMES = new Set(['buildings', 'buildings-far', 'buildings-near-walls']);
 const DETAIL_FAR = 160; // m at reach 1: the concrete's detail (SolidBuf.detail) is drawn on the tiles within this of the camera
 
@@ -470,7 +474,7 @@ export class MapWorld {
       net: this.net, raster: this.raster, colliders: this.colliders, data, isLand: (x, z) => this.isLand(x, z), groundAt: (x, z) => this._groundAt(x, z),
       reserve: PO.reserve && ((x, z, r) => PO.reserve(x + this.offset.x, z + this.offset.z, r)),
       seed: PO.seed ?? 4242, streets: PO.streets || null, signStyle: PO.signStyle || null,
-      trees: { ...VO, micro: this.micro, ...((this.edges || this.beds) && { max: (VO.max || MAX_TREES) + (this.edges ? this.edges.plant.length : 0) + (this.beds ? this.beds.trees.length : 0) }),
+      trees: { ...(this.occlusion && { view: this._camera || this.atmo?.camera || null, occlusion: this.occlusion, impostorCell: 480 }), ...VO, micro: this.micro, ...((this.edges || this.beds) && { max: (VO.max || MAX_TREES) + (this.edges ? this.edges.plant.length : 0) + (this.beds ? this.beds.trees.length : 0) }),
         ...(VO.keep && { keep: (x, z) => VO.keep(x + this.offset.x, z + this.offset.z) }) },
       lights: o.lights?.poolSpot ? { ...LO, poolSpot: o.lights.poolSpot } : LO, skipLamps: RS ? (st) => RS.lampless.has(st) : null, reach: o.reach || 1, lensReach: (o.farCull && o.farCull.lenses) || 0,
       covers: !(o.roads && o.roads.relief), // (with the relief the covers are placed pieces: RoadPieces.js)
@@ -886,7 +890,7 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
     let tris = 0, cutG = null;
     if (S.paged) {
       const lawns = this.data.parks.map((q) => ({ ring: sanitizeRing(q && q.p), holes: ((q && q.hl) || []).map((h) => sanitizeRing(h)).filter(Boolean) })).filter((q) => q.ring);
-      const L = this.groundLod = new GroundLod(S, this.mat.ground, typeof this.opts.terrain === 'object' ? this.opts.terrain.lod : undefined, { list: lawns, material: this.mat.grass }), sp = this._spawn && this._spawn.position;
+      const L = this.groundLod = new GroundLod(S, this.mat.ground, { parts: !!this.occlusion, ...(typeof this.opts.terrain === 'object' && this.opts.terrain.lod) }, { list: lawns, material: this.mat.grass }), sp = this._spawn && this._spawn.position;
       L.update(sp ? sp.x : 0, sp ? sp.z : 0, true);
       this.group.add(L.mesh);
       if (L.lawns) this.group.add(L.lawns.mesh);
@@ -1183,6 +1187,7 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
         }
       }
       this.group.add(FB.build());
+      if (this.occlusion && this.renderer) FB.inField({ renderer: this.renderer, occlusion: this.occlusion, cell: 120 });
     }
     for (const g of groups.values()) {
       const t = {
@@ -1295,13 +1300,13 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
     });
     for (const t of tiles) {
       t.build = () => ahead.get(t) || this._roadBuild(t);
-      t.dispose = () => { if (t.mesh) { this.group.remove(t.mesh); disposeRoad(t.mesh); t.mesh = null; } };
+      t.dispose = () => { if (t.mesh) { if (this.occlusion) this.occlusion.lists.delete(t.mesh); this.group.remove(t.mesh); disposeRoad(t.mesh); t.mesh = null; } };
       S.addTile(L, t.i, t.j, t);
     }
     const sp = this._spawn.position, t0 = performance.now(), R = this._roadReach();
     V.keepDrawn(k);
     if (pool && pool.ready) for (const t of tiles.filter((q) => TileStreamer.rectDist(q, sp.x, sp.z) <= R)) {
-      ahead.set(t, V.buildAhead(t, pool, SO.roadCell).then((r) => this._roadTile(r && r.B, t, r && r.split), () => this._roadTile(V.drain(t.minX, t.minZ, t.maxX, t.maxZ), t))); // (no worker after all: here)
+      ahead.set(t, V.buildAhead(t, pool, SO.roadCell, this.occlusion ? ROAD_PART : 0).then((r) => this._roadTile(r && r.B, t, r && r.split), () => this._roadTile(V.drain(t.minX, t.minZ, t.maxX, t.maxZ), t))); // (no worker after all: here)
       await nextTask();
     }
     const n = await S.prewarm({ x: sp.x, y: this.getGroundHeight(sp.x, sp.z) + 3, z: sp.z, h: 3 }, { radius: R });
@@ -1315,6 +1320,9 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
     return SO && SO.roadRadius ? SO.roadRadius : roadReach(this._camera || (this.atmo && this.atmo.camera));
   }
 
+  /** A batch whose view leaves out what is hidden behind the buildings, its list made ahead of each frame. */
+  _occlude(m) { m.occlusion = this.occlusion; this.occlusion.lists.add(m); }
+
   /** A road tile's build (generator; RoadPaving.build): its mesh, added on commit. */
   * _roadBuild(t) { return this._roadTile(yield* this.net.paving.build(t.minX, t.minZ, t.maxX, t.maxZ), t); }
 
@@ -1325,7 +1333,7 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
     return {
       bytes: geoBytes(m.geometry),
       attach: () => { t.mesh = m; this.group.add(m); this._trimTile?.(m); },
-      discard: () => disposeRoad(m),
+      discard: () => { if (this.occlusion) this.occlusion.lists.delete(m); disposeRoad(m); },
     };
   }
 
@@ -1336,7 +1344,10 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
     // TileBatch culls inside the tile. The first frame uploads even an
     // offscreen tile and releases its static arrays before a U-turn.
     const cell = this.streamOpts?.roadCell;
-    return cell ? chunkMesh(m, { cell, batch: true, release: true, split }) : m;
+    if (!cell) { if (this.occlusion) m.drawParts = meshParts(m.geometry, { tris: 200, size: 48 }); return m; }
+    const r = chunkMesh(m, { cell, batch: true, release: true, split, parts: this.occlusion ? ROAD_PART : 0 });
+    if (r.isTileBatch && this.occlusion) this._occlude(r);
+    return r;
   }
 
   /** Building tile build (level 1): generator, one building / one geometry per slice; nothing touches the scene. */
@@ -1365,7 +1376,7 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
     const cell = this.streamOpts?.shellCell;
     // Pinning reserves the original geometry for plugin edits. Otherwise
     // one draw per district can skip whole blocks in each shadow pass.
-    if (cell > 0 && out.base && !t.pinned) shellRanges(localizeMeshOrigin(out.base), cell);
+    if (!this.occlusion && cell > 0 && out.base && !t.pinned) shellRanges(localizeMeshOrigin(out.base), cell);
     t.stats = { detailed: bld.detailed, tris: out.tris };
     const attach = () => {
       if (boxes) {
@@ -1608,7 +1619,16 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
     // the camera: past DETAIL_FAR x reach a kerb face (0.17 m) is two thirds of a pixel or less (a phone at 1280x720, the
     // desktop at 2268x1473)
     for (const m of this.group.children) if (m.isTileBatch && (m.name === 'sidewalks+structures' || m.name === 'sidewalks' || m.name === 'freeway-beds')) m.detailFar = DETAIL_FAR * (o.reach || 1);
-    if (this.occlusion) this.group.traverse((m) => { if (m.isTileBatch || m instanceof CulledBatchedMesh) m.occlusion = this.occlusion; }); // their tiles and pieces behind walls skipped, as meshes of their own are
+    if (this.occlusion) this.group.traverse((m) => { if (m instanceof CulledBatchedMesh) this._occlude(m); }); // their tiles and pieces behind walls skipped, as meshes of their own are
+    if (this.occlusion) { // the waterfront's walls and what hangs on them by their parts
+      this.props.occlude(this.occlusion);
+      if (this.waterfront) this.waterfront.group.traverse((m) => { if (m.isMesh && !m.isInstancedMesh && !m.isBatchedMesh && (m.name === 'seawalls' || m.name === 'pier-dressing') && !m.drawParts) m.drawParts = meshParts(m.geometry, { size: 30 }); });
+    }
+    if (this.occlusion && this.renderer) { // the houses, shops and trees past the edge and the shore's rocks: one draw each, of those in sight
+      const by = new Map();
+      for (const g of [this.edges && this.edges.group, this.waterfront && this.waterfront.group]) if (g) for (const m of g.children) if (m.isInstancedMesh && FIELDS[m.name]) by.has(m.name) ? by.get(m.name).push(m) : by.set(m.name, [m]);
+      for (const [name, list] of by) { const F = instanceField(list, { renderer: this.renderer, occlusion: this.occlusion, cell: FIELDS[name] }); if (F && name === 'riprap') this.waterfront.rockMesh = F.mesh; }
+    }
     // farCull (a phone's map): the railings', the sidewalks' and structures' tiles and the edge's meshes hidden past these
     // distances (m), where they are thinner than a pixel or behind the haze ({ rails, structures, edges, decals })
     const F = o.farCull;
@@ -1692,10 +1712,14 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
     return out;
   }
 
-  /** Give the building shell meshes under root a local origin (MeshChunker.localizeMeshOrigin). */
+  /** Give the building shell meshes under root a local origin (MeshChunker.localizeMeshOrigin) and, with occlusion, the parts they are drawn by (render/PartDraw.js). */
   _localizeBuildings(root) {
     if (!root) return;
-    root.traverse((m) => { if (m.isMesh && BUILDING_SHELL_NAMES.has(m.name)) localizeMeshOrigin(m); });
+    root.traverse((m) => {
+      if (!m.isMesh || !BUILDING_SHELL_NAMES.has(m.name)) return;
+      localizeMeshOrigin(m);
+      if (this.occlusion && !m.drawParts) m.drawParts = meshParts(m.geometry, { size: m.name === 'buildings-near-walls' ? 24 : 60 });
+    });
   }
 
   // ================================================================== runtime
@@ -1787,6 +1811,7 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
         console.warn('[MapWorld] lights.clustered needs world.atmo.camera (world.system({ camera }) or atmosphere: { camera }): the lamps do not light without it');
       }
     }
+    if (this.occlusion && cameraPos) this.occlusion.prepare(); // last: the view's lists, from where everything stands now
   }
 
   /**
@@ -1801,7 +1826,7 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
       load: async (progress) => {
         await this.load(progress);
         if (camera && this.atmo) this.atmo.camera = camera;
-        if (camera && this.occlusion) this.occlusion.attach(this.renderer, camera);
+        if (camera && this.occlusion) { this.occlusion.attach(this.renderer, camera); installPartDraw(this.renderer, camera, this.occlusion); }
         if (onLoad) await onLoad(this);
       },
       lateUpdate: (dt) => this.update(dt, camera ? pos.copy(camera.position) : null),

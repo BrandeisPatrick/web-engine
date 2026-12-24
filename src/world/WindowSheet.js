@@ -12,7 +12,7 @@
 //   W.remove(key)
 //   per frame: W.update(dt)  (shop kinds named after a cell came: Signs.js, BuildingKit.nameShop)
 import * as THREE from 'three';
-import { viewPlanes, boxInPlanes } from '../render/Culling.js';
+import { viewPlanes, boxInPlanes, Pose } from '../render/Culling.js';
 import { InstanceSheet, InstanceList, GLSL_SHEET } from '../render/InstanceSheet.js';
 
 const TEXELS = 5, S = TEXELS * 4, KNOWN = ['iP', 'iD', 'iF', 'iInfo', 'iTint', 'iSk'], OWN = new Set(['position', 'normal', 'aOff', 'aPart', ...KNOWN]);
@@ -67,6 +67,8 @@ export class WindowSheet {
     this.sets = new Map();
     this.cells = new Map(); // key -> its set and cell
     this.stats = { cells: 0, units: 0, drawn: 0 };
+    this._ver = 0; this._pl = new Float64Array(24); // _ver: the cells' changes
+    if (occlusion) occlusion.lists.add(this);
   }
 
   _set(material, mesh) {
@@ -103,7 +105,7 @@ export class WindowSheet {
     const c = { key, near, lod, n, runs, box, first: s.sheet.add(d, n), data: d, info: A.iInfo, version: A.iInfo.version, t: 0, d2: 0 };
     s.cells.push(c); this.cells.set(key, { s, c });
     near.remove(mesh); mesh.geometry.dispose();
-    this.stats.cells++; this.stats.units += n;
+    this.stats.cells++; this.stats.units += n; this._ver++;
     return true;
   }
 
@@ -111,7 +113,7 @@ export class WindowSheet {
     const e = this.cells.get(key);
     if (!e) return;
     this.cells.delete(key); e.s.cells.splice(e.s.cells.indexOf(e.c), 1); e.s.sheet.remove(e.c.first);
-    this.stats.cells--; this.stats.units -= e.c.n;
+    this.stats.cells--; this.stats.units -= e.c.n; this._ver++;
   }
 
   update(dt) {
@@ -127,11 +129,22 @@ export class WindowSheet {
     }
   }
 
+  /** The view's list ahead of the frame (OcclusionCuller.prepare). */
+  prepare(renderer, camera) {
+    for (const s of this.sets.values()) {
+      for (const c of s.cells) c.lod.update(camera);
+      this._list(s, camera, s.u, camera); s.lists.get(camera).send(renderer);
+    }
+  }
+
   // the units a pass draws: `camera` its camera, `view` the one the frame is seen from
   _list(s, camera, u, view) {
     let L = s.lists.get(camera);
-    if (!L) { if (s.lists.size > 15) { for (const l of s.lists.values()) l.dispose(); s.lists.clear(); } s.lists.set(camera, L = new InstanceList()); }
-    const occ = this.occlusion && camera === view && this.occlusion.ready(camera) ? this.occlusion : null, P = viewPlanes(camera), e = view.matrixWorld.elements;
+    if (!L) { if (s.lists.size > 15) { for (const l of s.lists.values()) l.dispose(); s.lists.clear(); } s.lists.set(camera, L = new InstanceList()); L.pose = new Pose(); L.ver = -1; }
+    u.uSheet.value = s.sheet.texture; u.uList.value = L.texture; s.mesh.geometry.instanceCount = L.n;
+    if (camera === view && L.ver === this._ver && L.pose.same(camera)) return;
+    const occ = this.occlusion && camera === view && this.occlusion.ready(camera) ? this.occlusion : null, P = camera === view ? L.pose.set(camera, this._pl) : viewPlanes(camera), e = view.matrixWorld.elements;
+    L.ver = this._ver;
     L.begin();
     for (const c of s.cells) { const b = c.box, x = Math.max(b[0] - e[12], 0, e[12] - b[3]), z = Math.max(b[2] - e[14], 0, e[14] - b[5]); c.d2 = x * x + z * z; }
     s.cells.sort((a, b) => a.d2 - b.d2); // near to far
@@ -145,7 +158,7 @@ export class WindowSheet {
       }
     }
     L.end();
-    u.uSheet.value = s.sheet.texture; u.uList.value = L.texture; s.mesh.geometry.instanceCount = L.n;
+    u.uList.value = L.texture; s.mesh.geometry.instanceCount = L.n;
     if (camera === view) this.stats.drawn = L.n;
   }
 }

@@ -108,5 +108,7 @@ export class InstanceList {
   push(id) { if (this.n === this._ids.length) this.room(this.n + 1); this.put(this.n++, id); }
   span(from, n) { if (this.n + n > this._ids.length) this.room(this.n + n); const a = this._ids; let i = this.n; for (const e = from + n; from < e; from++, i++) if (a[i] !== from) { a[i] = from; this._changed = true; } this.n = i; }
   end() { if (this._changed) this.texture.needsUpdate = true; }
+  /** Sent to the GPU now if it changed, not at the first draw with it. */
+  send(renderer) { if (this._sent !== this.texture.version) { this._sent = this.texture.version; renderer.initTexture(this.texture); } }
   dispose() { this.texture.dispose(); }
 }

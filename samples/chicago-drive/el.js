@@ -13,6 +13,7 @@
 //
 //   const el = buildEl({ world, physics, scene, renderer }); // -> { group, bents, stats, dispose() }
 import * as THREE from 'three';
+import { instanceField, meshParts } from '@vibe/engine/render';
 import { roadStyle } from '@vibe/engine/world';
 
 const RAIL_TOP = 6.6, GIRDER = 1.25, BENT_STEP = 15, COL = [0.56, 0.44]; // m
@@ -177,6 +178,7 @@ export function buildEl({ world, physics, scene, renderer, colliders = true, rai
   const columns = new THREE.InstancedMesh(C.geometry(), mat, Math.max(1, colMat.length)); columns.name = 'el-columns';
   colMat.forEach((mm, i) => columns.setMatrixAt(i, mm)); columns.count = colMat.length; columns.computeBoundingSphere();
   for (const o of [deck, columns]) { o.castShadow = true; o.receiveShadow = true; o.matrixAutoUpdate = false; o.updateMatrix(); group.add(o); }
+  if (world.occlusion) { deck.drawParts = meshParts(deck.geometry, { size: 30 }); instanceField([columns], { renderer, occlusion: world.occlusion, cell: 60 }); } // drawn by the stretches in sight
   scene.add(group);
   const stats = { tracks: tracks.length, bents: bents.length, columns: colMat.length, tris: B.i.length / 3 + (C.i.length / 3) * colMat.length };
   return { group, bents, stats, dispose() { scene.remove(group); deck.geometry.dispose(); columns.geometry.dispose(); mat.dispose(); normalMap.dispose(); roughnessMap.dispose(); } };

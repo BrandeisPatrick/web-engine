@@ -21,6 +21,7 @@
 //   bm.addInstance(bm.addGeometry(geo)); ...                                             // as THREE.BatchedMesh
 //   bm.settle((id) => [near, mid, far]);   // nothing moves again: 64 to 100 bytes an instance off the JS heap
 import * as THREE from 'three';
+import { viewPlanes, boxInPlanes, Pose } from './Culling.js';
 
 const _m = new THREE.Matrix4(), _s = new THREE.Sphere(), _frustum = new THREE.Frustum();
 // three r180 asks a batch for `colorTexture`, which it never sets (the field is _colorsTexture), so a batch without colours
@@ -52,6 +53,8 @@ function fillBounds(bm, id) {
 }
 
 const _none = new Int32Array(0);
+const GAP = 3 * 40; // indices of a hidden stretch drawn rather than skipped: a draw costs more
+const AHEAD = {}, shown = (o) => { for (let p = o; p; p = p.parent) if (!p.visible) return false; return true; };
 const MAX_LISTS = 16; // cameras remembered (view, cascades, probes); past that the lists start over
 
 export class CulledBatchedMesh extends THREE.BatchedMesh {
@@ -73,6 +76,8 @@ export class CulledBatchedMesh extends THREE.BatchedMesh {
     this._lists = new Map();
     /** An OcclusionCuller (render/Culling.js): the view leaves out the instances hidden behind its walls (a batch that is only moved, not turned or scaled). @type {import('./Culling.js').OcclusionCuller|null} */
     this.occlusion = null;
+    /** Each geometry's triangles in stretches with a box each, drawn by those in sight (_stretches): geometry id g's are at[g] .. at[g + 1] of `of`, 8 numbers each: the box, the first index in the geometry, the indices. @type {{ of: Float32Array, at: Int32Array }|null} */
+    this.parts = null;
     this._ownIndirect = this._indirectTexture;
   }
 
@@ -180,6 +185,48 @@ export class CulledBatchedMesh extends THREE.BatchedMesh {
     this._visibilityChanged = false;
   }
 
+  /**
+   * The stretches of the triangles of instances ids[0 .. n - 1] to draw in place of whole instances (_runs), from `parts`:
+   * those in the camera's frustum and, given an occlusion culler, not hidden. For a batch whose instances stand where
+   * their geometry says (identity matrices, not moved).
+   */
+  _stretches(ids, n, cam, occlusion) {
+    const { of, at } = this.parts, P = viewPlanes(cam), info = this._geometryInfo, cap = this._cap, occ = occlusion && this.material.depthTest && occlusion.ready(cam) ? occlusion : null;
+    const R = this._runs || (this._runs = { ids: new Int32Array(256), starts: new Int32Array(256), counts: new Int32Array(256) });
+    let m = 0;
+    for (let k = 0; k < n; k++) {
+      const id = ids[k], i0 = info[id].start, last = cap ? cap[id] : 0x7fffffff;
+      let from = -1, to = -1;
+      for (let q = at[id], e = at[id + 1]; q <= e; q++) {
+        const o = q * 8;
+        if (q < e && (of[o + 6] >= last || !boxInPlanes(P, of, o) || (occ && occ.hides(of[o], of[o + 1] - 0.1, of[o + 2], of[o + 3], of[o + 4] + 0.1, of[o + 5])))) continue;
+        if (q < e && from >= 0 && of[o + 6] - to < GAP) { to = of[o + 6] + of[o + 7]; continue; } // (a short gap is drawn: a draw costs more)
+        if (from >= 0) {
+          if (m === R.ids.length) for (const a of ['ids', 'starts', 'counts']) { const b = new Int32Array(2 * m); b.set(R[a]); R[a] = b; }
+          R.ids[m] = id; R.starts[m] = i0 + from; R.counts[m++] = to - from;
+        }
+        if (q < e) { from = of[o + 6]; to = from + of[o + 7]; }
+      }
+    }
+    return m;
+  }
+
+  /**
+   * The view's list ahead of the frame (OcclusionCuller.prepare), and its texture sent: a 1 % wider view's, kept while the
+   * camera stands as it does and nothing of the batch changes, whatever TAA's jitter.
+   */
+  prepare(renderer, camera) {
+    if (this.sortObjects || !shown(this)) return;
+    const p = camera.projectionMatrix.elements, a = p[0], b = p[5], has = this._lists.get(this.perObjectFrustumCulled ? camera : null);
+    if (has && has.pose && this._still(has, camera)) return;
+    p[0] *= 0.99; p[5] *= 0.99; this._ahead = true;
+    try { this.onBeforeRender(renderer, AHEAD, camera, this.geometry, this.material); } finally { p[0] = a; p[5] = b; this._ahead = false; }
+    const L = this._lists.get(this.perObjectFrustumCulled ? camera : null);
+    L.pose = L.pose || new Pose(); L.pose.set(camera);
+    if (L.sent !== L.tex || L.sentAt !== L.tex.version) { L.sent = L.tex; L.sentAt = L.tex.version; renderer.initTexture(L.tex); }
+  }
+  _still(L, camera) { return !this._visibilityChanged && L.onVer === this._onVer && L.geoVer === this._geoVer && L.pose.same(camera); }
+
   /** A list's draw-list texture holding at least n ids: three's width, as few rows as n needs (a power of two). */
   _fit(L, n) {
     const w = this._ownIndirect.image.width;
@@ -200,6 +247,7 @@ export class CulledBatchedMesh extends THREE.BatchedMesh {
     if (this._visibilityChanged) this._collect();
     const cull = this.perObjectFrustumCulled, key = cull ? camera : null;
     let L = this._lists.get(key);
+    if (L && L.pose && scene && !this._ahead && this._still(L, camera)) { this._indirectTexture = L.tex; this._multiDrawStarts = L.starts; this._multiDrawCounts = L.counts; this._multiDrawCount = L.n; return; }
     if (!L) {
       if (this._lists.size >= MAX_LISTS) this._dropLists();
       L = { tex: null, starts: _none, counts: _none, n: -1, onVer: -1, geoVer: -1 };
@@ -229,7 +277,7 @@ export class CulledBatchedMesh extends THREE.BatchedMesh {
           if (inside && !(occ && occ.hidesSphere(x + wx, y + wy, z + wz, 0.1 - r))) vis[n++] = id;
         }
       } else { vis.set(on.subarray(0, onN)); n = onN; }
-      if (this._arrange) n = this._arrange(vis, n, camera);
+      if (this._arrange) n = this._arrange(vis, n, camera); else if (this.parts) n = this._stretches(vis, n, camera, scene ? this.occlusion : null);
       const drawn = this._runs ? this._runs.ids : vis;
       if (n !== L.n) changed = true;
       this._fit(L, n);
@@ -239,7 +287,7 @@ export class CulledBatchedMesh extends THREE.BatchedMesh {
       this._fit(L, onN);
       L.tex.image.data.set(on.subarray(0, onN)); n = onN; changed = true;
     } else n = L.n;
-    L.onVer = this._onVer;
+    L.onVer = this._onVer; L.pose = this._ahead ? L.pose : null;
     if (changed) L.tex.needsUpdate = true;
     if (changed || L.geoVer !== this._geoVer || this._runs) {
       if (L.starts.length < n) { const room = Math.min(this._runs ? Infinity : this._maxInstanceCount, Math.max(256, 2 ** Math.ceil(Math.log2(n)))); L.starts = new Int32Array(room); L.counts = new Int32Array(room); }

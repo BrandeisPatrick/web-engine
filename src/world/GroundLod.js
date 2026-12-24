@@ -14,6 +14,8 @@
 // Lawns (`lawns`: the map's parks) are drawn with the node they lie on, on that node's own triangles: a second batch, so
 // they are never pierced by the ground, are culled with it, and take no more triangles far away than it does.
 //
+// With `parts` a node and its lawns are drawn by sixteenths (8 x 8 cells), those in sight: CulledBatchedMesh `parts`.
+//
 // The nodes have a fixed set of slots of equal size in the batch, so moving the camera uploads the few nodes that changed
 // and allocates nothing. A cutting (Cutting.js) opens the exact nodes: cells it covers are left out, those its outline
 // crosses are drawn by one small mesh of their own (`edge`), and nodes along it stay exact further out.
@@ -38,10 +40,10 @@ export class GroundLod {
    * @param {THREE.Material} material
    * @param {{ reach?: number, far?: number, cutReach?: number, perFrame?: number }} [o]  reach: a node is split when nearer
    *   than this times its size; far: metres drawn; cutReach: metres within which a cutting's ground stays exact;
-   *   perFrame: nodes built in one update
+   *   perFrame: nodes built in one update; parts: nodes drawn by sixteenths
    * @param {{ list: Array<{ ring: number[][], holes: number[][][] }>, material: THREE.Material }} [lawns]
    */
-  constructor(surface, material, { reach = 1, far = 3600, cutReach = 850, perFrame = 2 } = {}, lawns = null) {
+  constructor(surface, material, { reach = 1, far = 3600, cutReach = 850, perFrame = 2, parts = false } = {}, lawns = null) {
     this.surface = surface; this.reach = reach; this.far = far; this.cutReach = cutReach; this.perFrame = perFrame;
     const L = surface.level;
     this.size = N * L.cell;
@@ -62,6 +64,7 @@ export class GroundLod {
     g.setIndex(new THREE.BufferAttribute(this._ix = this._whole.slice(), 1));
     this.free = [];
     for (let s = 0; s < this.slots; s++) { const id = m.addInstance(m.addGeometry(g, VERTS, INDEX)); m.setVisibleAt(id, false); this.free.push(id); }
+    if (parts) m.parts = partTable(this.slots);
     this._h = new Float64Array(X * X); this._low = new Float64Array(X * X); this._twice = new Float64Array(Y * Y); this._y = new Float64Array(V * V);
     this.shown = new Set();
     this.lawns = lawns && lawns.list.length ? this._lawnBatch(lawns) : null;
@@ -76,6 +79,7 @@ export class GroundLod {
     g.setIndex(new THREE.BufferAttribute(new Uint16Array(LAWN.index), 1));
     const free = [];
     for (let s = 0; s < n; s++) { const id = m.addInstance(m.addGeometry(g, LAWN.verts, LAWN.index)); m.setVisibleAt(id, false); free.push(id); }
+    if (this.mesh.parts) m.parts = partTable(n);
     const items = list.map((q) => ({ ...q, b: ringBounds(q.ring) }));
     const index = pageIndex(S.px * S.pz, items.length, (i, o) => { const b = items[i].b; S._pageBox(b.minX, b.minZ, b.maxX, b.maxZ, o); }).fill(S.px);
     return { mesh: m, geo: g, free, items, index, seen: new Uint32Array(items.length), mark: 0, over: 0 };
@@ -118,8 +122,25 @@ export class GroundLod {
       slot = n.lawn; this.free.push(n.slot); this.nodes.delete(old);
     }
     B.geo.boundingSphere = B.geo.boundingBox = null;
-    B.mesh.setGeometryAt(B.mesh.getGeometryIdAt(slot), B.geo);
+    const id = B.mesh.getGeometryIdAt(slot);
+    if (B.mesh.parts) this._lawnParts(B.mesh.parts.of, id * 16 * 8, x0, z0, c, P, ix, ni);
+    B.mesh.setGeometryAt(id, B.geo);
     return slot;
+  }
+
+  // the lawns' triangles by the sixteenth of the node their middle is in, and those sixteenths' rows at `at` of `of`
+  _lawnParts(of, at, x0, z0, c, P, ix, ni) {
+    const to = this._sorted || (this._sorted = new Uint16Array(LAWN.index)), n = this._counts || (this._counts = new Int32Array(17)), w = (N / 4) * c;
+    const square = (t) => Math.max(0, Math.min(3, Math.floor(((P[ix[t] * 3 + 2] + P[ix[t + 1] * 3 + 2] + P[ix[t + 2] * 3 + 2]) / 3 - z0) / w))) * 4 + Math.max(0, Math.min(3, Math.floor(((P[ix[t] * 3] + P[ix[t + 1] * 3] + P[ix[t + 2] * 3]) / 3 - x0) / w)));
+    n.fill(0);
+    for (let t = 0; t < ni; t += 3) n[square(t) + 1] += 3;
+    for (let q = 0; q < 16; q++) n[q + 1] += n[q];
+    for (let q = 0; q < 16; q++) { const o = at + q * 8; of[o] = of[o + 1] = of[o + 2] = Infinity; of[o + 3] = of[o + 4] = of[o + 5] = -Infinity; of[o + 6] = n[q]; of[o + 7] = n[q + 1] - n[q]; }
+    for (let t = 0; t < ni; t += 3) {
+      const q = square(t), o = at + q * 8;
+      for (let e = 0; e < 3; e++) { const v = ix[t + e]; to[n[q]++] = v; for (let k = 0; k < 3; k++) { const x = P[v * 3 + k]; if (x < of[o + k]) of[o + k] = x; if (x > of[o + 3 + k]) of[o + 3 + k] = x; } }
+    }
+    ix.set(to.subarray(0, ni));
   }
 
   _show(e, on) { this.mesh.setVisibleAt(e.slot, on); if (e.lawn >= 0) this.lawns.mesh.setVisibleAt(e.lawn, on); }
@@ -274,6 +295,13 @@ export class GroundLod {
     g.boundingSphere = g.boundingBox = null;
     const m = this.mesh, id = m.getGeometryIdAt(slot);
     m.setGeometryAt(id, g);
+    if (m.parts) for (let q = 0, of = m.parts.of; q < 16; q++) {
+      const a = (q & 3) * (N / 4), b = (q >> 2) * (N / 4), r = (id * 16 + q) * 8;
+      let y0 = Infinity, y1 = -Infinity;
+      for (let d = b; d <= b + N / 4; d++) for (let e = a; e <= a + N / 4; e++) { const y = P[(d * V + e) * 3 + 1]; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+      of[r] = x0 + (a + 1) * c; of[r + 1] = y0 - skirt; of[r + 2] = z0 + (b + 1) * c; of[r + 3] = x0 + (a + 1 + N / 4) * c; of[r + 4] = y1; of[r + 5] = z0 + (b + 1 + N / 4) * c;
+      of[r + 6] = PARTS[q]; of[r + 7] = PARTS[q + 1] - PARTS[q];
+    }
     return this.lawns ? this._drapeLawns(lv, j, k, x0 + c, z0 + c, c) : -1;
   }
 
@@ -319,20 +347,31 @@ export class GroundLod {
 
 const keyOf = (lv, j, k) => (lv * 4096 + k) * 4096 + j;
 
-/** A node's triangles, wound upward, then its four skirts; skip: the cells left out. */
+const partTable = (n) => ({ of: new Float32Array(n * 16 * 8), at: Int32Array.from({ length: n + 1 }, (_, i) => i * 16) });
+// a node's index: its sixteenths one after another, each its cells, then its stretch of the skirts; where each starts
+const M = N / 4, PARTS = new Int32Array(17);
+for (let q = 0; q < 16; q++) PARTS[q + 1] = PARTS[q] + 6 * M * (M + ((q >> 2) === 0) + ((q & 3) === 3) + ((q >> 2) === 3) + ((q & 3) === 0));
+
+/** A node's triangles, wound upward, and its four skirts; skip: the cells left out (0, 0, 0 in their place: nothing drawn). */
 function nodeIndex(skip) {
   const I = new Uint16Array(INDEX);
-  let o = 0;
-  for (let k = 0; k < N; k++) for (let i = 0; i < N; i++, o += 6) {
-    if (skip && skip[k * N + i]) continue; // (0, 0, 0: nothing drawn)
-    const a = k * V + i, b = a + 1, c = a + V + 1, d = a + V;
-    I[o] = a; I[o + 1] = c; I[o + 2] = b; I[o + 3] = a; I[o + 4] = d; I[o + 5] = c;
-  }
-  for (let e = 0; e < 4; e++) for (let i = 0; i < N; i++, o += 6) {
-    const at = (n) => (e === 0 ? n : e === 1 ? n * V + N : e === 2 ? N * V + N - n : (N - n) * V), cell = e === 0 ? i : e === 1 ? i * N + N - 1 : e === 2 ? N * N - 1 - i : (N - 1 - i) * N;
-    if (skip && skip[cell]) continue;
-    const s = V * V + e * V + i;
-    I[o] = at(i); I[o + 1] = at(i + 1); I[o + 2] = s + 1; I[o + 3] = at(i); I[o + 4] = s + 1; I[o + 5] = s;
+  for (let q = 0; q < 16; q++) {
+    const i0 = (q & 3) * M, k0 = (q >> 2) * M;
+    let o = PARTS[q];
+    for (let k = k0; k < k0 + M; k++) for (let i = i0; i < i0 + M; i++, o += 6) {
+      if (skip && skip[k * N + i]) continue;
+      const a = k * V + i, b = a + 1, c = a + V + 1, d = a + V;
+      I[o] = a; I[o + 1] = c; I[o + 2] = b; I[o + 3] = a; I[o + 4] = d; I[o + 5] = c;
+    }
+    for (let e = 0; e < 4; e++) for (let i = 0; i < N; i++) {
+      const cell = e === 0 ? i : e === 1 ? i * N + N - 1 : e === 2 ? N * N - 1 - i : (N - 1 - i) * N, ci = cell % N, ck = (cell - ci) / N;
+      if (ci < i0 || ci >= i0 + M || ck < k0 || ck >= k0 + M) continue;
+      if (!(skip && skip[cell])) {
+        const at = (n) => (e === 0 ? n : e === 1 ? n * V + N : e === 2 ? N * V + N - n : (N - n) * V), s = V * V + e * V + i;
+        I[o] = at(i); I[o + 1] = at(i + 1); I[o + 2] = s + 1; I[o + 3] = at(i); I[o + 4] = s + 1; I[o + 5] = s;
+      }
+      o += 6;
+    }
   }
   return I;
 }
