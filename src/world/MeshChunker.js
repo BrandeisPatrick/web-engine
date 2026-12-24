@@ -318,7 +318,10 @@ export class TileBatch extends CulledBatchedMesh {
     this.geometry.userData.ownArrays = true; // finished: a world's trimMemory (render/Memory.js) hands its arrays back after the upload
     this._shadow = false; this._view = null;
     this.parts = parts;
-    if (parts) { parts.box = new Float32Array(n * 6); this.boxes.forEach((b, i) => parts.box.set([b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z], i * 6)); }
+    if (parts) {
+      const { of } = parts, E = parts.eights = new Float32Array(Math.floor(of.length / 64) * 6); // eight parts' box each, whichever tiles they are of (asked only within one)
+      for (let g = 0; g < E.length / 6; g++) for (let c = 0; c < 3; c++) { let a = Infinity, b = -Infinity; for (let q = g * 8; q < g * 8 + 8; q++) { a = Math.min(a, of[q * 8 + c]); b = Math.max(b, of[q * 8 + 3 + c]); } E[g * 6 + c] = a; E[g * 6 + 3 + c] = b; }
+      parts.box = new Float32Array(n * 6); this.boxes.forEach((b, i) => parts.box.set([b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z], i * 6)); }
     this._hid = new Uint8Array(n);
     /** @type {import('../render/Culling.js').OcclusionCuller|null} */
     this.occlusion = null;

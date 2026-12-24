@@ -193,13 +193,17 @@ export class CulledBatchedMesh extends THREE.BatchedMesh {
   _stretches(ids, n, cam, occlusion) {
     const { of, at } = this.parts, P = this._ahead && occlusion ? occlusion.planes : viewPlanes(cam), info = this._geometryInfo, cap = this._cap, occ = occlusion && this.material.depthTest && occlusion.ready(cam) ? occlusion : null;
     const R = this._runs || (this._runs = { ids: new Int32Array(256), starts: new Int32Array(256), counts: new Int32Array(256) });
-    const seen = occ ? this.parts.seen || (this.parts.seen = new Uint8Array(of.length / 8)) : null, box = this.parts.box;
+    const seen = occ ? this.parts.seen || (this.parts.seen = new Uint8Array(of.length / 8)) : null, box = this.parts.box, eights = this.parts.eights, lit = eights && (this.parts.lit || (this.parts.lit = new Uint8Array(eights.length / 6)));
     let m = 0;
     for (let k = 0; k < n; k++) {
       const id = ids[k], within = !!box && boxInPlanes(P, box, id * 6) === 2, i0 = info[id].start, last = cap ? cap[id] : 0x7fffffff;
       let from = -1, to = -1;
       for (let q = at[id], e = at[id + 1]; q <= e; q++) {
         const o = q * 8;
+        if (eights && q < e && (q & 7) === 0 && q + 8 <= e) { // eight neighbours at once: none of them in sight
+          const g = q >> 3, b = g * 6;
+          if ((!within && !boxInPlanes(P, eights, b)) || (occ && occ.asks(lit, g) && (lit[g] = +!occ.hides(eights[b], eights[b + 1] - 0.1, eights[b + 2], eights[b + 3], eights[b + 4] + 0.1, eights[b + 5])) === 0)) { q += 7; continue; }
+        }
         if (q < e) {
           if (of[o + 6] >= last || (!within && !boxInPlanes(P, of, o))) continue;
           if (occ && occ.asks(seen, q)) { if (occ.hides(of[o], of[o + 1] - 0.1, of[o + 2], of[o + 3], of[o + 4] + 0.1, of[o + 5])) { seen[q] = 0; continue; } seen[q] = 1; }
