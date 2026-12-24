@@ -45,12 +45,26 @@ through the gates before the next. Commit each step that passes, and push often.
   of shared code in a city's folder.
 - `bench/budgets.json` is never edited, and no test is skipped or loosened to pass.
 
-## The phone
+## The phone, starts and routes (shared, done)
 
-A phone cannot hold a whole larger city, and New York and Atlanta are already at the 10 MB download budget. The
-coordinator is building the shared answer from Atlanta's (`samples/atlanta-drive/metro/recovery.js`): phones download and
-build only the area round the car, and a long drive loads the next one. Work on the desktop first. When the coordinator
-says it is pushed, merge `claude/charming-johnson-wfgtcl` into your branch and switch your city to it.
+A phone cannot hold a whole larger city, nor download it: New York and Atlanta are at the 10 MB budget. In the city's
+`main.js`:
+
+```js
+map: { url: `${BASE}<city>/map/city.json.gz`, prepare, area: {} },   // phones: only the regions round the car
+travel: { title: 'Greater Miami', names: { Downtown: 'Downtown Miami' } },
+```
+
+- `area` (`samples/shared/travel/area.js`): an Android phone downloads and builds 4.2 km each way round the car, an iPhone
+  2.1 km, less where the streets are dense; `{ reach, crowd, small: { reach, crowd } }` changes the sizes. A drive out of it,
+  or a jump on the map, loads the next area. The dev server and the build cut `city.json` into the files
+  (`<city>/map/area/`); nothing is committed. It needs the world's `spawn` as `{ at: { x, z, heading } }` (bake frame), and
+  every part of the city's own code has to stand a map without the landmarks, roads or beaches it looks for.
+- `travel` (`samples/shared/travel/travel.js`): the map's `starts` as destinations on the full map (M), a route on the
+  corner map, "Start here", and `?start=<name-with-dashes>`. A place asked for wins over the city's own `start`.
+- `?phone` is an Android phone on any computer: use it for the mobile budgets of a grown map (`?quality=mobile` alone
+  draws the phone tier over the whole map).
+- Trial on 2026-12-24, Miami with a 5.7 x 7 km mainland district: 367 KB of map in place of 743.
 
 Load the compressed map: `map: { url: '<BASE><city>/map/city.json.gz' }` (made from `city.json` by the dev server and the
 build; every city has it).

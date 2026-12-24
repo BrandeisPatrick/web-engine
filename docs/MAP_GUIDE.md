@@ -93,6 +93,9 @@ metres:
   ends, then the 900 m pieces along them. Where none of them runs near the drawn line (a corridor that turns down
   another street), the drawn line is the centre. `backdrop` is read by nothing yet.
 - `starts`: named places to start, `h` the spawn heading (0 faces -Z, positive turns left).
+- `covered` (beside `parts`): names of roads whose covered stretches are kept however long, on the ground: a shore drive
+  under a park or a hospital that is no real tunnel for the game (New York: `["FDR Drive"]`). Without it a covered run
+  over 300 m is left out.
 
 ```bash
 node tools/bake-map.mjs --lat ... --lon ... --box ... --area samples/<city>-drive/area.json --out <city.json>  # a fresh bake of the whole

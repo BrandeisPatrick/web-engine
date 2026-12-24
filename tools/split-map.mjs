@@ -84,8 +84,8 @@ function farBoxes(buildings) {
   return F;
 }
 
-/** city.json (parsed) -> { index, regions: Map<key, JSON text> } (see the header and MapRegions.js). */
-export function splitMap(city) {
+/** city.json (parsed) -> { index, regions: Map<key, JSON text> } (see the header and MapRegions.js); far false: an index without the far boxes. */
+export function splitMap(city, { far = true } = {}) {
   const map = {}, layers = {}, global = { ids: {} }, byKey = new Map();
   const put = (r, L, id, it) => { (r.ids[L] || (r.ids[L] = [])).push(id); (r[L] || (r[L] = [])).push(it); };
   for (const [L, v] of Object.entries(city)) {
@@ -109,7 +109,7 @@ export function splitMap(city) {
   const index = {
     format: FORMAT, v: VERSION, region: REGION,
     frame: { center: city.center, x: 'east', z: 'south', unit: 'm', R: 6378137, projection: 'x = (lon - center.lon) R cos(center.lat), z = (center.lat - lat) R, in radians' },
-    map, layers, global: encodeIds(global), regions: table, far: farBoxes(city.buildings || []),
+    map, layers, global: encodeIds(global), regions: table, ...(far && { far: farBoxes(city.buildings || []) }),
   };
   return { index, regions };
 }
