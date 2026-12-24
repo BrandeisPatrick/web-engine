@@ -45,7 +45,8 @@ export function kitHome(B, ctx, segs, o) {
     let deck = 0.18;
     const kinds = H.garage === null && !ctx.st.bays && clear(4.4) ? (old ? ['house-porch', 'atl-porch'] : ['atl-porch', 'house-porch']) : [];
     if (q > 0.62) kinds.reverse();
-    for (const n of [...(q < 0.8 ? kinds : []), 'house-portico', ...kinds]) {
+    const own = (n) => !(K.city && K.city[n] === 0); // a city's kitMix leaves one out at 0
+    for (const n of [...(q < 0.8 ? kinds : []), 'house-portico', ...kinds].filter(own)) {
       const m = P[n].meta, w = clamp(W, m.Wr[0], m.Wr[1]), ky = Math.min(1, room / m.H);
       const mid = n === 'house-portico' ? clamp(c, w / 2 + 0.05, f.L - w / 2 - 0.05) : c; // over a door in an end bay it reaches in
       if ((mid === c && w > W + 0.12) || Math.abs(mid - c) > 0.45 || ky < 0.74 || !clear(m.out + 0.9)) continue;

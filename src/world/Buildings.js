@@ -1725,6 +1725,10 @@ export class BuildingBuilder {
       Object.assign(st, { cat: 'garage', win: FACADE.GARAGE, pbr: PBR.CONCRETE_ROUGH, tint: tb(pick(PAL.concrete, rm())), floorH: 3.1, sill: false, depth: 0.5,
         store: false, prewar: false, cornice: false, courses: 0, fireEscape: false, balconies: false, bays: false });
     }
+    // with the building kit, most small houses drawn as new flats (one window a bay, floor to ceiling) are houses with sashes
+    if (mass && this.kit && !st.design && !b.lod && st.win === FACADE.MODERN_RES && h < 10 && area < 420 && /^(house|detached|semidetached_house|bungalow|terrace)$/.test(b.t || '') && khash(seed, 590) < 0.8) {
+      Object.assign(st, { win: khash(seed, 592) < 0.6 ? FACADE.SMALL : FACADE.PAIR, bayW: 3.2, balconies: false, sill: true });
+    }
     // a house: a pitched roof where the map gives none, a porch, a chimney, a foundation course
     const house = mass && !b.lod && mh < 0.5 && h < 14 && area < 400 && (st.cat === 'victorian' || ((st.cat === 'res' || st.cat === 'masonry') && st.win !== FACADE.MODERN_RES && /^(house|detached|terrace|semidetached_house|residential|bungalow)$/.test(b.t || '')));
     let floors = Math.max(1, Math.round(h / st.floorH));
@@ -1768,9 +1772,9 @@ export class BuildingBuilder {
     }
     if (!rs) roofH = 0;
     const flatTop = rs ? wallTop : h;
-    // with the building kit a house has real windows: whole storeys up to its eaves
-    const home = !!(this.kit && house && rs && wallTop >= 2.6 && this.style.massing === true);
-    if (home) { floors = Math.max(1, Math.round(wallTop / 3)); fh = Math.min(wallTop / floors, 3.2); }
+    // with the building kit a house has real windows and a front door: whole storeys up to its eaves
+    const home = !!(this.kit && house && wallTop >= 2.6 && this.style.massing === true);
+    if (home && rs) { floors = Math.max(1, Math.round(wallTop / 3)); fh = Math.min(wallTop / floors, 3.2); }
     // style.massing (opt-in): a parapet that reads from the street (a plain attic band under a coping that grows with
     // it), on glass towers a crown screen that rises past the roof and hides the plant (the top is a band against the
     // sky, not a razor-thin edge); M: the massing details of a building standing on the ground (massing())
@@ -2561,7 +2565,7 @@ export class BuildingBuilder {
       this.box(B, x, z, wallTop - 0.5, 0.7, 0.9, topH(x, z) - wallTop + 1.4, Math.atan2(ax[1], ax[0]), brick, bt);
     }
     if (R && ctx.house && ctx.kit) { // the kit's door, porch, garage, eaves and gables (KitHouse.js)
-      const ov = 0.35, hip = !topH && outer.length === 4, half = minWidth(outer) / 2, slope = roofH / Math.max(0.5, half);
+      const ov = 0.35, hip = !!rs && !topH && outer.length === 4, half = minWidth(outer) / 2, slope = roofH / Math.max(0.5, half);
       const peaks = topH ? segs.filter((q) => q.isOuter && !q.hidden && q.yb > wallTop + 0.4 && q.yb > q.ya).map((q) => [q.f, q.f.L, q.yb - wallTop]) : [];
       kitHome(this, ctx, segs.filter((q) => q.isOuter), {
         over: topH || hip ? ov : 0, slope, rise: roofH, peaks, eave: (f) => (topH || hip ? (topH && Math.max(topH(f.ax, f.az), topH(f.ax + f.dx * f.L, f.az + f.dz * f.L)) > wallTop + 0.1 ? null : wallTop - ov * slope) : null),

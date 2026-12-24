@@ -14,6 +14,7 @@ import { KIT_MIX, KIT_LOCAL, SHOP, kitPick, kitTenant } from '../src/world/KitMi
 import { KIT_WEIGHTS as ATL } from '../samples/atlanta-drive/kit-mix.js';
 import { KIT_WEIGHTS as CHI } from '../samples/chicago-drive/kit-mix.js';
 import { KIT_WEIGHTS as NYC } from '../samples/nyc-night/kit-mix.js';
+import { KIT_WEIGHTS as MIA } from '../samples/miami-drive/kit-mix.js';
 import { pointInRing } from '../src/world/geom.js';
 import { SHOP_KINDS, SHOP_ATLAS, SHOP_LOBBY, shopKind } from '../src/world/ShopWindows.js';
 
@@ -33,7 +34,7 @@ for (const n of [...leaves(lists), ...Object.keys(KIT_LOCAL)]) if (n !== 'none')
 for (const n of kit.names) if (/^(cw-.*(-tall|-deep)|lobby-|tower-crown|house-|wall-(duct|unit|ladder)|balcony-(set|green)|roof-(deck|planter|fan|cells|dish))/.test(n) && !n.endsWith('~m')) named.add(n); // KitTower.js, KitHouse.js, KitDress.js
 for (const n of leaves(KIT_MIX.curtain)) named.add(`${n}-tall`);
 for (const F of Object.values(SHOP)) for (const n of [F.bay, F.door, F.column]) if (n) named.add(n);
-check('the mix: every shop family is one SHOP knows, every city weight a piece, a family or a tank', leaves(families).every((n) => SHOP[n]) && [ATL, CHI, NYC].every((m) => Object.keys(m).every((n) => kit.pieces[n] || SHOP[n] || leaves(tanks).includes(n))));
+check('the mix: every shop family is one SHOP knows, every city weight a piece, a family or a tank', leaves(families).every((n) => SHOP[n]) && [ATL, CHI, NYC, MIA].every((m) => Object.keys(m).every((n) => kit.pieces[n] || SHOP[n] || leaves(tanks).includes(n))));
 { // by weight, a city's weights on top, a piece that does not fit left out, a city's own pieces at 0 elsewhere
   const L = [['a', 3], ['b', 1], ['ny-stoop', 2]], n = (city, ok) => { const c = {}; for (let i = 0; i < 1000; i++) { const p = kitPick(L, i / 1000, city, ok); c[p] = (c[p] || 0) + 1; } return JSON.stringify(c); };
   check('the mix: picks by weight', n() === '{"a":750,"b":250}' && n({ a: 0, 'ny-stoop': 1 }) === '{"b":334,"ny-stoop":666}' && n(null, (p) => p !== 'a') === '{"b":1000}' && kitPick(L, 0.5, null, () => false) === null, `${n()} ${n({ a: 0, 'ny-stoop': 1 })}`);
