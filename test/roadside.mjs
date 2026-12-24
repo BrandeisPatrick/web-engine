@@ -73,7 +73,7 @@ check('every sign has a face plate', ['sign-rect', 'sign-diamond', 'sign-gore', 
 const log = console.log;
 for (const k of ['info', 'warn']) console[k] = () => {};
 const MIN = { atlanta: { gantries: 4, railM: 7500, barrierM: 1000, lights: 120, barrels: 30, noiseWallM: 100, billboards: 2, cameras: 8, meters: 3, ruleSigns: 25, treads: 50, rampSigns: 15, filled: 35 }, chicago: { gantries: 2, railM: 3000, barrierM: 1000, lights: 60, barrels: 10 } };
-for (const { city, map } of mapCities(['atlanta', 'chicago', 'miami'])) { // one with --city= [--map=]
+for (const { city, map } of mapCities(['atlanta', 'chicago', 'miami', 'nyc'])) { // one with --city= [--map=]
   console.log = () => {};
   const world = new MapWorld({ scene: new THREE.Scene(), renderer: null, ...hills({ map }), traffic: false, streaming: false, physics: false, filler: false, roadside: { kit, ...(city === 'atlanta' && { dressed: true, interstate: true }) }, roads: city === 'atlanta' ? { cut: ATL_ROADS.cut, rail: ATL_ROADS.rail } : city === 'chicago' ? { bridgeRules: CHI_ROADS.bridgeRules, cut: CHI_ROADS.cut, bascule: CHI_ROADS.bascule, rail: CHI_ROADS.rail } : { bridgeRules: true } }); // as the games build them (Atlanta: cuttings, rule 2.1c, and the tracks' decks, 2.1d; Chicago and Miami: the bridge rules, Chicago's movable river bridges and its tracks' decks)
   await world.load(() => {});
@@ -171,7 +171,9 @@ for (const { city, map } of mapCities(['atlanta', 'chicago', 'miami'])) { // one
   check(`${city}: median boxes follow every module edge without gaps or protruding corners`,
     covered && wall === seen.length && overhang < 1e-6, `${wall} boxes, ${modules.length} modules`);
   check(`${city}: barrels are LooseProps spots of a type it gives`, R.spots.every((s) => R.looseTypes[s.type] && Number.isFinite(s.x)), R.spots.length);
-  check(`${city}: colliders, fewer than one per metre of run`, c.colliders > 0 && c.colliders < c.railM + c.barrierM, c.colliders);
+  // (a median's boxes follow its modules, judged above: five or so to a module of 3 m on a curve)
+  check(`${city}: colliders but the medians', fewer than one per metre of run`, c.colliders > 0 && c.colliders - wall < c.railM + c.barrierM, `${c.colliders}, ${wall} of them medians'`);
+  check(`${city}: at most eight boxes to a median module`, wall <= 8 * modules.length, wall);
   check(`${city}: the kit's lamp heads are in the lamp pool`, world.props.lampHeads.length >= c.lights);
 }
 console.log(failures ? `\n${failures} FAILED` : '\nall passed');

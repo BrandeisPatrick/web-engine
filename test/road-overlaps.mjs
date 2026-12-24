@@ -47,15 +47,17 @@ function planDropped(world) {
   }
   const B = world.bounds, out = { mu: 0, crr: 0, tag: '' };
   for (let i = 0; i < 20000; i++) P.push([B.minX + rnd() * (B.maxX - B.minX), B.minZ + rnd() * (B.maxZ - B.minZ), rnd() * 30]);
-  const read = () => P.map(([x, z, y]) => [world.getGroundHeight(x, z), world.getGroundHeight(x, z, y, 0.35), world.carriagewayAt(x, z), world.surfaceAt(x, z, out).tag].join());
+  const read = () => P.map(([x, z, y]) => [world.getGroundHeight(x, z), world.getGroundHeight(x, z, y, 0.35), world.carriagewayAt(x, z), world.surfaceAt(x, z, out).tag]);
   const before = read();
   world._dropLoadScratch();
   const after = read(), same = (a, b) => a && b && a.length === b.length && a.every((v, i) => Object.is(v, b[i]));
+  // (the roads are packed on a grid of 1/65536 m: a height or a share of the carriageway within 0.003 is the same)
+  const alike = (a, b) => a.every((v, i) => Object.is(v, b[i]) || (typeof v === 'number' && Math.abs(v - b[i]) < 3e-3));
   const bad = tiles.filter((m) => {
     const t = m.userData.tile, Bf = world.net.paving.drain(t.minX, t.minZ, t.maxX, t.maxZ), g = Bf && world._roadMesh(Bf, t).geometry, h = m.geometry;
     return !g || !same(g.index.array, h.index.array) || Object.keys(h.attributes).some((k) => !same(g.attributes[k] && g.attributes[k].array, h.attributes[k].array));
   });
-  return [bad.length, tiles.length, after.filter((v, i) => v !== before[i]).length, P.length];
+  return [bad.length, tiles.length, after.filter((v, i) => !alike(v, before[i])).length, P.length];
 }
 
 for (const k of ['info', 'log', 'warn']) if (k !== 'log') console[k] = () => {};

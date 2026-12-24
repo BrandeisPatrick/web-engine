@@ -20,7 +20,10 @@
 - A large streamed city holds less memory, drawn the same: Atlanta 668 to 596 MB at the skyline view. What is built and not in
   view yet goes to the GPU 1 MB a frame (`render/GeometryUploads.js`, `MapWorld` with `trimMemory`) in place of waiting on the
   heap for its first draw, which also spreads the upload a turn of the camera used to make in one frame; the packed collision
-  boxes lie on a grid of 1/1024 m, 13 bytes a box in place of 25.
+  boxes lie on a grid of 1/1024 m, 13 bytes a box in place of 25. Boxes added on the way (a building's walls as its street
+  comes near) are packed again a few updates later: a drive over Atlanta's outer districts and back held 17 MB more than
+  at its start, now none. The road segments and the building outlines are whole numbers of 1/65536 and 1/1024 m (18 MB
+  less): 556 to 538 MB at the airport view.
 - Eye adaptation no longer sticks on a dark frame: a pixel that is not a number is left out of the metering, and never
   stays in the adapted value (`ExposurePass`).
 - The desktop tier draws what shows, not whole tiles (ENGINE.md "Drawing only what shows"). Submitted by the bench
