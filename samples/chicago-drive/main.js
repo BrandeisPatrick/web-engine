@@ -49,7 +49,7 @@ startCity({
         lights: { clustered: false },
         world: { streamRadius: 450, streamSpawn: 400, traffic: { freeway: 2, street: 1.2 },
           // 400 m building tiles, 350 m detail cells, no shadow from window units; what is under a pixel past these (m) left out
-          buildingTile: 400, heightReach: 4, windowShadows: false, looseShadows: false, buildingCell: 350, farCull: { rails: 600, structures: 900, edges: 1000, lenses: 400, decals: 220 },
+          buildingTile: 400, heightReach: 4, windowShadows: false, looseShadows: false, buildingCell: 350, farCull: { rails: 600, structures: 550, edges: 1000, lenses: 400, decals: 220 },
           trafficHd: { count: 0, midCount: 4, midRadius: 30, parked: false } },
       },
     },

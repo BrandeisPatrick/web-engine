@@ -5,7 +5,6 @@
   "stages": {
     "bake": { "box": [-800, -1100, 1500, 1750], "area": "area.json", "then": "samples/chicago-drive/tools/bake-lake-el.mjs" },
     "edits": { "file": "map-edits.json" },
-    "design": { "module": "samples/chicago-drive/tools/design.mjs" },
     "fit": {},
     "align": {},
     "split": {}
