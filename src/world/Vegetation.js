@@ -91,7 +91,7 @@ export function impostorBatches(geometry, species, cell) {
     for (const [name, a] of Object.entries(geometry.attributes)) {
       if (!a.isInstancedBufferAttribute) { g.setAttribute(name, a); continue; }
       const from = slots[0], together = slots[slots.length - 1] - from === slots.length - 1; // (byCell: a part of the arrays, no copy)
-      const b = new THREE.InstancedBufferAttribute(together ? a.array.subarray(from * a.itemSize, (from + slots.length) * a.itemSize) : new Float32Array(slots.length * a.itemSize), a.itemSize);
+      const b = new THREE.InstancedBufferAttribute(together ? a.array.subarray(from * a.itemSize, (from + slots.length) * a.itemSize) : new a.array.constructor(slots.length * a.itemSize), a.itemSize, a.normalized);
       if (!together) for (let i = 0; i < slots.length; i++) b.copyAt(i, a, slots[i]);
       g.setAttribute(name, b);
     }
@@ -125,23 +125,21 @@ function byCell(P, n, cell, arrays) {
   for (let i = 0; i < n; i++) of[i] = at[of[i]]++; // where tree i goes
   for (const [A, size] of arrays) { const old = A.slice(); for (let i = 0; i < n; i++) for (let k = 0, s = i * size, d = of[i] * size; k < size; k++) A[d + k] = old[s + k]; }
 }
-/** Tree i as matrix k of D: turned by its quaternion in Q, w wide and h high at (x, y, z) (Matrix4.compose). */
+/** Tree i as matrix k of D: turned by its quaternion in Q (parts of Q16), w wide and h high at (x, y, z) (Matrix4.compose). */
 function treeAt(D, k, Q, i, w, h, x, y, z) {
-  const t = k * 16, a = Q[i * 4], b = Q[i * 4 + 1], c = Q[i * 4 + 2], d = Q[i * 4 + 3], a2 = a + a, b2 = b + b, c2 = c + c;
+  const t = k * 16, a = Q[i * 4] / Q16, b = Q[i * 4 + 1] / Q16, c = Q[i * 4 + 2] / Q16, d = Q[i * 4 + 3] / Q16, a2 = a + a, b2 = b + b, c2 = c + c;
   const xx = a * a2, xy = a * b2, xz = a * c2, yy = b * b2, yz = b * c2, zz = c * c2, wx = d * a2, wy = d * b2, wz = d * c2;
   D[t] = (1 - (yy + zz)) * w; D[t + 1] = (xy + wz) * w; D[t + 2] = (xz - wy) * w; D[t + 3] = 0;
   D[t + 4] = (xy - wz) * h; D[t + 5] = (1 - (xx + zz)) * h; D[t + 6] = (yz + wx) * h; D[t + 7] = 0;
   D[t + 8] = (xz + wy) * w; D[t + 9] = (yz - wx) * w; D[t + 10] = (1 - (xx + yy)) * w; D[t + 11] = 0;
   D[t + 12] = x; D[t + 13] = y; D[t + 14] = z; D[t + 15] = 1;
 }
-/** Matrix m's three axes into A as item i. */
-function axes(A, i, m) { const e = m.elements, o = i * 9; for (let c = 0; c < 3; c++) for (let r = 0; r < 3; r++) A[o + c * 3 + r] = e[c * 4 + r]; }
-/** Item i of A (axes) standing at (x, y, z), as matrix k of D. */
+/** Item i of A (4 numbers: its turn about Y, its size along, up and across) standing at (x, y, z), as matrix k of D. */
 function mat4At(D, k, A, i, x, y, z) {
-  const t = k * 16, s = i * 9;
-  D[t] = A[s]; D[t + 1] = A[s + 1]; D[t + 2] = A[s + 2]; D[t + 3] = 0;
-  D[t + 4] = A[s + 3]; D[t + 5] = A[s + 4]; D[t + 6] = A[s + 5]; D[t + 7] = 0;
-  D[t + 8] = A[s + 6]; D[t + 9] = A[s + 7]; D[t + 10] = A[s + 8]; D[t + 11] = 0;
+  const t = k * 16, s = i * 4, c = Math.cos(A[s]), n = Math.sin(A[s]), a = A[s + 1], b = A[s + 3];
+  D[t] = c * a; D[t + 1] = 0; D[t + 2] = -n * a; D[t + 3] = 0;
+  D[t + 4] = 0; D[t + 5] = A[s + 2]; D[t + 6] = 0; D[t + 7] = 0;
+  D[t + 8] = n * b; D[t + 9] = 0; D[t + 10] = c * b; D[t + 11] = 0;
   D[t + 12] = x; D[t + 13] = y; D[t + 14] = z; D[t + 15] = 1;
 }
 
@@ -298,7 +296,7 @@ export class PointCells {
   }
 }
 
-const _e1 = new THREE.Vector3(), _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _p = new THREE.Vector3(), _e = new THREE.Euler();
+const _q = new THREE.Quaternion(), _q4 = [0, 0, 0, 0], _e = new THREE.Euler(), Q16 = 32767; // (a quaternion's numbers in 16 bits each)
 
 const ruleTest = (r, name) => (typeof r.road === 'function' ? !!r.road(name) : r.road.test(name));
 
@@ -372,9 +370,10 @@ export function buildTreeMeshes(placements, opts = {}) {
   }
 
   // ---------------------------------------------------------- species, transforms, colliders
-  // Q: a tree's quaternion. With its place, size, tint and species 65 bytes a tree, all there is of it: the near trees'
+  // Q: a tree's quaternion. With its place, size, tint (a byte a channel) and species 45 bytes a tree, all there is of it: the near trees'
   // matrices are made from them (treeAt), the impostors draw them as they lie (byCell)
-  const SP = new Uint8Array(n), Q = new Float32Array(n * 4), TN = new Float32Array(n * 4);
+  const SP = new Uint8Array(n), Q = new Int16Array(n * 4), TN = new Uint8Array(n * 4);
+  const tintAt = (i, ...t) => { for (let k = 0; k < 4; k++) TN[i * 4 + k] = Math.round(Math.min(1, Math.max(0, t[k])) * 255); };
   const IP = new Float32Array(n * 4), IS = new Float32Array(n * 4); // x, y, z, yaw; width, height, species, 0
   const counts = new Array(SPECIES.length).fill(0);
   const parkTrees = [];
@@ -422,8 +421,8 @@ export function buildTreeMeshes(placements, opts = {}) {
     else if (sp === 'round' && tr < 0.05) tint = ['autumn', TINTS.autumn[(r2 * 2) | 0], 0.6 + r3 * 0.25];
     else if (sp === 'round' && tr < 0.13) tint = ['flower', TINTS.flower[(hashStr(`f${blockR}`) * 3) | 0], 0.62 + r3 * 0.2];
     else if (sp === 'oak' && tr < 0.03) tint = ['autumn', TINTS.autumn[0], 0.45];
-    if (tint) { season[tint[0]]++; TN.set([tint[1][0], tint[1][1], tint[1][2], tint[2]], i * 4); }
-    else TN.set(leafTint[sp] || [1, 1, 1, 0], i * 4);
+    if (tint) { season[tint[0]]++; tintAt(i, tint[1][0], tint[1][1], tint[1][2], tint[2]); }
+    else tintAt(i, ...(leafTint[sp] || [1, 1, 1, 0]));
     // scale
     let base = s;
     if (sp === 'palm' || mdl.palm) base = p.kind === 'park' ? s * 0.85 : 0.88 + (s - 0.7) * 0.4;
@@ -437,7 +436,8 @@ export function buildTreeMeshes(placements, opts = {}) {
     const yaw = hue * Math.PI * 14 + r3 * 6.28;
     const tilt = sp === 'palm' || sp === 'coconutPalm' ? 0.07 : mdl.palm ? 0.03 : 0.025;
     _q.setFromEuler(_e.set((r2 - 0.5) * tilt, yaw, (r3 - 0.5) * tilt, 'YXZ'));
-    _q.toArray(Q, i * 4);
+    _q.toArray(_q4);
+    for (let k = 0; k < 4; k++) Q[i * 4 + k] = Math.round(_q4[k] * Q16);
     IP[i * 4] = x; IP[i * 4 + 1] = y0; IP[i * 4 + 2] = z; IP[i * 4 + 3] = yaw;
     IS[i * 4] = sxz; IS[i * 4 + 1] = sy; IS[i * 4 + 2] = si; IS[i * 4 + 3] = 0;
     if (colliders && mdl.trunkR > 0) {
@@ -584,12 +584,10 @@ export function buildTreeMeshes(placements, opts = {}) {
 
   // shrub / grass instance data (static per instance; partitioned like trees)
   const mkSmall = (arr, cnt) => {
-    const Mx = new Float32Array(cnt * 9), P = new Float32Array(cnt * 3);
+    const Mx = new Float32Array(cnt * 4), P = new Float32Array(cnt * 3);
     for (let k = 0; k < cnt; k++) {
       const [x, y, z, yaw, sc] = [arr[k * 5], arr[k * 5 + 1], arr[k * 5 + 2], arr[k * 5 + 3], arr[k * 5 + 4]];
-      _q.setFromAxisAngle(_p.set(0, 1, 0), yaw);
-      _m.compose(_p.set(x, y, z), _q, _s.set(sc, sc * (0.85 + 0.3 * ((k * 0.618) % 1)), sc));
-      axes(Mx, k, _m);
+      Mx.set([yaw, sc, sc * (0.85 + 0.3 * ((k * 0.618) % 1)), sc], k * 4);
       P[k * 3] = x; P[k * 3 + 1] = y; P[k * 3 + 2] = z;
     }
     return { M: Mx, P, n: cnt, cells: new PointCells(P, 3, cnt, 64) };
@@ -612,8 +610,8 @@ export function buildTreeMeshes(placements, opts = {}) {
     for (const [x, z, kind, sc = 1, yaw = 0, tile = 0, h = sc, lift = 0] of list) { const y = groundAt(x, z) + lift; if (of[kind] && Number.isFinite(y)) of[kind].push([x, y - 0.03, z, yaw, kind === 'hedge' ? 1 : sc, h, sc, tile]); }
     for (const [kind, L] of Object.entries(of)) {
       if (!L.length) continue;
-      const d = { M: new Float32Array(L.length * 9), P: new Float32Array(L.length * 3), K: new Uint8Array(L.length), n: L.length, cells: null }, end = near2(PLANT_F[kind]).end;
-      L.forEach(([x, y, z, yaw, a, h, b, tile], k) => { _m.compose(_p.set(x, y, z), _q.setFromAxisAngle(_e1.set(0, 1, 0), yaw), _s.set(a, h, b)); axes(d.M, k, _m); d.P.set([x, y, z], k * 3); d.K[k] = tile; });
+      const d = { M: new Float32Array(L.length * 4), P: new Float32Array(L.length * 3), K: new Uint8Array(L.length), n: L.length, cells: null }, end = near2(PLANT_F[kind]).end;
+      L.forEach(([x, y, z, yaw, a, h, b, tile], k) => { d.M.set([yaw, a, h, b], k * 4); d.P.set([x, y, z], k * 3); d.K[k] = tile; });
       d.cells = new PointCells(d.P, 3, d.n, 64);
       plants.push({ mesh: mkNear(kind, plantMats[kind], smallCapacity(d, end), kind === 'hedge'), data: d, end });
     }
@@ -629,7 +627,7 @@ export function buildTreeMeshes(placements, opts = {}) {
     ig.setIndex([0, 1, 2, 0, 2, 3]);
     ig.setAttribute('iPos', new THREE.InstancedBufferAttribute(IP, 4));
     ig.setAttribute('iScl', new THREE.InstancedBufferAttribute(IS, 4));
-    ig.setAttribute('aTint', new THREE.InstancedBufferAttribute(TN, 4));
+    ig.setAttribute('aTint', new THREE.InstancedBufferAttribute(TN, 4, true));
     ig.instanceCount = n;
     const spec = bakeModels.map((b) => ({ cx: b.center.x, cy: b.center.y, cz: b.center.z, r: b.radius }));
     const impMat = createImpostorMaterial(baked.albedo, baked.normal, U, spec, baked.layout, TREE_FADE);
@@ -697,7 +695,7 @@ export function buildTreeMeshes(placements, opts = {}) {
   const put = (o, k, i) => {
     const s4 = i * 4, t4 = k * 4, tn = o.tin;
     treeAt(o.mat, k, Q, i, IS[s4], IS[s4 + 1], IP[s4], IP[s4 + 1], IP[s4 + 2]);
-    tn[t4] = TN[s4]; tn[t4 + 1] = TN[s4 + 1]; tn[t4 + 2] = TN[s4 + 2]; tn[t4 + 3] = TN[s4 + 3];
+    tn[t4] = TN[s4] / 255; tn[t4 + 1] = TN[s4 + 1] / 255; tn[t4 + 2] = TN[s4 + 2] / 255; tn[t4 + 3] = TN[s4 + 3] / 255;
   };
   const flush = (o, c, cx, cy, cz, rad) => {
     o.mesh.count = c; o.mesh.visible = c > 0;

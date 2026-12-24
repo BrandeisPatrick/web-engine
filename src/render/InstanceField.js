@@ -96,6 +96,15 @@ class InstanceField {
     this.off = new Uint8Array(n); // hidden, by place
     this.sheet = new InstanceSheet(renderer, { texels: T, rows: Math.ceil(n / 256) });
     this.first = this.sheet.add(D, n);
+    this._mesh(m0, geometry, colours);
+    this._ver = 0; this._pl = new Float64Array(24);
+    if (occlusion) occlusion.lists.add(this);
+    for (const q of meshes) if (q.parent) q.parent.remove(q);
+    if (parent) parent.add(this.mesh);
+  }
+
+  /** The mesh drawn (made apart: its hooks, in the constructor's scope, would keep every array that was read there). */
+  _mesh(m0, geometry, colours) {
     const u = this.u = { uSheet: { value: this.sheet.texture }, uList: { value: null } }, ud = this.ud = { uSheet: u.uSheet, uList: { value: null } };
     const m = this.mesh = new THREE.InstancedMesh(geometry, sheetInstances(own(m0.material), u), 1);
     if (colours) m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(3).fill(1), 3);
@@ -104,10 +113,6 @@ class InstanceField {
     if (m.castShadow) m.customDepthMaterial = sheetInstances(m0.customDepthMaterial || new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), ud);
     m.onBeforeRender = (r, scene, camera) => { m.count = this._list(camera, camera, u); };
     m.onBeforeShadow = (r, o, camera, shadow) => { m.count = this._list(shadow, camera, ud); };
-    this._ver = 0; this._pl = new Float64Array(24);
-    if (occlusion) occlusion.lists.add(this);
-    for (const q of meshes) if (q.parent) q.parent.remove(q);
-    if (parent) parent.add(m);
   }
 
   /** Instance i of the j-th mesh given, hidden or shown. */

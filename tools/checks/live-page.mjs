@@ -31,7 +31,8 @@ await page.addStyleTag({ content: 'body *{visibility:hidden} canvas{visibility:v
 await page.evaluate(() => {
   const H = window.__sample, E = H.engine, G = H.game;
   const frames = window.frames = (k = 3) => new Promise((r) => { const f = () => (k-- > 0 ? requestAnimationFrame(f) : r()); f(); });
-  const settle = async () => { E.stop(); await H.settle(); E.start(); }; // (no frames meanwhile: each costs seconds without a GPU)
+  const eye = G.postfx && G.postfx.autoExposure;
+  const settle = async () => { E.stop(); await H.settle(); if (eye) G.postfx.autoExposure = true; E.start(); }; // (no frames meanwhile: each costs seconds without a GPU; the eye adapts again after the bench's held view, or a shaded street is black)
   window.go = async (x, z, deg = 0, road = false) => {
     H.resume();
     const o = G.world.offset;

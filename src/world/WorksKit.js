@@ -18,6 +18,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CulledBatchedMesh } from '../render/CulledBatch.js';
 import { movingCaster } from '../render/ShadowCache.js';
+import { releaseGeometry } from '../render/Memory.js';
 
 /** What a material of the kit does (aSurf.z x 255). */
 export const CODES = {
@@ -183,6 +184,10 @@ export class WorksBatch {
       for (const P of Object.values(kit.pieces)) for (const g of P[k]) if (g && !ids.has(g)) ids.set(g, b.addGeometry(g));
       b.name = name; b.frustumCulled = false; b.receiveShadow = true; b.castShadow = castShadow && k === 'geo';
       b.userData.ids = ids; this.group.add(b);
+      // every piece is in: their bounds worked out now, the vertices only on the GPU once uploaded (the desktop's kit: 9 MB)
+      const box = new THREE.Box3(), ball = new THREE.Sphere();
+      for (const id of ids.values()) { b.getBoundingBoxAt(id, box); b.getBoundingSphereAt(id, ball); }
+      b.geometry.userData.ownArrays = true; releaseGeometry(b.geometry);
       return b;
     };
     this.still = make(max, 'geo', this.mat, 'street-life');
