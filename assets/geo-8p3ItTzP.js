@@ -1,0 +1,1 @@
+const a=Math.PI/180,s=6378137,c={lat:40.7565,lon:-73.9865};function x(t,o,e){const n=t?t.data.center:c,f=t?t.offset:{x:0,z:0};return{x:(e-n.lon)*a*s*Math.cos(n.lat*a)-f.x,z:-(o-n.lat)*a*s-f.z}}const z=(t,o,e)=>({x:o-t.offset.x,z:e-t.offset.z});export{x as geo,z as geoAt};
