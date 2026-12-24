@@ -2,12 +2,12 @@
 // by tools/blender/buildings/) as the engine's rules place it (world/Buildings.js, KitDress.js, KitMix.js) on a made-up
 // street of forty buildings a side, in the engine's afternoon light with its post-processing: what a change to a piece or to
 // a rule does to a whole street, in seconds. The street runs along X from 0, its middle at z = 0, 18 m between the walls.
-// URL: ?mix=win-tripartite:2.4,cornice-corbel:0 (style.kitMix: a city's are in its folder's kit-mix.js) &old=share of pre-war buildings &seed= &nokit
+// URL: ?mix=win-tripartite:2.4,cornice-corbel:0 (style.kitMix: a city's are in its folder's kit-mix.js) &old=share of pre-war buildings &shops=share with a shop &seed= &nokit
 //      &t=hours &w=&h= (canvas, CSS px)
 // window.__kit = { ready, view([x, y, z], [x, y, z]), counts() (what the kit draws), pieces() (placements by piece), find(name), near(name, i, side, out, up) }
 import * as THREE from 'three';
 import { Atmosphere, PostFX, TextureSets } from '@vibe/engine/render';
-import { BuildingBuilder, BuildingKit, createFacadeMaterials, loadBuildingKit, loadPbrTextures, makeFacadeTextures, KIT_STRIDE } from '@vibe/engine/world';
+import { BuildingBuilder, BuildingHeights, BuildingKit, createFacadeMaterials, loadBuildingKit, loadPbrTextures, makeFacadeTextures, KIT_STRIDE } from '@vibe/engine/world';
 
 const q = new URLSearchParams(location.search), num = (k, d) => (q.has(k) ? +q.get(k) : d);
 const W = num('w', innerWidth), H = num('h', innerHeight), HALF = 9, WALK = 4, KERB = HALF - WALK;
@@ -40,7 +40,8 @@ const mats = createFacadeMaterials(tex, pbr, { massing: true, shops: kit && kit.
 const old = num('old', 0.6);
 const B = new BuildingBuilder({ minX: -20, maxX: 900, minZ: -60, maxZ: 60 }, {
   streetAt: (x, z) => Math.abs(z) < HALF, roadAt: (x, z) => Math.abs(z) < KERB, detailGrid: [6, 1], kit,
-  style: { massing: true, oldProb: () => old, storeProb: { prewar: 0.75, other: 0.55 }, kitMix },
+  heights: new BuildingHeights(blocks.map((b) => ({ outer: b.p, holes: [], h: b.h, mh: 0, base: 0 }))), // what the windows mirror
+  style: { massing: true, oldProb: () => old, storeProb: { prewar: num('shops', 0.75), other: num('shops', 0.55), curtain: num('shops', 0.4) }, kitMix },
 });
 blocks.forEach((b, i) => B.add({ ...b }, rand(4000 + i)));
 for (const m of B.build(mats)) scene.add(m);

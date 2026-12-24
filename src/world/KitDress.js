@@ -4,7 +4,8 @@
 //   kitCornice   the cornice, by its kind: a classical one at the engine's height, a corbel table or a stepped band under the coping
 //   kitCrown     a balustrade along the parapet, or a pediment, an arch or a stepped panel over the middle of the front
 //   kitOriels    projecting bays, a storey at a time, on bays of the street front
-//   kitPiers     pilasters with a base and a capital in place of the plain piers of a stone front
+//   kitFittings  what the services put on a wall: a fire connection and a camera by the entrance, meters, vents
+//   kitPiers     pilasters (stone) or panelled brick piers with a foot and a cap in place of a front's plain piers
 //   kitGalleries balconies per bay and floor in place of a flat block's full-length slabs
 //   kitWindowDress  what hangs at a window: a panel under it, a curved balcony, a rail across a full-height one
 //   kitForecourt the sidewalk at a door: planters, a board, a table and chairs, with colliders, off the road
@@ -47,7 +48,8 @@ export function kitChoices(B, ctx, use, front) {
     curved: st.win === FACADE.CLASSIC && !st.fireEscape && o.bot < 0.3 ? choose('curved', wall, 8) : null,
     juliet: !st.balconies && /^win-(sliding-door|res-panel)$/.test(win || '') ? choose('juliet', wall, 9) : null,
     balcony: choose('balcony', wall, 10, (n) => !P[n].meta.Hr || (fh >= P[n].meta.Hr[0] && fh <= P[n].meta.Hr[1])) || 'balcony-rail',
-    pier: gapX >= 0.6 ? choose('pier', wall, 11) : null, awning: choose('awning', age, 12) || 'awning-shed', tank: choose('tank', wall, 13) || 'tank',
+    foot: use === 'shop' || use === 'garage' ? null : ((n) => (n === 'none' ? null : n))(kitPick(mixList(KIT_MIX.base[use], h >= 30 ? 'tall' : age), khash(seed, 514), city, (n) => n !== 'base-brick' || wall === 'brick')),
+    pier: gapX >= 0.52 ? choose('pier', wall, 11, (n) => n === 'brick-pier' || gapX >= 0.6) : null, awning: choose('awning', age, 12) || 'awning-shed', tank: choose('tank', wall, 13) || 'tank',
   };
 }
 
@@ -91,18 +93,57 @@ export function kitOriels(B, ctx, f, bw, nb) {
   }
 }
 
-/** Pilasters every second bay line of f from y0 to y1; the plain piers they replace hide by the anchor returned (null: they stay). */
+/**
+ * Piers up the bay lines of f from y0 to y1, a storey at a time, on a foot, under a cap: fluted stone pilasters on every
+ * second line, or panelled brick piers on every one. The plain piers they replace (every second line) hide by the anchor
+ * returned (null: they stay).
+ */
 export function kitPiers(B, ctx, f, bw, nb, y0, y1) {
-  const K = ctx.kit, P = B.kit.pieces, m = P.pilaster.meta, w = Math.min(0.56, K.gapX - 0.06), H = y1 - y0 - 0.9, n = Math.max(1, Math.round(H / 3.6));
-  if (nb < 3 || H < 2 || H / n > m.Hr[1]) return null;
-  const anc = [f.mx, f.mz], kb = w / m.W;
-  for (let k = 2; k < nb; k += 2) {
-    const c = k * bw;
-    B.kput(K, 'pilaster-base', f, c + 0.32 * kb, y0, 0, 0, 0, 1, 1, 0.5, anc, K.tB, kb);
-    for (let j = 0; j < n; j++) B.kput(K, 'pilaster', f, c + w / 2, y0 + 0.4 + (j * H) / n, 0, w - m.W, H / n - m.H, 1, 1, 0.5, anc);
-    B.kput(K, 'pilaster-capital', f, c + 0.35 * kb, y1 - 0.5, 0, 0, 0, 1, 1, 0.5, anc, K.tB, kb);
+  const K = ctx.kit, P = B.kit.pieces, brick = K.pier === 'brick-pier', m = P[K.pier].meta, foot = P[brick ? 'brick-pier-foot' : 'pilaster-base'], cap = P[brick ? 'brick-pier-cap' : 'pilaster-capital'];
+  const w = Math.min(brick ? 0.62 : 0.56, K.gapX - (brick ? 0.04 : 0.06)), H = y1 - y0 - 0.9, n = Math.max(1, Math.round(H / 3.6));
+  if (nb < (brick ? 2 : 3) || H < 2 || H / n > m.Hr[1]) return null;
+  const anc = [f.mx, f.mz], kb = w / m.W, hf = foot.meta.W / 2, hc = cap.meta.W / 2, tb = brick ? K.tC : K.tB;
+  for (let k = brick ? 1 : 2; k < nb; k += brick ? 1 : 2) {
+    const c = k * bw, sd = k % 2 ? FADES : 0.5; // nothing of the engine's behind the odd ones
+    B.kput(K, brick ? 'brick-pier-foot' : 'pilaster-base', f, c + (brick ? 0 : hf * kb), y0, 0, 0, 0, 1, 1, sd, anc, tb, kb);
+    for (let j = 0; j < n; j++) B.kput(K, K.pier, f, c + w / 2, y0 + 0.4 + (j * H) / n, 0, w - m.W, H / n - m.H, 1, 1, sd, anc, tb);
+    B.kput(K, brick ? 'brick-pier-cap' : 'pilaster-capital', f, c + (brick ? 0 : hc * kb), y1 - 0.5, 0, 0, 0, 1, 1, sd, anc, tb, kb);
   }
   return anc;
+}
+
+/**
+ * What a building's services put on wall f where no opening is: a fire department connection by the entrance of a tall
+ * one, a camera over it, a flat block's meters on a wall without the entrance, a boiler's or a dryer's vent under a
+ * window here and there. openings: the wall's own ([s0, s1, y0, y1]).
+ */
+export function kitFittings(B, ctx, f, openings, bw, nb, floors, gl) {
+  const K = ctx.kit, { seed, fh, h } = ctx, D = K.door, wk = Math.floor(Math.abs(f.ax * 7 + f.az * 13)), front = D && D.ax === f.ax && D.az === f.az;
+  const e = K.based.has(f.ax * 1e5 + f.az) ? 0.09 : 0; // proud of a ground floor's own stone
+  // the free place for a width w between heights y0 and y1 nearest to s, with 0.12 m each side; null where there is none within 9 m
+  const free = (s, w, y0, y1) => {
+    const O = openings.filter((q) => q[2] < y1 && q[3] > y0).sort((p, q) => p[0] - q[0]);
+    let best = null, a = 0.35;
+    for (const q of [...O, [f.L - 0.35, f.L, 0, 0]]) {
+      const lo = a + 0.12 + w / 2, hi = q[0] - 0.12 - w / 2, c = clamp(s, lo, hi);
+      if (hi >= lo && Math.abs(c - s) < 9 && (best === null || Math.abs(c - s) < Math.abs(best - s))) best = c;
+      a = Math.max(a, q[1]);
+    }
+    return best;
+  };
+  const put = (name, s, y, d = 0) => B.kput(K, name, f, s, y, d, 0, 0, 1, 1, FADES, [f.ax + f.dx * s, f.az + f.dz * s]);
+  if (front && D.s !== undefined) {
+    if (h >= 18 && K.foot !== 'base-planter') { const s = free(D.s + (khash(seed, 520) < 0.5 ? 3 : -3), 0.5, 0.5, 1.2); if (s !== null) put('standpipe', s, Math.max(0, gl(s)) + 0.85, e); }
+    if (K.use !== 'res' && khash(seed, 521) < 0.5) { const s = free(D.s + D.w / 2 + 0.6, 0.2, 2.9, 3.3); if (s !== null && fh > 3.4) put('camera-dome', s, Math.max(0, gl(s)) + 3.1, e); }
+  } else if (K.use === 'res' && h < 24 && !K.metered && K.foot !== 'base-planter' && khash(seed, 522) < 0.6) {
+    const s = free(f.L * 0.7, 1.4, 0.4, 1.7); // its box starts 0.5 m over grade
+    if (s !== null && Math.abs(gl(s)) < 0.3) { K.metered = true; put('meter-bank', s, gl(s), e); }
+  }
+  if (K.use === 'res' || K.age === 'old') for (let j = 1; j < floors; j++) for (let i = 0; i < nb; i++) {
+    if (khash(seed, 7000 + wk * 3 + j * 131 + i) > 0.07) continue;
+    const s = free(i * bw + 0.3, 0.4, j * fh + 0.2, j * fh + 0.7);
+    if (s !== null && Math.abs(s - i * bw - 0.3) < bw) put('wall-vent', s + 0.2, j * fh + 0.3);
+  }
 }
 
 /**

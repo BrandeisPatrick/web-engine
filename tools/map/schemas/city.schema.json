@@ -73,7 +73,8 @@
         "ex": { "$ref": "#/definitions/flag", "description": "a trunk that is an expressway" },
         "up": { "$ref": "#/definitions/flag", "description": "a freeway way never lowered into a cutting" },
         "down": { "$ref": "#/definitions/flag", "description": "a freeway way never raised with the viaduct it joins" },
-        "keepDeck": { "$ref": "#/definitions/flag", "description": "a bridge held up, the way to it at a steeper grade" }
+        "keepDeck": { "$ref": "#/definitions/flag", "description": "a bridge held up, the way to it at a steeper grade" },
+        "ease": { "type": "number", "min": 0, "description": "a deck: m over which a change of grade is rounded (RoadNetwork easeChains)" }
       }
     },
     "area": {

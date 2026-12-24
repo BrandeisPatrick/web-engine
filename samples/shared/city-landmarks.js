@@ -32,7 +32,7 @@
 //     uploaded one a frame, and added as a ClusterLODBatch of its own on the loaded tiles' materials, so no shader
 //     program is made in play (a tile only it uses gets a material of the same kind, hence the same program). Past the
 //     range it is hidden, not freed. One the start lies near is a load job of the loading screen; a jump on the map
-//     awaits prewarm(x, z) (metro/travel.js); `pending` counts what is on its way (the bench's settle waits for it)
+//     awaits prewarm(x, z) (travel/travel.js); `pending` counts what is on its way (the bench's settle waits for it)
 //   - `signs` (landmarks.json): a landmark's blank sign boards; hang(signs) gives them to the city's sign layer
 //     (world/Signs.js: invented brands from its atlas, inside its one draw call), city-game.js calls it
 //   - the claimed records' outlines as static colliders (kind 1, as the generated buildings had); of a landmark with a

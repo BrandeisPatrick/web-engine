@@ -160,6 +160,8 @@ export function roadReach(cam) {
   return cam.far * Math.hypot(1, v, v * Math.max(1, cam.aspect || 1)) + ROAD_OVERHANG;
 }
 
+/** The widest a district tile and a detail cell of the buildings get (m) unless buildings.tileSize / cellSize say. */
+const TILE_MAX = 500, CELL_MAX = 360;
 /** Streaming options: o.streaming (false | true | {...}); off headless (no renderer) and with ?nostream=1. */
 function streamingOptions(o) {
   if (o.streaming === false || !o.renderer) return null;
@@ -1070,7 +1072,9 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
   /** BuildingBuilder options (shared by the full build and the tile builders). */
   _buildingOpts() {
     const o = this.opts, BO = o.buildings || {}, raster = this.raster, b = this.bounds;
-    const fit = (m, grid) => (m ? [b.maxX - b.minX, b.maxZ - b.minZ].map((w) => Math.max(1, Math.round(w / m))) : grid);
+    // a grid of cells m metres wide, or without m of n a side, more on a map where one would be wider than `most`: a cell
+    // is built and shown by the distance to its middle, so one of 2 km (8 a side of a 15 km map) hardly ever showed its near detail
+    const fit = (m, n, most) => [b.maxX - b.minX, b.maxZ - b.minZ].map((w) => (m ? Math.max(1, Math.round(w / m)) : Math.max(n, Math.ceil(w / most))));
     return {
       // a building stands at street level, also over a cutting (Cutting.js)
       groundAt: (x, z) => (this.isLand(x, z) ? this.surface.topAt(x, z) : this.waterLevel),
@@ -1090,9 +1094,8 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
         return blocked;
       } : null,
       offset: this.offset, kit: BO.kit || null,
-      // tileSize / cellSize (m): the district tiles' and the detail cells' size whatever the map's (a fixed 7 x 7 made a
-      // 5 km map's tiles 770 m)
-      baseGrid: BO.baseGrid || o.baseGrid || fit(BO.tileSize, [7, 7]), detailGrid: BO.detailGrid || o.detailGrid || fit(BO.cellSize, [8, 8]),
+      // tileSize / cellSize (m): the district tiles' and the detail cells' size whatever the map's
+      baseGrid: BO.baseGrid || o.baseGrid || fit(BO.tileSize, 7, TILE_MAX), detailGrid: BO.detailGrid || o.detailGrid || fit(BO.cellSize, 8, CELL_MAX),
       lodDist: BO.lodDist || o.buildingLod || 300,
       detailFloors: BO.detailFloors ?? 4, maxWindows: BO.maxWindows ?? 120000, style: BO.style || null, windowShadows: BO.windowShadows,
     };

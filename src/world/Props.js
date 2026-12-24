@@ -1036,10 +1036,12 @@ export class Props {
           const p = at(R, s, side * (hw + sw * 0.62));
           const q = at(R, s - 0.85, side * (hw + sw * 0.62)), q2 = at(R, s + 0.85, side * (hw + sw * 0.62));
           if (!this.spot(p.x, p.z, 0.45, 1.6) || !this.spot(q.x, q.z, 0.3, 0) || !this.spot(q2.x, q2.z, 0.3, 0)) continue;
+          const hx = Math.abs(p.dx) * 0.9 + Math.abs(p.dz) * 0.3, hz = Math.abs(p.dz) * 0.9 + Math.abs(p.dx) * 0.3;
+          if (!this.offRoad([[p.x - hx, p.z - hz, p.x + hx, p.z + hz]])) continue; // a second carriageway close behind the walk
           const y = this.baseY(p.x, p.z), L = this.look; // a city's own bench with the kit (Miami's pastel benches)
           F.add(L.bench || 'bench', p.x, y, p.z, toRoadYaw(p, side), L.benchColors ? { color: col(L.benchColors[Math.floor(rnd() * L.benchColors.length)]) } : null);
           this.grid.add(p.x, p.z); this.grid.add(q.x, q.z); this.grid.add(q2.x, q2.z);
-          this.collide(p.x, y, p.z, Math.abs(p.dx) * 0.9 + Math.abs(p.dz) * 0.3, Math.abs(p.dz) * 0.9 + Math.abs(p.dx) * 0.3, 0.85); cnt.benches++;
+          this.collide(p.x, y, p.z, hx, hz, 0.85); cnt.benches++;
         }
         // planters on wide downtown sidewalks (building side)
         if (commercial && sw >= 3.4) for (let s = 15 + rnd() * 15; s < L - 8; s += 35) {
@@ -1152,6 +1154,7 @@ export class Props {
     if (!big && !clear([-2.1, 0, 2.1], [st.hw + 0.6, st.hw + 2.1])) return;
     if (this._swBits && r && !(r.get(p.x, p.z) & RBIT.SIDEWALK)) return;
     if (this.grid.near(p.x, p.z, hl + 0.4)) return;
+    if (this.keep && this.keep.hit(p.x, p.z)) return; // another junction's crossing lies there
     const [di, ri] = distToInt(R.ints, s);
     if (di < ri + hl + 1) return;
     const ends = [at(R, s - hl, dir * lat), at(R, s + hl, dir * lat)];
