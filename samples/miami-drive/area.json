@@ -1,0 +1,5 @@
+{ "parts": [
+  { "name": "South Beach", "kind": "core" },
+  { "name": "Mid Beach, the islands and the causeways", "kind": "district", "ring": [[-4100, -4500], [2100, -4500], [2100, 2350], [-1000, 2350], [-1500, 1500], [-4100, 1000]] }
+ ],
+ "starts": [] }

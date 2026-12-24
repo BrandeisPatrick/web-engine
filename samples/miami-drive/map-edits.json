@@ -1,11 +1,272 @@
 {
-  "about": "Miami's designed map (docs/WORLD_STANDARD.md rule 0): where a mapped bridge cannot be built so that it makes sense under the standard's bridge rules (roads.bridgeRules in world.js), what the game builds instead. Applied to samples/public/miami/map/city.json by node tools/map-edits.mjs <city.json> <this file>; run it again after a re-bake.",
-  "edits": [
-    {
-      "says": "the flyover from the eastbound MacArthur Causeway to northbound Alton Road leaves the causeway on a deck over the water, runs 55 m on the ground, then climbs onto its own deck over 5th Street and Alton Road and lands in Alton Road's median 40 m past the left-turn crossover at 6th Street",
-      "builds": "the causeway's exit comes down to the shore as mapped; from there the flyover is one deck: it climbs over the 55 m of ground to clear 5th Street and Alton Road and comes down in Alton Road's median at the standard grade; the left turn from southbound Alton Road across the median onto 6th Street is not built",
-      "why": "from the ground 46 m before 5th Street a deck cannot reach its clear height (6.7 m) under 15 %, and the crossover would pass under the landing ramp at 2.5 m; 6th Street is still reached from northbound Alton Road",
-      "steps": [["extend", "trunk_link -481,453>-427,271", "trunk_link -536,455>-481,453"], ["drop", "trunk_link -437,303>-418,312"]]
-    }
-  ]
+ "about": "Miami's designed map (docs/WORLD_STANDARD.md rule 0): where a mapped bridge cannot be built so that it makes sense under the standard's bridge rules (roads.bridgeRules in world.js), what the game builds instead. Applied to samples/public/miami/map/city.json by node tools/map-edits.mjs <city.json> <this file>; run it again after a re-bake.",
+ "edits": [
+  {
+   "says": "the flyover from the eastbound MacArthur Causeway to northbound Alton Road leaves the causeway on a deck over the water, runs 55 m on the ground, then climbs onto its own deck over 5th Street and Alton Road and lands in Alton Road's median 40 m past the left-turn crossover at 6th Street",
+   "builds": "the causeway's exit comes down to the shore as mapped; from there the flyover is one deck: it climbs over the 55 m of ground to clear 5th Street and Alton Road and comes down in Alton Road's median at the standard grade; the left turn from southbound Alton Road across the median onto 6th Street is not built",
+   "why": "from the ground 46 m before 5th Street a deck cannot reach its clear height (6.7 m) under 15 %, and the crossover would pass under the landing ramp at 2.5 m; 6th Street is still reached from northbound Alton Road",
+   "steps": [
+    [
+     "extend",
+     "trunk_link -481,453>-427,271",
+     "trunk_link -536,455>-481,453"
+    ],
+    [
+     "drop",
+     "trunk_link -437,303>-418,312"
+    ]
+   ]
+  },
+  {
+   "says": "the Port Miami Tunnel runs under the ship channel from Watson Island to Dodge Island; its ramps dip under Port Boulevard on the island",
+   "builds": "no tunnel: its two portals and their ramps are left out on both islands, and Port Boulevard and South Cruise Boulevard's slip road run on the ground where they bridged the ramps; the port is reached over Port Boulevard's bridge",
+   "why": "the game has one street level: a ramp down to a tunnel that is not built ends in nothing, and a bridge over it has nothing under it",
+   "steps": [
+    [
+     "drop",
+     "motorway_link -3426,441>-3605,372",
+     "motorway -3481,438>-3605,372",
+     "motorway -3605,372>-3651,343",
+     "motorway -3606,390>-3488,450",
+     "motorway -3660,359>-3606,390",
+     "motorway_link -3426,400>-3481,438",
+     "motorway_link -3364,464>-3426,441",
+     "motorway_link -3455,461>-3287,466",
+     "motorway_link -3488,450>-3455,461",
+     "motorway_link -3450,450>-3481,438",
+     "motorway_link -3488,450>-3403,496",
+     "motorway_link -3373,423>-3450,450"
+    ],
+    [
+     "ground",
+     "primary -3364,464>-3417,436",
+     "primary -3347,470>-3364,464",
+     "tertiary_link -3409,431>-3337,463"
+    ],
+    [
+     "drop",
+     "motorway -3948,-811>-4069,-941"
+    ],
+    [
+     "drop",
+     "motorway -4100,-944>-3962,-802"
+    ],
+    [
+     "drop",
+     "motorway -4069,-941>-4100,-960"
+    ]
+   ]
+  },
+  {
+   "says": "the Julia Tuttle Causeway's two bridges over Alton Road end 13 m past its centre line on the east, and the eastbound one starts 12 m before the road beside it on the west",
+   "builds": "both decks run on over the ground pieces east of them, the eastbound one over the piece west of it too",
+   "why": "a deck cannot come down from its clear height (6.7 m) in 13 m; along the next 100 to 150 m it does at the standard grade",
+   "steps": [
+    [
+     "extend",
+     "motorway -202,-3701>-117,-3742",
+     "motorway -117,-3742>-104,-3748"
+    ],
+    [
+     "extend",
+     "motorway -202,-3701>-104,-3748",
+     "motorway -104,-3748>-23,-3787"
+    ],
+    [
+     "extend",
+     "motorway -123,-3757>-210,-3717",
+     "motorway -120,-3759>-123,-3757"
+    ],
+    [
+     "extend",
+     "motorway -120,-3759>-210,-3717",
+     "motorway 20,-3821>-120,-3759"
+    ],
+    [
+     "extend",
+     "motorway -202,-3701>-23,-3787",
+     "motorway -373,-3626>-202,-3701"
+    ]
+   ]
+  },
+  {
+   "says": "two slip roads use the middle of 41st Street's bridge over Indian Creek: a right turn off it onto Indian Creek Drive, and one from Indian Creek Drive onto it",
+   "builds": "no slip roads: both turns are made at the junction 20 m on",
+   "why": "their 20 to 40 m decks come down beside the bridge and the surfaces part by a step",
+   "steps": [
+    [
+     "drop",
+     "primary_link 1216,-3882>1233,-3870",
+     "primary_link 1233,-3870>1243,-3827"
+    ],
+    [
+     "drop",
+     "primary_link 1238,-3889>1195,-3887",
+     "primary_link 1279,-3992>1238,-3889"
+    ]
+   ]
+  },
+  {
+   "says": "Terminal Island's exit from the MacArthur Causeway turns 40 degrees off it within 9 m",
+   "builds": "the same exit on five points",
+   "why": "eased as a curve its points lie closer than the paved edge can be mitred",
+   "steps": [
+    [
+     "shape",
+     "trunk_link -1309,742>-1374,721",
+     [
+      [
+       -1308.9,
+       741.8
+      ],
+      [
+       -1313.5,
+       737.3
+      ],
+      [
+       -1319.4,
+       734.5
+      ],
+      [
+       -1328.3,
+       731.8
+      ],
+      [
+       -1373.9,
+       720.9
+      ]
+     ]
+    ]
+   ]
+  },
+  {
+   "says": "the Julia Tuttle Causeway's last exit is a 40 m slip road onto southbound Alton Road, 30 m before the junction with it",
+   "builds": "no slip road: the turn is made at the junction",
+   "why": "no room for an exit's gore and its sign before a street junction",
+   "steps": [
+    [
+     "drop",
+     "motorway_link 45,-3819>76,-3797"
+    ]
+   ]
+  },
+  {
+   "says": "the port's flyover to the cruise terminals starts its deck at the end of a 91 m approach",
+   "builds": "the approach is part of the deck and climbs with it, its bend spread over 60 m",
+   "why": "the deck's foot steps where it meets the ground piece",
+   "steps": [
+    [
+     "extend",
+     "tertiary_link -2840,664>-2546,630",
+     "tertiary_link -2924,632>-2840,664"
+    ],
+    [
+     "shape",
+     "tertiary_link -2924,632>-2546,630",
+     [
+      [
+       -2924.5,
+       632.2
+      ],
+      [
+       -2898.2,
+       642.6
+      ],
+      [
+       -2868,
+       653.9
+      ],
+      [
+       -2839.7,
+       664.3
+      ],
+      [
+       -2827.8,
+       668.6
+      ],
+      [
+       -2815.8,
+       672.5
+      ],
+      [
+       -2803.6,
+       675.7
+      ],
+      [
+       -2791.2,
+       678
+      ],
+      [
+       -2778.7,
+       678.6
+      ],
+      [
+       -2766.3,
+       677.3
+      ],
+      [
+       -2754.4,
+       673.9
+      ],
+      [
+       -2744,
+       669.8
+      ],
+      [
+       -2735.8,
+       664.7
+      ],
+      [
+       -2727.4,
+       658.4
+      ],
+      [
+       -2682.3,
+       619.1
+      ],
+      [
+       -2673.5,
+       612.5
+      ],
+      [
+       -2656.7,
+       604
+      ],
+      [
+       -2647.3,
+       601.1
+      ],
+      [
+       -2638.2,
+       599.6
+      ],
+      [
+       -2629.2,
+       599
+      ],
+      [
+       -2619.2,
+       599.1
+      ],
+      [
+       -2609.1,
+       600.6
+      ],
+      [
+       -2600.2,
+       603.2
+      ],
+      [
+       -2589.4,
+       607.6
+      ],
+      [
+       -2546.2,
+       629.8
+      ]
+     ]
+    ]
+   ]
+  }
+ ]
 }
