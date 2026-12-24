@@ -261,7 +261,7 @@ export function railDecks(net) {
     }
     let lift = 0;
     for (const [x, z] of b.p) deckHash.forEachNear(x, z, 3, (sg, t) => { lift = Math.max(lift, lerp(sg.ha, sg.hb, t) - net.gh(x, z)); });
-    if (lift > RISE) { b.mh += lift; b.h += lift; plan.canopies++; }
+    if (lift > RISE) { b.mh += lift; b.h += lift; b.up = lift; plan.canopies++; } // (up: where its posts stand)
   }
   plan.draw = draw;
   plan.boxes = [...net.barriers.slice(nb), ...net.piers.slice(np)];

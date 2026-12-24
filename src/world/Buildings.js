@@ -1322,6 +1322,7 @@ const FAR_ALBEDO = Object.assign(new Array(PBR_SETS.length).fill([0.58, 0.58, 0.
   [PBR.BRICK_RED]: [0.3, 0.12, 0.08], [PBR.BRICK_DARK]: [0.14, 0.08, 0.06], [PBR.ROOF_SLATE]: [0.1, 0.1, 0.11], [PBR.GRASS]: [0.1, 0.2, 0.05],
 });
 const FAR_GLASS = [0.3, 0.3, 0.3];
+const OPEN_ROOF = /^(roof|carport)$/; // a roof on posts (MapData.js fitCanopies: its height)
 /** The kit's brick (tint C, BuildingKit.js) on a wall of set `pbr` tinted `t` (bytes): the wall's own brick, red, dark or painted; on
  *  a wall of another kind the kit's red brick under its tint. k: a shade; 0.9: the kit's sheet's mean, which multiplies it. */
 const BRICK_SETS = [PBR.BRICK_RED, PBR.BRICK_DARK, PBR.BRICK_PAINTED], KIT_BRICK = [0.46, 0.22, 0.16];
@@ -1657,7 +1658,7 @@ export class BuildingBuilder {
     if (!outer0) return null;
     let h = Number(b.h); if (!isFinite(h) || h <= 0) h = 10;
     h = clamp(h, 2.5, 600);
-    let mh = Number(b.mh) || 0; mh = clamp(mh, 0, h - 1);
+    let mh = Number(b.mh) || 0; mh = clamp(mh, 0, h - (OPEN_ROOF.test(b.t || '') ? 0.2 : 1));
     const outer = signedArea(outer0) > 0 ? outer0 : outer0.slice().reverse();
     const holes = (b.hl || []).map((hr) => sanitizeRing(hr)).filter((hr) => hr && Math.abs(signedArea(hr)) > 2)
       .map((hr) => (signedArea(hr) < 0 ? hr : hr.slice().reverse()));
@@ -1919,6 +1920,7 @@ export class BuildingBuilder {
     }
     if (K && !b.lod && parapet > 0) kitCrown(this, ctx);
     if (M) this.massing(ctx, B, segInfo, yBot, lobby, lobbyRing, trimInfo);
+    if (mh > 1.8 && !b.lod && OPEN_ROOF.test(b.t || '')) this.canopyPosts(B, outer, mh, Number(b.up) || 0, minW, area, seed);
     if (towers && this.nearDetail) kitTower(this, ctx, segInfo, { lobby, ring: lobbyRing, crown, frame });
     if (ft && this.nearDetail && !towers) this.relief(ctx, cell.rel, segInfo, ft, lobby);
     if (house) this.house(ctx, B, nearM && this.nearDetail ? cell.rel : null, segInfo, rs, wallTop, roofH, topH, ring);
@@ -2962,6 +2964,22 @@ export class BuildingBuilder {
       const ha = hAt(a), hb = hAt(b2), wa = hAt(ring[i]), wb = hAt(ring[j]);
       buf.q([[a[0], ha - T, a[1]], [b2[0], hb - T, b2[1]], [b2[0], hb, b2[1]], [a[0], ha, a[1]]], [ez / El, 0, -ex / El], info, fas);
       buf.q([[a[0], ha - T, a[1]], [b2[0], hb - T, b2[1]], [ring[j][0], Math.min(wb, hb) - T, ring[j][1]], [ring[i][0], Math.min(wa, ha) - T, ring[i][1]]], [0, -1, 0], info, sof);
+    }
+  }
+  /** The posts of an open roof (a filling station's canopy, a carport, a shelter): along its outline, set in, 8 m apart at most. */
+  canopyPosts(B, outer, mh, foot, minW, area, seed) {
+    const big = area >= 70, w = big ? 0.36 : 0.12, ring = insetRing(outer, big ? Math.min(2, minW * 0.2) : 0.15) || outer, at = [];
+    if (mh - foot > 9) return;
+    for (let i = 0; i < ring.length; i++) {
+      const a = ring[i], e = ring[(i + 1) % ring.length], L = Math.hypot(e[0] - a[0], e[1] - a[1]), k = Math.max(1, Math.ceil(L / 8));
+      for (let j = 0; j < k; j++) at.push([a[0] + ((e[0] - a[0]) * j) / k, a[1] + ((e[1] - a[1]) * j) / k]);
+    }
+    const [dx, dz] = longAxis(outer), info = [-1, -1, seed, enc(PBR.PLAIN, MODE.PLAIN)], tint = tb(big ? [0.86, 0.86, 0.85] : [0.4, 0.41, 0.42]), put = [];
+    for (const [x, z] of at) {
+      if (put.length >= 16 || !pointInPoly(x, z, outer) || put.some((p) => (p[0] - x) ** 2 + (p[1] - z) ** 2 < 6)) continue;
+      put.push([x, z]);
+      const y0 = foot > 0 ? foot : -0.6;
+      this.box(B, x, z, y0, w, w, mh - y0, Math.atan2(dz, dx), info, tint, false);
     }
   }
   /** Oriented box, no bottom. info for sides and top (topInfo optional; false: no top). */
