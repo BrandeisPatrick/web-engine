@@ -2,7 +2,7 @@
 # Blender (one command rebuilds the picture from nothing; a minute or two of Cycles on four cores):
 #
 #   python -m venv venv && venv/bin/pip install bpy==5.3.1
-#   venv/bin/python tools/blender/vegetation/plant_sheet.py -- --set miami [--out samples/public/miami/plants/sheet.webp] [--spp 24]
+#   venv/bin/python tools/blender/vegetation/plant_sheet.py -- --set miami [--out samples/public/miami/plants/sheet.webp] [--spp 16]
 #   venv/bin/python tools/blender/vegetation/plant_sheet.py -- --set north        (Chicago and New York)
 #
 # One 2048 x 2048 sheet is the engine's whole vegetation atlas, texel for texel (src/world/VegTextures.js SHEET_REGIONS,
@@ -384,7 +384,7 @@ ti = nt.nodes.new('ShaderNodeTexImage'); ti.image = img; ti.extension = 'EXTEND'
 mu, s2 = nt.nodes.new('ShaderNodeVectorMath'), nt.nodes.new('ShaderNodeVectorMath'); mu.operation = 'MULTIPLY'; s2.operation = 'SCALE'; s2.inputs['Scale'].default_value = 2
 nt.links.new(ti.outputs['Color'], mu.inputs[0]); nt.links.new(ta.outputs['Color'], mu.inputs[1]); nt.links.new(mu.outputs[0], s2.inputs[0]); nt.links.new(s2.outputs[0], p.inputs['Base Color'])
 me.materials.append(m)
-sc.render.engine = 'CYCLES'; sc.cycles.device = 'CPU'; sc.cycles.samples = int(arg('--spp', 24)); sc.cycles.use_denoising = False; sc.cycles.max_bounces = 3; sc.cycles.pixel_filter_type = 'BLACKMAN_HARRIS'; sc.cycles.filter_width = 1.2
+sc.render.engine = 'CYCLES'; sc.cycles.device = 'CPU'; sc.cycles.samples = int(arg('--spp', 16)); sc.cycles.use_denoising = False; sc.cycles.max_bounces = 3; sc.cycles.pixel_filter_type = 'BLACKMAN_HARRIS'; sc.cycles.filter_width = 1.2
 sc.render.resolution_x = sc.render.resolution_y = PX; sc.render.film_transparent = True; sc.render.dither_intensity = 0
 sc.view_settings.view_transform = 'Standard'; sc.view_settings.look = 'None'
 world = bpy.data.worlds.new('sky'); sc.world = world; world.use_nodes = True; bg = world.node_tree.nodes['Background']; bg.inputs['Color'].default_value = (1, 1, 1, 1); bg.inputs['Strength'].default_value = .55
