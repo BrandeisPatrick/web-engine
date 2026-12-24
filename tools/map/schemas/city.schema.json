@@ -70,7 +70,10 @@
         "bk": { "type": "array", "items": { "enum": [0, 1, 2] }, "minItems": 2, "maxItems": 2, "description": "bike lanes [left, right]: 1 painted, 2 a track" },
         "sw": { "type": "number", "min": 0, "description": "sidewalk each side, m (fit-roads walkWidths)" },
         "u": { "$ref": "#/definitions/flag", "description": "kept under a deck, railway or building" },
-        "ex": { "$ref": "#/definitions/flag", "description": "a trunk that is an expressway" }
+        "ex": { "$ref": "#/definitions/flag", "description": "a trunk that is an expressway" },
+        "up": { "$ref": "#/definitions/flag", "description": "a freeway way never lowered into a cutting" },
+        "down": { "$ref": "#/definitions/flag", "description": "a freeway way never raised with the viaduct it joins" },
+        "keepDeck": { "$ref": "#/definitions/flag", "description": "a bridge held up, the way to it at a steeper grade" }
       }
     },
     "area": {
@@ -100,7 +103,9 @@
     "elevated": {
       "description": "an elevated railway the game builds, one polyline per track (Chicago's L)",
       "type": "object", "required": ["p"], "additionalProperties": false,
-      "properties": { "p": { "$ref": "#/definitions/polyline" }, "m": { "$ref": "#/definitions/flag", "description": "a movable span" } }
+      "properties": { "p": { "$ref": "#/definitions/polyline" }, "m": { "$ref": "#/definitions/flag", "description": "a movable span" },
+        "g": { "$ref": "#/definitions/flag", "description": "on the ground in an expressway's median" },
+        "e": { "type": "array", "items": { "enum": [0, 1] }, "minItems": 2, "maxItems": 2, "description": "[start, end]: 1 where the track goes on at the ground" } }
     },
     "use": {
       "type": "object", "required": ["p", "k"], "additionalProperties": false,
