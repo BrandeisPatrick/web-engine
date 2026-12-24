@@ -302,6 +302,7 @@ export class Props {
     F.mesh.settle((id) => F.lv[of[id]].g);
     if (F.glass) F.glass.settle((id) => F.lv[pane[id]].c);
     for (let i = 0; i < F.n; i++) { F.mesh.setVisibleAt(F.ids[i], false); if (F.cid[i] >= 0) F.glass.setVisibleAt(F.cid[i], false); } // (updateCulling shows the near ones; every piece on once would size the draw lists for the whole map)
+    F.vis.fill(-2); this._cull.t = 0; // (those an update showed before this too: none of them is on now)
   }
 
   rasterFree(x, z, r, bits) { return !this.raster || !this.raster.any(x, z, r, bits); }

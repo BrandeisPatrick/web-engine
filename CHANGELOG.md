@@ -24,6 +24,8 @@
   comes near) are packed again a few updates later: a drive over Atlanta's outer districts and back held 17 MB more than
   at its start, now none. The road segments and the building outlines are whole numbers of 1/65536 and 1/1024 m (18 MB
   less): 556 to 538 MB at the airport view.
+- The street pieces near the start (lamp posts, signal arms, hydrants) are drawn from the first frame: freeing the memory of
+  their placement switched off those an earlier update had shown, till the car left and came back (`test/street-kit.mjs`).
 - No more buildings open to an alley: a wall a taller neighbour stands against is left out, and that was asked at three points
   of it, so a neighbour along most of a long wall took all of it (355 walls in the four cities with over 5 m open; now asked
   every 2.5 m, `test/party-walls.mjs`).

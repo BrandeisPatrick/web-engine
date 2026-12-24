@@ -216,6 +216,12 @@ for (const { city, map } of mapCities(['atlanta', 'nyc', 'chicago', 'miami'])) {
   check(`${city}: with the kit off only Furniture.js types are placed`, own.every((t) => FURNITURE_TYPES.includes(t)), own.filter((t) => !FURNITURE_TYPES.includes(t)).join(' '));
   check(`${city}: with the kit off nothing is kept out and one level is drawn`, !off.props.keep && off.props.furniture.lv.every((L, i) => i === wire || (L.g[0] === L.g[1] && L.g[1] === L.g[2])) && !off.props.furniture.glass);
   offRoad(`${city} (kit off)`, off);
+  { // its memory freed after an update (night New York's start): what stands near is drawn all the same
+    const F = P.furniture, at = new THREE.Vector3(F.cx[0], 2, F.cz[0]), lost = () => { let near = 0, off = 0; for (let i = 0; i < F.n; i++) if (F.vis[i] >= 0) { near++; if (!F.mesh.getVisibleAt(F.ids[i])) off++; } return { near, off }; };
+    P.updateCulling(1, at); P.hideFurniture(0); P.trim(); P.updateCulling(0.01, at);
+    const { near, off } = lost();
+    check(`${city}: the street pieces near the camera are drawn once their memory is freed, a hidden one stays hidden`, near > 20 && !off && !F.mesh.getVisibleAt(F.ids[0]), `${off} of ${near} missing`);
+  }
 }
 // Chicago and Miami on phones: Props's own furniture (no kit), the same rule for its colliders
 for (const { city, map } of mapCities(['chicago', 'miami'])) offRoad(`${city} (kit off)`, await build(map, undefined));
