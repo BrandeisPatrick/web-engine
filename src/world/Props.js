@@ -214,8 +214,8 @@ class FurnitureSet {
 const roadRule = (v, dflt) => (typeof v === 'function' ? v : v instanceof RegExp ? (name) => v.test(name) : () => dflt);
 
 export class Props {
-  constructor({ net, raster, colliders, data, isLand, groundAt, seed = 7, streets = null, signStyle = null, trees = null, lights = null, skipLamps = null, reach = 1, lensReach = 0, kit = null, city = null, lots = null, plant = null, bedded = null, covers = true, reserve = null }) {
-    this.reserve = reserve;
+  constructor({ net, raster, colliders, data, isLand, groundAt, seed = 7, streets = null, signStyle = null, trees = null, lights = null, skipLamps = null, reach = 1, lensReach = 0, kit = null, city = null, lots = null, plant = null, bedded = null, covers = true, reserve = null, clearOf = null }) {
+    this.reserve = reserve; this.clearOf = clearOf; // (clearOf: a StreetKit KeepOut no car parks in, the street life's ground)
     this.covers = covers; // false: no manhole or storm-drain decals (MapWorld: RoadPieces.js places covers and inlets)
     this.kit = kit; this.city = city; this.look = kit ? streetLook(city) : {}; // the city's look with the kit (StreetKit.js LOOKS)
     this.lots = lots || []; // car parks laid out in bays (MapWorld world.lots, Ground.js layoutLot): the kit's lot pieces keep off them
@@ -713,6 +713,7 @@ export class Props {
           if (cross) continue;
           if (this.raster && this.raster.any(px, pz, 1.2, RBIT.SERVICE | RBIT.BUILDING | RBIT.WATER)) continue;
           if (this.grid.near(px, pz, 2.5)) continue;
+          if (this.clearOf && [-2.4, 0, 2.4].some((e) => this.clearOf.hit(px + dx * e, pz + dz * e))) continue;
           const sq = Math.floor(px / 256) * 65536 + Math.floor(pz / 256), m = per.get(sq) || 0;
           if (m >= PARK_CAP) continue;
           // Keep room for the opening camera on either flank of the car.

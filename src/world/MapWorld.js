@@ -60,6 +60,7 @@ import { createWalkMaterial, walkStyle, LAWN, layoutLot, lotDetail, GroundDecals
 import { BRIDGE, GROUND } from './standard.js';
 import { Props } from './Props.js';
 import { Roadside, exitSigns } from './Roadside.js';
+import { KeepOut } from './StreetKit.js';
 import { Walls, wallSite, deckCasters } from './WallKit.js';
 import { cutPiers, solidPiers } from './DeckPiers.js';
 import { buildVerge, vergeAhead } from './Verge.js';
@@ -215,6 +216,8 @@ export class MapWorld {
    *   approaches closed by walls down to the ground and an abutment face: RoadNetwork.deckStructure; WORLD_STANDARD 2.6c)
    * @param {object} [o.buildings]  BuildingBuilder options ({ style, baseGrid (or tileSize: m), detailGrid (or cellSize: m), lodDist, detailFloors, maxWindows, windowShadows,
    *        kit: loadBuildingKit's, with style.massing (or style.kit 'upper': above the ground floor only): the facade kit on the street walls near the car, world.buildingKit })
+   * @param {(data: any, world: any) => any} [o.life]  a city's street life: called once the map is prepared (the world's frame), returns
+   *   planStreetLife's plan: `clear` ground keeps parked cars, trees and furniture off, `traffic` goes to TrafficSim
    * @param {object} [o.props]  Props options ({ seed, streets, signStyle }); reserve(x, z, radius)
    *   keeps sidewalk furniture out of a custom frontage, in the map's bake frame
    * @param {object} [o.vegetation]  Vegetation options (buildTreeMeshes: { rules, mix, species, leaves, hero });
@@ -364,6 +367,9 @@ export class MapWorld {
     if (!data) { data = generateProceduralCity(1337, o.procedural || {}); this.source = 'procedural'; }
     this.data = data;
     this._prepare(data);
+    // (o.life: a city's street life picked from the prepared map, StreetLifePlan.js: the plots it claims, the ground kept clear for it)
+    const life = o.life ? o.life(data, this) : null, lifeHit = life && life.clear.length ? new KeepOut(32) : null;
+    if (lifeHit) for (const c of life.clear) lifeHit.add(...c);
     P(0.04, 'Terrain');
     this.terrain = await terrainP;
     if (this.source === 'procedural') this.terrain = new Terrain(); // the DEM belongs to the real map: keep the fallback flat
@@ -463,10 +469,10 @@ export class MapWorld {
     const RS = o.roadside && o.roadside.kit ? new Roadside({ exits: !!o.verge, ...o.roadside, reach: o.reach || 1, net: this.net, raster: this.raster, raised: this.raised, walls: this.walls, beds: this.beds, exitSigns: exitSigns(data, this.offset), buildings: data.buildings }) : null;
     this.props = new Props({
       net: this.net, raster: this.raster, colliders: this.colliders, data, isLand: (x, z) => this.isLand(x, z), groundAt: (x, z) => this._groundAt(x, z),
-      reserve: PO.reserve && ((x, z, r) => PO.reserve(x + this.offset.x, z + this.offset.z, r)),
+      reserve: (PO.reserve || lifeHit) && ((x, z, r) => (PO.reserve ? PO.reserve(x + this.offset.x, z + this.offset.z, r) : false) || (lifeHit ? lifeHit.hit(x, z) : false)), clearOf: lifeHit,
       seed: PO.seed ?? 4242, streets: PO.streets || null, signStyle: PO.signStyle || null,
       trees: { ...VO, micro: this.micro, ...((this.edges || this.beds) && { max: (VO.max || MAX_TREES) + (this.edges ? this.edges.plant.length : 0) + (this.beds ? this.beds.trees.length : 0) }),
-        ...(VO.keep && { keep: (x, z) => VO.keep(x + this.offset.x, z + this.offset.z) }) },
+        ...((VO.keep || lifeHit) && { keep: (x, z) => !(lifeHit && lifeHit.hit(x, z)) && (!VO.keep || VO.keep(x + this.offset.x, z + this.offset.z)) }) },
       lights: o.lights?.poolSpot ? { ...LO, poolSpot: o.lights.poolSpot } : LO, skipLamps: RS ? (st) => RS.lampless.has(st) : null, reach: o.reach || 1, lensReach: (o.farCull && o.farCull.lenses) || 0,
       covers: !(o.roads && o.roads.relief), // (with the relief the covers are placed pieces: RoadPieces.js)
       kit: o.street ? o.street.kit : null, city: o.street ? o.street.city : null, lots: this.lots, bedded: this.beds, plant: this.edges ? [...this.edges.plant, ...((this.verge && this.verge.plant) || [])] : this.verge && this.verge.plant, // (the tree line before the bare ground's: past the cap the last are left out)
@@ -500,7 +506,7 @@ export class MapWorld {
     const TO = this._trafficOpts();
     if (TO) {
       try {
-        this.traffic = new Traffic({ world: this, data, net: this.net, props: this.props, seed: TO.seed ?? 7, count: TO.count, density: TO.density || null, busLivery: TO.busLivery || null, worker: TO.worker, mix: TO.mix || null, area: TO.area || null, hd: TO.hd || null, far: TO.far || null });
+        this.traffic = new Traffic({ world: this, data, net: this.net, props: this.props, seed: TO.seed ?? 7, count: TO.count, density: TO.density || null, busLivery: TO.busLivery || null, worker: TO.worker, mix: TO.mix || null, area: life && life.traffic ? { ...TO.area, ...life.traffic } : TO.area || null, hd: TO.hd || null, far: TO.far || null });
         const tg = this.traffic.build();
         if (tg) this.group.add(tg);
       } catch (e) { console.warn('[MapWorld] traffic failed', e); this.traffic = null; }

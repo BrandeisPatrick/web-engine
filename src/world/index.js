@@ -27,6 +27,9 @@ export { Walls, loadWallKit, wallSite } from './WallKit.js';
 export { BuildingKit, loadBuildingKit, parseBuildingKit, KitPlan, kitTint, KIT_LEVELS, KIT_FAR, KIT_STRIDE } from './BuildingKit.js';
 export { SHOP_KINDS, SHOP_ATLAS, SHOP_LOBBY, SHOP_NONE, shopKind, shopCode } from './ShopWindows.js';
 export { loadStreetKit, parseStreetKit } from './StreetKit.js';
+export { planStreetLife } from './StreetLifePlan.js';
+export { StreetLife, demoLife } from './StreetLife.js';
+export { loadWorksKit, parseWorksKit, WorksBatch, createWorksMaterial, fromVehicle, CODES as WORKS_CODES } from './WorksKit.js';
 export {
   FM, FURNITURE_META, FURNITURE_TYPES, makeFurnitureGeometry, makeShelterGlassGeometry, makePanelGeometry, makeDecalGeometry,
   createFurnitureMaterial, createPanelMaterial, createShelterGlassMaterial, formatStreetName, buildSignAtlas, DEFAULT_SIGN_STYLE,

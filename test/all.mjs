@@ -167,6 +167,9 @@ const SUITES = [
   { file: 'dyn-serialize.mjs' },
   // world: LooseProps (cones, drums, barriers a car knocks over) and roadworks(): hits, rest, determinism, allocation
   { file: 'loose-props.mjs' },
+  // a city's street life: where its sites stand on the four maps (no open lane blocked), every scene built; the traffic's merges, shut streets, siren
+  { file: 'street-life.mjs', shim: true },
+  { file: 'street-life-traffic.mjs' },
   // render (0.7.0)
   { file: 'gpu-particles.mjs', shim: true },
   // skid marks and tyre smoke from wheels[i].slideHeat (TyreFx): clean corner leaves nothing, a slide marks and smokes
