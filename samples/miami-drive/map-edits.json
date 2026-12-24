@@ -54,6 +54,14 @@
     [
      "drop",
      "motorway -4069,-941>-4100,-960"
+    ],
+    [
+     "drop",
+     "motorway -4288,-983>-4182,-975"
+    ],
+    [
+     "drop",
+     "motorway -4173,-989>-4206,-1001"
     ]
    ]
   },
@@ -265,6 +273,519 @@
        629.8
       ]
      ]
+    ]
+   ]
+  },
+  {
+   "says": "the MacArthur Causeway's bridge from Downtown lands on Watson Island in 32 m eastbound and 106 m westbound",
+   "builds": "both decks run on over the island's ground pieces after them, 80 to 90 m farther",
+   "why": "they come down from 8 m over the shore at the standard grade",
+   "steps": [
+    [
+     "extend",
+     "trunk -4173,-998>-4206,-1001",
+     "trunk -4100,-971>-4173,-998"
+    ],
+    [
+     "extend",
+     "trunk -4288,-983>-4184,-965",
+     "trunk -4184,-965>-4100,-928"
+    ],
+    [
+     "extend",
+     "motorway -4206,-1001>-4264,-1007",
+     "trunk -4100,-971>-4206,-1001"
+    ],
+    [
+     "lanes",
+     3,
+     "motorway -4100,-971>-4264,-1007"
+    ]
+   ]
+  },
+  {
+   "says": "West Flagler Street's bridge over the Miami River passes over the drive on each bank 30 m from its ends",
+   "builds": "the bridge rises from both ends over the river alone; the two drives end beside it",
+   "why": "no street can climb 6.2 m in 30 m; the real bridge is a low bascule",
+   "steps": [
+    [
+     "drop",
+     "secondary -6448,465>-6438,483"
+    ],
+    [
+     "drop",
+     "tertiary -6568,499>-6588,481"
+    ]
+   ]
+  },
+  {
+   "says": "the ramp from the end of I-95 to US 1 leaves its bridge on a deck 136 m long that ends beside the road it joins",
+   "builds": "the deck runs on over the 384 m of ground after it as far as it needs",
+   "why": "it comes down at the grade of a ramp",
+   "steps": [
+    [
+     "extend",
+     "primary_link -6775,3053>-6890,3011",
+     "primary_link -6890,3011>-7233,3152"
+    ]
+   ]
+  },
+  {
+   "says": "a one-lane flyover takes Northwest North River Drive over 17th Avenue in 97 m, and a service bridge of 183 m climbs into a garage at Northwest 21st Street",
+   "builds": "neither: North River Drive meets 17th Avenue at the junction under the flyover",
+   "why": "6.2 m up and down again in 97 m is a 23 % grade; the garage's inside is not built",
+   "steps": [
+    [
+     "drop",
+     "secondary_link -8493,-888>-8616,-932",
+     "secondary_link -8616,-932>-8699,-927",
+     "secondary_link -8699,-927>-8673,-864"
+    ],
+    [
+     "drop",
+     "service -7712,-1715>-7774,-1795"
+    ]
+   ]
+  },
+  {
+   "says": "I-95's southbound exit at Flagler Street and its slip road from Northwest 3rd Court meet the ground 27 m and 65 m from decks 8 to 14 m up, and the Downtown Distributor crosses over all of I-95 to join it on the far side",
+   "builds": "none of the three",
+   "why": "no grade a car can drive joins them in that length; I-95 is reached from Southwest 7th Street and Northwest 8th Street",
+   "steps": [
+    [
+     "drop",
+     "motorway_link -6348,413>-6283,673",
+     "motorway_link -6372,304>-6348,413"
+    ],
+    [
+     "drop",
+     "motorway_link -6231,576>-6276,384",
+     "motorway_link -6276,384>-6293,342",
+     "motorway_link -6293,342>-6302,317",
+     "motorway_link -6302,317>-6310,288"
+    ],
+    [
+     "drop",
+     "motorway_link -6243,720>-6290,819",
+     "motorway_link -6168,639>-6243,720"
+    ]
+   ]
+  },
+  {
+   "says": "three driveways on hospital and courthouse grounds cross their own loops",
+   "builds": "none of them",
+   "why": "the crossing leaves a 5 cm step in the paving",
+   "steps": [
+    [
+     "drop",
+     "service -7860,-931>-7841,-929"
+    ],
+    [
+     "drop",
+     "service -7150,-1059>-7136,-1062"
+    ],
+    [
+     "drop",
+     "service -6952,-334>-6950,-318"
+    ]
+   ]
+  },
+  {
+   "says": "northbound I-95 is two ways that meet over the Miami River's south bank",
+   "builds": "one way",
+   "why": "the bridge's crest starts at their joint, and the solver rounds a grade along one way",
+   "steps": [
+    [
+     "extend",
+     "motorway -6385,1219>-6262,828",
+     "motorway -6262,828>-6235,748"
+    ]
+   ]
+  },
+  {
+   "says": "three ramps run beside the carriageway they join for 100 to 290 m, 5 to 9 m from its middle: onto the Airport Expressway west of 22nd Avenue, from I-95 south to I-395 and onto I-95 south at 17th Street",
+   "builds": "none of the three",
+   "why": "their decks and the main one's share an edge at two heights: neither barrier has room, and a car falls between them",
+   "steps": [
+    [
+     "drop",
+     "motorway_link -7594,-3826>-7883,-3794"
+    ],
+    [
+     "drop",
+     "motorway_link -7121,-3861>-7519,-3820"
+    ],
+    [
+     "drop",
+     "motorway_link -6775,-1225>-6766,-1253",
+     "motorway_link -6766,-1253>-6765,-1304"
+    ],
+    [
+     "drop",
+     "motorway_link -6544,-1075>-6429,-1101"
+    ]
+   ]
+  },
+  {
+   "says": "two two-lane ramps leave a freeway deck side by side with it",
+   "builds": "one lane each",
+   "why": "with two the ramp's deck starts wider than the lane it opens from, and its end stands open over the street",
+   "steps": [
+    [
+     "lanes",
+     1,
+     "motorway_link -7102,-1125>-7093,-1130"
+    ],
+    [
+     "lanes",
+     1,
+     "motorway_link -6599,2655>-6558,2613"
+    ]
+   ]
+  },
+  {
+   "says": "northbound I-95 has four lanes over the Miami River for 170 m and three after it",
+   "builds": "three",
+   "why": "the taper of a lane that ends on the crest leaves a step at the joint",
+   "steps": [
+    [
+     "lanes",
+     3,
+     "motorway -6235,748>-6231,576"
+    ]
+   ]
+  },
+  {
+   "says": "the Airport Expressway changes its lanes four times within 160 m west of the ramp from I-95",
+   "builds": "one way of four lanes over that length, the ramp one lane",
+   "why": "the ramp's lane needs the length to end in",
+   "steps": [
+    [
+     "extend",
+     "motorway -7818,-3798>-7883,-3794",
+     "motorway -7883,-3794>-7923,-3793"
+    ],
+    [
+     "extend",
+     "motorway -7818,-3798>-7923,-3793",
+     "motorway -7923,-3793>-7979,-3791"
+    ],
+    [
+     "lanes",
+     1,
+     "motorway_link -7564,-3817>-7818,-3798"
+    ],
+    [
+     "lanes",
+     4,
+     "motorway -7818,-3798>-7979,-3791"
+    ]
+   ]
+  },
+  {
+   "says": "the Downtown Distributor and I-95 at Flagler Street: ramps at up to four levels, some of them 60 to 200 m long",
+   "builds": "the main carriageways and the ramps that can climb; 8 ramps are left out, with the pieces that led only to them",
+   "why": "on flat ground, with every deck at the standard's clear height, these cannot reach the height or the deck they join at 8 %, or lie on another deck's paving at another height (found one at a time: the ramp out, the decks solved again, the wheel tracks walked)",
+   "steps": [
+    [
+     "drop",
+     "motorway_link -6283,673>-6415,1157"
+    ],
+    [
+     "drop",
+     "motorway_link -5875,710>-6038,644",
+     "motorway_link -6038,644>-6168,639"
+    ],
+    [
+     "drop",
+     "motorway_link -6348,413>-6265,653"
+    ],
+    [
+     "drop",
+     "motorway_link -5718,666>-5756,656",
+     "motorway_link -5756,656>-5798,651"
+    ],
+    [
+     "drop",
+     "motorway_link -5670,782>-5587,786",
+     "motorway_link -5720,764>-5670,782"
+    ],
+    [
+     "drop",
+     "motorway_link -6262,828>-5720,764",
+     "motorway_link -5720,764>-5601,773"
+    ],
+    [
+     "drop",
+     "motorway_link -5853,652>-6028,611",
+     "motorway_link -6028,611>-6163,612"
+    ],
+    [
+     "drop",
+     "motorway_link -5913,717>-5831,727"
+    ]
+   ]
+  },
+  {
+   "says": "I-95's exits to Southwest 7th and 8th Streets: ramps at up to four levels, some of them 60 to 200 m long",
+   "builds": "the main carriageways and the ramps that can climb; 6 ramps are left out, with the pieces that led only to them",
+   "why": "on flat ground, with every deck at the standard's clear height, these cannot reach the height or the deck they join at 8 %, or lie on another deck's paving at another height (found one at a time: the ramp out, the decks solved again, the wheel tracks walked)",
+   "steps": [
+    [
+     "drop",
+     "motorway_link -6415,1157>-6421,1182"
+    ],
+    [
+     "drop",
+     "motorway_link -6394,1390>-6385,1219",
+     "motorway_link -6326,1381>-6394,1390",
+     "motorway_link -6361,1366>-6326,1381"
+    ],
+    [
+     "drop",
+     "motorway_link -6440,1405>-6428,1448",
+     "motorway_link -6428,1448>-6357,1679"
+    ],
+    [
+     "drop",
+     "motorway_link -6279,1393>-6281,1415",
+     "motorway_link -6275,1364>-6279,1393"
+    ],
+    [
+     "drop",
+     "motorway_link -6285,1494>-6362,1477",
+     "motorway_link -6281,1415>-6285,1494",
+     "motorway_link -6289,1382>-6281,1415",
+     "motorway_link -6313,1364>-6289,1382"
+    ],
+    [
+     "drop",
+     "motorway_link -6421,1182>-6434,1234",
+     "motorway_link -6434,1234>-6447,1263"
+    ]
+   ]
+  },
+  {
+   "says": "I-95 and the Airport Expressway (I-195): ramps at up to four levels, some of them 60 to 200 m long",
+   "builds": "the main carriageways and the ramps that can climb; 10 ramps are left out, with the pieces that led only to them",
+   "why": "on flat ground, with every deck at the standard's clear height, these cannot reach the height or the deck they join at 8 %, or lie on another deck's paving at another height (found one at a time: the ramp out, the decks solved again, the wheel tracks walked)",
+   "steps": [
+    [
+     "drop",
+     "motorway_link -7435,-3774>-7079,-3913",
+     "motorway_link -7511,-3775>-7435,-3774",
+     "motorway_link -7569,-3775>-7511,-3775",
+     "motorway_link -7626,-3768>-7569,-3775"
+    ],
+    [
+     "drop",
+     "motorway_link -6417,-3696>-6488,-3715",
+     "motorway_link -6488,-3715>-6545,-3733",
+     "motorway_link -6545,-3733>-6603,-3751"
+    ],
+    [
+     "drop",
+     "motorway_link -8242,-3788>-8369,-3804",
+     "motorway_link -8369,-3804>-8398,-3813"
+    ],
+    [
+     "drop",
+     "motorway_link -7594,-3826>-7743,-3825",
+     "motorway_link -7743,-3825>-7833,-3824"
+    ],
+    [
+     "drop",
+     "motorway_link -7006,-3491>-7015,-3391",
+     "motorway_link -7015,-3391>-6999,-3257",
+     "motorway_link -6920,-3653>-7006,-3491",
+     "motorway_link -6906,-3668>-6920,-3653",
+     "motorway_link -6820,-3728>-6906,-3668",
+     "motorway_link -6707,-3757>-6820,-3728",
+     "motorway_link -6603,-3751>-6707,-3757",
+     "motorway_link -6603,-3751>-6713,-3781",
+     "motorway_link -6713,-3781>-6829,-3816",
+     "motorway_link -6829,-3816>-6936,-4199"
+    ],
+    [
+     "drop",
+     "motorway_link -8624,-3721>-8590,-3733",
+     "motorway_link -8590,-3733>-8499,-3761"
+    ],
+    [
+     "drop",
+     "motorway_link -8209,-3765>-8072,-3748",
+     "motorway_link -8072,-3748>-7992,-3741"
+    ],
+    [
+     "drop",
+     "motorway_link -7399,-3739>-7079,-3913",
+     "motorway_link -7079,-3913>-7046,-3948",
+     "motorway_link -7046,-3948>-6992,-4500",
+     "motorway_link -7510,-3745>-7399,-3739",
+     "motorway_link -7540,-3748>-7510,-3745"
+    ],
+    [
+     "drop",
+     "motorway_link -6999,-4500>-7309,-3863"
+    ],
+    [
+     "drop",
+     "motorway_link -7521,-3832>-7565,-3829"
+    ]
+   ]
+  },
+  {
+   "says": "the Midtown Interchange (I-95, I-395 and the Dolphin Expressway): ramps at up to four levels, some of them 60 to 200 m long",
+   "builds": "the main carriageways and the ramps that can climb; 7 ramps are left out, with the pieces that led only to them",
+   "why": "on flat ground, with every deck at the standard's clear height, these cannot reach the height or the deck they join at 8 %, or lie on another deck's paving at another height (found one at a time: the ramp out, the decks solved again, the wheel tracks walked)",
+   "steps": [
+    [
+     "drop",
+     "motorway_link -7187,-1101>-7091,-1113",
+     "motorway_link -7091,-1113>-6701,-855"
+    ],
+    [
+     "drop",
+     "motorway_link -6601,-865>-6670,-973",
+     "motorway_link -6670,-973>-7095,-1175",
+     "motorway_link -7095,-1175>-7254,-1097"
+    ],
+    [
+     "drop",
+     "motorway_link -6652,-738>-6584,-656",
+     "motorway_link -6722,-998>-6652,-738"
+    ],
+    [
+     "drop",
+     "motorway_link -6805,-1221>-6776,-1180",
+     "motorway_link -6776,-1180>-6578,-1118",
+     "motorway_link -6578,-1118>-6524,-1112",
+     "motorway_link -6878,-1367>-6805,-1221"
+    ],
+    [
+     "drop",
+     "motorway_link -6312,-1141>-6468,-1200",
+     "motorway_link -6468,-1200>-6613,-1227",
+     "motorway_link -6613,-1227>-6799,-1422"
+    ],
+    [
+     "drop",
+     "motorway_link -6701,-855>-6673,-815",
+     "motorway_link -6673,-815>-6633,-761",
+     "motorway_link -6633,-761>-6619,-741",
+     "motorway_link -6619,-741>-6558,-657",
+     "motorway_link -6701,-855>-6672,-800",
+     "motorway_link -6672,-800>-6636,-742",
+     "motorway_link -6636,-742>-6584,-656",
+     "motorway_link -6584,-656>-6512,-541",
+     "motorway_link -6512,-541>-6467,-450",
+     "motorway_link -6467,-450>-6458,-425",
+     "motorway_link -6458,-425>-6442,-380",
+     "motorway_link -6442,-380>-6432,-351"
+    ],
+    [
+     "drop",
+     "motorway_link -6777,-1248>-6881,-1893"
+    ]
+   ]
+  },
+  {
+   "says": "the Julia Tuttle Causeway's landing at Biscayne Boulevard: ramps at up to four levels, some of them 60 to 200 m long",
+   "builds": "the main carriageways and the ramps that can climb; 3 ramps are left out, with the pieces that led only to them",
+   "why": "on flat ground, with every deck at the standard's clear height, these cannot reach the height or the deck they join at 8 %, or lie on another deck's paving at another height (found one at a time: the ramp out, the decks solved again, the wheel tracks walked)",
+   "steps": [
+    [
+     "drop",
+     "motorway_link -5234,-3781>-5215,-3718",
+     "motorway_link -5215,-3718>-5281,-3683",
+     "motorway_link -5281,-3683>-5356,-3673"
+    ],
+    [
+     "drop",
+     "motorway_link -5164,-3593>-5207,-3584"
+    ],
+    [
+     "drop",
+     "motorway_link -5254,-3662>-5164,-3593"
+    ]
+   ]
+  },
+  {
+   "says": "the end of I-95 at the Rickenbacker Causeway: ramps at up to four levels, some of them 60 to 200 m long",
+   "builds": "the main carriageways and the ramps that can climb; 2 ramps are left out, with the pieces that led only to them",
+   "why": "on flat ground, with every deck at the standard's clear height, these cannot reach the height or the deck they join at 8 %, or lie on another deck's paving at another height (found one at a time: the ramp out, the decks solved again, the wheel tracks walked)",
+   "steps": [
+    [
+     "drop",
+     "motorway_link -6775,3053>-6815,2826",
+     "motorway_link -6815,2826>-6599,2655"
+    ],
+    [
+     "drop",
+     "motorway_link -6844,2784>-6868,2802",
+     "motorway_link -6748,2716>-6844,2784",
+     "motorway_link -6609,2636>-6748,2716"
+    ]
+   ]
+  },
+  {
+   "says": "the Dolphin Expressway's exits west of the Miami River: ramps at up to four levels, some of them 60 to 200 m long",
+   "builds": "the main carriageways and the ramps that can climb; 5 ramps are left out, with the pieces that led only to them",
+   "why": "on flat ground, with every deck at the standard's clear height, these cannot reach the height or the deck they join at 8 %, or lie on another deck's paving at another height (found one at a time: the ramp out, the decks solved again, the wheel tracks walked)",
+   "steps": [
+    [
+     "drop",
+     "motorway_link -8636,-530>-8625,-487",
+     "motorway_link -8625,-487>-8668,-481",
+     "motorway_link -8668,-481>-8760,-469",
+     "motorway_link -8642,-494>-8636,-530"
+    ],
+    [
+     "drop",
+     "motorway_link -7853,-654>-7879,-734",
+     "motorway_link -7879,-734>-7824,-762",
+     "motorway_link -7824,-762>-7739,-811",
+     "motorway_link -7844,-696>-7853,-654"
+    ],
+    [
+     "drop",
+     "motorway_link -7765,-851>-7830,-822",
+     "motorway_link -7830,-822>-7854,-805"
+    ],
+    [
+     "drop",
+     "motorway_link -7765,-851>-7838,-837",
+     "motorway_link -7838,-837>-7859,-857",
+     "motorway_link -7579,-922>-7765,-851"
+    ],
+    [
+     "drop",
+     "motorway_link -7822,-649>-7819,-699",
+     "motorway_link -7819,-699>-7660,-849"
+    ]
+   ]
+  },
+  {
+   "says": "I-395's exits to Biscayne Boulevard: ramps at up to four levels, some of them 60 to 200 m long",
+   "builds": "the main carriageways and the ramps that can climb; 3 ramps are left out, with the pieces that led only to them",
+   "why": "on flat ground, with every deck at the standard's clear height, these cannot reach the height or the deck they join at 8 %, or lie on another deck's paving at another height (found one at a time: the ramp out, the decks solved again, the wheel tracks walked)",
+   "steps": [
+    [
+     "drop",
+     "motorway_link -5477,-775>-5443,-767",
+     "motorway_link -5443,-767>-5428,-742"
+    ],
+    [
+     "drop",
+     "motorway_link -5139,-855>-5024,-935",
+     "motorway_link -5241,-807>-5139,-855",
+     "motorway_link -5269,-798>-5241,-807"
+    ],
+    [
+     "drop",
+     "motorway_link -5899,-929>-6073,-1024",
+     "motorway_link -5805,-905>-5899,-929",
+     "motorway_link -5775,-901>-5805,-905"
     ]
    ]
   }
