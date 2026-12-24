@@ -49,7 +49,7 @@ export function chicagoWorld({ camera, S, params, desk, flag = (k) => params.has
     // concrete flags and tree pits, mown lawns, car parks in bays, chipped kerbs, leaves and grit in the gutters
     // (WORLD_STANDARD 7 and 10; ?noground, ?noworn, ?nolitter leave them out)
     ground: { walk: WALK, lawn: true, lots: true, worn: !flag('noworn'), litter: !flag('nolitter') },
-    vegetation: { max: desk ? 60000 : 12000 }, // the street trees and the parks' (districts.js): only those near are drawn as models
+    vegetation: { max: 120000, impostorCell: 1400, ...(!desk && { thinTo: 45000 }) }, // the street trees and the parks' (districts.js), about 86,000: only those near are drawn as models
     // (a city this wide: road surface in sections, on a phone only the near ones and the sidewalks near; far buildings
     // in smaller squares; the raster's far pages packed)
     streaming: { far: { cell: desk ? 900 : 1100, trim: !desk }, rasterRadius: desk ? 1100 : 820, roadTile: desk ? 1024 : 512, roadCell: 256, shellCell: 40,

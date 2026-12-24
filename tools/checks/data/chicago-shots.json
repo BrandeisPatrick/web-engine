@@ -3,7 +3,7 @@
  {"name":"michigan-bridge","cam":[440,1.7,-668],"look":[440,20,0],"fov":62,"far":4000},
  {"name":"jackson-willis","cam":[157,1.7,490],"look":[-514,150,401],"fov":62,"far":4000},
  {"name":"sw-oblique","cam":[-1600,350,1600],"look":[0,80,0],"fov":55,"far":6000},
- {"name": "wrigleyville-l", "cam": [-1986, 1.7, -7180], "look": [-1984, 5, -7300], "fov": 62, "far": 6000},
+ {"name": "wrigleyville-l", "cam": [-1888, 1.7, -7209], "look": [-1990, 6, -7208], "fov": 62, "far": 6000},
  {"name": "milwaukee-avenue", "cam": [-3940, 1.7, -3092], "look": [-4040, 6, -3180], "fov": 62, "far": 6000},
  {"name": "lake-shore-drive-north", "cam": [-1000, 2.2, -7180], "look": [-900, 3, -6980], "fov": 62, "far": 6000},
  {"name": "oak-street-beach", "cam": [1000, 2.5, -1752], "look": [1120, 20, -1400], "fov": 62, "far": 6000},

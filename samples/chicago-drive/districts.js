@@ -72,7 +72,10 @@ function trees(map) {
 
 export function prepareChicago(map, flag = () => false) {
   const w = walls(map), t = flag('notrees') ? null : trees(map);
-  map.buildings = map.buildings.filter((b) => b.t !== 'gate' || b.n !== 'Chinatown Gate');
+  // the L's stations are built with it (el.js): the map's canopies over the same platforms are left out
+  const P = (map.platforms || []).filter((p) => p.m === 'subway' && !inLoop(...p.p[0])).map((p) => { const x = p.p.map((q) => q[0]), z = p.p.map((q) => q[1]); return [Math.min(...x) - 4, Math.min(...z) - 4, Math.max(...x) + 4, Math.max(...z) + 4]; });
+  const canopy = (b) => { if (b.t !== 'roof') return false; let x = 0, z = 0; for (const q of b.p) { x += q[0] / b.p.length; z += q[1] / b.p.length; } return P.some(([x0, z0, x1, z1]) => x > x0 && x < x1 && z > z0 && z < z1); };
+  map.buildings = map.buildings.filter((b) => !(b.t === 'gate' && b.n === 'Chinatown Gate') && !canopy(b));
   console.info('[chicago] districts: walls', w, 'trees', t);
   return map;
 }

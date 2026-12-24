@@ -175,9 +175,11 @@ export function buildEl({ world, physics, scene, renderer, colliders = true, rai
   }
   if (colliders) for (const b of bents) for (const [px, pz] of b.cols) { const g = Math.max(0, world.getGroundHeight(px, pz)); physics.addStaticBox({ center: [px, g + 2, pz], size: [COL[0] + 0.1, 4, COL[0] + 0.1], kind: 'el' }); }
   // ---------------------------------------------------------------- the stations: a platform per map outline beside a track
-  const stations = (data.stations || []).filter((s) => s.m === 'subway'), names = [...new Set(stations.map((s) => s.n).filter(Boolean))].slice(0, 64), decks = [];
-  for (const P of data.platforms || []) {
-    if (P.m !== 'subway' || P.p.length < 3) continue;
+  // (MapData leaves these two lists in the bake frame)
+  const stations = (data.stations || []).filter((s) => s.m === 'subway').map((s) => ({ n: s.n, p: [s.p[0] - off.x, s.p[1] - off.z] })), names = [...new Set(stations.map((s) => s.n).filter(Boolean))].slice(0, 64), decks = [];
+  for (const { m, p } of data.platforms || []) {
+    if (m !== 'subway' || p.length < 3) continue;
+    const P = { p: p.map(([x, z]) => [x - off.x, z - off.z]) };
     let a = null, al = 0; // the outline's longest side gives its axis
     P.p.forEach((q, i) => { const r = P.p[(i + 1) % P.p.length], l = Math.hypot(r[0] - q[0], r[1] - q[1]); if (l > al) { al = l; a = [(r[0] - q[0]) / l, (r[1] - q[1]) / l]; } });
     if (al < 40) continue;
@@ -296,5 +298,5 @@ export function buildEl({ world, physics, scene, renderer, colliders = true, rai
     for (let n = jump ? Infinity : 1; n > 0 && queue.length; n--) build(queue.pop()[1]);
   };
   scene.add(group);
-  return { group, bents, stats, update, dispose() { for (const c of cells.values()) if (c.group) drop(c); scene.remove(group); column.dispose(); mat.dispose(); normalMap.dispose(); roughnessMap.dispose(); if (signMat) { signMat.map.dispose(); signMat.dispose(); } } };
+  return { group, bents, platforms: decks, stats, update, dispose() { for (const c of cells.values()) if (c.group) drop(c); scene.remove(group); column.dispose(); mat.dispose(); normalMap.dispose(); roughnessMap.dispose(); if (signMat) { signMat.map.dispose(); signMat.dispose(); } } };
 }

@@ -6,7 +6,7 @@
 
 /** name: [camera x, height over the ground, z, looked-at x, height over the same ground, z], bake frame. */
 const PLACES = {
-  addison: [-1986, 1.7, -7180, -1984, 5, -7300], // Sheffield Avenue by Addison, beside the L
+  addison: [-1888, 1.7, -7209, -1990, 6, -7208], // Addison Street, the L and its station ahead
   armitage: [-1950, 1.7, -3966, -1850, 5, -3980], // Armitage Avenue under the L and its station
   lakeshore: [-535, 1.7, -5600, -620, 2, -5800], // Lake Shore Drive by the harbours
   kennedy: [-2480, 1.7, -1838, -2300, 3, -1300], // the Kennedy in its cutting, the towers ahead
