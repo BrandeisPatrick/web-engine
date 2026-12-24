@@ -28,18 +28,19 @@ function releaseList(L) { if (!L) return; for (const a of L.B) releaseArray(a); 
 /** Sector s packed (packBoxes), its doubles handed back. */
 function packSector(s, P) {
   if (s.packed || !s.n) return;
-  const old = s.B, K = s.K.subarray(0, s.n);
-  s.B = packBoxes(old, s.n); s.K = P.kinds.length <= 256 ? Uint8Array.from(K) : K.slice(); s.packed = true;
+  const old = s.B, K = s.K.subarray(0, s.n), B = packBoxes(old, s.n);
+  if (!B) return;
+  s.B = B; s.K = P.kinds.length <= 256 ? Uint8Array.from(K) : K.slice(); s.packed = true;
   releaseArray(old);
 }
 
-// A sector's boxes packed, to the bit. Neighbours in a sector are mostly pieces of one wall, one rail or one footprint,
-// so a number is close to what the boxes before it say: the same again, one step on from the last two, the last box's
-// other side, or as wide as the last. Each is kept as the best of three such guesses and how far off it is, counted in
-// representable doubles (0, 1, 5 or 6 bytes: the last two span a sector; else the 8 bytes themselves). A box starts with its eight 4-bit codes
-// (guess * 4 + size, RAW: no guess near), or one byte SAME when they are the box before's.
-const RAW = 12, SAME = 0xff, SIZE = [0, 1, 5, 6], WORD = 4294967296;
-const F64 = new Float64Array(2), WORDS = new Uint32Array(F64.buffer), BYTES = new Uint8Array(F64.buffer); // [a number, its guess] and their words, low word first
+// A sector's boxes packed: whole numbers of 1/1024 m (a number moves by at most half a millimetre, once: packed again it
+// is the same; a face normal's of 2 ** -20). Neighbours in a sector are mostly pieces of one wall, one rail or one
+// footprint, so a number is close to what the boxes before it say: the same again, one step on from the last two, the
+// last box's other side, or as wide as the last. Each is kept as the best of three such guesses and how far off it is,
+// in 0, 1, 2 or 3 bytes (a sector is 18 bits wide), or else as itself in 4. A box starts with its eight 4-bit codes
+// (guess * 4 + bytes, RAW: itself), or one byte SAME when they are the box before's.
+const RAW = 12, SAME = 0xff, GRID = 1024, FACE = 1048576, FAR = 2 ** 30;
 /** Guess k of number j of the box at W[o] (minX, minY, maxX, maxY, minZ, maxZ, nx, nz; two boxes stand before it). */
 function guess(W, o, j, k) {
   if (k === 0) return j === 5 ? W[o + 4] + (W[o + 2] - W[o]) : W[o + j - 8];
@@ -48,25 +49,22 @@ function guess(W, o, j, k) {
   if (j < 4) return W[o + j - 2] + (W[o + j - 8] - W[o + j - 10]);
   return j === 4 ? W[o - 3] : j === 5 ? W[o + 4] + (W[o - 3] - W[o - 4]) : 0;
 }
-/** @param {Float64Array} B  n boxes, 8 numbers each @returns {Uint8Array} */
+/** @param {Float64Array} B  n boxes, 8 numbers each @returns {Uint8Array|null} null: a number too large for the grid (they stay as they are) */
 function packBoxes(B, n) {
-  const W = new Float64Array(8 * (n + 2)), out = new Uint8Array(n * 68), codes = new Uint8Array(4), last = new Uint8Array(4);
-  W.set(B.subarray(0, 8 * n), 16);
+  const W = new Float64Array(8 * (n + 2)), out = new Uint8Array(n * 36), codes = new Uint8Array(4), last = new Uint8Array(4);
+  for (let i = 0; i < 8 * n; i++) { const v = Math.round(B[i] * ((i & 7) < 6 ? GRID : FACE)); if (!(v < FAR && v > -FAR)) return null; W[i + 16] = v; }
   let at = 0;
   for (let i = 0, o = 16; i < n; i++, o += 8) {
     const head = at;
     at += 4;
     for (let j = 0; j < 8; j++) {
-      F64[0] = W[o + j];
-      const hi = WORDS[1] | 0, lo = WORDS[0];
-      let code = RAW, off = 0, size = 4;
+      const v = W[o + j];
+      let code = RAW, off = v, size = 4;
       for (let k = 0; k < 3 && size; k++) {
-        F64[1] = guess(W, o, j, k);
-        const d = (hi - (WORDS[3] | 0)) * WORD + (lo - WORDS[2]), q = d === 0 ? 0 : d >= -128 && d < 128 ? 1 : d >= -(2 ** 39) && d < 2 ** 39 ? 2 : d >= -(2 ** 47) && d < 2 ** 47 ? 3 : 4;
+        const d = v - guess(W, o, j, k), q = d === 0 ? 0 : d >= -128 && d < 128 ? 1 : d >= -32768 && d < 32768 ? 2 : d >= -8388608 && d < 8388608 ? 3 : 4;
         if (q < size) { size = q; code = 4 * k + q; off = d; }
       }
-      if (code === RAW) for (let c = 0; c < 8; c++) out[at++] = BYTES[c];
-      else for (let c = 0, low = off | 0, up = Math.floor(off / WORD); c < SIZE[size]; c++) out[at++] = c < 4 ? low >> 8 * c : up >> 8 * (c - 4);
+      for (let c = 0; c < size; c++) out[at++] = off >> 8 * c;
       if (j & 1) codes[j >> 1] |= code << 4; else codes[j >> 1] = code;
     }
     if (i && codes[0] === last[0] && codes[1] === last[1] && codes[2] === last[2] && codes[3] === last[3]) { out[head] = SAME; out.copyWithin(head + 1, head + 4, at); at -= 3; }
@@ -82,20 +80,16 @@ function unpackBoxes(C, n) {
     if (C[at] === SAME) at++; else for (let c = 0; c < 4; c++) codes[c] = C[at++];
     for (let j = 0; j < 8; j++) {
       const code = (j & 1 ? codes[j >> 1] >> 4 : codes[j >> 1] & 15);
-      if (code === RAW) { for (let c = 0; c < 8; c++) BYTES[c] = C[at++]; W[o + j] = F64[0]; continue; }
-      F64[1] = guess(W, o, j, code >> 2);
+      if (code === RAW) { W[o + j] = C[at] | C[at + 1] << 8 | C[at + 2] << 16 | C[at + 3] << 24; at += 4; continue; }
       const size = code & 3;
-      if (size) {
-        let low = C[at] << 24 >> 24, up = low >> 31;
-        if (size > 1) { low = C[at] | C[at + 1] << 8 | C[at + 2] << 16 | C[at + 3] << 24; up = size === 2 ? C[at + 4] << 24 >> 24 : (C[at + 4] | C[at + 5] << 8) << 16 >> 16; }
-        at += SIZE[size];
-        const lo = WORDS[2] + (low >>> 0);
-        WORDS[2] = lo; WORDS[3] += up + (lo >= WORD ? 1 : 0);
-      }
-      W[o + j] = F64[1];
+      const d = size === 0 ? 0 : size === 1 ? C[at] << 24 >> 24 : size === 2 ? (C[at] | C[at + 1] << 8) << 16 >> 16 : (C[at] | C[at + 1] << 8 | C[at + 2] << 16) << 8 >> 8;
+      W[o + j] = guess(W, o, j, code >> 2) + d;
+      at += size;
     }
   }
-  return W.subarray(16);
+  const B = W.subarray(16);
+  for (let i = 0; i < B.length; i++) B[i] /= (i & 7) < 6 ? GRID : FACE;
+  return B;
 }
 
 const PART = 16384; // boxes in one part of a grid's list
@@ -294,7 +288,7 @@ export class ColliderGrid {
   }
 
   /**
-   * Every sector's boxes packed (packBoxes: the exact doubles, about 20 bytes a box in place of 66), from here on also
+   * Every sector's boxes packed (packBoxes: on a grid of 1/1024 m, about 10 bytes a box in place of 66), from here on also
    * those of a sector let go of. The live grid is untouched. Adding a box reopens just its sector for writing.
    * @param {(step: () => boolean) => void} [later]  at the end of a load: takes the work, to call while it returns true
    *   (core spareJob); a sector asked for before is made then

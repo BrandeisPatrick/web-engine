@@ -29,7 +29,8 @@ export class ExposurePass extends Pass {
           float l = dot( c, vec3( 0.2126, 0.7152, 0.0722 ) );
           vec2 d = ( vUv - 0.5 ) * vec2( 1.0, 1.25 );
           float w = 1.0 - 0.7 * smoothstep( 0.1, 0.7, length( d ) ); // centre-weighted metering
-          gl_FragColor = vec4( log2( clamp( l, 1e-4, 32.0 ) ) * w, w, 0.0, 1.0 );
+          // one pixel that is not a number would spoil the whole mean, and the adapted value for good: it is not metered
+          gl_FragColor = l > -1.0 && l < 1e9 ? vec4( log2( clamp( l, 1e-4, 32.0 ) ) * w, w, 0.0, 1.0 ) : vec4( 0.0, 0.0, 0.0, 1.0 );
         }`,
       depthTest: false, depthWrite: false, blending: THREE.NoBlending,
     });
@@ -43,6 +44,8 @@ export class ExposurePass extends Pass {
           vec2 s = textureLod( tLum, vec2( 0.5 ), 6.0 ).rg;
           float cur = s.r / max( s.g, 1e-4 );
           float prev = texture2D( tPrev, vec2( 0.5 ) ).r;
+          if ( !( cur > -32.0 && cur < 32.0 ) ) cur = -2.0;
+          if ( !( prev > -32.0 && prev < 32.0 ) ) prev = cur; // (a value that is not one never stays)
           gl_FragColor = vec4( mix( prev, cur, uRate ), 0.0, 0.0, 1.0 ); // adapted log2 luminance
         }`,
       depthTest: false, depthWrite: false, blending: THREE.NoBlending,

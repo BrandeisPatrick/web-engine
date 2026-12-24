@@ -1,7 +1,8 @@
 // Runs every headless suite (`npm test`): each file is a standalone Node script that exits non-zero on failure; suites
 // that build world geometry need the no-op canvas shim. The suites run in parallel, a pool of (CPUs - 1) processes
 // (`--jobs=N` to change it, `--jobs=1` runs them one by one), and each suite's output is printed in one block when it
-// ends. `slow` suites start first, so the longest one does not start last. `alone` suites run one at a time after the
+// ends. `slow` suites start first, so the longest one does not start last. `gb` is a suite's peak memory where it is
+// over 1.5 GB (a whole city built): only as many run at once as the machine holds. `alone` suites run one at a time after the
 // pool, on a quiet machine, because a loaded one moves a reading they hold to a tight limit:
 //   - CPU work timed against a limit under 10x its idle reading (on an M4 with every suite in the pool, car-visual's
 //     sedan build took 172 of its 400 ms, 78 idle; every other timed check stayed at least 6x under its limit);
@@ -12,7 +13,7 @@
 // the roadster vehicle model).
 import { spawn } from 'node:child_process';
 import { closeSync, existsSync, mkdtempSync, openSync, readFileSync, rmSync } from 'node:fs';
-import { availableParallelism, tmpdir } from 'node:os';
+import { availableParallelism, tmpdir, totalmem } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -249,10 +250,25 @@ function run(s) {
     done();
   }));
 }
-// The suites, at most n at a time, in the order given.
-async function pool(suites, n) {
-  const queue = [...suites];
-  await Promise.all(Array.from({ length: Math.min(n, queue.length) }, async () => { while (queue.length) await run(queue.shift()); }));
+// The suites, at most n at a time and only as many as the memory holds (a suite's `gb`, else 1): the next in the order
+// given that fits, any suite when nothing runs.
+const ROOM = Math.min(totalmem(), process.constrainedMemory?.() || Infinity) / 2 ** 30 * 0.72;
+function pool(suites, n) {
+  const queue = [...suites], gb = (s) => s.gb || 1;
+  let busy = 0, used = 0;
+  return new Promise((done) => {
+    const next = () => {
+      while (busy < n && queue.length) {
+        const i = busy ? queue.findIndex((s) => used + gb(s) <= ROOM) : 0;
+        if (i < 0) break;
+        const [s] = queue.splice(i, 1), end = () => { busy--; used -= gb(s); next(); };
+        busy++; used += gb(s);
+        const r = run(s); if (r) r.then(end); else { busy--; used -= gb(s); }
+      }
+      if (!busy && !queue.length) done();
+    };
+    next();
+  });
 }
 
 const t0 = performance.now();

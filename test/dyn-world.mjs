@@ -585,8 +585,13 @@ for (const mu of [0.6, 0.2]) {
   G.add(1601, 0, 1602, 5, 36, 38, 'post');
   G.compact();
   G.focus(1600, 0, 320, 0);
-  const exact = expected.every(a => G.boxes.some(b => Object.keys(a).every(k => Object.is(b[k], a[k]))));
-  check('compact colliders: exact boxes and wall normals', exact ? 1 : 0, 1, 1);
+  const near = (k, a, b) => (typeof a === 'number' && k !== 'kind' ? Math.abs(a - b) <= (k[0] === 'n' ? 2 ** -21 : 2 ** -11) : a === b);
+  check('compact colliders: every box within half a millimetre of itself, its normal and kind kept',
+    expected.every((a) => G.boxes.some((b) => Object.keys(a).every((k) => near(k, a[k], b[k])))) ? 1 : 0, 1, 1);
+  const list = () => { G.focus(0, 0, 9000, 0); return JSON.stringify(G.boxes.map((b) => [b.minX, b.minY, b.maxX, b.maxY, b.minZ, b.maxZ, b.nx, b.nz])); }, once = list();
+  for (const x of [1601.3, 40.7]) { G.focus(x < 100 ? 1600 : 0, 0, 1, 0); G.add(x, 0, x + 1, 1, 25, 26, 'again'); G.compact(); } // (their sectors opened and packed again)
+  const again = JSON.parse(list()), old2 = new Set(JSON.parse(once).map(String));
+  check('compact colliders: a sector packed again does not move its boxes', again.filter((b) => old2.has(String(b))).length, old2.size, 1e9);
   check('compact colliders: addition after indexing', G.query(1601, 37, 1).filter(b => b.kind === 'post').length, 1, 1);
 }
 

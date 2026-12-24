@@ -84,6 +84,7 @@ import { workerPool } from '../core/WorkerPool.js';
 import { SceneCopy } from '../render/SceneCopy.js';
 import { OcclusionCuller, ChunkCuller } from '../render/Culling.js';
 import { createMemoryTrim, releaseStaticGeometry } from '../render/Memory.js';
+import { GeometryUploads } from '../render/GeometryUploads.js';
 import { Waterfront, createGroundMaterial } from './Shore.js';
 import { chunkMesh, replaceWithChunks, localizeMeshOrigin, shellRanges, splitAhead } from './MeshChunker.js';
 
@@ -124,6 +125,7 @@ export const DEFAULT_STREAMING = {
   budgetMs: 3,          // build time per frame
   maxConcurrent: 2,
   uploadBytesPerFrame: 6e6,
+  aheadBytesPerFrame: 1e6, // of what is built and not in view yet (trimMemory; render/GeometryUploads.js)
   urgentRadius: 200,    // m: tiles this close with nothing built (teleport, reset) are built at once
   lookAhead: 1.5,       // s of camera travel that steer priorities
   fillerCell: 640,      // m: tile size in the filler ring
@@ -1732,6 +1734,12 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
     if (this.surface.settle) this.surface.settle(1000); // (a paged ground: about 5 x 5 km of it at 5 m, 4 MB)
   }
 
+  /** What a few seconds without streaming do, at once: the tile builds' scratch buffers go, and all that is built is on the GPU. */
+  rest() {
+    releaseTileBuffers(); this._poolFreed = true;
+    if (this.uploads) while (this.uploads.step(1e7));
+  }
+
   update(dt, cameraPos) {
     if (!this.loaded) return;
     if (!this._played) this._dropLoadScratch();
@@ -1751,7 +1759,8 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
       if (R && SO.rasterRadius > 0 && (P.busy || Math.abs(v.x - P.x) + Math.abs(v.z - P.z) > 64)) { P.x = v.x; P.z = v.z; P.busy = R.pack(v.x, v.z, SO.rasterRadius, 1) > 0; }
       // tile builds reuse pooled scratch buffers; give them back to the GC after 5 s without streaming work
       this._streamIdle = S.stats.pending || S.stats.building ? 0 : (this._streamIdle || 0) + dt;
-      if (this._streamIdle > 5 && !this._poolFreed) { releaseTileBuffers(); this._poolFreed = true; } else if (!this._streamIdle) this._poolFreed = false;
+      if (this.uploads) this.uploads.step(this.streamOpts.aheadBytesPerFrame);
+      if (this._streamIdle > 5 && !this._poolFreed) this.rest(); else if (!this._streamIdle) this._poolFreed = false;
     }
     if (this.groundLod && cameraPos) this.groundLod.update(cameraPos.x, cameraPos.z);
     if (this.atmo.version !== this._timeVersion) this._applyTime();
@@ -1837,8 +1846,13 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
     // A newly streamed mesh is often drawn before the next periodic
     // sweep. Register onUpload before its first draw, while it still has
     // a chance to release the static arrays.
-    this._trimTile = root => releaseStaticGeometry(root, o);
-    return createMemoryTrim(this.group, { renderer: renderer || this.renderer || null, ...o });
+    // And what the camera has not seen goes to the GPU a slice a frame (update), not at its first draw: its arrays wait
+    // on the heap till then, and turning round would upload all of them in one frame.
+    const R = renderer || this.renderer || null, up = R && this.streamer ? (this.uploads = new GeometryUploads(R)) : null;
+    this._trimTile = root => { releaseStaticGeometry(root, o); if (up) up.add(root); };
+    const trim = createMemoryTrim(this.group, { renderer: R, ...o });
+    if (up) { up.add(this.group); up.step(); } // (the first step compiles its program: during the load)
+    return trim;
   }
 
   /** PhysicsWorld view of the world (static collider grid + ground query + traffic boxes). */

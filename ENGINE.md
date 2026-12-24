@@ -1636,7 +1636,9 @@ renderer; `streaming: false` or `?nostream=1` = the full build, kept for A/B and
   in each cell. Instance slots stay in the same order because the window shader uses the slot number to choose
   lit rooms. Only cells containing hidden boxes retain a copy of their original transforms.
 - **Scratch buffers** of tile builds are pooled (`TileBuildingBuilder`, up to 4) while tiles stream and handed back to the
-  GC after 5 s without streaming work.
+  GC after 5 s without streaming work. With `trimMemory`, what is built but has not been in view goes to the GPU a slice a
+  frame (`GeometryUploads`, `streaming.aheadBytesPerFrame`, 1 MB): its arrays do not wait on the heap for a first draw.
+  `world.rest()` does both at once (the bench's settle).
 - **Sectors** (step 7 of growing the maps: roads, ground, props and colliders built per sector as the car comes,
   not for the whole map at load). The design, and how far it has gone:
   - *The grid.* Square sectors of `streaming.sector` m (256) in the bake frame, keyed (i, j) as the tiles are; a thing

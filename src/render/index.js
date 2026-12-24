@@ -71,6 +71,7 @@ export { createMicroDetail, prepareMicroDetail, microDetail, GLSL_MICRO, MICRO, 
 export { InstancedPool } from './InstancedPool.js';
 // CPU copies of GPU data (opt-in, one-way): static geometry arrays and data / compressed texture pixels after upload
 export { releaseStaticGeometry, releaseGeometry, releaseTextureData, createMemoryTrim } from './Memory.js';
+export { GeometryUploads } from './GeometryUploads.js';
 export { LODGroup } from './LODGroup.js';
 export { ChunkCuller, OcclusionCuller } from './Culling.js';
 export { CulledBatchedMesh } from './CulledBatch.js';

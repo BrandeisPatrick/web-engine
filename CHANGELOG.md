@@ -1,6 +1,26 @@
 # Changelog
 
 ## Unreleased
+- All four city demos are far larger. Everything the old maps had is still where it was.
+  - Atlanta: 254 km² in place of 131, on past I-285 along I-75, I-85, I-20 and GA-400, with the airport's grounds, the ballpark district and
+    neighbourhood streets, houses and shops between the corridors.
+  - Chicago: 81 km² in place of 6.6, from Wrigleyville to Bronzeville and from the lake to Western Avenue: 79,000 buildings,
+    the "L" with 49 more platforms, 13 places to start.
+  - Miami: 90 km², 59 of them land, in place of 6.8: the beach, downtown, Brickell, Wynwood, Little Havana and the
+    causeways, 38,000 buildings, 15 places to start.
+  - New York: 42 km² in place of 2.3, Manhattan from the Battery to 110th Street with the Brooklyn, Manhattan, Williamsburg and
+    Queensboro bridges: 47,500 buildings, 800 km of streets on their real ground, FDR Drive, the West Side Highway, 19
+    places to start.
+  - Phones download and build the part round the car. Ground on real heights ends at the coast, the bake cuts shore parks at
+    the water, and map edits gain `viaduct`, `width` and `pier`.
+  - Not built: the river tunnels, and a number of interchange ramps in Chicago, Miami and New York (each city's
+    `map-edits.json` says which and why).
+- A large streamed city holds less memory, drawn the same: Atlanta 668 to 596 MB at the skyline view. What is built and not in
+  view yet goes to the GPU 1 MB a frame (`render/GeometryUploads.js`, `MapWorld` with `trimMemory`) in place of waiting on the
+  heap for its first draw, which also spreads the upload a turn of the camera used to make in one frame; the packed collision
+  boxes lie on a grid of 1/1024 m, 13 bytes a box in place of 25.
+- Eye adaptation no longer sticks on a dark frame: a pixel that is not a number is left out of the metering, and never
+  stays in the adapted value (`ExposurePass`).
 - Maps can grow far past what the Overpass servers and a phone allow. The map tools read a downloaded OpenStreetMap extract
   (`tools/osm-extract.py`, `OSM_EXTRACT=<file>`), `bake-map --add` bakes the coast again over a larger outer square, and a
   city bakes in a minute. With `map.area` a phone downloads and builds only the regions round the car, and a drive on

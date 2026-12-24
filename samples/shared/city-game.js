@@ -693,6 +693,7 @@ async function boot(game, tag) {
         await new Promise((r) => setTimeout(r, 25));
         idle = St.stats.pending || St.stats.building || world.landmarks?.pending ? 0 : idle + 1; // (and the landmarks loaded by distance)
       }
+      if (world.rest) world.rest(); // (as after standing here for some seconds)
       world.time = t;
     },
     // captures must hash equal frame to frame: no exposure drift, TAA / volumetric held still (no jitter) and converged
