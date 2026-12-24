@@ -563,7 +563,7 @@ export function buildTreeMeshes(placements, opts = {}) {
   const margin = heroOn ? HERO_MARGIN + 10 : MARGIN;
   // Use the rounded positions and distance bounds of repartition. Both
   // levels coexist during the cross-fade and need independent storage.
-  const treeCapacity = radius => impostorCell > 0 ? localCapacity(radius, counts, add => {
+  const treeCapacity = radius => impostorCell > 0 || lean ? localCapacity(radius, counts, add => {
     for (let i = 0; i < n; i++) add(SP[i], IP[i * 4], IP[i * 4 + 1], IP[i * 4 + 2]);
   }) : counts;
   const limits = treeCapacity(treeFadeEnd + margin);
@@ -583,7 +583,7 @@ export function buildTreeMeshes(placements, opts = {}) {
     }
     return { M: Mx, P, n: cnt, cells: new PointCells(P, 3, cnt, 64) };
   };
-  const smallCapacity = ({ P, n }, end) => impostorCell > 0 ? localCapacity(end + margin, [n], add => {
+  const smallCapacity = ({ P, n }, end) => impostorCell > 0 || lean ? localCapacity(end + margin, [n], add => {
     for (let i = 0; i < n * 3; i += 3) add(0, P[i], P[i + 1], P[i + 2]);
   })[0] : n;
   const shrubData = nSh && !sheet ? mkSmall(SH, nSh) : null;

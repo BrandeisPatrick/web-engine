@@ -48,4 +48,23 @@ assert.equal(list(B, p).join('|') === list(F, p).join('|'), true, 'the blades af
 assert.ok(F.count > 2000 && F.count < 4000);
 F.update(new THREE.Vector3(-40, 1, 0), 0, 1e9); assert.equal(F.count, 0); assert.equal(F.mesh.visible, false);
 console.log('PASS  grass blades travel with the camera');
+// a page whose canvas draws nothing: the near buffers of a large city hold all that stands round the camera, not the city
+const canvas = new Proxy({}, { get: (t, k) => (k in t ? t[k] : k === 'getImageData' ? (x, y, w, h) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }) : () => ({ addColorStop() {}, width: 1 })) });
+globalThis.document = { createElement: () => ({ width: 1, height: 1, style: {}, getContext: () => canvas }) };
+const { buildTreeMeshes } = await import('../src/world/Vegetation.js');
+const info = console.info, warn = console.warn; console.info = console.warn = () => {};
+let seed = 5; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647), W = 6000, spot = () => [(rnd() - 0.5) * W, (rnd() - 0.5) * W];
+const many = Array.from({ length: 20000 }, () => { const [x, z] = spot(); return { x, z, s: 1, hue: rnd(), kind: 'osm' }; });
+const beds = Array.from({ length: 30000 }, (_, i) => { const [x, z] = i % 3 ? spot() : [900 + rnd() * 200, -700 + rnd() * 200]; return [x, z, ['hedge', 'clump', 'tuft'][i % 3], 1, 0, 0]; });
+const V = buildTreeMeshes(many, { species: 'north', hero: true, leaves: {}, max: 20000, planting: beds }), meshes = V.group.children.filter((m) => m.isInstancedMesh);
+console.info = info; console.warn = warn;
+let held = 0; for (const m of meshes) held += m.instanceMatrix.count;
+assert.ok(held < 30000, `${held} places in the near buffers for 50000 plants`);
+for (const [x, z] of [[1000, -600], [0, 0], [2900, 2900], [-1500, 800]]) {
+  V.update(0, new THREE.Vector3(x, 2, z));
+  const near = (L, r) => L.filter((p) => Math.hypot(p[0] - x, p[1] - z, 2) <= r).length, of = (k) => meshes.filter((m) => m.name === `veg-${k}`).reduce((s, m) => s + m.count, 0);
+  for (const m of meshes) assert.ok(m.count <= m.instanceMatrix.count, `${m.name}: ${m.count} of ${m.instanceMatrix.count}`);
+  for (const k of ['hedge', 'clump']) assert.ok(of(k) >= near(beds.filter((b) => b[2] === k), 70), `${k} round ${x}, ${z}`);
+}
+console.log(`PASS  the near buffers hold ${held} places for ${many.length + beds.length} plants`);
 console.log('All planting checks passed.');
