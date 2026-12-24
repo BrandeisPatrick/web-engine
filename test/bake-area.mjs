@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { bakeMap, outline, chartedEnds, withoutSea } from '../tools/bake-map.mjs';
+import { bakeMap, outline, chartedEnds, withoutSea, onLand } from '../tools/bake-map.mjs';
 
 let failures = 0;
 const check = (name, ok, detail = '') => { if (!ok) failures++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`); };
@@ -69,6 +69,11 @@ try {
   // ---- withoutSea(): a river mapped as an area outside the coast is the sea; a pond, and any water on a map without a coast, stay
   const shoreland = [{ p: [[0, 0], [100, 0], [100, 100], [0, 100]] }], river = { p: [[101, 0], [160, 0], [160, 100], [101, 100]] }, pond = { p: [[20, 20], [40, 20], [40, 40], [20, 40]] };
   check('withoutSea: the river off the coast out, the pond stays; without a coast both stay', withoutSea([river, pond], shoreland).length === 1 && withoutSea([river, pond], shoreland)[0] === pond && withoutSea([river, pond], []).length === 2);
+
+  // ---- onLand(): a park over the shore is cut at it; one whose edge is the shore's own points, and one inland, stay whole
+  const coast = [{ p: [[0, 0], [100, 0], [100, 40], [80, 50], [100, 60], [100, 100], [0, 100]] }], pier = { k: 'park', p: [[60, 20], [160, 20], [160, 80], [60, 80]] }, bank = { k: 'park', p: [[100, 0], [100, 40], [80, 50], [50, 0]] }, lawn = { k: 'park', p: [[10, 10], [40, 10], [40, 40], [10, 40]] };
+  const cutPark = onLand([pier, bank, lawn], coast), A2 = (q) => Math.abs(q.p.reduce((s, p, i) => { const r = q.p[(i + 1) % q.p.length]; return s + p[0] * r[1] - r[0] * p[1]; }, 0)) / 2;
+  check('onLand: a park over the shore cut at it, others whole, one on a pier too; none without a coast', cutPark.length === 3 && Math.abs(A2(cutPark[0]) - 2200) < 5 && cutPark[0].k === 'park' && cutPark[1] === bank && cutPark[2] === lawn && onLand([pier], [])[0] === pier && onLand([lawn], [{ p: [[200, 0], [300, 0], [300, 100]] }], [{ p: [[0, 0], [50, 0], [50, 50], [0, 50]] }])[0] === lawn, cutPark.map((q) => A2(q).toFixed(0)).join(', '));
 
   // ---- a box bake (v1), then the same with --area (v2)
   await quiet(() => bakeMap({ ...base, out: F('core.json') }));
