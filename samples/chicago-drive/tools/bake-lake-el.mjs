@@ -21,7 +21,16 @@
 //
 //   OSM_EXTRACT=<chicago.ndjson.gz> node samples/chicago-drive/tools/bake-lake-el.mjs --map=samples/public/chicago/map/city.json [--cache=<dir>]
 import fs from 'node:fs';
-import { localOverpass } from '../../../tools/osm-local.mjs';
+import os from 'node:os';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+
+const OSM_LOCAL = 'tools/osm-local.mjs'; // run from the repository's root, as every map tool
+/** The query's answer from the extract (OSM_LOCAL, its own process: a city imports no toolchain). */
+function fromExtract(query) {
+  const out = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'lake-el-')), 'answer.json');
+  try { execFileSync(process.execPath, ['--max-old-space-size=6000', OSM_LOCAL, `--out=${out}`], { input: query, stdio: ['pipe', 'inherit', 'inherit'] }); return JSON.parse(fs.readFileSync(out, 'utf8')); } finally { fs.rmSync(path.dirname(out), { recursive: true, force: true }); }
+}
 
 const args = Object.fromEntries(process.argv.slice(2).map((a) => { const m = /^--([^=]+)=(.*)$/.exec(a); return m ? [m[1], m[2]] : [a, true]; }));
 if (!args.map || !(args.cache || process.env.OSM_EXTRACT)) { console.error('usage: --map=<city.json> --cache=<dir> (or OSM_EXTRACT=<file>)'); process.exit(1); }
@@ -38,7 +47,7 @@ const F = 2 * Math.ceil(city.outer / 4); // even: every map's mask lies on the s
 const bb = [C.lat - F / (DEG * R), C.lon - F / (DEG * R * COS0), C.lat + F / (DEG * R), C.lon + F / (DEG * R * COS0)].map((v) => v.toFixed(6)).join(',');
 /** Elements for `body`: from the extract (which holds a relation with its members' lines), else Overpass, cached. */
 async function ask(name, body, q = `(${body});out body geom;`) {
-  if (process.env.OSM_EXTRACT) return (await localOverpass(process.env.OSM_EXTRACT, `(${body});out body geom;`)).elements;
+  if (process.env.OSM_EXTRACT) return fromExtract(`(${body});out body geom;`).elements;
   const file = `${args.cache}/${name}.json`;
   for (let i = 0, res; !fs.existsSync(file); i++) { // the main Overpass server, backing off on errors
     if (i) { if (i > 5) { console.error(`${name} request: HTTP ${res.status}`); process.exit(1); } await new Promise((r) => setTimeout(r, 5000 * 2 ** i)); }

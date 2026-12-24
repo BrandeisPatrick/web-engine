@@ -202,16 +202,17 @@ for (const [from, to, l] of [[[-1012, 782], [-794, 776], 3], [[-794, 762], [-967
     [[1305, -1100], [1238, -1286], { l: 3, w: 13.4 }], [[1226, -1275], [1285, -1100], { l: 3, w: 13.6 }], [[1214, -1298], [1226, -1275], { l: 4, w: 14.4 }],
     [[-89, -4648], [103, -3831], { w: 14.8 }], [[-719, -6439], [-591, -6278], { w: 14.8 }], [[-731, -6458], [-719, -6439], { w: 14.8 }], [[-705, -6448], [-716, -6467], { w: 14.8 }], [[-585, -6298], [-705, -6448], { w: 14.8 }], [[-818, -6628], [-731, -6458], { w: 14.8 }], [[-716, -6467], [-810, -6654], { w: 14.8 }],
     [[1056, 27], [1112, -42], { l: 4, w: 14.4 }], [[1121, -77], [1012, 128], { l: 4, w: 14.4 }], [[1032, 128], [1056, 27], { l: 3, w: 13.2 }], [[1275, 3792], [1130, 3820], { w: 8 }],
-    [[-2615, -2370], [-2620, -2295], { w: 16 }], [[-1667, -858], [-1542, -734], { w: 18.9 }], [[-1268, -8206], [-1330, -8420], { down: 1 }], [[-1068, 784], [-1012, 782], { w: 15 }], [[264, -3403], [279, -3366], { ly: 1, l: 3, w: 12.4 }], [[289, -3381], [275, -3419], { ly: 1, l: 3, w: 12.4 }], [[275, -3419], [189, -3653], { l: 3, w: 12.4 }], [[330, -3056], [289, -3381], { l: 3, w: 12.4 }], [[181, -3628], [264, -3403], { l: 3, w: 12.4 }], [[279, -3366], [308, -3138], { l: 3, w: 12.4 }],
+    [[-2615, -2370], [-2620, -2295], { w: 16 }], [[-1667, -858], [-1542, -734], { w: 18.9 }], [[-1268, -8206], [-1330, -8420], { down: 1 }], [[-810, -6654], [-1040, -7220], { down: 1 }], [[-1250, -7844], [-836, -6674], { down: 1 }], [[-836, -6674], [-818, -6628], { w: 14.8 }], [[-1068, 784], [-1012, 782], { w: 15 }], [[264, -3403], [279, -3366], { ly: 1, l: 3, w: 12.4 }], [[289, -3381], [275, -3419], { ly: 1, l: 3, w: 12.4 }], [[275, -3419], [189, -3653], { l: 3, w: 12.4 }], [[330, -3056], [289, -3381], { l: 3, w: 12.4 }], [[181, -3628], [264, -3403], { l: 3, w: 12.4 }], [[279, -3366], [308, -3138], { l: 3, w: 12.4 }],
     [[-1506, 814], [-1312, 1084], { l: 1 }], [[-1295, 3186], [-1291, 3464], { l: 1, w: 6.6 }], [[-1295, 3186], [-1307, 3483], { l: 1 }],
     [[-1235, -8043], [-1268, -8206], { w: 16.4 }], [[-1233, -8022], [-1235, -8043], { w: 16.4 }], [[-1253, -8043], [-1251, -8022], { w: 16.4 }], [[-1329, -8341], [-1253, -8043], { w: 16.4 }],
     [[-1255, 3534], [-1255, 3228], { l: 1, w: 6 }], [[-1255, 3228], [-1185, 3055], { l: 1, w: 6.6 }], [[-1378, 4111], [-1153, 4029], { l: 1, w: 6.6 }], [[-1400, 4117], [-1378, 4111], { l: 1, w: 6.6 }], [[-1400, 4108], [-1378, 4101], { l: 1, w: 6.6 }], [[-1378, 4101], [-1276, 4058], { l: 1, w: 6.6 }], [[-1276, 4058], [-918, 4012], { l: 1, w: 6.6 }],
     [[-414, 4138], [-152, 4482], { l: 3, w: 11.2 }], [[333, -2992], [330, -3056], { l: 4, w: 16.6 }], [[-1231, 3535], [-1209, 2940], { l: 1, w: 7.4 }],
+    [[-1881, -1104], [-1776, -1119], { w: 5.6 }],
   ];
   for (const [a, b, o] of FIT) { const w = city.roads.filter((r) => dist(r.p[0], a) < 2 && dist(r.p.at(-1), b) < 2); if (!w.length) console.log(`  no way ${a}>${b}`); for (const r of w) Object.assign(r, o); }
   // not built: Montrose Avenue's ramp on to the northbound drive (it would climb beside the carriageway it joins), a
   // garage's two spiral decks, a service bridge with no way on
-  const DROP = [[[-1233, -7847], [-1211, -7928]], [[-1211, -7928], [-1199, -8034]], [[-1199, -8034], [-1268, -8206]], [[606, -1801], [589, -1800]], [[589, -1796], [606, -1797]], [[717, 3806], [717, 3771]], [[325, -3469], [302, -3435]], [[-34, 4542], [-73, 4376]]];
+  const DROP = [[[-1233, -7847], [-1211, -7928]], [[-1211, -7928], [-1199, -8034]], [[-1199, -8034], [-1268, -8206]], [[606, -1801], [589, -1800]], [[589, -1796], [606, -1797]], [[717, 3806], [717, 3771]], [[325, -3469], [302, -3435]], [[-34, 4542], [-73, 4376]], [[-2881, -3137], [-3005, -3343]], [[-4074, -4500], [-4230, -4650]], [[-4229, -4650], [-4294, -4701]], [[-695, -6464], [-810, -6654]]];
   city.roads = city.roads.filter((r) => !(/_link$|^service$/.test(r.c) && DROP.some(([a, b]) => dist(r.p[0], a) < 2 && dist(r.p.at(-1), b) < 2)));
   // a service drive whose bend is tighter than its own width
   for (const q of [[-3079.5, -6321.3], [-3328.8, 3463.8], [-1756.4, -1698], [-2258.9, -1569.2], [-2319.6, 2366.9], [-1346.4, 4003], [1049.1, 3930.3], [2630.6, 7189.6]]) city.roads = city.roads.filter((r) => r.c !== 'service' || length(r.p) > 160 || !r.p.some((p, i) => i && segD(q, r.p[i - 1], p) < 4));
@@ -225,6 +226,9 @@ for (const [from, to, l] of [[[-1012, 782], [-794, 776], 3], [[-794, 762], [-967
   for (const r of city.roads) if (r.c === 'motorway_link' && dist(r.p[0], [-1167, 3710]) < 2 && dist(r.p.at(-1), [-1231, 3535]) < 2) { const a = r.p[0], b = r.p.at(-1), m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], q = []; r.p.forEach((p, i) => { if (i) { const o = r.p[i - 1], n = Math.ceil(dist(o, p) / 20); for (let k = 1; k < n; k++) q.push([o[0] + ((p[0] - o[0]) * k) / n, o[1] + ((p[1] - o[1]) * k) / n]); } q.push([...p]); }); const L = length(q); let s = 0; r.p = q.map((p, i) => { if (i) s += dist(q[i - 1], p); return i && i < q.length - 1 ? [r1(p[0] + 2.8 * Math.sin((Math.PI * s) / L) ** 0.5), r1(p[1] + 0.9 * Math.sin((Math.PI * s) / L) ** 0.5)] : p; }); delete r.x; }
   // the southbound Dan Ryan's local lanes leave the express lanes in the line of the carriageway they part from
   for (const r of city.roads) if (/Local/.test(r.n || '') && dist(r.p[0], [-414, 4138]) < 2) { while (r.p.length > 3 && dist(r.p[0], r.p[1]) < 11) r.p.splice(1, 1); r.p.splice(1, 0, [r1(r.p[0][0] + 5.7), r1(r.p[0][1] + 1.9)]); r.x = [...new Set([0, r.p.length - 1])]; }
+  // at Belmont Avenue the northbound drive comes down as late as the southbound one beside it
+  { const a = city.roads.find((r) => r.c === 'motorway' && dist(r.p.at(-1), [-810, -6654]) < 2), b = city.roads.find((r) => r.c === 'motorway' && dist(r.p[0], [-810, -6654]) < 2), d = a && b ? dist(b.p[0], b.p[1]) : 0;
+    if (d > 45) { const c = [0, 1].map((k) => r1(b.p[0][k] + ((b.p[1][k] - b.p[0][k]) * 30) / d)); a.p.push(c); b.p[0] = [...c]; a.x = [...new Set([...(a.x || []).filter((k) => k < a.p.length - 2), a.p.length - 1])]; } else console.log('  no way on at Belmont', d); }
   // Paulina Street's bridge over the Eisenhower ends on the wall itself: 10 m on
   for (const r of city.roads) for (const p of r.p) if (dist(p, [-3268.3, 712]) < 1.5) { p[0] = -3268.7; p[1] = 700; }
   // the ramp up from 21st Street in an even curve
@@ -256,8 +260,8 @@ for (const [from, to, l] of [[[-1012, 782], [-794, 776], 3], [[-794, 762], [-967
     const xs = (p) => p.flatMap((v, k) => (X.has(key(v)) ? [k] : [])), f = { ...r, p: foot, x: xs(foot), up: 1, down: 1 }; delete f.b; delete f.g; delete f.ly;
     r.p = rest; r.x = xs(rest); if (r.b) r.g = e ? [(r.g || [0, 0])[0], 1] : [1, (r.g || [0, 0])[1]]; city.roads.push(f);
   }
-  // two ramps join the drive 60 m on, where it is down on the ground (Belmont Avenue's, Grand Avenue's)
-  for (const e of [[-810, -6654], [1238, -1286]]) {
+  // a ramp joins the drive 60 m on, where it is down on the ground (Grand Avenue's)
+  for (const e of [[1238, -1286]]) {
     const r = city.roads.find((w) => /_link$/.test(w.c) && dist(w.p.at(-1), e) < 2), q = city.roads.find((w) => /^(motorway|trunk)$/.test(w.c) && dist(w.p[0], e) < 2);
     if (!r || !q) { console.log(`  no ramp at ${e}`); continue; }
     let i = 1, s = 0; while (i < q.p.length - 1 && s + dist(q.p[i - 1], q.p[i]) < 60) { s += dist(q.p[i - 1], q.p[i]); i++; }
@@ -285,6 +289,34 @@ for (const [from, to, l] of [[[-1012, 782], [-794, 776], 3], [[-794, 762], [-967
     r.p = p; if (x.length) r.x = x;
   }
   console.log(`decks: ${n} corners on bridges rounded`);
+}
+
+// ---------------------------------------------------------------- ramps on the ground beside a raised carriageway
+{ // where a carriageway comes down to the ground beside its ramp over 100 m or more, the ramp stands ROOM m off it as soon
+  // as they part: room for a rail or edge posts between them (against the deck's side there was neither)
+  const W = (r) => (r.w || Math.max(1, r.l || 1) * 3.7 + (/_link$/.test(r.c) ? (r.l > 1 ? 3.6 : 4.5) : 4.4)) / 2, ROOM = 5;
+  const main = grid(city.roads.filter((r) => /^(motorway|trunk)$/.test(r.c)), (r) => r.p), at = [[1690, 4600], [857, 2100], [1092, 2841], [1173, 2894], [1300, -1190], [1041, 2551], [-2307, -1515]];
+  const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  let n = 0;
+  for (const q0 of at) {
+    let r = null, rd = 14; for (const w of city.roads) if (/_link$/.test(w.c) && !w.b) w.p.forEach((p, i) => { if (i) { const d = segD(q0, w.p[i - 1], p); if (d < rd) { rd = d; r = w; } } });
+    if (!r) { console.log(`  no ramp at ${q0}`); continue; }
+    const X = new Set((r.x || []).map((k) => key(r.p[k]))), Q = [r.p[0]], S = [0], L = length(r.p);
+    for (let i = 1; i < r.p.length; i++) { const a = r.p[i - 1], b = r.p[i], m = Math.ceil(dist(a, b) / 14); for (let k = 1; k <= m; k++) { const c = k === m ? b : [a[0] + ((b[0] - a[0]) * k) / m, a[1] + ((b[1] - a[1]) * k) / m]; S.push(S.at(-1) + dist(Q.at(-1), c)); Q.push(c); } }
+    const out = Q.map((q, i) => {
+      if (!i || i === Q.length - 1 || X.has(key(q))) return q;
+      const u = [Q[i + 1][0] - Q[i - 1][0], Q[i + 1][1] - Q[i - 1][1]], ul = Math.hypot(...u); let best = null;
+      for (const [a, b, m] of main(q[0] - 30, q[1] - 30, q[0] + 30, q[1] + 30)) {
+        const v = [b[0] - a[0], b[1] - a[1]], vl = Math.hypot(...v); if ((u[0] * v[0] + u[1] * v[1]) / (ul * vl) < 0.9) continue;
+        const t = Math.max(0, Math.min(1, ((q[0] - a[0]) * v[0] + (q[1] - a[1]) * v[1]) / (vl * vl))), c = [a[0] + v[0] * t, a[1] + v[1] * t], d = dist(c, q), g = d - W(r) - W(m); if (d > 0.5 && (!best || g < best[0])) best = [g, c, d];
+      }
+      const want = ROOM * smooth(6, 50, S[i]) * smooth(6, 50, L - S[i]);
+      if (!best || best[0] >= want) return q;
+      const k = (want - best[0]) / best[2]; return [r1(q[0] - (best[1][0] - q[0]) * k), r1(q[1] - (best[1][1] - q[1]) * k)];
+    });
+    r.p = out; r.x = out.flatMap((q, k) => (X.has(key(q)) ? [k] : [])); if (!r.x.length) delete r.x; n++;
+  }
+  console.log(`ramps: ${n} moved clear of the raised carriageway beside them`);
 }
 
 // ---------------------------------------------------------------- viaducts
@@ -405,4 +437,6 @@ for (const [from, to, l] of [[[-1012, 782], [-794, 776], 3], [[-794, 762], [-967
   city.roads = city.roads.filter((r) => { if (r.p.length !== 2 || r.p.every(inLoop)) return true; const a = [key(r.p[0]), key(r.p[1])].sort().join('|'); if (seen.has(a)) return false; seen.add(a); return true; });
   console.log(`streets: ${n} pieces joined under a viaduct; ${k} ways lost a repeated point, ${n0 - city.roads.length} a double`);
 }
+city.land = city.land.filter((l) => l.p.length > 2);
+for (const r of city.roads) delete r.v; // (this tool's own mark)
 fs.writeFileSync(file, JSON.stringify(city));

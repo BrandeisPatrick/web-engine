@@ -510,7 +510,6 @@
       ]
     },
     {
-      "area": "Circle interchange",
       "says": "the westbound Eisenhower's exit to Morgan Street runs beside the lanes to a junction on the street 80 m past its gore",
       "builds": "not built; Racine Avenue has the next exit",
       "why": "the exit would hold the expressway up at the street over the Morgan Street crossing",
@@ -528,7 +527,6 @@
       ]
     },
     {
-      "area": "Circle interchange",
       "says": "the southbound Kennedy's exit to Jackson Boulevard passes under Adams Street and meets Jackson 140 m on",
       "builds": "not built; Adams and Monroe Streets have exits",
       "why": "it cannot come up from under Adams Street in time (31 %)",
@@ -540,7 +538,6 @@
       ]
     },
     {
-      "area": "Taylor Street",
       "says": "South Ruble Street is the Dan Ryan's frontage road up to Taylor Street, and a ramp from it joins the ramp to the Circle 10 m beside it",
       "builds": "neither is built north of Maxwell Street",
       "why": "the street lies on the edge of the ramp's cutting and would hold it, and the expressway beside it, up at the street under Taylor Street's bridge",
@@ -556,7 +553,6 @@
       ]
     },
     {
-      "area": "Halsted Street",
       "says": "West Ohio Street, a side street, runs 10 m beside the Ohio feeder east and west of Halsted Street",
       "builds": "not built",
       "why": "it lies on the edge of the feeder's cutting and would hold it up at the street under Halsted's bridge",
@@ -569,7 +565,6 @@
       ]
     },
     {
-      "area": "47th Street",
       "says": "the Dan Ryan's last ramps before the map's edge, to Wentworth Avenue and from LaSalle Street, run along those streets beside the cutting",
       "builds": "not built; 43rd Street has ramps",
       "why": "they would hold the expressway up at the street under 47th Street's bridge",
@@ -582,7 +577,6 @@
       ]
     },
     {
-      "area": "King Drive",
       "says": "loops between the Stevenson, 24th Place and the convention centre's docks",
       "builds": "only the exit to 25th Street",
       "why": "50 m ramps between a street and a deck",
@@ -601,7 +595,6 @@
       ]
     },
     {
-      "area": "State Street",
       "says": "West 25th Street starts at State Street on the edge of the Stevenson's ramp",
       "builds": "not built up to Dearborn Street",
       "why": "it would hold the ramp, and the expressway beside it, up at the street under State Street's bridge",
@@ -614,7 +607,6 @@
       ]
     },
     {
-      "area": "North Avenue",
       "says": "the Kennedy's exit to North Avenue leaves its viaduct",
       "builds": "not built; Division Street has an exit",
       "why": "44 % down from the viaduct",
@@ -629,7 +621,6 @@
       ]
     },
     {
-      "area": "Chinatown",
       "says": "the Chinatown feeder from Cermak Road and Wentworth Avenue passes through the Stevenson interchange to both expressways, over and under six of its ramps",
       "builds": "the feeder is not built past Cermak Road",
       "why": "its ramps cross each other 40 m apart at four levels; there is no profile that clears them",
@@ -666,7 +657,6 @@
       ]
     },
     {
-      "area": "27th Street",
       "says": "LaSalle Street's north end crosses two of the Dan Ryan's ramps on a bridge under the expressway's viaducts to reach Wentworth Avenue",
       "builds": "not built; 26th Street joins the two",
       "why": "a street bridge under four viaducts and over two ramps in the same 60 m",
@@ -679,7 +669,6 @@
       ]
     },
     {
-      "area": "Milwaukee Avenue",
       "says": "the northbound Kennedy's exit to Milwaukee and Augusta leaves its left lane and crosses the other carriageway on a bridge; exits and entrances at Division Street, Racine Avenue are 60 to 150 m long",
       "builds": "not built; Milwaukee Avenue's northbound entrance and Division Street's exit stay",
       "why": "each climbs or falls more than the standard's 8 % between the cutting, or the viaduct over Division Street, and the street",
@@ -697,7 +686,6 @@
       ]
     },
     {
-      "area": "Eisenhower Expressway",
       "says": "an exit and an entrance at each of Oakley, Damen, Ashland, Loomis and Racine, on both sides",
       "builds": "one of each on alternate sides (seven of thirteen)",
       "why": "six come off the cutting's floor at 11 to 13 % where their pavement leaves the lanes; the standard is 8 %",
@@ -714,7 +702,6 @@
       ]
     },
     {
-      "area": "Circle interchange",
       "says": "the Dan Ryan's ramp to the westbound Eisenhower merges under Morgan Street's bridge",
       "builds": "it stays 3 m further off the lanes and merges 40 m before the bridge",
       "why": "it comes down from the interchange's third level and reaches the lanes' depth there",
@@ -752,7 +739,6 @@
       ]
     },
     {
-      "area": "Congress Parkway",
       "says": "the Eisenhower's viaduct east of the river, over Wacker Drive's lower level and Franklin Street, and its ramps there",
       "builds": "the bridge over the river stays; the rest is on the ground, as before the map grew",
       "why": "the Loop's streets have one level; nothing is built under it",
@@ -770,7 +756,6 @@
       ]
     },
     {
-      "area": "Lake Shore Drive",
       "says": "the southbound exit to Grand Avenue forks in its last 70 m; a second turn onto the northbound entrance leaves Grand Avenue 40 m from the first",
       "builds": "neither; Illinois Street's exit and Grand Avenue's northbound entrance stay",
       "why": "27 % down from the viaduct",
@@ -783,7 +768,6 @@
       ]
     },
     {
-      "area": "Circle interchange",
       "says": "the Loop's ramp from Congress Parkway to the northbound Kennedy comes down from the expressway's viaduct between six other ramps",
       "builds": "not built; the Ohio Street feeder leads there",
       "why": "from the viaduct to the cutting's floor before Van Buren Street's bridge is 12 m down in 100 m",
@@ -797,7 +781,6 @@
       ]
     },
     {
-      "area": "Circle interchange",
       "says": "two loops from the southbound Kennedy, to Congress Parkway and to Taylor Street, start under Van Buren Street and cross the Eisenhower and each other",
       "builds": "not built; the exits before them (Monroe, Adams) lead to the Loop, the ramp to the westbound Eisenhower stays",
       "why": "no height is left between the cutting's floor under Van Buren Street and the bridges 80 m on",
@@ -815,7 +798,6 @@
       ]
     },
     {
-      "area": "Taylor Street",
       "says": "the exit to Taylor Street from the expressways' southbound collector passes beside the Dan Ryan's lanes",
       "builds": "not built; Roosevelt Road is next",
       "why": "it leaves a bridge over the collector's other ramps at a 70 % drop",
@@ -831,7 +813,6 @@
       ]
     },
     {
-      "area": "Bridgeport",
       "says": "four more ramps of the Dan Ryan and Stevenson interchange: southbound Dan Ryan to northbound Stevenson, the Stevenson's loop to the southbound Dan Ryan, and both Dan Ryan carriageways to the southbound Stevenson, which leaves the map 200 m on",
       "builds": "not built; the ramps from the Stevenson to both, and from the northbound Dan Ryan to the northbound Stevenson, stay",
       "why": "17 to 50 % between levels",
@@ -866,7 +847,6 @@
       ]
     },
     {
-      "area": "Circle interchange",
       "says": "the ramp from Congress Parkway to the southbound Dan Ryan comes off the interchange's second level beside the lanes",
       "builds": "not built; Roosevelt Road's entrance leads there",
       "why": "it lands on the edge of the lanes' cutting (40 %)",
@@ -882,7 +862,6 @@
       ]
     },
     {
-      "area": "Armitage Avenue",
       "says": "the Kennedy's exit to Armitage Avenue and its entrance from Paulina Street leave the viaduct over Cortland Street",
       "builds": "not built; Fullerton, Damen and Division have ramps",
       "why": "12 to 16 % between the viaduct and the street",
@@ -900,7 +879,6 @@
       ]
     },
     {
-      "area": "Bridgeport",
       "says": "the northbound Dan Ryan's express and local lanes join on the viaduct over 26th Street, their pavings overlapping for 60 m",
       "builds": "the express lanes end in their ramp to the Stevenson; the local lanes go on to the Kennedy and the Loop",
       "why": "one's barrier would stand in the other's lane",
@@ -913,7 +891,6 @@
       ]
     },
     {
-      "area": "18th Street",
       "says": "the 18th Street bridge over the river and the railway beside it comes down 55 m past the tracks",
       "builds": "its two carriageways come down at Wentworth Avenue",
       "why": "16 % otherwise",
@@ -931,14 +908,6 @@
       ]
     },
     {
-      "area": "Cermak Road",
-      "says": "an entrance from Canalport Avenue joins the southbound Dan Ryan's side roadway on its viaduct",
-      "builds": "not built; 18th Street has an entrance",
-      "why": "24 % up to the viaduct",
-      "steps": []
-    },
-    {
-      "area": "Oakwood Boulevard",
       "says": "the Pershing Road entrance to the southbound Dan Ryan runs along Wentworth Avenue to 38th Street",
       "builds": "not built; 35th and 43rd Streets have entrances",
       "why": "12 % where its cutting starts",
@@ -950,7 +919,6 @@
       ]
     },
     {
-      "area": "Lincoln Park",
       "says": "Lake Shore Drive's southbound exit to Cannon Drive leaves the bridge over LaSalle Drive",
       "builds": "not built; LaSalle Drive has an exit",
       "why": "12 % down from the bridge",
@@ -962,7 +930,6 @@
       ]
     },
     {
-      "area": "Stevenson Expressway",
       "says": "the Stevenson's ramp to the southbound Lake Shore Drive comes down 12 m beside it",
       "builds": "it stays 20 m off the drive until it is on the ground",
       "why": "beside the drive's paving the ramp would be held up over it",
@@ -996,7 +963,6 @@
       ]
     },
     {
-      "area": "Belmont Avenue",
       "says": "on the park's side Lake Shore Drive has an exit and an entrance on the old inner drive, and its northbound exit and entrance run beside the bridge over Belmont Avenue",
       "builds": "only the northbound entrance, swung 10 m out into the park until it is past the bridge",
       "why": "the bridge would be held on the ground by the ramps beside it, and the exit would fall 38 %",
@@ -1041,7 +1007,6 @@
       ]
     },
     {
-      "area": "Irving Park Road",
       "says": "an entrance from Irving Park Road to the southbound Lake Shore Drive runs beside the drive's bridge over it",
       "builds": "not built; Belmont Avenue has the next one",
       "why": "12 % beside the bridge",
@@ -1053,7 +1018,6 @@
       ]
     },
     {
-      "area": "Kinzie Street and the Metra tracks",
       "says": "eleven driveways and the ends of Hubbard, Ancona and Noble Streets stop at the foot of the raised tracks",
       "builds": "not built up to the tracks",
       "why": "the tracks' piers stand there",
@@ -1079,7 +1043,6 @@
       ]
     },
     {
-      "area": "Canal Street yards",
       "says": "a 4 m stub drawn there and back",
       "builds": "not built",
       "why": "nothing is at its end",
@@ -1095,7 +1058,6 @@
       ]
     },
     {
-      "area": "33rd Street",
       "says": "a driveway meets Wentworth Avenue on the deck that carries it over a ramp of the Dan Ryan",
       "builds": "not built",
       "why": "the junction would hold the deck in two",
@@ -1107,7 +1069,6 @@
       ]
     },
     {
-      "area": "Roosevelt Road",
       "says": "Ruble Street, the Dan Ryan's frontage road, runs under the foot of the entrance at 14th Place",
       "builds": "not built between Roosevelt Road and 14th Place",
       "why": "the entrance's barrier would stand in it",
@@ -1119,7 +1080,6 @@
       ]
     },
     {
-      "area": "Montrose Avenue",
       "says": "Lake Shore Drive's southbound exit to Marine Drive starts 80 m inside the map's edge",
       "builds": "not built",
       "why": "14 %",
@@ -1131,7 +1091,6 @@
       ]
     },
     {
-      "area": "35th Street",
       "says": "the southbound Dan Ryan's exit to Wentworth Avenue ends on it 5 m past the deck that carries the avenue over the ramp",
       "builds": "not built; 31st and 43rd Streets have exits",
       "why": "13 % on the avenue",
@@ -1143,7 +1102,6 @@
       ]
     },
     {
-      "area": "Fullerton Avenue",
       "says": "the northbound Lake Shore Drive's exit to Fullerton Avenue",
       "builds": "not built; Belmont Avenue and LaSalle Drive are either side",
       "why": "9 to 10 % down from the bridge over the avenue; the standard is 8 %",
@@ -1156,7 +1114,6 @@
       ]
     },
     {
-      "area": "Canal Street",
       "says": "the Eisenhower's exit to and entrance from Canal Street climb beside its viaduct over Clinton Street",
       "builds": "not built; the expressway goes on into Congress Parkway",
       "why": "9 and 10 %; the standard is 8 %",
@@ -1169,7 +1126,6 @@
       ]
     },
     {
-      "area": "31st and 35th Streets",
       "says": "an exit from the southbound Dan Ryan to Wentworth Avenue and an entrance from LaSalle Street lie against its local lanes",
       "builds": "not built",
       "why": "no ground is left for a wall between them and the lanes",
@@ -1182,7 +1138,6 @@
       ]
     },
     {
-      "area": "Circle interchange",
       "says": "the southbound Kennedy's ramp to the westbound Eisenhower comes up beside the lanes under the ramp from the Dan Ryan, which lands on the other side of it",
       "builds": "not built; the Dan Ryan's ramp is",
       "why": "the one's foot would stand in the other's cutting",
@@ -1195,7 +1150,6 @@
       ]
     },
     {
-      "area": "Randolph Street",
       "says": "the northbound Kennedy's exit to Randolph Street",
       "builds": "not built; Washington, Madison and Lake Streets have exits",
       "why": "its cutting reaches under Randolph Street, and it is too short to climb out sooner",
@@ -1208,7 +1162,6 @@
       ]
     },
     {
-      "area": "Green Street",
       "says": "a driveway runs down to the Kennedy's edge under Green Street's bridge",
       "builds": "not built",
       "why": "the cutting's wall stands there",
@@ -1218,13 +1171,6 @@
           "service -1578,-754>-1601,-775"
         ]
       ]
-    },
-    {
-      "area": "31st Street",
-      "says": "LaSalle Street's entrance to the northbound Dan Ryan's local lanes under 28th Place",
-      "builds": "not built; 31st Street has the next one north of 35th Street",
-      "why": "no ground is left for a wall beside the lanes",
-      "steps": []
     }
   ]
 }

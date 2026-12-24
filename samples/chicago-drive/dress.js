@@ -10,7 +10,7 @@ import { DEFAULT_GRADE } from '@vibe/engine';
 import { KIT_WEIGHTS } from './kit-mix.js';
 import { buildEl } from './el.js';
 
-export const MAP_URL = `${(import.meta.env && import.meta.env.BASE_URL) || '/'}chicago/map/city.json`; // Node (test/world-bridges.mjs): no env
+export const MAP_URL = `${(import.meta.env && import.meta.env.BASE_URL) || '/'}chicago/map/city.json.gz`; // Node (test/world-bridges.mjs): no env
 /** MapWorld roads: the world standard's bridge rules decide the decks (section 2; the map's own edits: map-edits.json), the
  *  river's bridges are movable bridges at street level (no more height over the water than over land); the railways
  *  cross the streets on steel girder decks (standard 2.1d: the tracks out of LaSalle Street Station over Harrison and Polk); worn roads. */
@@ -28,11 +28,11 @@ function clearLooks() {
 const WALK = { flag: 1.524, kerb: 'concrete', tone: [0.39, 0.385, 0.37] };
 
 /** MapWorld's look options: the sun, the river level, the buildings. */
-export function chicagoWorld({ camera, S, params, flag = (k) => params.has(k) }) {
+export function chicagoWorld({ camera, S, params, desk, flag = (k) => params.has(k) }) {
   return {
-    filler: !params.has('nofiller'),
-    // Navy Pier and the water works' park east of the box: open, so the context ring builds no lots there (bake frame)
-    clearZones: [[1700, -1280, 260], [1750, -1070, 200], [2050, -1070, 200], [2350, -1070, 200], [2580, -1070, 150]].map(([x, z, r]) => ({ x, z, r })),
+    filler: false, // past the outline the edge's own houses, shops and canopy stand (edges)
+    // the roads closed where they leave the map, a fence between them, the land going on past it (world/Edges.js; ?noedges)
+    edges: flag('noedges') ? false : { inset: 6, thin: !desk },
     atmosphere: { camera, shadows: S.shadows, sun: CHICAGO_SUN, looks: clearLooks(), maxCasterHeight: 450 },
     waterLevel: -3, // the river runs between walls about 3 m below the street
     // the world origin: Lake Street at Dearborn (bake frame), pinned so the bench poses and the start stay put when the box changes
@@ -63,7 +63,9 @@ export function chicagoPostFX({ S }) {
 
 /** The car's start: Lake Street (one way, eastbound) under the L at Dearborn, 240 m before Wabash, where the L turns
  *  south and Wabash runs north to its bridge over the river. */
-export function chicagoStart({ world }) {
+export function chicagoStart(game) {
+  const { world } = game, place = startPlaces(game);
+  if (place) return place;
   let best = null, bd = Infinity;
   const want = { x: 40 - world.offset.x, z: -362 - world.offset.z }; // bake frame: Lake Street at Dearborn
   for (const r of world.data.roads) {
@@ -80,6 +82,20 @@ export function chicagoStart({ world }) {
   return best;
 }
 
+/** The map's named places (area.json `starts`) as a choice on the start and pause cards, a pick moving the car there; the
+ *  one to start at (saved, or ?start=<part of its name>), null for the Loop's. */
+function startPlaces(game) {
+  const { world, shell, params } = game, places = world.starts || [];
+  if (places.length < 2 || !shell || !shell.addSelect) return null;
+  const at = (name) => { const p = places.find((q) => q.name === name); return p && { x: p.p[0], z: p.p[1], h: p.h }; };
+  const want = (params.get('start') || '').toLowerCase(), named = want && places.find((p) => p.name.toLowerCase().includes(want));
+  shell.addSelect('place', 'Start at', places.map((p) => [p.name, p.name]), { start: true });
+  if (named) shell.settings.set('place', named.name);
+  let now = shell.settings.get('place');
+  shell.settings.on('place', (name) => { const p = at(name); if (name === now || !p || !game.placeCar) return; now = name; game.start = p; game.placeCar(p.x, p.z, p.h); game.rig.snap(); });
+  return !params.has('bench') && now !== places[0].name ? at(now) : null;
+}
+
 export async function dressChicago(game) {
   const { world, scene, renderer, physics, flag, desk } = game;
   const el = flag('noel') ? null : buildEl({ world, physics, scene, renderer, rails: desk }); // phones: no rails (a third of its triangles)
@@ -89,5 +105,7 @@ export async function dressChicago(game) {
   if (world.mat && world.mat.road) world.mat.road.color.setRGB(3.15, 3, 2.8); // a touch warm: dry asphalt, not the sky's blue
   // the traffic's paint picks up the clear sky
   if (world.traffic && world.traffic.material) world.traffic.material.envMapIntensity = 1.4;
-  return { el, info: () => (el ? `L ${el.stats.bents} bents` : 'no L') };
+  const near = () => el && el.update(game.camera.position.x, game.camera.position.z);
+  if (el) { const c = game.start || game.player?.vc?.position; if (c) el.update(c.x, c.z); }
+  return { el, update: near, beforeRender: near, info: () => (el ? `L ${el.stats.bents} bents, ${el.stats.built} of ${el.stats.cells} squares` : 'no L') };
 }
