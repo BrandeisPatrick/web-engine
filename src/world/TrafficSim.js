@@ -1421,7 +1421,7 @@ export class TrafficSim {
         this._enter(v, nid);
         L = lanes[nid];
       }
-      if (L.shut && !v.role && v.s < L.shut.s0 && v.s > L.shut.s0 - 75) this._merge(v, L);
+      if (L.shut && v.s < L.shut.s0 && v.s > L.shut.s0 - 75) this._merge(v, L);
     }
   }
 
