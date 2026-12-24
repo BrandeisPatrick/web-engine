@@ -1,11 +1,10 @@
-// Drives out of South Beach, no browser: the fleet's saloon on VehicleController in the world's own PhysicsWorld goes from
+// Drives out of South Beach, no browser: a road car (ROAD_CAR_SPEC) on VehicleController in the world's own PhysicsWorld goes from
 // Ocean Drive to every start and to places at every edge of the map (or back), along the shortest way on the map's roads
 // (its one-way streets kept), slowing for the turns. Per drive: length, time, hits (3 m/s or more lost at once, with the
 // colliders there), falls, the farthest it was off the line, whether it arrived.
 //   node --import ./test/helpers/dom-shim.mjs samples/miami-drive/tools/drive-out.mjs samples/public/miami/map/city.json [name regexp] [back]
 import fs from 'node:fs'; import * as THREE from 'three';
-import { MapWorld, registerVehicleModel, roadStyle } from '@vibe/engine/world'; import { VehicleController } from '@vibe/engine/physics';
-import { FLEET_CARS, carSpec } from '../../shared/fleet.js';
+import { MapWorld, roadStyle } from '@vibe/engine/world'; import { VehicleController, ROAD_CAR_SPEC } from '@vibe/engine/physics';
 const log=console.log; for(const k of ['info','log','warn'])console[k]=()=>{};
 const map=JSON.parse(fs.readFileSync(process.argv[2])); for(const r of map.roads)if(r.n==='Ocean Drive'&&r.c!=='footway'&&r.o){delete r.o;r.l=Math.max(2,r.l||2);}
 const starts=structuredClone(map.starts); const raw=structuredClone(map.roads);
@@ -24,10 +23,8 @@ const plan=(P)=>{ // the speed at each point: 3 m/s2 round what turns within 9 m
  const h=P.map((p,i)=>i+1<P.length?Math.atan2(P[i+1][0]-p[0],P[i+1][1]-p[1]):0),v=P.map((_,i)=>{let a=0;for(let j=i;j>0&&s[i]-s[j]<9;j--)if(j+1<P.length)a+=Math.abs(wrap(h[j]-h[j-1]));for(let j=i+1;j+1<P.length&&s[j]-s[i]<9;j++)a+=Math.abs(wrap(h[j]-h[j-1]));return a<.05?20:Math.max(4,Math.min(20,Math.sqrt(3*18/a)));});
  v[v.length-1]=6;for(let i=v.length-2;i>=0;i--)v[i]=Math.min(v[i],Math.sqrt(v[i+1]**2+5*(s[i+1]-s[i])));return v;};
 const line=S=>{const L=[];S.forEach(([a,b,r,st])=>{const l=Math.hypot(b[0]-a[0],b[1]-a[1]),ux=(b[0]-a[0])/l,uz=(b[1]-a[1])/l,off=r.o?0:st.laneW/2;for(const p of [a,b]){const q=[p[0]-uz*off,p[1]+ux*off];const t=L.at(-1);if(!t||Math.hypot(t[0]-q[0],t[1]-q[1])>3)L.push(q);}});return L;};
-const glb=(l)=>{const b=fs.readFileSync(new URL(`../../public/vehicles/saloon/${l}.glb`,import.meta.url));return b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength);};
-await registerVehicleModel('saloon',{hero:glb('hero'),mid:glb('mid'),far:glb('far')}); const car=FLEET_CARS.find(c=>c.id==='saloon');
 const wrap=a=>{while(a>Math.PI)a-=2*Math.PI;while(a<-Math.PI)a+=2*Math.PI;return a;};
-function drive(name,L){const P=L.map(([x,z])=>[x-o.x,z-o.z]),V=plan(P),vc=new VehicleController(carSpec(car));const h0=Math.atan2(-(P[1][0]-P[0][0]),-(P[1][1]-P[0][1]));vc.reset(new THREE.Vector3(P[0][0],w.getGroundHeight(P[0][0],P[0][1])+.4,P[0][1]),h0);
+function drive(name,L){const P=L.map(([x,z])=>[x-o.x,z-o.z]),V=plan(P),vc=new VehicleController(ROAD_CAR_SPEC);const h0=Math.atan2(-(P[1][0]-P[0][0]),-(P[1][1]-P[0][1]));vc.reset(new THREE.Vector3(P[0][0],w.getGroundHeight(P[0][0],P[0][1])+.4,P[0][1]),h0);
  let seg=0,off=0,offAt='',hits=[],falls=0,t=0,last=0,done=false,len=0,stuck=0,top=0;for(let i=1;i<P.length;i++)len+=Math.hypot(P[i][0]-P[i-1][0],P[i][1]-P[i-1][1]);
  while(t<len/6+60&&!done){const x=vc.position.x,z=vc.position.z,y=vc.position.y,v=Math.abs(vc.speed);let best=1e9,bj=seg,bt=0;for(let j=Math.max(0,seg-1);j<Math.min(P.length-1,seg+8);j++){const a=P[j],b=P[j+1],dx=b[0]-a[0],dz=b[1]-a[1],u=Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/(dx*dx+dz*dz||1))),d=Math.hypot(a[0]+dx*u-x,a[1]+dz*u-z);if(d<best){best=d;bj=j;bt=u;}}seg=bj;if(t>2&&best>off){off=best;offAt=`${Math.round(x+o.x)},${Math.round(z+o.z)}`;}
   let j=bj,u=bt,left=Math.max(6,.6*v),tx,tz;for(;;){const a=P[j],b=P[j+1],l=Math.hypot(b[0]-a[0],b[1]-a[1])||1,r=(1-u)*l;if(r>=left||j+2>=P.length){const q=Math.min(1,u+left/l);tx=a[0]+(b[0]-a[0])*q;tz=a[1]+(b[1]-a[1])*q;break;}left-=r;j++;u=0;}

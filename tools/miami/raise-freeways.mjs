@@ -20,11 +20,11 @@
 // way it leaves on the ground).
 // Run it again with --after-edits once the edits are in: it reads which ends are on the ground anew, leaves out what the
 // edits left dangling and takes its `gr` marks off.
-//   node samples/miami-drive/tools/raise-freeways.mjs samples/public/miami/map/city.json [--west-of=-4300] [--after-edits]
+//   node tools/miami/raise-freeways.mjs samples/public/miami/map/city.json [--west-of=-4300] [--after-edits]
 import fs from 'node:fs';
-import { isMain } from '../../../tools/cli.mjs';
-import { besideOverlaps, lanesWidth } from '../../../tools/fit-roads.mjs';
-import { roadStyle } from '../../../src/world/RoadNetwork.js';
+import { isMain } from '../cli.mjs';
+import { besideOverlaps, lanesWidth } from '../fit-roads.mjs';
+import { roadStyle } from '../../src/world/RoadNetwork.js';
 
 const FREE = /^motorway/, LINK = /^motorway_link$/, FOOT = [30, 90], WALK = /^(footway|path|cycleway|steps|pedestrian|corridor)$/;
 const METRO = /^(subway|light_rail|monorail)$/;
