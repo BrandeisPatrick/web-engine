@@ -98,6 +98,7 @@ const SUITES = [
   // the building facade kit (world/BuildingKit.js): its rules name only pieces it has, kit off builds as before, pieces inside their walls
   { file: 'building-kit.mjs' },
   { file: 'building-looks.mjs' }, // ?buildings=<look>: every shader patch point found in the facade sets, the kit and the cities' own patches
+  { file: 'party-walls.mjs' },
   // the street furniture kit (world/StreetKit.js) in Props: pieces for every Furniture.js type, nothing in a carriageway,
   // crossing or driveway, colliders, the same placement on every build, the kit off as before
   { file: 'street-kit.mjs', shim: true, gb: 6.1 },

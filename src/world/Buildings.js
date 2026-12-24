@@ -1822,8 +1822,9 @@ export class BuildingBuilder {
         if (H) {
           // a party wall: no wall where a neighbour stands against it (all of it when the neighbour is as high)
           if (isOuter && !street && mh < 0.5) {
+            // (asked every 2.5 m: a taller neighbour along most of a long wall left the rest of it open to an alley)
             let t = Infinity;
-            for (const q of [0.2, 0.5, 0.8]) t = Math.min(t, H.exactTop(f.ax + f.dx * f.L * q + f.ox * 0.6, f.az + f.dz * f.L * q + f.oz * 0.6) - base);
+            for (let n = Math.max(3, Math.ceil(f.L / 2.5)), k = 0; k < n && t > yBot + 1; k++) { const s = (f.L * (k + 0.5)) / n; t = Math.min(t, H.exactTop(f.ax + f.dx * s + f.ox * 0.6, f.az + f.dz * s + f.oz * 0.6) - base); }
             if (t >= Math.max(ya, yb) + parapet - 0.05) { seg.hidden = true; continue; }
             if (t > yBot + 1) seg.y0 = t;
           }
