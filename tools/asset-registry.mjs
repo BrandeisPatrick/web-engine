@@ -186,6 +186,22 @@ const kit = await loadRoadsideKit(${B} + 'roadside/');   // { pieces: { name: { 
     preview: { az: 20, el: 12 },
   },
   {
+    id: 'people-kit', name: 'People kit (Blender)', category: 'character', usedBy: ['atlanta-drive', 'nyc-night', 'chicago-drive', 'miami-drive'], via: 'loadPeople',
+    files: ['samples/public/people/people.glb', 'samples/public/people/people-lite.glb'],
+    credit: { file: 'samples/public/people/CREDITS.md', row: 'Every file in this folder', author: 'the repository', licence: 'MIT (the repository licence)', source: 'made for this repository', url: 'https://github.com/BrandeisPatrick/web-engine' },
+    tags: ['character', 'person', 'pedestrian', 'crowd', 'rigged', 'animated', 'dog', 'glb', 'blender', 'lod'],
+    facts: { levels: 'near, mid, low, far (meshes <part>.<level>); people-lite.glb: no near level', clips: '25: walks, a run, standing, waiting, phone, talking, sitting, side steps, a dog', bakedWith: 'python tools/blender/people/people_kit.py (bpy)' },
+    description: 'The pedestrians of the city demos, built in Blender from code (tools/blender/people/; the contract is its README.md): eight sculpted faces, hair, beards and hats, hands with fingers, clothes cut on two bodies with folds, collars, pockets and cuffs, shoes, bags, a safety vest and helmet, an umbrella, a phone, a pushchair and a dog, on one skeleton with 25 clips. World/People.js puts a person together from the parts (dressPerson), in their own colours and build, and draws the whole crowd in one multi-draw (PeopleCrowd); StreetPeople.js walks them round a city. The vertex colours are data (shade, colour slot, build, seams), so the meshes need that shader.',
+    snippet: `import { loadPeople, PeopleCrowd, dressPerson } from '@vibe/engine/world';
+const kit = await loadPeople(${B} + 'people/');
+const crowd = new PeopleCrowd(kit, { max: 8 });
+scene.add(crowd.mesh);
+let s = 7; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+for (let i = 0; i < 5; i++) crowd.add({ look: dressPerson(rnd, { place: 'atlanta', parts: kit.parts }), x: i * 0.95 - 1.9, heading: Math.PI, clip: i % 2 ? 'idle' : 'walk' });
+crowd.update(1, camera.position);   // per frame: crowd.update(dt, camera.position)`,
+    preview: { az: 20, el: 6 },
+  },
+  {
     id: 'street-kit', name: 'Street kit (Blender)', category: 'prop', usedBy: ['atlanta-drive', 'nyc-night', 'chicago-drive', 'miami-drive'], via: 'MapWorld',
     files: ['samples/public/street/kit-near.glb', 'samples/public/street/kit.glb'],
     credit: { file: 'samples/public/street/CREDITS.md', row: 'Every file in this folder', author: 'the repository', licence: 'MIT (the repository licence)', source: 'made for this repository', url: 'https://github.com/BrandeisPatrick/web-engine' },
@@ -270,16 +286,16 @@ const gltf = await new GLTFLoader().loadAsync(${B} + 'miami/roadside/shrub_04_mi
 scene.add(gltf.scene);`,
   },
   ...[
-    ['BusinessMan', 'Business Man', 'business', 'JFrLIKqvCH', 'One of the Night NYC drive\'s pedestrians.', "c.name === 'CharacterArmature|Walk'"],
-    ['ManInSuit', 'Man in Suit', 'suit', 'mQnGoME1ez', 'One of the Night NYC drive\'s pedestrians.', "c.name === 'HumanArmature|Man_Walk'"],
-    ['Woman', 'Animated Woman', 'woman', '9kF7eTDbhO', 'One of the Night NYC drive\'s pedestrians (tinted per person).', "c.name === 'Armature|Walking'"],
+    ['BusinessMan', 'Business Man', 'business', 'JFrLIKqvCH', 'One of the Night NYC drive\'s pedestrians before the people kit.', "c.name === 'CharacterArmature|Walk'"],
+    ['ManInSuit', 'Man in Suit', 'suit', 'mQnGoME1ez', 'The walker of starter-walk.', "c.name === 'HumanArmature|Man_Walk'"],
+    ['Woman', 'Animated Woman', 'woman', '9kF7eTDbhO', 'One of the Night NYC drive\'s pedestrians before the people kit.', "c.name === 'Armature|Walking'"],
   ].map(([file, name, key, pp, use, walkRe]) => gltfModel({
     base: 'nyc/', key, url: `models/${file}.glb`, walk: walkRe,
     rest: {
       id: `nyc-${file}`, name, category: 'character', usedBy: ['nyc-night'], files: [`samples/public/nyc/models/${file}.glb`],
       credit: { file: 'samples/public/nyc/models/CREDITS.md', row: `\`${file}.glb\``, source: 'Quaternius via poly.pizza', url: `https://poly.pizza/m/${pp}` },
       tags: ['character', 'person', 'rigged', 'animated', 'glb', 'quaternius', 'low poly'],
-      description: `Rigged, animated low-poly character by Quaternius (CC0). ${use} The demo plays its walk and idle clips through an AnimationMixer per person (pedestrians.js).`,
+      description: `Rigged, animated low-poly character by Quaternius (CC0). ${use} Its walk and idle clips play through an AnimationMixer.`,
       preview: { az: 30, el: 10, frames: 20, result: 'gltf' },
     },
   })),

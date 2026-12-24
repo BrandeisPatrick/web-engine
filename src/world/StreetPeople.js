@@ -144,7 +144,7 @@ export class StreetPeople {
         if (j - i >= 6) {
           const Q = pts.slice(i, j);
           for (let k = 0; k < 2; k++) for (let m = 1; m < Q.length - 1; m++) { const t = (Q[m - 1].c + 2 * Q[m].c + Q[m + 1].c) / 4; Q[m].c = Math.max(Q[m].c - Q[m].w, Math.min(Q[m].c + Q[m].w, t)); }
-          const busy = shops > n * 0.5, kind = busy && (/^(primary|secondary|tertiary)/.test(R.base) || shops > n * 0.8) ? 'main' : /^residential|living/.test(R.base) && !busy ? 'home' : 'side';
+          const beach = !!(this.placeAt && this.placeAt(Q[0].x, Q[0].z)), busy = beach || shops > n * 0.5, kind = beach ? 'main' : busy && (/^(primary|secondary|tertiary)/.test(R.base) || shops > n * 0.8) ? 'main' : /^residential|living/.test(R.base) && !busy ? 'home' : 'side';
           W.push({
             R, side, kind, len: (Q.length - 1) * ((b - a) / (n - 1)), step: (b - a) / (n - 1), n: Q.length, dx: Q[0].dx, dz: Q[0].dz,
             x: Float32Array.from(Q, (q) => q.x + q.nx * q.c), z: Float32Array.from(Q, (q) => q.z + q.nz * q.c), nx: Float32Array.from(Q, (q) => q.nx), nz: Float32Array.from(Q, (q) => q.nz), w: Float32Array.from(Q, (q) => Math.max(0.05, q.w)),
@@ -241,6 +241,7 @@ export class StreetPeople {
       while (i < this.walks.length - 1 && (k -= this.walks[i].k) > 0) i++;
       const w = this.walks[i], s = this.rnd() * w.len, q = this._point(w, s), d = Math.hypot(q.x - x, q.z - z);
       if (d < dMin || d > dMax) continue;
+      if (t < 20 && this.people.some((o) => o.show && Math.hypot(o.x - q.x, o.z - q.z) < 1.8)) continue; // (room round them)
       if (!any && d < 55 && this._seen(q.x, this.world._groundAt ? this.world._groundAt(q.x, q.z) : 0, q.z)) continue;
       return { walk: w, s, ...q };
     }
@@ -275,7 +276,7 @@ export class StreetPeople {
     p.state = 'walk'; p.wait = 0;
     const k = r();
     if (!p.look.umbrella && !p.dog && k < 0.09) { p.state = 'stand'; p.clip0 = r() < 0.6 ? 'phone' : 'idle'; p.dir = this._right(q.walk, 1); p.lane = 1; p.wait = 20 + 60 * r(); }
-    else if (!p.look.umbrella && !p.dog && k < 0.20) this._talk(p, q);
+    else if (!p.look.umbrella && !p.dog && k < 0.20 && q.s > 5 && q.s < q.walk.len - 5) this._talk(p, q); // (not on a corner's ramps)
     this._walkClip(p);
     this._stepTo(p, q, true);
     return true;

@@ -196,7 +196,7 @@ def full_beard(p):
 # ------------------------------------------------------------------ hats and glasses
 def cap_dome(p):
     l = local(p); q = mirror(l)
-    tilt = q[:, 2] - .150 - .10 * q[:, 1]
+    tilt = q[:, 2] - .160 - .10 * q[:, 1]
     d = _skull(q) - .0175 - .003 * bump(q[:, 2], .185, .03)
     a = np.arctan2(l[:, 0], l[:, 1])
     d = d + .0012 * bump(np.abs(np.sin(a * 3)), 0, .05)
@@ -207,9 +207,9 @@ def cap_dome(p):
 def cap_brim(p):
     q = mirror(local(p))
     x, y, z = q.T
-    c = .1455 - .30 * x * x / .06 + .22 * (y + .085) - .7 * np.maximum(0, -(y + .11)) ** 2 / .06
+    c = .1560 - .30 * x * x / .06 + .22 * (y + .085) - .7 * np.maximum(0, -(y + .11)) ** 2 / .06
     out = np.sqrt((x / .070) ** 2 + ((y + .072) / .088) ** 2) - 1
-    return np.maximum(np.maximum(np.abs(z - c) - .0018, out * .070), y + .066)
+    return np.maximum(np.maximum(np.abs(z - c) - .0030, out * .070), y + .066)
 
 
 def beanie(p):

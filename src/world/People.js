@@ -158,7 +158,7 @@ void peSkin( float row, vec3 p, vec3 n, out vec3 q, out vec3 m ) {
 	m = vec3( dot( a.xyz, n ), dot( b.xyz, n ), dot( c.xyz, n ) );
 }
 `;
-const FIXED = [[0.52, 0.50, 0.47], [0.012, 0.011, 0.011], [0.028, 0.025, 0.022], [0.07, 0.035, 0.018], [0.45, 0.45, 0.46], [0.42, 0.40, 0.36], [0.50, 0.86, 0.02], [0.62, 0.64, 0.66], [0.70, 0.70, 0.69], [0.018, 0.018, 0.022], [0.25, 0.42, 0.62]];
+const FIXED = [[0.52, 0.50, 0.47], [0.012, 0.011, 0.011], [0.028, 0.025, 0.022], [0.07, 0.035, 0.018], [0.45, 0.45, 0.46], [0.42, 0.40, 0.36], [0.50, 0.86, 0.02], [0.62, 0.64, 0.66], [0.50, 0.50, 0.49], [0.018, 0.018, 0.022], [0.25, 0.42, 0.62]];
 const VERT_MAIN = /* glsl */`
 int peI = int( getIndirectIndex( gl_DrawID ) );
 vec4 pe0 = peT( 0, peI ), pe1 = peT( 1, peI );
@@ -213,7 +213,7 @@ vec3 pePattern( vec3 c, vec3 c2, float id, vec3 p ) {
 	else if ( id < 2.5 ) t = 0.45 * step( 0.5, fract( p.y * 14.0 ) ) + 0.45 * step( 0.5, fract( ax * 14.0 ) );        // checks
 	else if ( id < 3.5 ) t = 0.55 * ( 1.0 - smoothstep( 0.03, 0.08, abs( fract( ax * 46.0 ) - 0.5 ) ) );             // pinstripes
 	else if ( id < 4.5 ) { vec3 q = p * 26.0; vec2 g = vec2( ax * 26.0 + 0.5 * step( 1.0, mod( floor( p.y * 26.0 ), 2.0 ) ), p.y * 26.0 ); t = 1.0 - smoothstep( 0.22, 0.28, length( fract( g ) - 0.5 ) ); } // dots
-	else if ( id < 5.5 ) t = 0.6 * smoothstep( 0.56, 0.62, peNoise( p * 62.0 ) );                                           // a small print
+	else if ( id < 5.5 ) t = 0.5 * smoothstep( 0.56, 0.62, peNoise( p * 95.0 ) );                                           // a small print
 	else t = smoothstep( 1.27, 1.275, p.y ) * ( 1.0 - smoothstep( 1.33, 1.335, p.y ) );                                // a chest band
 	return mix( c, c2, t * f );
 }
@@ -236,13 +236,16 @@ float peBump = 0.0;
 	} else if ( s == 2 ) {
 		float st = peNoise( vec3( p.x * 420.0, p.y * 26.0, p.z * 420.0 ) ), lo = peNoise( vec3( p.x * 90.0, p.y * 9.0, p.z * 90.0 ) );
 		c *= mix( 1.0, 0.62 + 0.55 * st, nearK ) * ( 0.80 + 0.40 * lo ); peRough = 0.50; peBump = nearK * 0.0006 * st;
-	} else if ( s == 3 || s == 4 || s == 5 || s == 7 || s == 15 || s == 17 || s == 18 ) {
+	} else if ( s == 3 || s == 4 || s == 5 || s == 7 || s == 17 || s == 18 ) {
 		if ( vPat.y > 0.5 ) c = pePattern( c, vPal2, vPat.x, p );
 		float ln = s == 7 && vMark.a > 0.98 ? 0.0 : peLine( d, 0.0009 );
 		float weave = peNoise( p * 700.0 );
 		c *= ( 1.0 - 0.42 * ln ) * mix( 1.0, 0.90 + 0.20 * weave, nearK ) * ( 0.94 + 0.12 * peNoise( p * 13.0 ) );
 		if ( s == 5 && vPat.x > 8.5 ) c *= mix( vec3( 1.0 ), vec3( 1.28, 1.22, 1.14 ), smoothstep( 0.35, 0.75, peNoise( p * vec3( 9.0, 5.0, 9.0 ) ) ) * 0.8 ); // worn denim
 		peRough = s == 18 ? 0.6 : 0.88; peBump = nearK * 0.00022 * weave - ln * 0.0010;
+	} else if ( s == 15 ) { // the safety vest: its bands inside the line
+		float a = fwidth( d ), band = 1.0 - smoothstep( - a, a, d );
+		c = mix( c * ( 0.94 + 0.12 * peNoise( p * 40.0 ) ), vec3( 0.60, 0.62, 0.64 ), band ); peRough = mix( 0.8, 0.4, band ); peMetal = 0.25 * band;
 	} else if ( s == 6 || s == 12 ) { c *= ( 1.0 - 0.45 * peLine( d, 0.0009 ) ) * ( 0.9 + 0.2 * peNoise( p * 80.0 ) ); peRough = 0.45; }
 	else if ( s == 8 || s == 9 ) peRough = 0.12;
 	else if ( s == 10 ) peRough = 0.28;
@@ -285,7 +288,7 @@ function materials(U) {
       .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>\n${FRAG_BUMP}`)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += peGlow;');
   };
-  m.customProgramCacheKey = () => 'people-1';
+  m.customProgramCacheKey = () => 'people-2';
   const d = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, name: 'people-depth' });
   d.onBeforeCompile = (sh) => patchVertex(sh, U, false);
   d.customProgramCacheKey = () => 'people-depth-1';
@@ -469,10 +472,10 @@ const DENIM = [0x27354e, 0x35496b, 0x1c222e, 0x546a88, 0x22252b].map(hex);
 const CHINO = [0x9c8a68, 0x6e6450, 0x4a4d44, 0x2c3038, 0x55524e, 0x3a3f4c].map(hex);
 const SUITS = [0x22283a, 0x2c2e33, 0x3d4048, 0x4a4239, 0x1b1d22, 0x5b5f68].map(hex);
 const COATS = [0x1c1e24, 0x2b3040, 0x8a6a44, 0x4b4e50, 0x5a2b2a, 0x31402f, 0xb7a488, 0x20222b].map(hex);
-const TOPS = [0xe9e6df, 0x1f2126, 0x8d9299, 0x2f4a6b, 0x7a2f33, 0x3c5a45, 0xc7b48f, 0x9db3c4, 0x5b3d57, 0xb85c38, 0x40464f, 0xd9a441].map(hex);
-const BRIGHT = [0xf2efe8, 0xe8785a, 0x58a9a5, 0xf0c04c, 0xe58fa3, 0x6f9fd0, 0x8cc08a, 0xb79ad4, 0xffffff, 0xf09a5c].map(hex);
+const TOPS = [0xd2cec4, 0x1f2126, 0x8d9299, 0x2f4a6b, 0x7a2f33, 0x3c5a45, 0xc7b48f, 0x9db3c4, 0x5b3d57, 0xb85c38, 0x40464f, 0xd9a441].map(hex);
+const BRIGHT = [0xd6d2c8, 0xd8704f, 0x58a9a5, 0xf0c04c, 0xe58fa3, 0x6f9fd0, 0x8cc08a, 0xb79ad4, 0xd9d8d4, 0xf09a5c].map(hex);
 const SHOES = [0x1a1512, 0x3b2417, 0x2a2b2f, 0x5b4632].map(hex);
-const TRAINERS = [0xe9e7e2, 0x1e1f22, 0x9aa0a6, 0x31466b, 0xb23c3a, 0xd8d2c4].map(hex);
+const TRAINERS = [0xc9c6bf, 0x1e1f22, 0x9aa0a6, 0x31466b, 0xb23c3a, 0xb5afa1].map(hex);
 const BAGS = [0x22252b, 0x5a3a24, 0x7a2e2b, 0x2d4a4a, 0xb9a27c, 0x4a4f3a, 0x8a8f96].map(hex);
 const HATS = [0x20242c, 0x7a2b2b, 0x3c4a5c, 0x6b6250, 0xb9aa8a].map(hex);
 
@@ -524,7 +527,7 @@ export function dressPerson(rnd, { place = 'atlanta', hour = 14, parts = null, w
   const shades = sun && !senior && odds(beach ? 0.45 : cold ? 0.04 : 0.20);
   if (shades) wear('sunglasses'); else if (odds(senior ? 0.55 : 0.16)) wear('glasses');
   // ---- clothes
-  L.top = vary(one(beach ? BRIGHT : TOPS)); L.top2 = vary(odds(0.7) ? hex(0xeeece6) : one(TOPS)); L.bottom = vary(one(DENIM)); L.shoe = vary(one(TRAINERS)); L.accent = vary(one(BAGS));
+  L.top = vary(one(beach ? BRIGHT : TOPS)); L.top2 = vary(odds(0.7) ? hex(0xd6d3cb) : one(TOPS)); L.bottom = vary(one(DENIM)); L.shoe = vary(one(TRAINERS)); L.accent = vary(one(BAGS));
   const jeans = () => { wear(`jeans_${b}`); L.bottom = vary(one(DENIM)); L.bottomPattern = 9; }, chinos = () => { wear(`trousers_${b}`, `jeans_${b}`); L.bottom = vary(one(CHINO)); };
   const print = () => (odds(0.45) ? 1 + Math.floor(rnd() * 6) : 0);
   let bare = false;
@@ -542,7 +545,7 @@ export function dressPerson(rnd, { place = 'atlanta', hour = 14, parts = null, w
       const k = rnd();
       if (office || senior || k < 0.42) { wear(`coat_${b}`); L.top = vary(one(COATS)); L.top2 = vary(one(TOPS)); } else if (k < 0.80) { wear(`puffer_${b}`, `coat_${b}`); L.top = vary(one([...COATS, ...TOPS.slice(1, 7)])); } else { wear(`bomber_${b}`, `hoodie_${b}`, `coat_${b}`); L.top = vary(one(COATS)); }
       if (!L.parts.some((n) => n === 'hair_scarf') && odds(0.42) && wear(`neckscarf_${b}`)) L.accent = vary(one([...BAGS, ...TOPS.slice(3, 7)]));
-    } else if (office) { if (odds(0.55)) { wear(`suit_${b}`, 'suit_m'); L.top = vary(one(SUITS)); L.top2 = vary(one([hex(0xf2f2f0), hex(0xc9d8e8), hex(0xf0e4e0)])); L.topPattern = 0; L.accent = vary(one([hex(0x6b2230), hex(0x23365a), hex(0x3a4a3c), hex(0x5a4a6a)])); } else { wear(f ? 'blouse_f' : 'shirt_m'); L.top = vary(one([hex(0xf0efea), hex(0xbcd0e2), hex(0xdfc9cf), hex(0x8fa4b8)])); L.topPattern = odds(0.3) ? 3 : 0; } }
+    } else if (office) { if (odds(0.55)) { wear(`suit_${b}`, 'suit_m'); L.top = vary(one(SUITS)); L.top2 = vary(one([hex(0xd8d8d5), hex(0xc9d8e8), hex(0xd8cbc6)])); L.topPattern = 0; L.accent = vary(one([hex(0x6b2230), hex(0x23365a), hex(0x3a4a3c), hex(0x5a4a6a)])); } else { wear(f ? 'blouse_f' : 'shirt_m'); L.top = vary(one([hex(0xd6d5cf), hex(0xbcd0e2), hex(0xdfc9cf), hex(0x8fa4b8)])); L.topPattern = odds(0.3) ? 3 : 0; } }
     else { const k = rnd(); wear(k < 0.34 ? `tee_${b}` : k < 0.52 ? `hoodie_${b}` : k < 0.66 ? `sweater_${b}` : f ? 'blouse_f' : k < 0.84 ? 'shirtout_m' : 'polo_m', f ? 'tee_f' : 'tee_m'); if (k < 0.34 || k > 0.52) L.topPattern = print(); }
     const suit = L.parts.some((n) => /^suit/.test(n));
     if (suit && !f) { wear('trousers_m'); L.bottom = L.top.clone(); } else if (f && L.parts.includes('coat_f') && odds(0.5) && wear('tights_f')) { /* a dress under the coat */ } else if (f && !L.parts.includes('coat_f') && odds(office || senior ? 0.42 : 0.16)) { wear(odds(0.65) ? 'skirt_f' : 'pleated_f', 'skirt_f'); L.bottom = vary(one([...SUITS, ...TOPS.slice(1, 8)])); if (odds(0.3)) L.bottomPattern = 2; } else if (office || senior) chinos(); else if (!cold && sun && odds(place === 'atlanta' ? 0.22 : 0.35) && P.cold < 0.3) { wear(`shorts_${b}`); L.bottom = vary(one(CHINO)); } else { const k = rnd(); k < 0.62 ? jeans() : k < 0.82 ? chinos() : f ? (wear('leggings_f', 'jeans_f'), (L.bottom = vary(hex(0x1b1d22)))) : (wear('joggers_m', 'jeans_m'), (L.bottom = vary(one(CHINO)))); }

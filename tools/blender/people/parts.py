@@ -69,7 +69,7 @@ for _n, _f, _k in (('crop', H.crop, HAIRN), ('shaved', H.shaved, (700, 150, 40, 
 PARTS['hair_scarf'] = lambda: [_hair(H.scarf, (2400, 420, 70, 18), slot='accent', h=.0042)]
 PARTS['beard_short'] = lambda: [_hair(H.stubble_beard, (900, 160, 24, 0), h=.0026, hi=(.10, .03, 1.68), lo=(-.10, -.14, 1.50))]
 PARTS['beard_full'] = lambda: [_hair(H.full_beard, (1100, 200, 28, 0), h=.0028, hi=(.10, .03, 1.68), lo=(-.10, -.14, 1.48))]
-PARTS['hat_cap'] = lambda: [_hair(H.cap_dome, (800, 160, 30, 8), slot='accent'), _hair(H.cap_brim, (320, 80, 14, 4), slot='accent', h=.003)]
+PARTS['hat_cap'] = lambda: [_hair(H.cap_dome, (800, 160, 30, 8), slot='accent'), _hair(H.cap_brim, (360, 80, 14, 4), slot='accent', h=.0022, lo=(-.09, -.19, 1.62), hi=(.09, -.04, 1.76))]
 PARTS['hat_beanie'] = lambda: [_hair(H.beanie, (1500, 220, 34, 10), slot='accent')]
 PARTS['hat_sun'] = lambda: [_hair(H.sunhat, (1300, 260, 50, 16), slot='accent', h=.004, lo=(-.24, -.24, 1.6), hi=(.24, .24, 1.86)), _hair(H.sunhat_band, (260, 60, 0, 0), slot='leather', h=.004)]
 PARTS['hat_helmet'] = lambda: [_hair(H.helmet, (1500, 280, 50, 14), slot='accent', h=.004, lo=(-.16, -.22, 1.6), hi=(.16, .20, 1.86))]
@@ -148,7 +148,7 @@ def build(name):
             b = pc['b'](v) if pc.get('b') else (B.build(v) if (pc.get('kind') in (None, 'loose', 'hips', 'body') and pc.get('k') is None) else np.zeros(len(v), F))
             s = pc['seam'](v) if pc.get('seam') else np.full(len(v), .03, F)
             a = np.clip(.5 + s / .06, 0, 1)
-            if i > 1:
+            if i > 1 and slot != 'hivis':
                 a = np.ones(len(v))
             out[i].append((v, t, n, np.stack([r, np.full(len(v), SI[slot] * 8 / 255), np.clip(b, 0, 1), a], 1), _weights(pc, v, name)))
     levels = []

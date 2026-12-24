@@ -39,7 +39,7 @@ about two minutes on four cores. Built parts are kept in `<folder>/cache` until 
   person's colours the triangle takes (`parts.SLOTS`). b: how far a fuller build pushes the point out; on a face, the blush.
   a: 0.5 + d / 0.06, where d is the metres to the nearest seam; on a face, to the edge of the lips. The shader draws a crisp
   line where d is zero, so a seam is sharp on a coarse mesh. A seam's distance must be positive on the open cloth and
-  negative past the line, or false lines appear.
+  negative past the line, or false lines appear. On the safety vest the inside of the line is the reflective band.
 
 ## Adding a part
 

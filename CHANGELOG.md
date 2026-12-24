@@ -1,6 +1,15 @@
 # Changelog
 
 ## Unreleased
+- People walk in all four cities. They are new figures built in Blender from code (`tools/blender/people/`, 99 parts): eight
+  sculpted faces, hair, hands with fingers, clothes with folds, collars and pockets, bags, umbrellas, a pushchair, a dog on
+  a lead, workers with vest and helmet. Each person is put together at run time from the parts, in their own colours,
+  height and build, so neighbours differ (`dressPerson`). They dress for the place: coats in Chicago, beach wear on Ocean
+  Drive. They walk on the sidewalks by how busy the street and the hour are, wait at the signals and cross on WALK, stand at
+  the bus shelters, sit on benches and at café tables, talk and look at their phones. They step aside for a car and are
+  never shown being hit. The whole crowd is one draw call per pass (`PeopleCrowd`, `StreetPeople`; `samples/public/people/`:
+  2.6 MB, phones 0.34 MB). `?nopeople` leaves them out, `?people=<n>` sets how many. `/dev/people.html` shows the kit. They replace
+  New York's downloaded figures (`samples/nyc-night/pedestrians.js`).
 - Maps can grow far past what the Overpass servers and a phone allow. The map tools read a downloaded OpenStreetMap extract
   (`tools/osm-extract.py`, `OSM_EXTRACT=<file>`), `bake-map --add` bakes the coast again over a larger outer square, and a
   city bakes in a minute. With `map.area` a phone downloads and builds only the regions round the car, and a drive on

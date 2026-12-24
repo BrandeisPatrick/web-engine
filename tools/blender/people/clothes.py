@@ -159,13 +159,13 @@ def tee(b, ease=.012, seed=3):
 
 
 def tank(b, seed=5, under=None):
-    T = cloth(b, .008, .7 if b == 'm' else .35, .90)
+    T = cloth(b, .015, .7 if b == 'm' else .35, .90)
     hem = .925
 
     def f(p):
         q = mirror(p)
         d = tube(p, T) - drape(p, q, b, .0045, seed, hem, False)
-        d = smin(d, B.yoke(q, b, .003), .05)
+        d = smin(d, B.yoke(q, b, .008), .05)
         t, _, _ = arm_frame(q)
         d = smax(d, -(ln2((q[:, 0] - .208) / .062, (p[:, 2] - 1.390) / .105) - 1) * .06, .006)
         d = smax(d, hem - p[:, 2], .005)
@@ -175,7 +175,7 @@ def tank(b, seed=5, under=None):
         q = mirror(p)
         t, _, _ = arm_frame(q)
         d = smax(smax(smin(B.torso(p, b), B.arm(q, b), .035), np.minimum(1.24 - p[:, 2], .16 - q[:, 0]), .01), t - FULL - .008, .004)
-        return np.maximum(d, -((under or f)(p) + .006))
+        return np.maximum(d, -((under or f)(p) + .003))
     return [P('top', f, (2200, 400, 90, 20), seam=lambda p: -(collar_cut(p, 1.392, 1.462, 1.478) + .013)), P('skin', arms, (1500, 300, 60, 8))]
 
 
@@ -209,7 +209,7 @@ def shirt(b, long_=True, tucked=True, seed=11):
     lines = lambda p: np.where(p[:, 1] < 0, np.abs(p[:, 0]) - .016, .03)
     out = [P('top', f, N3, seam=seam_top(b, end, hem, .058 if long_ else .02, lines)),
            P('top', _collar(b), (760, 120, 0, 0), lo=(-.11, -.10, 1.40), hi=(.11, .11, 1.56), h=.0024, k='chest')]
-    out.append(patch(f, lambda p: np.maximum(np.maximum(np.abs(p[:, 0] - .078) - .046, np.abs(p[:, 2] - 1.325 + .010 * (np.abs(p[:, 0] - .078) < .02)) - .052), p[:, 1]), (70, 0, 0, 0), .0022, lo=(.02, -.20, 1.25), hi=(.14, -.04, 1.40), h=.0055))
+    out.append(patch(f, lambda p: np.maximum(np.maximum(np.abs(p[:, 0] - .078) - .046, np.abs(p[:, 2] - 1.325 + .010 * (np.abs(p[:, 0] - .078) < .02)) - .052), p[:, 1]), (90, 0, 0, 0), .0050, lo=(.02, -.20, 1.25), hi=(.14, -.04, 1.40), h=.0055))
     zs = [1.455 - .085 * i for i in range(1, 7)]
     out.append(P('button', buttons([(0, front_y(T, z) - .0040, z) for z in zs if z > hem + .02]), (90, 0, 0, 0), lo=(-.01, -.19, .9), hi=(.01, -.05, 1.5), h=.0022))
     if not long_:
@@ -296,7 +296,7 @@ def _jacket(b, ease, hang, hem, button, seed, amp, lapel=.052, shirt_slot='top2'
     flap = lambda p: np.maximum(np.maximum(np.abs(np.abs(p[:, 0]) - .108) - .060, np.abs(p[:, 2] - pz - .06 * (np.abs(p[:, 0]) - .108)) - .021), p[:, 1] - .02)
     welt = lambda p: np.maximum(np.maximum(np.abs(p[:, 0] - .092) - .040, np.abs(p[:, 2] - 1.318 - .10 * (p[:, 0] - .092)) - .0085), p[:, 1])
     out = [P('top', f, n, lo=(-.62, -.26, hem - .02), seam=seam_top(b, end, hem, .11, None, .012), kind=kind),
-           patch(f, lambda p: np.minimum(flap(p), welt(p)), (170, 40, 0, 0), .0040, lo=(-.20, -.24, pz - .05), hi=(.20, .04, 1.35), h=.0050, kind=kind),
+           patch(f, lambda p: np.minimum(flap(p), welt(p)), (170, 0, 0, 0), .0050, lo=(-.20, -.24, pz - .05), hi=(.20, .04, 1.35), h=.0050, kind=kind),
            P('top', lap, (1100, 180, 0, 0), lo=(-.17, -.22, button - .02), hi=(.17, .12, 1.56), h=.0042)]
     U = cloth(b, .004, .1, 1.05)
 
@@ -389,14 +389,12 @@ def vest(b, seed=53):
         cut = np.where(p[:, 1] < .02, .095 * np.clip((p[:, 2] - 1.27) / .22, 0, 1.2) + .003 - q[:, 0], -.03)
         return smax(smax(d, cut, .004), collar_cut(p, 1.50, 1.520, 1.520), .005)
 
-    def bands(p):
-        q = mirror(p)
-        z = p[:, 2]
-        r = np.minimum(np.minimum(np.abs(z - 1.165) - .025, np.abs(z - 1.020) - .025), np.maximum(np.abs(q[:, 0] - .118) - .025, 1.165 - z))
-        return np.maximum(np.maximum(v(p, .0050), r), -(v(p) + .004))
+    def bands(p):                                         # metres to the reflective bands' edges: the shader paints them (slot 'hivis')
+        q, z = mirror(p), p[:, 2]
+        return np.minimum(np.minimum(np.abs(z - 1.165) - .025, np.abs(z - 1.020) - .025), np.maximum(np.abs(q[:, 0] - .118) - .025, 1.165 - z))
     under = out[0]['f']                                   # nothing of the shirt under the vest: it could only show through
     out[0]['f'] = lambda p: np.maximum(under(p), -(v(p) + .010))
-    return out + [P('hivis', v, (2000, 420, 90, 20)), P('reflect', bands, (1500, 320, 50, 0), h=.0055)]
+    return out + [P('hivis', v, (2800, 560, 100, 20), seam=bands)]
 
 
 def _skirt(b, zt, hem, flare, seed, fold=.012, pleats=0, waist=.0, n=(2400, 420, 84, 24), slot='bottom'):
@@ -428,7 +426,7 @@ def dress(b='f', seed=61, sleeves=True):
             d = smin(smin(d, B.yoke(q, b, .004), .055), s, .03)
         d = d - drape(p, q, b, .0038, seed, .98, sleeves)
         if not sleeves:
-            d = smin(d, B.yoke(q, b, .003), .05)
+            d = smin(d, B.yoke(q, b, .008), .05)
             d = smax(d, -(ln2((q[:, 0] - .198) / .060, (p[:, 2] - 1.395) / .100) - 1) * .06, .006)
         d = smax(d, 1.055 - p[:, 2], .004)
         return smax(d, collar_cut(p, 1.405, 1.505, 1.485), .005)
@@ -606,7 +604,7 @@ def boot(b, work=False):
 
     def up(p):
         q = mirror(p)
-        d = smin(_shoe(p, b, .0095, .02)[0], smax(leg(q, LEG[b], .013), np.maximum(p[:, 2] - top, .05 - p[:, 2]), .008), .025)
+        d = smin(_shoe(p, b, .0095, .02)[0], smax(leg(q, LEG[b], .005), np.maximum(p[:, 2] - top, .05 - p[:, 2]), .008), .025)
         return smax(d - .0022 * ridge(noise(p, (20, 20, 45), 4)) * bump(p[:, 2], .105, .035), .004 - p[:, 2], .002)
     lines = lambda p: np.minimum(p[:, 1] + .150, top - .02 - p[:, 2])
     return [P('shoe', up, (1100, 230, 40, 0), seam=lines, **dict(FB, hi=(.20, .13, .23))), P('sole', lambda p: _shoe(p, b, .0095, .026 if work else .022, .010, 0, .005)[1], (440, 96, 0, 0), **FB)]
@@ -649,7 +647,7 @@ def backpack(b, seed=113):
         T = cloth(b, .030, .7, .95)
         s = tube(p, T)
         s = smin(s, capsule(q, (.03, .020, 1.508), (.165, .012, 1.458), .046), .05)
-        return np.maximum(np.maximum(d - .006, s - .015), -(s + .004))
+        return np.maximum(np.maximum(d - .006, s - .021), -(s + .006))
     return [P('accent', f, (1300, 240, 40, 8), lo=(-.17, .06, 1.02), hi=(.17, .32, 1.49), h=.007, seam=lines, k='chest'), P('leather', straps, (700, 130, 0, 0), lo=(-.2, -.2, 1.05), hi=(.2, .2, 1.56), h=.005)]
 
 
