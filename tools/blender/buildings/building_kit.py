@@ -32,15 +32,15 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(os.path.dirname(HERE), 'roadside'), os.path.dirname(HERE)]
 import export_game  # noqa: E402
 import kit  # noqa: E402
-import frontage, shopfronts, ground, windows, window_styles, trim, trim_styles, roof, flavour  # noqa: E402,E401
+import frontage, shopfronts, ground, windows, window_styles, trim, trim_styles, roof, flavour, glass, homes, upper  # noqa: E402,E401
 import sheet  # noqa: E402
 
-FAMILIES = [('frontage', frontage.PIECES + shopfronts.PIECES), ('windows', windows.PIECES + window_styles.PIECES), ('trim', trim.PIECES + trim_styles.PIECES), ('roof', roof.PIECES + trim_styles.ROOF),
-            ('flavour', flavour.PIECES), ('ground', ground.PIECES)]
+FAMILIES = [('frontage', frontage.PIECES + shopfronts.PIECES), ('windows', windows.PIECES + window_styles.PIECES), ('trim', trim.PIECES + trim_styles.PIECES), ('roof', roof.PIECES + trim_styles.ROOF + upper.ROOF),
+            ('flavour', flavour.PIECES), ('ground', ground.PIECES), ('glass', glass.PIECES), ('homes', homes.PIECES), ('upper', upper.PIECES)]
 PIECES = [(name, fn, b, fam) for fam, ps in FAMILIES for name, fn, b in ps]
 PUBLIC = os.path.join(export_game.REPO, 'samples', 'public', 'buildings')
 GLB = 'building-kit.glb'
-DOWNLOAD = 4_000_000                      # bytes of geometry, all levels, compressed
+DOWNLOAD = 8_000_000                      # bytes of geometry, all levels, compressed
 SHEET_BYTES = 3_000_000                   # the three sheet pictures
 NEAR_OVER = 1.2                           # a near level may run this far over its piece's nearTris
 LEVELS = ('near', 'mid', 'far')

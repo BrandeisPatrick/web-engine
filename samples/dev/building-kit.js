@@ -2,12 +2,12 @@
 // by tools/blender/buildings/) as the engine's rules place it (world/Buildings.js, KitDress.js, KitMix.js) on a made-up
 // street of forty buildings a side, in the engine's afternoon light with its post-processing: what a change to a piece or to
 // a rule does to a whole street, in seconds. The street runs along X from 0, its middle at z = 0, 18 m between the walls.
-// URL: ?mix=win-tripartite:2.4,cornice-corbel:0 (style.kitMix: a city's are in its folder's kit-mix.js) &old=share of pre-war buildings &shops=share with a shop &seed= &nokit
+// URL: ?mix=win-tripartite:2.4,cornice-corbel:0 (style.kitMix: a city's are in its folder's kit-mix.js) &old=share of pre-war buildings &shops=share with a shop &seed= &nokit &kinds=towers|houses
 //      &t=hours &w=&h= (canvas, CSS px)
-// window.__kit = { ready, view([x, y, z], [x, y, z]), counts() (what the kit draws), pieces() (placements by piece), find(name), near(name, i, side, out, up) }
+// window.__kit = { ready, view([x, y, z], [x, y, z]), counts() (what the kit draws), pieces() (placements by piece), find(name), near(name, i, side, out, up), gallery(regexp, gap, distance) }
 import * as THREE from 'three';
 import { Atmosphere, PostFX, TextureSets } from '@vibe/engine/render';
-import { BuildingBuilder, BuildingHeights, BuildingKit, createFacadeMaterials, loadBuildingKit, loadPbrTextures, makeFacadeTextures, KIT_STRIDE } from '@vibe/engine/world';
+import { BuildingBuilder, BuildingHeights, BuildingKit, KitPlan, createFacadeMaterials, loadBuildingKit, loadPbrTextures, makeFacadeTextures, KIT_STRIDE } from '@vibe/engine/world';
 
 const q = new URLSearchParams(location.search), num = (k, d) => (q.has(k) ? +q.get(k) : d);
 const W = num('w', innerWidth), H = num('h', innerHeight), HALF = 9, WALK = 4, KERB = HALF - WALK;
@@ -24,13 +24,16 @@ const kitMix = q.has('mix') ? Object.fromEntries(q.get('mix').split(',').map((e)
 // ------------------------------------------------------------------ the buildings
 const rand = (s) => () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 const KINDS = [['retail', 8], ['commercial', 13, 'brick'], ['apartments', 15], ['yes', 17, 'brick'], ['office', 24], ['residential', 12, 'brick'], ['yes', 14, 'stone'], ['hotel', 27, 'stone'], ['apartments', 20], ['industrial', 9], ['commercial', 18, 'stone'], ['yes', 10], ['office', 44], ['residential', 11]];
+// ?kinds=towers: glass towers and offices, wider; ?kinds=houses: houses behind a 5 m yard, a gap between them
+const SETS = { towers: [['office', 74, 'glass'], ['office', 38], ['commercial', 120, 'glass'], ['hotel', 52], ['office', 26, 'glass'], ['office', 58]], houses: [['house', 7], ['detached', 8.5], ['house', 9.5, 'brick'], ['house', 6], ['detached', 10], ['house', 8, 'brick']] };
+const set = SETS[q.get('kinds')], use = set || KINDS, wide = set === SETS.towers ? 3 : 1, yard = set === SETS.houses ? 5 : 0;
 const blocks = [];
 for (const side of [1, -1]) {
   const r = rand(num('seed', 7) * 97 + side);
-  for (let i = 0, x = 0; i < 40; i++) {
-    const [t, h, m = ''] = KINDS[(i * 5 + (side > 0 ? 0 : 3)) % KINDS.length], w = 9 + Math.floor(r() * 5) * 3, z0 = side * HALF, z1 = side * (HALF + 16);
+  for (let i = 0, x = 0; i < (set ? 16 : 40); i++) {
+    const [t, h, m = ''] = use[(i * 5 + (side > 0 ? 0 : 3)) % use.length], w = (yard ? 9 + Math.floor(r() * 3) * 1.5 : 9 + Math.floor(r() * 5) * 3) * wide, z0 = side * (HALF + yard), z1 = side * (HALF + yard + (yard ? 11 : 16 * Math.sqrt(wide)));
     blocks.push({ p: side > 0 ? [[x, z0], [x + w, z0], [x + w, z1], [x, z1]] : [[x, z1], [x + w, z1], [x + w, z0], [x, z0]], h: h + Math.floor(r() * 4), t, m, n: `b${i}${side}` });
-    x += w + (r() < 0.15 ? 3 : 0);
+    x += w + (yard ? 4 : r() < (set ? 0.5 : 0.25) ? (set ? 6 : 4) : 0);
   }
 }
 TextureSets.configure({ base: `${import.meta.env.BASE_URL}nyc/textures/`, manifestIds: true }); // the cities' wall photos
@@ -68,6 +71,18 @@ T.pieces = () => { const o = {}; if (kit) for (const c of B.cells) for (let i = 
 /** Where a piece stands: [x, y, z, outward x, z] of each placement; T.near(name, i, side, out, up): stand before the i-th. */
 T.find = (name) => { const o = [], id = kit.index[name]; for (const c of B.cells) for (let i = 0, A = c.kit.a; i < c.kit.n; i++) if (A[i * KIT_STRIDE] === id) o.push([1, 2, 3, 4, 5].map((k) => A[i * KIT_STRIDE + k])); return o; };
 T.near = (name, i = 0, side = 3, out = 7, up = 0) => { const f = T.find(name), p = f[Math.min(i, f.length - 1)]; if (p) T.view([p[0] + side, Math.max(1.6, p[1] + up), p[2] + p[4] * out], [p[0] - p[4] * -1.2, p[1] + 1.4, p[2]], 14); return p || null; };
+/** The pieces named (a regular expression) in a row on their own, 60 m before the street's end: T.gallery('^house-', 4); each at its nominal size. */
+T.gallery = (re, gap = 1.2, d = 1) => {
+  const plan = new KitPlan(), names = kit.names.filter((n) => new RegExp(re).test(n) && !n.endsWith('~m'));
+  let x = -100, end = x;
+  for (const n of names) {
+    const m = kit.pieces[n].meta, w = m.sx > 0 ? m.sx : m.W || m.L || 1, mid = m.sx > 0 || /centred/.test(m.note || '') ? w / 2 : 0;
+    plan.put(kit.index[n], x + mid, 0.02, 0, 0, 1, 0, 0, 1, 1, 0.5, x, 0, 0xffffff & 0xe0d8c8, 0xd8d4c8, 0x7a3a28); x += w + gap; end = x;
+  }
+  BK.remove('gallery'); BK.add('gallery', plan);
+  const w = end - gap + 100; T.view([-100 + w / 2, 2.6, (w / 2 / Math.tan((camera.fov * Math.PI) / 360) / camera.aspect + 1) * d], [-100 + w / 2, 1.9, 0], 16);
+  return names;
+};
 T.camera = camera; T.scene = scene; T.builder = B;
 T.view([20, 1.7, -4], [50, 6, 9], 4);
 T.ready = true;

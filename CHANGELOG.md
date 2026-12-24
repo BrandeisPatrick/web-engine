@@ -1,6 +1,14 @@
 # Changelog
 
 ## Unreleased
+- Glass towers, houses, side walls and roofs are modelled too. The building kit grew from 161 to 218 Blender pieces
+  (`tools/blender/buildings/glass.py`, `homes.py`, `upper.py`; 3.9 MB, desktop only). A glass tower wears one of six curtain
+  walls near the car (caps, blades, steel sections, sunshades, deep frames, rods), a lobby with a revolving door and clad
+  columns, and blades round its top (`KitTower.js`). Tall window slots have a spandrel at each floor and a ground floor
+  under them. A house has real windows, a front door, a porch or a portico, gutters, gable vents, dormers and sometimes a
+  garage (`KitHouse.js`). A side wall that shows down an alley has windows, back doors, ducts, ladders and condensers
+  (`BuildingBuilder.sideWall`). There are eight more window designs, chairs and plants on balconies, and terraces, planters,
+  fans, dishes and phone antennas on roofs. `/dev/building-kit.html?kinds=towers` and `?kinds=houses` show them.
 - Maps can grow far past what the Overpass servers and a phone allow. The map tools read a downloaded OpenStreetMap extract
   (`tools/osm-extract.py`, `OSM_EXTRACT=<file>`), `bake-map --add` bakes the coast again over a larger outer square, and a
   city bakes in a minute. With `map.area` a phone downloads and builds only the regions round the car, and a drive on

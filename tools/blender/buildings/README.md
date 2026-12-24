@@ -35,6 +35,10 @@ listed under "Contract changes").
 | `window_styles.py` | more designs of family 2: a window each for a kind of wall and age |
 | `shopfronts.py` | more designs of family 1: shop fronts, entrances, what stands on the sidewalk |
 | `trim_styles.py` | more designs of families 3 and 4: cornices, crests, courses, panels, bays, balconies, roof pieces |
+| `ground.py` | family 6: ground floors without a shop, brick piers and bands |
+| `glass.py` | family 7: curtain walls (what stands proud of the engine's glass; `-tall` for the upper storeys), tall slots, a tower's lobby and crown |
+| `homes.py` | family 8: a house's windows, doors, porches, dormer, vents, gutter, garage |
+| `upper.py` | family 9: more windows, balcony furniture, side-wall services, roof terraces and plant |
 | `shops.py` | what shows behind the shop glass: twelve small shops, rendered into `shops.webp` (see "The shops behind the glass"); run on its own |
 | `kit_scenes.py` | the pictures (EEVEE): contact sheets and the two street walls, built only from kit pieces by these rules |
 
@@ -171,7 +175,7 @@ brands take it (`OF` there); the atlas is full at twelve, so a thirteenth needs 
 
 ## Budgets
 
-- **File**: all levels under 4 MB of geometry, compressed, and the sheet under 3 MB (`DOWNLOAD`, `SHEET_BYTES` in
+- **File**: all levels under 8 MB of geometry, compressed, and the sheet under 3 MB (`DOWNLOAD`, `SHEET_BYTES` in
   building_kit.py; the build stops over either).
 - **Near ring**, 100 m of a five-storey street wall (bays 3.2 m, 31 bays; ground floor 3.7 m, four floors of 3.3 m),
   dressed as the mixed street picture is: per bay a frontage module, a sign band and an awning on a third of them;
@@ -346,6 +350,10 @@ y up, z out, so lugs, sills and projections are included). Replaces: the functio
 | `roof-chimney` | roof | house() chimney box; new on pre-war roofs | 1.28 x 2.88 x 0.78 | x (fixed 1.1); y (fixed 2.9); scale uniform | base centre, front +Z | 464 | 200 | 56 | 700 | BrickTrim, Concrete, DarkMetal |
 | `roof-tank-steel` | roof | rooftop() water tank on industrial roofs | 4.70 x 8.79 x 4.70 | x (fixed 4.4); y (fixed 9.9); scale uniform | base centre, front +Z | 1337 | 778 | 86 | 2600 | DarkMetal, PaintedMetal |
 | `roof-pergola` | roof | new (roof terraces on flats and hotels) | 5.00 x 2.70 x 3.20 | x (fixed 5.0); y (fixed 2.7); scale xyz | base centre, front +Z | 1535 | 535 | 124 | 1600 | DarkMetal, Emissive, PaintedMetal, Planting, Timber |
+| `roof-deck` | roof | new (roofs of flats, hotels, offices) | 6.43 x 2.85 x 3.60 | x (fixed 6.0); y (fixed 3.0); scale uniform | base centre, front +Z | 3192 | 596 | 56 | 3200 | Aluminium, Canvas, DarkMetal, Planting, Stone, Timber |
+| `roof-planter` | roof | new (roofs) | 3.03 x 1.35 x 0.95 | x (fixed 3.0); y (fixed 1.5); scale xyz | base centre, front +Z | 788 | 218 | 18 | 1100 | DarkMetal, PaintedMetal, Planting |
+| `roof-fan` | roof | new (roofs) | 0.95 x 0.95 x 0.95 | x (fixed 0.95); y (fixed 0.95); scale uniform | base centre, front +Z | 288 | 135 | 82 | 700 | Aluminium, Concrete |
+| `roof-cells` | roof | new (roofs) | 2.09 x 3.40 x 1.86 | x (fixed 2.2); y (fixed 3.4); scale uniform | base centre, front +Z | 624 | 194 | 56 | 1200 | Aluminium, Concrete, PaintedMetal |
 | `ny-stoop` | flavour | massing() res doorway (New York row houses) | 2.53 x 5.05 x 3.42 | fixed | bay: left end, floor line | 2100 | 344 | 6 | 7000 | Glass, Stone, Timber |
 | `ny-castiron-column` | flavour | new (pre-war shop fronts: piers between the bays) | 0.52 x 4.00 x 0.50 | y 3.2-5.0 (fixed 0.6 / 0.7) | on the face (note) | 728 | 212 | 10 | 1500 | PaintedMetal |
 | `chi-terracotta-cornice` | flavour | cornice() (Chicago pre-war offices) | 1.00 x 1.20 x 1.15 | 1 m modules, x scaled to L / round(L) | left end, its line | 742 | 66 | 6 | 700 | Stone |
@@ -372,6 +380,59 @@ y up, z out, so lugs, sills and projections are included). Replaces: the functio
 | `brick-band` | ground | ledge() string courses (brick) | 1.00 x 0.34 x 0.07 | 1 m modules, x scaled to L / round(L) | left end, its line | 220 | 16 | 2 | 420 | BrickTrim |
 | `brick-band-corner` | ground | new | 0.07 x 0.34 x 0.07 | fixed | corner point | 24 | 24 | - | 60 | BrickTrim |
 | `spandrel-metal` | ground | new (under a window: today) | 1.40 x 0.70 x 0.06 | x 0.8-4.0 (fixed 0.1 / 0.1); y 0.5-1.6 (fixed 0.08 / 0.08) | bottom-left at slab | 260 | 100 | 2 | 560 | PaintedMetal |
+| `cw-cap` | glass | the curtain-wall shader near the car (what stands proud of it) | 1.53 x 3.93 x 0.09 | x 1.0-2.2 (fixed 0.05 / 0.05); y 2.8-6.0 (fixed 0.0 / 0.0) | bottom-left at slab | 148 | 20 | 18 | 420 | Aluminium, PaintedMetal |
+| `cw-cap-deep` | glass | the curtain-wall shader near the car (what stands proud of it) | 1.53 x 3.93 x 0.09 | x 1.0-2.2 (fixed 0.05 / 0.05); y 2.8-6.0 (fixed 0.0 / 0.0) | bottom-left at slab | 148 | 20 | 18 | 420 | Aluminium, PaintedMetal |
+| `cw-cap-deep-tall` | glass | the curtain-wall shader near the car (what stands proud of it) | 3.04 x 15.63 x 0.09 | x 2.0-4.4 (fixed 0.05 / 0.05); y 11.0-24.0 (fixed 0.0 / 0.0) | bottom-left at slab | 144 | 144 | 144 | 420 | Aluminium |
+| `cw-cap-tall` | glass | the curtain-wall shader near the car (what stands proud of it) | 3.04 x 15.63 x 0.09 | x 2.0-4.4 (fixed 0.05 / 0.05); y 11.0-24.0 (fixed 0.0 / 0.0) | bottom-left at slab | 144 | 144 | 144 | 420 | Aluminium |
+| `cw-fin` | glass | the curtain-wall shader near the car (what stands proud of it) | 1.53 x 3.92 x 0.38 | x 1.0-2.2 (fixed 0.05 / 0.05); y 2.8-6.0 (fixed 0.0 / 0.0) | bottom-left at slab | 116 | 18 | 18 | 320 | Aluminium, PaintedMetal |
+| `cw-fin-deep` | glass | the curtain-wall shader near the car (what stands proud of it) | 1.53 x 3.92 x 0.38 | x 1.0-2.2 (fixed 0.05 / 0.05); y 2.8-6.0 (fixed 0.0 / 0.0) | bottom-left at slab | 116 | 18 | 18 | 320 | Aluminium, PaintedMetal |
+| `cw-fin-deep-tall` | glass | the curtain-wall shader near the car (what stands proud of it) | 3.03 x 15.62 x 0.38 | x 2.0-4.4 (fixed 0.05 / 0.05); y 11.0-24.0 (fixed 0.0 / 0.0) | bottom-left at slab | 144 | 144 | 144 | 320 | Aluminium, PaintedMetal |
+| `cw-fin-tall` | glass | the curtain-wall shader near the car (what stands proud of it) | 3.03 x 15.62 x 0.38 | x 2.0-4.4 (fixed 0.05 / 0.05); y 11.0-24.0 (fixed 0.0 / 0.0) | bottom-left at slab | 144 | 144 | 144 | 320 | Aluminium, PaintedMetal |
+| `cw-ibeam` | glass | the curtain-wall shader near the car (what stands proud of it) | 1.55 x 3.94 x 0.19 | x 1.0-2.2 (fixed 0.05 / 0.05); y 2.8-6.0 (fixed 0.0 / 0.0) | bottom-left at slab | 214 | 20 | 18 | 320 | DarkMetal |
+| `cw-ibeam-deep` | glass | the curtain-wall shader near the car (what stands proud of it) | 1.55 x 3.94 x 0.19 | x 1.0-2.2 (fixed 0.05 / 0.05); y 2.8-6.0 (fixed 0.0 / 0.0) | bottom-left at slab | 214 | 20 | 18 | 320 | DarkMetal |
+| `cw-ibeam-deep-tall` | glass | the curtain-wall shader near the car (what stands proud of it) | 3.05 x 15.64 x 0.19 | x 2.0-4.4 (fixed 0.05 / 0.05); y 11.0-24.0 (fixed 0.0 / 0.0) | bottom-left at slab | 144 | 144 | 144 | 320 | DarkMetal |
+| `cw-ibeam-tall` | glass | the curtain-wall shader near the car (what stands proud of it) | 3.05 x 15.64 x 0.19 | x 2.0-4.4 (fixed 0.05 / 0.05); y 11.0-24.0 (fixed 0.0 / 0.0) | bottom-left at slab | 144 | 144 | 144 | 320 | DarkMetal |
+| `cw-shade` | glass | the curtain-wall shader near the car (what stands proud of it) | 1.52 x 3.92 x 0.74 | x 1.0-2.2 (fixed 0.05 / 0.05); y 2.8-6.0 (fixed 0.0 / 0.0) | bottom-left at slab | 144 | 66 | 24 | 380 | Aluminium, PaintedMetal |
+| `cw-shade-tall` | glass | the curtain-wall shader near the car (what stands proud of it) | 3.02 x 15.62 x 0.72 | x 2.0-4.4 (fixed 0.05 / 0.05); y 11.0-24.0 (fixed 0.0 / 0.0) | bottom-left at slab | 192 | 192 | 192 | 380 | Aluminium, PaintedMetal |
+| `cw-box` | glass | the curtain-wall shader near the car (what stands proud of it) | 1.50 x 3.90 x 0.28 | x 1.0-2.2 (fixed 0.05 / 0.05); y 2.8-6.0 (fixed 0.0 / 0.0) | bottom-left at slab | 92 | 24 | 20 | 330 | PaintedMetal |
+| `cw-box-tall` | glass | the curtain-wall shader near the car (what stands proud of it) | 3.00 x 15.60 x 0.28 | x 2.0-4.4 (fixed 0.05 / 0.05); y 11.0-24.0 (fixed 0.0 / 0.0) | bottom-left at slab | 152 | 152 | 152 | 330 | PaintedMetal |
+| `cw-baguette` | glass | the curtain-wall shader near the car (what stands proud of it) | 1.52 x 3.92 x 0.19 | x 1.0-2.2 (fixed 0.05 / 0.05); y 2.8-6.0 (fixed 0.0 / 0.0) | bottom-left at slab | 130 | 72 | 36 | 340 | Aluminium, Concrete |
+| `cw-baguette-tall` | glass | the curtain-wall shader near the car (what stands proud of it) | 3.02 x 15.62 x 0.19 | x 2.0-4.4 (fixed 0.05 / 0.05); y 11.0-24.0 (fixed 0.0 / 0.0) | bottom-left at slab | 288 | 288 | 288 | 340 | Aluminium, Concrete |
+| `slot-fluted` | glass | a floor of a FACADE.VERTICAL slot (new) | 1.30 x 3.80 x 0.24 | x 0.7-2.4 (fixed 0.12 / 0.12); y 2.6-5.4 (fixed 1.2 / 0.05) | bottom-left at slab | 264 | 84 | 6 | 620 | Aluminium, PaintedMetal |
+| `slot-deco` | glass | a floor of a FACADE.VERTICAL slot (new) | 1.30 x 3.80 x 0.30 | x 0.7-2.4 (fixed 0.12 / 0.12); y 2.6-5.4 (fixed 1.2 / 0.05) | bottom-left at slab | 376 | 98 | 6 | 620 | Aluminium, Stone |
+| `slot-grid` | glass | a floor of a FACADE.VERTICAL slot (new) | 1.30 x 3.80 x 0.21 | x 0.7-2.4 (fixed 0.12 / 0.12); y 2.6-5.4 (fixed 1.2 / 0.05) | bottom-left at slab | 356 | 80 | 6 | 620 | DarkMetal |
+| `tower-crown` | glass | the louvred crown band's face (new) | 3.00 x 7.20 x 0.42 | x 2.0-4.5 (fixed 0.05 / 0.05); y 3.0-16.0 (fixed 0.3 / 0.5) | bottom-left at slab | 192 | 56 | 28 | 420 | Aluminium, PaintedMetal |
+| `lobby-bay` | glass | massing() lobby glass (new) | 3.00 x 5.40 x 0.30 | x 2.0-4.4 (fixed 0.05 / 0.05); y 4.2-6.8 (fixed 1.2 / 0.5) | bottom-left at slab | 204 | 44 | - | 420 | Aluminium, Emissive, PaintedMetal, Stone |
+| `lobby-doors` | glass | massing() lobby glass (new) | 6.00 x 5.40 x 2.24 | x 4.4-8.0 (fixed 1.6 / 1.6); y 4.2-6.8 (fixed 3.2 / 0.3) | bottom-left at slab | 2130 | 582 | 10 | 3600 | Aluminium, DarkMetal, Emissive, Glass, PaintedMetal, Stone |
+| `lobby-column` | glass | massing() lobby columns (over their boxes) | 1.00 x 5.40 x 1.00 | x (fixed [0.2, 0.2]); y 4.0-6.8 (fixed 0.4 / 0.5) | on the face (note) | 214 | 26 | - | 420 | DarkMetal, Stone |
+| `house-sash` | homes | a house's windows (new) | 1.34 x 2.00 x 0.21 | x 0.7-2.3 (fixed 0.14 / 0.14); y 1.1-2.7 (fixed 0.2 / 0.25) | opening bottom-left | 630 | 218 | - | 900 | Glass, Timber |
+| `house-craft` | homes | a house's windows (new) | 1.44 x 2.00 x 0.21 | x 0.7-2.3 (fixed 0.14 / 0.14); y 1.1-2.7 (fixed 0.2 / 0.25) | opening bottom-left | 600 | 226 | - | 800 | Glass, Timber |
+| `house-brick` | homes | a house's windows (new) | 1.24 x 1.93 x 0.17 | x 0.7-2.3 (fixed 0.14 / 0.14); y 1.1-2.7 (fixed 0.2 / 0.25) | opening bottom-left | 824 | 178 | - | 1300 | BrickTrim, Glass, Timber |
+| `house-shutter` | homes | a house's windows (new) | 2.00 x 1.80 x 0.19 | x 0.7-2.3 (fixed 0.14 / 0.14); y 1.1-2.7 (fixed 0.2 / 0.25) | opening bottom-left | 1114 | 300 | - | 1500 | Glass, PaintedMetal, Stone, Timber |
+| `house-door` | homes | house()'s door quad | 2.02 x 2.62 x 0.20 | x 1.9-1.9 (fixed 0.9 / 0.9) | bay: left end, floor line | 1108 | 244 | - | 2200 | Aluminium, DarkMetal, Glass, PaintedMetal, Timber |
+| `house-porch` | homes | house() porch (relief boxes) | 6.70 x 4.16 x 3.51 | x 3.6-10.0 (fixed 0.3 / 0.3) | bay: left end, floor line | 1713 | 425 | 49 | 4200 | BrickTrim, Concrete, DarkMetal, Stone, Timber |
+| `house-portico` | homes | house() porch (relief boxes) | 2.84 x 3.86 x 2.00 | x 2.6-3.4 (fixed 0.6 / 0.6) | bay: left end, floor line | 743 | 127 | 39 | 1500 | BrickTrim, Concrete, DarkMetal, Timber |
+| `house-dormer` | homes | new (a pitched roof) | 2.02 x 2.06 x 2.80 | x (fixed 1.7); y (fixed 2.0); scale uniform | base centre, front +Z | 405 | 115 | 25 | 1300 | DarkMetal, Glass, Timber |
+| `house-vent` | homes | new (a gable) | 0.80 x 1.00 x 0.07 | fixed | on the face (note) | 170 | 62 | - | 420 | DarkMetal, Timber |
+| `house-round` | homes | new (a gable) | 0.80 x 0.76 x 0.06 | fixed | on the face (note) | 192 | 96 | - | 700 | DarkMetal, Timber |
+| `house-gutter` | homes | new (eaves) | 1.00 x 0.11 x 0.13 | 1 m modules, x scaled to L / round(L) | left end, its line | 34 | 18 | 2 | 120 | PaintedMetal |
+| `house-rafters` | homes | new (eaves) | 0.58 x 0.18 x 0.30 | 1 m modules, x scaled to L / round(L) | left end, its line | 40 | 24 | - | 80 | Timber |
+| `house-garage` | homes | new (a house with a drive) | 3.60 x 2.95 x 0.60 | x 3.2-5.4 (fixed 0.5 / 0.5) | bay: left end, floor line | 1142 | 402 | 10 | 2400 | DarkMetal, Emissive, Glass, PaintedMetal, Timber |
+| `house-unit` | homes | new (a side wall) | 1.00 x 1.35 x 1.10 | fixed | on the face (note) | 252 | 42 | - | 1100 | Aluminium, Concrete, DarkMetal |
+| `win-jack` | upper | a design of FACADE.PAIR / SMALL / PUNCHED (pre-war brick) openings | 1.38 x 2.32 x 0.26 | x 0.7-1.9 (fixed 0.1 / 0.1); y 1.3-2.7 (fixed 0.2 / 0.3) | opening bottom-left | 600 | 198 | - | 1100 | BrickTrim, Glass, Stone, Timber |
+| `win-steel` | upper | a design of FACADE.PUNCHED / SMALL (stone, stucco) openings | 1.66 x 2.32 x 0.29 | x 0.9-2.5 (fixed 0.2 / 0.2); y 1.3-2.7 (fixed 0.25 / 0.3) | opening bottom-left | 1026 | 174 | - | 1300 | DarkMetal, Glass, Stone |
+| `win-mullion` | upper | a design of FACADE.PUNCHED / CLASSIC openings (pre-war) | 2.32 x 2.40 x 0.35 | x 1.6-2.6 (fixed 0.2 / 0.2); y 1.6-3.6 (fixed 0.25 / 0.6) | opening bottom-left | 1570 | 490 | - | 1700 | Glass, Stone, Timber |
+| `win-splay` | upper | a design of FACADE.PUNCHED / OFFICE_MODERN openings (modern) | 2.04 x 2.04 x 0.30 | x 1.2-3.4 (fixed 0.3 / 0.3); y 1.2-2.9 (fixed 0.35 / 0.3) | opening bottom-left | 274 | 66 | - | 300 | Concrete, DarkMetal, Glass |
+| `win-ptac` | upper | a design of FACADE.PUNCHED / PAIR openings (modern) | 2.22 x 2.19 x 0.18 | x 1.3-3.4 (fixed 0.95 / 0.7); y 1.5-2.9 (fixed 0.67 / 0.1) | opening bottom-left | 540 | 102 | - | 750 | Aluminium, Concrete, DarkMetal, Glass, PaintedMetal |
+| `win-grid` | upper | a design of FACADE.MODERN_RES / OFFICE_MODERN openings | 2.52 x 2.62 x 0.21 | x 1.7-3.8 (fixed 0.1 / 0.1); y 1.7-3.2 (fixed 0.1 / 0.1) | opening bottom-left | 684 | 158 | - | 800 | DarkMetal, Glass |
+| `win-guard` | upper | a design of FACADE.CLASSIC openings | 2.10 x 3.81 x 0.60 | x 1.2-2.4 (fixed 0.15 / 0.15); y 2.4-3.6 (fixed 1.2 / 0.6) | opening bottom-left | 1460 | 520 | - | 2700 | DarkMetal, Glass, Stone, Timber |
+| `win-ribbon-fin` | upper | a design of FACADE.RIBBON (one per floor run) | 3.00 x 2.22 x 0.44 | x 2.0-4.0 (fixed 0.03 / 0.03); y 1.4-2.4 (fixed 0.05 / 0.05); modules of 3.0 m | left end, its line | 438 | 114 | - | 420 | Aluminium, Concrete, Glass, PaintedMetal |
+| `balcony-set` | upper | new (a balcony) | 1.63 x 0.92 x 0.60 | fixed | on the face (note) | 518 | 178 | - | 900 | DarkMetal, Timber |
+| `balcony-green` | upper | new (a balcony) | 1.78 x 1.07 x 0.77 | fixed | on the face (note) | 440 | 216 | - | 1100 | BrickTrim, DarkMetal, PaintedMetal, Planting |
+| `wall-duct` | upper | new (a side wall) | 0.56 x 1.00 x 0.46 | 1 m modules up y | pipe axis, bottom | 66 | 20 | 6 | 150 | Aluminium |
+| `wall-duct-head` | upper | new (a side wall) | 0.60 x 1.00 x 0.92 | fixed | on the face (note) | 246 | 38 | 24 | 230 | Aluminium, DarkMetal |
+| `wall-unit` | upper | new (a side wall) | 0.86 x 1.00 x 0.46 | fixed | on the face (note) | 502 | 62 | 12 | 900 | Aluminium, DarkMetal |
+| `wall-ladder` | upper | new (a side wall) | 0.68 x 3.00 x 0.85 | 1 m modules up y | pipe axis, bottom | 284 | 150 | - | 700 | PaintedMetal |
 <!-- /pieces -->
 
 ## Contract changes in the detail pass
