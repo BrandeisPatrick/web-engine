@@ -745,10 +745,8 @@
       "steps": [
         [
           "ground",
-          "motorway -610,773>-541,772",
           "motorway -523,771>-504,771",
           "motorway -504,771>-440,772",
-          "motorway -551,757>-619,758",
           "motorway -440,757>-531,757",
           "motorway_link -504,771>-440,780",
           "motorway_link -441,749>-505,757"
