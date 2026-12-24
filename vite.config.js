@@ -43,15 +43,26 @@ async function areaFiles(city) {
   }
   return areas.get(city).files;
 }
+// Atlanta's second map (metro.json.gz, lots.json.gz) is cut for phones the same way (samples/atlanta-drive/tools/regions.mjs), as atlanta/map/metro/.
+const metroPaths = ['metro', 'lots'].map((f) => here(`./samples/public/atlanta/map/${f}.json.gz`));
+let metro = null; // { at: the maps' times, files }
+async function metroFiles() {
+  const at = [...metroPaths, mapPath('atlanta')].map((f) => fs.statSync(f).mtimeMs).join();
+  if (metro?.at !== at) {
+    const [{ cutMetro }, { readMetro }] = await Promise.all([import('./samples/atlanta-drive/tools/regions.mjs'), import('./samples/atlanta-drive/tools/maps.mjs')]);
+    metro = { at, files: cutMetro(readMetro(), JSON.parse(fs.readFileSync(mapPath('atlanta'), 'utf8'))) };
+  }
+  return metro.files;
+}
 const compressedMap = {
   name: 'city-map-gzip',
   configureServer(server) {
     server.middlewares.use(async (req, res, next) => {
-      const m = /\/([\w-]+)\/map\/(?:city\.json|area\/(.+\.json))\.gz$/.exec(req.url.split('?')[0]);
+      const m = /\/([\w-]+)\/map\/(?:city\.json|area\/(.+\.json)|(metro)\/([\w-]+\.json))\.gz$/.exec(req.url.split('?')[0]);
       if (!m || !mapCities.includes(m[1])) return next();
       try {
-        const part = m[2] && (await areaFiles(m[1])).get(m[2]);
-        if (m[2] && !part) return next();
+        const part = m[3] ? m[1] === 'atlanta' && (await metroFiles()).get(m[4]) : m[2] && (await areaFiles(m[1])).get(m[2]);
+        if ((m[2] || m[3]) && !part) return next();
         res.setHeader('Content-Type', 'application/gzip');
         res.end(part ? gzipSync(part, { level: 9 }) : packMap(m[1]));
       } catch (e) { next(e); }
@@ -63,6 +74,8 @@ const compressedMap = {
       this.emitFile({ type: 'asset', fileName: `${city}/map/city.json.gz`, source: packMap(city) });
       for (const [name, text] of await areaFiles(city)) this.emitFile({ type: 'asset', fileName: `${city}/map/area/${name}.gz`, source: gzipSync(text, { level: 9 }) });
     }
+    for (const f of metroPaths) this.addWatchFile(f);
+    for (const [name, text] of await metroFiles()) this.emitFile({ type: 'asset', fileName: `atlanta/map/metro/${name}.gz`, source: gzipSync(text, { level: 9 }) });
   },
 };
 
