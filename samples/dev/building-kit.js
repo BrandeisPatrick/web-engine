@@ -70,7 +70,7 @@ T.counts = () => (BK ? { ...BK.counts, calls: renderer.info.render.calls } : nul
 T.pieces = () => { const o = {}; if (kit) for (const c of B.cells) for (let i = 0; i < c.kit.n; i++) { const n = kit.names[c.kit.a[i * KIT_STRIDE]]; o[n] = (o[n] || 0) + 1; } return o; };
 /** Where a piece stands: [x, y, z, outward x, z] of each placement; T.near(name, i, side, out, up): stand before the i-th. */
 T.find = (name) => { const o = [], id = kit.index[name]; for (const c of B.cells) for (let i = 0, A = c.kit.a; i < c.kit.n; i++) if (A[i * KIT_STRIDE] === id) o.push([1, 2, 3, 4, 5].map((k) => A[i * KIT_STRIDE + k])); return o; };
-T.near = (name, i = 0, side = 3, out = 7, up = 0) => { const f = T.find(name), p = f[Math.min(i, f.length - 1)]; if (p) T.view([p[0] + side, Math.max(1.6, p[1] + up), p[2] + p[4] * out], [p[0] - p[4] * -1.2, p[1] + 1.4, p[2]], 14); return p || null; };
+T.near = (name, i = 0, side = 3, out = 7, up = 0) => { const f = T.find(name), p = f[Math.min(i, f.length - 1)]; if (p) { const [x, y, z, ox, oz] = p; T.view([x - oz * side + ox * out, Math.max(1.6, y + up), z + ox * side + oz * out], [x + oz * 1.2, y + 1.4, z - ox * 1.2], 14); } return p || null; };
 /** The pieces named (a regular expression) in a row on their own, 60 m before the street's end: T.gallery('^house-', 4); each at its nominal size. */
 T.gallery = (re, gap = 1.2, d = 1) => {
   const plan = new KitPlan(), names = kit.names.filter((n) => new RegExp(re).test(n) && !n.endsWith('~m'));
