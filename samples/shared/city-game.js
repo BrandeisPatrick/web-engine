@@ -112,6 +112,7 @@ import { createPlayerCar, loadCarModels, heroLoad } from './city-car.js';
 import { CITY_TRAFFIC } from './fleet.js';
 import { peopleKit, cityPeople } from './city-people.js';
 import { cityMap } from './city-map.js';
+import { retryDownloads } from './retry.js';
 import { fetchCityData } from './city-data.js';
 import { phoneArea, areaDrive, openArea, AREA_STREAMING } from './travel/area.js';
 import { travelControls } from './travel/travel.js';
@@ -204,6 +205,7 @@ const STREET_KIT = { 'atlanta-drive': 'atlanta', 'nyc-night': 'new-york', 'chica
 
 /** Start a city demo (module top level). Returns the game object, filled in as the page boots. */
 export function startCity(city) {
+  retryDownloads(); // (a busy server or a dropped connection: asked again)
   const params = new URLSearchParams(location.search);
   const flag = (k) => params.has(k) && params.get(k) !== '0';
   // ?map=<url> (the dev server only): the city on another baked map, a trial bake (its settings and look as they are)

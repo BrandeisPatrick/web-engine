@@ -8,8 +8,8 @@
 // its pause card has no "Change city"; the other cities' pages still build and run at their own URLs.
 export const FOCUS = null;
 export const CITIES = [
-  { id: 'atlanta-drive', name: 'Atlanta', line: 'Explore Atlanta from Peachtree Street to Stone Mountain.', mb: 30.9 },
-  { id: 'nyc-night', name: 'New York', line: 'Manhattan after dark: avenues, lit signs and street lamps.', mb: 31.8 },
-  { id: 'miami-drive', name: 'Miami', line: 'Palms and a pink sky along the Miami waterfront.', mb: 32.5 },
-  { id: 'chicago-drive', name: 'Chicago', line: 'A clear cold day by the river, under the elevated trains.', mb: 14.1 },
+  { id: 'atlanta-drive', name: 'Atlanta', line: 'Explore Atlanta from Peachtree Street to Stone Mountain.', mb: 31.6 },
+  { id: 'nyc-night', name: 'New York', line: 'Manhattan after dark: avenues, lit signs and street lamps.', mb: 35.6 },
+  { id: 'miami-drive', name: 'Miami', line: 'Palms and a pink sky along the Miami waterfront.', mb: 34.7 },
+  { id: 'chicago-drive', name: 'Chicago', line: 'A clear cold day by the river, under the elevated trains.', mb: 18.7 },
 ];

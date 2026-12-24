@@ -24,6 +24,8 @@
   comes near) are packed again a few updates later: a drive over Atlanta's outer districts and back held 17 MB more than
   at its start, now none. The road segments and the building outlines are whole numbers of 1/65536 and 1/1024 m (18 MB
   less): 556 to 538 MB at the airport view.
+- A city's start survives a brief network error: a download the server answers with "busy" or the connection drops is asked
+  for again, twice (`samples/shared/retry.js`). One 503 for one picture used to stop the city.
 - Eye adaptation no longer sticks on a dark frame: a pixel that is not a number is left out of the metering, and never
   stays in the adapted value (`ExposurePass`).
 - The desktop tier draws what shows, not whole tiles (ENGINE.md "Drawing only what shows"). Submitted by the bench
