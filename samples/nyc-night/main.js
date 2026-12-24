@@ -15,6 +15,7 @@
 // ?notraffic, ?nohd, ?nostream=1, ?nofiller, ?nostreet, ?nowalls, ?keepcpu, ?nofx=1, ?cascades=N, ?touch=1,
 // ?profile=N. window.__nyc for the console.
 import { startCity } from '../shared/city-game.js';
+import { plantSheet } from '../shared/plant-sheet.js';
 import { CARS, DEFAULT_CAR, NYC_FLEET } from './cars.js';
 import { drivable } from '../shared/fleet.js';
 import { KIT_WEIGHTS } from './kit-mix.js';
@@ -62,7 +63,7 @@ startCity({
   landmarks: `${NYC}landmarks/`, // the fourteen hand-built buildings, windows lit with the city's (samples/shared/city-landmarks.js)
   signs: `${NYC}signs/`, // its brands (names.json; world/Signs.js) on the shop boards signage.js hangs, LED screens on an avenue corner
   time: DUSK_HOURS, // late dusk (the afterglow down the cross streets); ?t=night = 1 a.m.
-  world: ({ camera, S, desk, lookName, params, flag }) => ({
+  world: async ({ camera, S, desk, lookName, params, flag }) => ({
     filler: !params.has('nofiller'), // the low context ring beyond the baked square (A/B: ?nofiller)
     atmosphere: {
       camera, shadows: S.shadows, sun: NYC_SUN, looks: duskLooks(lookName), // every hour's (the hour can change in play)
@@ -84,7 +85,9 @@ startCity({
     verge: true, // grass or concrete beside every road, kerbed islands behind the exits' gores (WORLD_STANDARD 6)
     // 5 ft flags, mown lawns, car parks in bays, chipped kerbs, leaves and grit in the gutters (WORLD_STANDARD 7 and 10;
     // ?noground, ?noworn, ?nolitter leave them out)
-    ground: { walk: 'nyc', lawn: true, lots: true, worn: !flag('noworn'), litter: !flag('nolitter') },
+    ground: { walk: 'nyc', lawn: true, lots: true, worn: !flag('noworn'), litter: !flag('nolitter'), blades: desk && !flag('noblades') },
+    // desktop: the northern streets' own trees and planting on the plant sheet (Vegetation.js 'north'; ?noplants: the old ones)
+    vegetation: { ...await plantSheet({ desk, flag, camera }, 'north', `${NYC}plants/sheet.webp`) },
     streaming: { far: true }, // the city past the streamed tiles as a box per building (world/FarBuildings.js; ?nofar)
   }),
   // cabs; a walking game's fleet: kept within ~300 m of the camera (denser streets, same fleet)

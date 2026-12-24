@@ -8,6 +8,7 @@
 import { DEFAULT_LOOKS } from '@vibe/engine/render';
 import { DEFAULT_GRADE } from '@vibe/engine';
 import { KIT_WEIGHTS } from './kit-mix.js';
+import { plantSheet } from '../shared/plant-sheet.js';
 import { buildEl } from './el.js';
 
 export const MAP_URL = `${(import.meta.env && import.meta.env.BASE_URL) || '/'}chicago/map/city.json`; // Node (test/world-bridges.mjs): no env
@@ -28,7 +29,7 @@ function clearLooks() {
 const WALK = { flag: 1.524, kerb: 'concrete', tone: [0.39, 0.385, 0.37] };
 
 /** MapWorld's look options: the sun, the river level, the buildings. */
-export function chicagoWorld({ camera, S, params, flag = (k) => params.has(k) }) {
+export async function chicagoWorld({ camera, S, params, desk = false, flag = (k) => params.has(k) }) {
   return {
     filler: !params.has('nofiller'),
     // Navy Pier and the water works' park east of the box: open, so the context ring builds no lots there (bake frame)
@@ -46,7 +47,9 @@ export function chicagoWorld({ camera, S, params, flag = (k) => params.has(k) })
     verge: true, // grass or concrete beside every road, kerbed islands behind the exits' gores (WORLD_STANDARD 6)
     // concrete flags and tree pits, mown lawns, car parks in bays, chipped kerbs, leaves and grit in the gutters
     // (WORLD_STANDARD 7 and 10; ?noground, ?noworn, ?nolitter leave them out)
-    ground: { walk: WALK, lawn: true, lots: true, worn: !flag('noworn'), litter: !flag('nolitter') },
+    ground: { walk: WALK, lawn: true, lots: true, worn: !flag('noworn'), litter: !flag('nolitter'), blades: desk && !flag('noblades') },
+    // desktop: the northern streets' own trees and planting on the plant sheet (Vegetation.js 'north'; ?noplants: the old ones)
+    vegetation: { ...await plantSheet({ desk, flag, camera }, 'north', `${import.meta.env.BASE_URL}nyc/plants/sheet.webp`) },
     streaming: { far: true }, // the city past the streamed tiles as a box per building (world/FarBuildings.js; ?nofar)
   };
 }

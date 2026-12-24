@@ -7,6 +7,7 @@
 //  - impostors: camera-facing billboards picking/blending baked views (8 azimuths x 3 elevations)
 import * as THREE from 'three';
 import { ShaderChunk } from 'three';
+import { SHEET_STEP, VEG_ATLAS_SIZE } from './VegTextures.js';
 import { GBUFFER_VERTEX_TAIL } from '../render/GBuffer.js'; // G-buffer velocity varyings for shaders that replace project_vertex
 
 const COMMON_PARS = /* glsl */`
@@ -60,8 +61,10 @@ uniform float uTimePrev; // the wind's time at the last frame drawn (G-buffer ve
 uniform vec3 uViewPos;
 uniform vec4 uFade; // x fade start, y fade end, z wind strength, w per-instance card drop fraction
 attribute vec4 veg;
-#ifdef VEG_TINT
+#if defined( VEG_TINT ) || defined( VEG_TILES )
 attribute vec4 aTint;
+#endif
+#ifdef VEG_TINT
 varying vec4 vTint;
 #endif
 varying float vLeaf;
@@ -101,6 +104,12 @@ vegWind = vec3( 0.0 ); vegWindPrev = vec3( 0.0 );
 	vLeaf = veg.y;
 #ifdef VEG_TINT
 	vTint = aTint;
+#endif
+#ifdef VEG_TILES // planting: aTint.a is the sheet's tile an instance wears, not a tint
+	vMapUv.x += floor( aTint.a + 0.5 ) * SHEET_TILE;
+	#ifdef VEG_TINT
+	vTint = vec4( 0.0 );
+	#endif
 #endif
 	float dist = distance( uViewPos, iP );
 	vFade = 1.0 - smoothstep( uFade.x, uFade.y, dist );
@@ -181,7 +190,7 @@ const VEG_MAP = /* glsl */`
 
 const VEG_NORMAL = /* glsl */`
 float faceDirection = gl_FrontFacing ? 1.0 : - 1.0;
-vec3 normal = normalize( vNormal );
+vec3 normal = normalize( vNormal + vec3( 0.0, 1e-3, 0.0 ) ); // (never of length zero: a leaf's corners can face opposite ways)
 #ifdef DOUBLE_SIDED
 	normal *= mix( faceDirection, 1.0, step( 0.5, vLeaf ) );
 #endif
@@ -198,7 +207,8 @@ function patchVertex(vs, withWorldPos) {
 
 /**
  * Near-model material. U: shared { uTime, uTimePrev, uViewPos } uniform objects (uTimePrev: the wind's time at the
- * last frame drawn, for the G-buffer velocity; uTime when unknown). fade: { start, end, wind, drop, near? }:
+ * last frame drawn, for the G-buffer velocity; uTime when unknown). fade: { start, end, wind, drop, near?, tiles? } (tiles: a
+ * plant sheet's planting, aTint.a its tile):
  * `near` { start, end } also fades the model in over that span (the level after a hero level), dithered so the two
  * complement each other. Returns the material; material.userData.depth is the matching customDepthMaterial
  * (alpha-tested, same wind and fades).
@@ -206,7 +216,7 @@ function patchVertex(vs, withWorldPos) {
 export function createVegMaterial(atlas, U, fade) {
   const uFade = { value: new THREE.Vector4(fade.start, fade.end, fade.wind ?? 1, fade.drop ?? 0) };
   const near = fade.near ? { value: new THREE.Vector2(fade.near.start, fade.near.end) } : null;
-  const nd = near ? { VEG_NEAR_FADE: '' } : {}, nk = near ? '-n' : '';
+  const nd = { ...(near && { VEG_NEAR_FADE: '' }), ...(fade.tiles && { VEG_TILES: '', SHEET_TILE: (SHEET_STEP / VEG_ATLAS_SIZE).toFixed(6) }) }, nk = (near ? '-n' : '') + (fade.tiles ? '-t' : '');
   const m = new THREE.MeshStandardMaterial({
     map: atlas, vertexColors: true, roughness: 0.8, metalness: 0, side: THREE.DoubleSide,
     alphaTest: 0.5, alphaToCoverage: true, envMapIntensity: 0.9,

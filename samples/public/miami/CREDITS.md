@@ -90,3 +90,9 @@ Total committed for this demo: 49.5 MB (textures 20.7 MB JPG + 12.7 MB KTX2, roa
 phones: the map, the sand and the gravel / rock scans (about 4 MB, no car file, no 2k sets).
 KTX2 compression (`tools/compress-textures.mjs`) was not run: its encoder packages are not installed here; the JPGs
 are the loader's fallback path.
+
+## Trees and planting (made in this repository)
+
+| File | What it is | Licence |
+|---|---|---|
+| `plants/sheet.webp` | The plant sheet of South Florida: branches of live oak, gumbo limbo, laurel fig, sea grape and royal poinciana, a cabbage palm's fan, a feather frond, hibiscus, bougainvillea, a cocoplum hedge, fountain grass and four barks, modelled leaf by leaf and rendered in Blender by `tools/blender/vegetation/plant_sheet.py` (2048 x 2048, WebP with alpha; rebuild: `python tools/blender/vegetation/plant_sheet.py -- --set miami` with `bpy` 5.3.1); no photographs or downloaded material | made in this repository (https://github.com/BrandeisPatrick/web-engine), MIT (the repository licence) |

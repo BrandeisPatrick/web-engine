@@ -1,6 +1,18 @@
 # Changelog
 
 ## Unreleased
+- Miami, Chicago and New York have their own trees near the car, in place of round blobs of a few big leaves (desktop).
+  Miami: live oak, gumbo limbo with its copper bark, laurel fig, sea grape, royal poinciana in flower, royal, coconut and
+  cabbage palms. Chicago and New York: honey locust, London plane, pin oak, linden, ginkgo, elm and callery pear. Each has a
+  trunk, limbs and sprays of its own leaves; a palm's fronds near the car are leaflets of real geometry. All of it, leaf by
+  leaf, is modelled in Blender from code (`tools/blender/vegetation/plant_sheet.py`, one 0.6 to 0.7 MB picture a set) and
+  drawn by `vegetation: { species: 'subtropical' | 'north', leaves, hero: true }`. `?noplants` shows the old trees.
+- Planting along the streets by rule (`Planting.js`, desktop, those three cities): clipped hedges and flowering shrubs at the
+  feet of buildings that stand on a lawn and inside the parks' street edges, low plants in the open tree pits, real shrubs
+  in the sidewalks' planters and pots, tall grass past the freeways' edges.
+- Grass blades as geometry on every lawn within 12 m of the camera, in all four cities (`ground: { blades: true }`,
+  `LawnBlades.js`, desktop, one draw; `?noblades` leaves them out).
+- `/dev/plants.html`: every tree of a set and its planting in a row, in seconds, for judging a change.
 - Maps can grow far past what the Overpass servers and a phone allow. The map tools read a downloaded OpenStreetMap extract
   (`tools/osm-extract.py`, `OSM_EXTRACT=<file>`), `bake-map --add` bakes the coast again over a larger outer square, and a
   city bakes in a minute. With `map.area` a phone downloads and builds only the regions round the car, and a drive on

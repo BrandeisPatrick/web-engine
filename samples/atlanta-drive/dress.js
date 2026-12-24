@@ -187,7 +187,7 @@ export async function atlantaWorld({ camera, S, desk, lights, flag = () => false
     verge: true, // grass or concrete beside every road, kerbed islands behind the exits' gores (WORLD_STANDARD 6)
     // sidewalk flags with granite kerbs and a brick band on the main streets, mown lawns, car parks in bays (WORLD_STANDARD 7)
     // (chipped kerbs, leaves in the gutters under the street trees, grit before the corners)
-    ground: { walk: 'atlanta', lawn: true, lots: true, worn: !flag('noworn'), litter: !flag('nolitter') },
+    ground: { walk: 'atlanta', lawn: true, lots: true, worn: !flag('noworn'), litter: !flag('nolitter'), blades: desk && !flag('noblades') },
     // the city past the streamed building tiles: a box per building, so the skyline and the blocks reach the horizon
     // at highway speed (world/FarBuildings.js)
     streaming: { far: true },

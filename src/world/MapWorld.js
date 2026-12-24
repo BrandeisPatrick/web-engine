@@ -56,6 +56,7 @@ import { TileStreamer } from './TileStreamer.js';
 import { RoadNetwork, createRoadMaterial, RBIT, SolidBuf, deckTop, deckPast, boxOf } from './RoadNetwork.js';
 import { createRoadRelief } from './RoadRelief.js';
 import { RoadPieces } from './RoadPieces.js';
+import { LawnBlades } from './LawnBlades.js';
 import { createWalkMaterial, walkStyle, LAWN, layoutLot, lotDetail, GroundDecals, treePits } from './Ground.js';
 import { BRIDGE, GROUND } from './standard.js';
 import { Props } from './Props.js';
@@ -466,6 +467,7 @@ export class MapWorld {
       reserve: PO.reserve && ((x, z, r) => PO.reserve(x + this.offset.x, z + this.offset.z, r)),
       seed: PO.seed ?? 4242, streets: PO.streets || null, signStyle: PO.signStyle || null,
       trees: { ...VO, micro: this.micro, ...((this.edges || this.beds) && { max: (VO.max || MAX_TREES) + (this.edges ? this.edges.plant.length : 0) + (this.beds ? this.beds.trees.length : 0) }),
+        ...(VO.plants && this.verge && { plants: { grassAt: (x, z) => this.verge.grassAt(x, z), free: VO.plants.free && ((x, z) => VO.plants.free(x + this.offset.x, z + this.offset.z)) } }),
         ...(VO.keep && { keep: (x, z) => VO.keep(x + this.offset.x, z + this.offset.z) }) },
       lights: o.lights?.poolSpot ? { ...LO, poolSpot: o.lights.poolSpot } : LO, skipLamps: RS ? (st) => RS.lampless.has(st) : null, reach: o.reach || 1, lensReach: (o.farCull && o.farCull.lenses) || 0,
       covers: !(o.roads && o.roads.relief), // (with the relief the covers are placed pieces: RoadPieces.js)
@@ -481,6 +483,20 @@ export class MapWorld {
     if (RR || LT) {
       this.pieces = new RoadPieces({ net: this.net, raster: this.raster, groundAt: (x, z) => this._groundAt(x, z), trees: (this.props.trees && this.props.trees.placements) || [], parked: this.props.parked, covers: RR, litter: LT, reach: o.reach || 1 });
       if (this.pieces.mesh) this.group.add(this.pieces.mesh);
+    }
+    if (o.ground && o.ground.blades && this.verge) { // grass blades on the lawns round the camera (LawnBlades.js)
+      const R = this.raster, V = this.verge, bad = RBIT.ROAD | RBIT.SERVICE | RBIT.SIDEWALK | RBIT.BUILDING | RBIT.WATER, free = o.ground.blades.free;
+      this.blades = new LawnBlades({
+        heightAt: (x, z) => this._groundAt(x, z),
+        kindAt: (x, z) => {
+          if (R.get(x, z) & bad || (free && !free(x + this.offset.x, z + this.offset.z)) || !this.isLand(x, z)) return 0;
+          if (R.get(x, z) & RBIT.PARK) return 1;
+          const k = V.grassAt(x, z), c = V.cell * 0.6; // (the ground's shader blends the classes over a cell: none on its fringe)
+          if (!k || !V.grassAt(x - c, z - c) || !V.grassAt(x + c, z - c) || !V.grassAt(x - c, z + c) || !V.grassAt(x + c, z + c)) return 0;
+          return k === 'rough' ? 2 : 1;
+        },
+      });
+      this.group.add(this.blades.mesh);
     }
     await nextTask();
 
@@ -1761,6 +1777,7 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
     else this.mat.water.userData.u.uTime.value = this.time;
     this.props.update(dt, cameraPos, this.atmo.darkness, this.time, this._viewInfo(cameraPos));
     if (this.pieces && cameraPos) this.pieces.update(dt, cameraPos);
+    if (this.blades && cameraPos) this.blades.update(cameraPos, this.time);
     if (this.roadside) this.roadside.update(dt, cameraPos, this.atmo.darkness);
     if (this.edges) this.edges.update(this.atmo.darkness);
     if (this.farBuildings) this.farBuildings.update(this.atmo.windowGlow);

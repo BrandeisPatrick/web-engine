@@ -8,9 +8,14 @@
 //          radius: m (OSM tree nodes within this distance of such a street tree get `species` with p = share) }]
 //          - first matching rule wins; none by default (every street uses the per-class mixes).
 //   mix (optional): overrides of the species mixes (MIX keys: residential, minor, major, osm, forest, park, garden, open)
-//   species (optional, default 'default'): the species set, 'default' or 'southeast' (VegModels.js; its own mixes)
+//   species (optional, default 'default'): the species set, 'default', 'southeast', 'subtropical' or 'north' (VegModels.js; each
+//          its own mixes). The last two wear a plant sheet (`leaves`: tools/blender/vegetation/plant_sheet.py):
+//          a trunk, limbs, sprays and leaves of their own per species, a hero level, and planting in place of the round
+//          shrubs and grass (VegPlants.js); their fades reach at most SHEET_REACH times the plain distances
+//   planting (optional, those two sets): [[x, z, 'hedge' | 'clump' | 'tuft', scale, yaw, tile?, height?], ...] placed by the
+//          game or by Props.js (a tile of the sheet: 0 and 1 the flowering shrubs, 2 leaves only, 3 grass)
 //   leaves (optional): an image of baked branches for the atlas's leaf regions (VegTextures.js makeVegAtlas)
-//   hero (optional, 'southeast' only): a hero level within HERO_FADE of the camera (VegModels.js crown), cross-faded
+//   hero (optional, not in 'default'): a hero level within HERO_FADE of the camera (VegModels.js crown), cross-faded
 //          with the regular level by complementary dither
 //   leafTint (optional): a species' own leaf colour where it has no season tint, { round: [r, g, b, weight] }: like the
 //          season tints, the leaf's luminance x rgb x 2.4 mixed in by weight (a city's climate or light: Miami's dusk)
@@ -36,8 +41,8 @@
 // whose crown reaches its box across the sun (the near set ordered by it, shadowCount); impostors don't.
 import * as THREE from 'three';
 import { mulberry32, hashStr } from './geom.js';
-import { makeVegAtlas, VEG_REGIONS, VEG_ATLAS_SIZE } from './VegTextures.js';
-import { getVegModels, SPECIES as SPECIES_DEFAULT, SPECIES_SE } from './VegModels.js';
+import { makeVegAtlas, makeSheetAtlas, VEG_REGIONS, VEG_ATLAS_SIZE } from './VegTextures.js';
+import { getVegModels, SPECIES as SPECIES_DEFAULT, SPECIES_SE, SPECIES_SUBTROPICAL, SPECIES_NORTH } from './VegModels.js';
 import { createVegMaterial, createImpostorMaterial, applyFoliageLighting } from './VegMaterials.js';
 import { bakeImpostors as bakeAtlas, impostorViews, DEFAULT_RINGS } from '../render/Impostors.js';
 import { shadowCount } from './ShadowPasses.js';
@@ -136,6 +141,8 @@ function mat4At(D, k, A, i, x, y, z) {
   D[t + 12] = x; D[t + 13] = y; D[t + 14] = z; D[t + 15] = 1;
 }
 
+const SHEET_REACH = 1.15;                   // a plant sheet's species: the most their fades take of `reach`
+const PLANT_F = { clump: { start: 55, end: 75 }, hedge: { start: 70, end: 95 }, tuft: { start: 34, end: 48 } };
 const TREE_F = { start: 150, end: 185 };   // fades (m) at reach 1
 const SHRUB_F = { start: 95, end: 125 };
 const GRASS_F = { start: 48, end: 68 };
@@ -146,6 +153,10 @@ const BARK_UV = (() => {
   const S = VEG_ATLAS_SIZE, [a, b, c] = ['barkPlane', 'barkDark', 'barkPalm'].map((k) => VEG_REGIONS[k]), x = `vMapUv.x * ${S}.0`;
   const pick = (f) => `(${x} < ${a.x + a.w + 8}.0 ? ${f(a)}.0 : ${x} < ${b.x + b.w + 8}.0 ? ${f(b)}.0 : ${f(c)}.0)`;
   return `vec2((${x} - ${pick((r) => r.x)}) * 2.5 / ${pick((r) => r.w)}, (vMapUv.y * ${S}.0 - ${a.y}.0) * ${(9 / a.h).toFixed(4)})`;
+})();
+const SHEET_BARK_UV = (() => { // (a plant sheet's four strips: two by two at the right)
+  const S = VEG_ATLAS_SIZE;
+  return `vec2((vMapUv.x * ${S}.0 - (vMapUv.x * ${S}.0 < 1884.0 ? 1740.0 : 1892.0)) * 2.5 / 136.0, mod(vMapUv.y * ${S}.0 - 12.0, 1024.0) * 0.009)`;
 })();
 const MARGIN = 35;          // near-set radius = fade end + margin (camera may move this far before a re-partition lands)
 const REPART_DIST = 20;     // metres of camera travel that trigger a re-partition
@@ -176,6 +187,32 @@ const MIX_SE = {
   garden: [['crapeMyrtle', 0.3], ['dogwood', 0.25], ['magnolia', 0.25], ['waterOak', 0.2]],
   open: [['willowOak', 0.3], ['waterOak', 0.3], ['loblolly', 0.25], ['magnolia', 0.15]],
   bed: [['loblolly', 0.6], ['crapeMyrtle', 0.4]], // (a freeway's planted beds, FreewayBeds.js: two kinds, the lightest near the camera)
+};
+// South Florida: palms down the avenues, live oaks, gumbo limbos and poincianas between; the parks' figs and sea grapes
+const MIX_SUBTROPICAL = {
+  residential: [['liveOak', 0.28], ['coconutPalm', 0.2], ['royalPalm', 0.12], ['gumboLimbo', 0.16], ['cabbagePalm', 0.12], ['poinciana', 0.12]],
+  minor: [['royalPalm', 0.28], ['coconutPalm', 0.24], ['liveOak', 0.24], ['cabbagePalm', 0.12], ['gumboLimbo', 0.12]],
+  major: [['royalPalm', 0.55], ['coconutPalm', 0.2], ['liveOak', 0.17], ['cabbagePalm', 0.08]],
+  osm: [['coconutPalm', 0.32], ['royalPalm', 0.2], ['liveOak', 0.18], ['cabbagePalm', 0.14], ['gumboLimbo', 0.1], ['laurelFig', 0.06]],
+  forest: [['seaGrape', 0.3], ['cabbagePalm', 0.28], ['liveOak', 0.22], ['gumboLimbo', 0.2]],
+  park: [['liveOak', 0.24], ['laurelFig', 0.16], ['coconutPalm', 0.2], ['gumboLimbo', 0.14], ['cabbagePalm', 0.12], ['poinciana', 0.08], ['seaGrape', 0.06]],
+  garden: [['coconutPalm', 0.3], ['poinciana', 0.2], ['gumboLimbo', 0.2], ['cabbagePalm', 0.15], ['seaGrape', 0.15]],
+  open: [['liveOak', 0.28], ['coconutPalm', 0.24], ['cabbagePalm', 0.2], ['gumboLimbo', 0.18], ['royalPalm', 0.1]],
+};
+// Chicago and New York: honey locusts, lindens, planes and pears along the streets, elms and oaks in the parks
+const MIX_NORTH = {
+  residential: [['honeyLocust', 0.22], ['linden', 0.2], ['planeTree', 0.18], ['pinOak', 0.14], ['pear', 0.14], ['elm', 0.07], ['ginkgo', 0.05]],
+  minor: [['honeyLocust', 0.3], ['planeTree', 0.2], ['linden', 0.18], ['pear', 0.16], ['ginkgo', 0.08], ['pinOak', 0.08]],
+  major: [['honeyLocust', 0.42], ['planeTree', 0.22], ['linden', 0.16], ['pear', 0.12], ['ginkgo', 0.08]],
+  osm: [['honeyLocust', 0.26], ['planeTree', 0.22], ['linden', 0.16], ['pinOak', 0.14], ['elm', 0.1], ['pear', 0.07], ['ginkgo', 0.05]],
+  forest: [['pinOak', 0.4], ['elm', 0.3], ['linden', 0.3]],
+  park: [['elm', 0.3], ['pinOak', 0.22], ['planeTree', 0.2], ['linden', 0.16], ['honeyLocust', 0.08], ['pear', 0.04]],
+  garden: [['pear', 0.4], ['honeyLocust', 0.3], ['ginkgo', 0.15], ['linden', 0.15]],
+  open: [['honeyLocust', 0.3], ['elm', 0.25], ['linden', 0.25], ['pinOak', 0.2]],
+};
+const SETS = {
+  default: { species: SPECIES_DEFAULT, mix: MIX }, southeast: { species: SPECIES_SE, mix: MIX_SE, hero: true },
+  subtropical: { species: SPECIES_SUBTROPICAL, mix: MIX_SUBTROPICAL, hero: true, sheet: true }, north: { species: SPECIES_NORTH, mix: MIX_NORTH, hero: true, sheet: true },
 };
 // [season tint, share, first of its colours]: crape myrtles in flower (pink, white), a few oaks turning
 const SEASON_SE = { crapeMyrtle: ['flower', 0.5, 1], willowOak: ['autumn', 0.03, 0], waterOak: ['autumn', 0.03, 0] };
@@ -257,7 +294,7 @@ export class PointCells {
   }
 }
 
-const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _p = new THREE.Vector3(), _e = new THREE.Euler();
+const _e1 = new THREE.Vector3(), _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _p = new THREE.Vector3(), _e = new THREE.Euler();
 
 const ruleTest = (r, name) => (typeof r.road === 'function' ? !!r.road(name) : r.road.test(name));
 
@@ -293,29 +330,32 @@ function localCapacity(r, totals, visit) {
 /**
  * Plant procedural trees (see the header for the placement fields, rules and mix).
  * @param {Array<{ x: number, z: number, s?: number, hue?: number, kind?: string, ctx?: object }>} placements
- * @param {{ groundAt?: (x: number, z: number) => number, colliders?: any, seed?: number, rules?: any[], mix?: object, foliageLight?: boolean|object, species?: 'default'|'southeast', leaves?: CanvasImageSource|null, hero?: boolean, leafTint?: Object<string, number[]>, reach?: number, max?: number, thinTo?: number, micro?: { uniforms: object } | null, undergrowth?: boolean, keep?: (x: number, z: number) => boolean, view?: THREE.PerspectiveCamera, impostorCell?: number, smallAtlas?: boolean, shrubs?: Array<[number, number, 'shrub', number?, number?]> }} [opts]
+ * @param {{ groundAt?: (x: number, z: number) => number, colliders?: any, seed?: number, rules?: any[], mix?: object, foliageLight?: boolean|object, species?: 'default'|'southeast'|'subtropical'|'north', planting?: Array<Array<any>>, leaves?: CanvasImageSource|null, hero?: boolean, leafTint?: Object<string, number[]>, reach?: number, max?: number, thinTo?: number, micro?: { uniforms: object } | null, undergrowth?: boolean, keep?: (x: number, z: number) => boolean, view?: THREE.PerspectiveCamera, impostorCell?: number, smallAtlas?: boolean, shrubs?: Array<[number, number, 'shrub', number?, number?]> }} [opts]
  *   shrubs: authored beds in world coordinates [x, z, 'shrub', scale, yaw] (yaw in radians).
  *   groundAt(x, z): the ground height under a tree (default 0). foliageLight (default false): applyFoliageLighting
  *   (VegMaterials.js) on the leaves and impostors: true or its options
  * @returns {TreeMeshes}
  */
-export function buildTreeMeshes(placements, { groundAt = () => 0, colliders = null, seed = 1, rules = [], mix = null, foliageLight = false, species = 'default', leaves = null, hero = false, leafTint = {}, reach = 1, max = MAX_TREES, micro = null, undergrowth = false, keep = null, view = null, impostorCell = 0, smallAtlas = false, thinTo = 0, shrubs = [] } = {}) {
+export function buildTreeMeshes(placements, opts = {}) {
+  let { groundAt = () => 0, colliders = null, seed = 1, rules = [], mix = null, foliageLight = false, species = 'default', leaves = null, hero = false, leafTint = {}, reach = 1, max = MAX_TREES, micro = null, undergrowth = false, keep = null, view = null, impostorCell = 0, smallAtlas = false, thinTo = 0, shrubs = [] } = opts;
   let input = placements;
   const limit = Math.min(input.length, max), past = input.length - limit;
   if (keep) placements = input.filter((p, i) => i < limit && keep(p.x, p.z));
   if (thinTo) placements = thinned(keep ? placements : input.slice(0, limit), thinTo);
   const skips = placements !== input; // (some are left out)
   const n = Math.min(placements.length, limit);
+  const SET = SETS[species] || SETS.default, sheet = !!SET.sheet;
+  if (sheet) reach = Math.min(reach, SHEET_REACH);
   const far = (f) => ({ start: f.start * reach, end: f.end * reach });
   const TREE_FADE = far(TREE_F), SHRUB_FADE = far(SHRUB_F), GRASS_FADE = far(GRASS_F), HERO_FADE = far(HERO_F);
-  if (!n && !shrubs.length) return { group: null, count: 0, placements: [], update() {} };
+  if (!n && !shrubs.length && !(opts.planting && opts.planting.length)) return { group: null, count: 0, placements: [], update() {} };
   const t0 = (globalThis.performance || Date).now();
   const rnd = mulberry32(seed);
-  const se = species === 'southeast', SPECIES = se ? SPECIES_SE : SPECIES_DEFAULT;
+  const se = species === 'southeast', SPECIES = SET.species;
   const SPI = Object.fromEntries(SPECIES.map((s, i) => [s, i]));
-    const models = getVegModels(se ? 'southeast' : 'default');
-  const heroOn = !!hero && se;
-  const MIXES = { ...(se ? MIX_SE : MIX), ...mix };
+  const models = getVegModels(SETS[species] ? species : 'default');
+  const heroOn = !!hero && !!SET.hero;
+  const MIXES = { ...SET.mix, ...mix };
   const RULES = (rules || []).filter((r) => r && r.road && SPI[r.species] !== undefined);
 
   // ---------------------------------------------------------- species zones (rules: e.g. palm-lined boulevards)
@@ -381,7 +421,7 @@ export function buildTreeMeshes(placements, { groundAt = () => 0, colliders = nu
     else TN.set(leafTint[sp] || [1, 1, 1, 0], i * 4);
     // scale
     let base = s;
-    if (sp === 'palm') base = p.kind === 'park' ? s * 0.85 : 0.88 + (s - 0.7) * 0.4;
+    if (sp === 'palm' || mdl.palm) base = p.kind === 'park' ? s * 0.85 : 0.88 + (s - 0.7) * 0.4;
     else if (sp === 'oak') base = s * 0.95;
     const sxz = base * (0.92 + 0.16 * r2), sy = base * (0.92 + 0.18 * hue);
     // ground: lowest of 5 samples around the trunk (trunks are buried 0.6 m, so this never floats)
@@ -390,7 +430,7 @@ export function buildTreeMeshes(placements, { groundAt = () => 0, colliders = nu
     for (let k = 0; k < 4; k++) { const g = groundAt(k > 1 ? x : k ? x - rr : x + rr, k < 2 ? z : k > 2 ? z - rr : z + rr); if (Number.isFinite(g) && g < y0) y0 = g; }
     if (!Number.isFinite(y0)) y0 = 0;
     const yaw = hue * Math.PI * 14 + r3 * 6.28;
-    const tilt = sp === 'palm' ? 0.07 : 0.025;
+    const tilt = sp === 'palm' || sp === 'coconutPalm' ? 0.07 : mdl.palm ? 0.03 : 0.025;
     _q.setFromEuler(_e.set((r2 - 0.5) * tilt, yaw, (r3 - 0.5) * tilt, 'YXZ'));
     _q.toArray(Q, i * 4);
     IP[i * 4] = x; IP[i * 4 + 1] = y0; IP[i * 4 + 2] = z; IP[i * 4 + 3] = yaw;
@@ -454,7 +494,7 @@ export function buildTreeMeshes(placements, { groundAt = () => 0, colliders = nu
 
   const stats = {
     species: Object.fromEntries(SPECIES.map((s, i) => [s, counts[i]])),
-    season, shrubs: nSh, grass: nGr,
+    season, shrubs: nSh, grass: nGr, planting: 0,
     trisPerModel: Object.fromEntries(Object.entries(models).map(([k, v]) => [k, v.hero ? [v.tris, v.hero.tris] : v.tris])),
     impostors: false, buildMs: 0, past, // (past: the placements left out past the cap)
   };
@@ -466,7 +506,7 @@ export function buildTreeMeshes(placements, { groundAt = () => 0, colliders = nu
   if (impostorCell > 0) byCell(IP, n, impostorCell, [[SP, 1], [Q, 4], [TN, 4], [IS, 4], [IP, 4]]);
 
   // ---------------------------------------------------------- GPU resources
-  const atlas = makeVegAtlas(seed + 3, leaves);
+  const atlas = sheet ? makeSheetAtlas(leaves) : makeVegAtlas(seed + 3, leaves);
   const U = { uTime: { value: 0 }, uTimePrev: { value: 0 }, uViewPos: { value: new THREE.Vector3(0, -1e6, 0) } };
   // the wind's velocity (G-buffer): uTimePrev is the wind time of the last frame drawn, rolled on the first near draw of
   // each G-buffer pass (three counts every render call), so a frame drawn again without a world step (dt 0: bench
@@ -481,10 +521,11 @@ export function buildTreeMeshes(placements, { groundAt = () => 0, colliders = nu
   };
   const treeMat = createVegMaterial(atlas.texture, U, { ...TREE_FADE, wind: 1, drop: 0.1, near: heroOn ? HERO_FADE : null });
   const heroMat = heroOn ? createVegMaterial(atlas.texture, U, { ...HERO_FADE, wind: 1, drop: 0.1 }) : null; // (the same boughs dropped as treeMat's: VegModels.js crown)
-  const shrubMat = createVegMaterial(atlas.texture, U, { ...SHRUB_FADE, wind: 1, drop: 0.12 });
-  const grassMat = createVegMaterial(atlas.texture, U, { ...GRASS_FADE, wind: 1, drop: 0 });
-  for (const m of [treeMat, heroMat, shrubMat, grassMat]) if (m) applyFoliageLighting(m, foliageLight);
-  if (micro) for (const m of [treeMat, heroMat, shrubMat]) if (m) applyPatches(m, [microDetail(micro, { layer: 'bark', uv: BARK_UV, strength: 'vLeaf < 0.5 ? 1.0 : 0.0' })]);
+  const shrubMat = sheet ? null : createVegMaterial(atlas.texture, U, { ...SHRUB_FADE, wind: 1, drop: 0.12 });
+  const grassMat = sheet ? null : createVegMaterial(atlas.texture, U, { ...GRASS_FADE, wind: 1, drop: 0 });
+  const plantMats = sheet ? Object.fromEntries(Object.entries(PLANT_F).map(([k, f]) => [k, createVegMaterial(atlas.texture, U, { ...far(f), wind: 1, drop: 0, tiles: true })])) : {};
+  for (const m of [treeMat, heroMat, shrubMat, grassMat, ...Object.values(plantMats)]) if (m) applyFoliageLighting(m, foliageLight);
+  if (micro) for (const m of [treeMat, heroMat, shrubMat]) if (m) applyPatches(m, [microDetail(micro, { layer: 'bark', uv: sheet ? SHEET_BARK_UV : BARK_UV, strength: sheet ? 'vLeaf < 0.5 && vMapUv.x > 0.845 ? 1.0 : 0.0' : 'vLeaf < 0.5 ? 1.0 : 0.0' })]);
   const group = new THREE.Group(); group.name = 'trees';
 
   const mkNear = (name, mat, cap, shadow, src = models[name].geo) => {
@@ -507,7 +548,7 @@ export function buildTreeMeshes(placements, { groundAt = () => 0, colliders = nu
   };
   // If the impostor bake fails the near geometry has to cover 420 m.
   const bakeModels = SPECIES.map((name) => { const g = models[name].geo; return { geo: g, center: g.boundingSphere.center.clone(), radius: g.boundingSphere.radius }; });
-  const baked = bakeVegImpostors(bakeModels, atlas.levels, smallAtlas ? { texSize: 1024, cellPx: 85, ss: 1 } : undefined);
+  const baked = bakeVegImpostors(bakeModels, atlas.levels, smallAtlas ? { texSize: 1024, cellPx: 85, ss: 1 } : SPECIES.length > 7 ? { cols: 13, cellPx: 157 } : undefined);
   const treeFadeEnd = baked ? TREE_FADE.end : 420;
   // The bake was the last CPU reader. All materials share these same
   // texture objects, so an opt-in memory trim can return their pixel buffers.
@@ -539,10 +580,28 @@ export function buildTreeMeshes(placements, { groundAt = () => 0, colliders = nu
   const smallCapacity = ({ P, n }, end) => impostorCell > 0 ? localCapacity(end + margin, [n], add => {
     for (let i = 0; i < n * 3; i += 3) add(0, P[i], P[i + 1], P[i + 2]);
   })[0] : n;
-  const shrubData = nSh ? mkSmall(SH, nSh) : null;
-  const grassData = nGr ? mkSmall(GR, nGr) : null;
+  const shrubData = nSh && !sheet ? mkSmall(SH, nSh) : null;
+  const grassData = nGr && !sheet ? mkSmall(GR, nGr) : null;
   const shrubMesh = shrubData ? mkNear('shrub', shrubMat, smallCapacity(shrubData, SHRUB_FADE.end), true) : null;
   const grassMesh = grassData ? mkNear('grass', grassMat, smallCapacity(grassData, GRASS_FADE.end), false) : null;
+
+  const plants = []; // a plant sheet's: { mesh, data, end } per mesh of VegPlants.js planting()
+  const plant = (planting) => {
+    stats.planting = planting.length;
+    const of = { clump: [], hedge: [], tuft: [] }; // [x, y, z, yaw, along, up, across, tile]
+    for (let k = 0; k < nSh; k++) { const [x, y, z, yaw, sc] = SH.slice(k * 5, k * 5 + 5); of.clump.push([x, y, z, yaw, sc, sc * (0.85 + 0.3 * ((k * 0.618) % 1)), sc, (k * 0.382) % 1 < 0.6 ? 0 : 1]); }
+    for (let k = 0; k < nGr; k++) { const [x, y, z, yaw, sc] = GR.slice(k * 5, k * 5 + 5); if (k % 3 === 0) of.tuft.push([x, y, z, yaw, sc * 0.8, sc * 0.75, sc * 0.8, 0]); }
+    SH.length = GR.length = 0;
+    for (const [x, z, kind, sc = 1, yaw = 0, tile = 0, h = sc, lift = 0] of planting) { const y = groundAt(x, z) + lift; if (of[kind] && Number.isFinite(y)) of[kind].push([x, y - 0.03, z, yaw, kind === 'hedge' ? 1 : sc, h, sc, tile]); }
+    for (const [kind, list] of Object.entries(of)) {
+      if (!list.length) continue;
+      const d = { M: new Float32Array(list.length * 9), P: new Float32Array(list.length * 3), K: new Uint8Array(list.length), n: list.length, cells: null }, end = far(PLANT_F[kind]).end;
+      list.forEach(([x, y, z, yaw, a, h, b, tile], k) => { _m.compose(_p.set(x, y, z), _q.setFromAxisAngle(_e1.set(0, 1, 0), yaw), _s.set(a, h, b)); axes(d.M, k, _m); d.P.set([x, y, z], k * 3); d.K[k] = tile; });
+      d.cells = new PointCells(d.P, 3, d.n, 64);
+      plants.push({ mesh: mkNear(kind, plantMats[kind], smallCapacity(d, end), kind !== 'tuft'), data: d, end });
+    }
+  };
+  if (sheet && !opts.plants) { plant(opts.planting || []); opts.planting = null; } // (plants: the game's placer calls it once the furniture stands)
 
   // ---------------------------------------------------------- impostors
   if (baked) {
@@ -630,11 +689,12 @@ export function buildTreeMeshes(placements, { groundAt = () => 0, colliders = nu
   };
   const partSmall = (o, d, fadeEnd, cx, cy, cz) => {
     if (!o) return;
-    const R = fadeEnd + margin, R2 = R * R, { P, M: Ms, cells } = d, dst = o.mat, runs = cells.near(cx, cz, R);
+    const R = fadeEnd + margin, R2 = R * R, { P, M: Ms, cells, K } = d, dst = o.mat, runs = cells.near(cx, cz, R);
     let c = 0;
     for (let q = 0; q < runs; q++) for (let j = cells.from[q], j1 = cells.to[q]; j < j1; j++) {
       const k = cells.ids[j], dx = P[k * 3] - cx, dy = P[k * 3 + 1] - cy, dz = P[k * 3 + 2] - cz;
       if (dx * dx + dy * dy + dz * dz > R2) continue;
+      if (K) o.tin[c * 4 + 3] = K[k];
       mat4At(dst, c++, Ms, k, P[k * 3], P[k * 3 + 1], P[k * 3 + 2]);
     }
     flush(o, c, cx, cy, cz, fadeEnd + margin + 5);
@@ -678,6 +738,7 @@ export function buildTreeMeshes(placements, { groundAt = () => 0, colliders = nu
     for (let si = 0; si < heroes.length; si++) flush(heroes[si], hcnt[si], cx, cy, cz, HERO_FADE.end + HERO_MARGIN + 30);
     partSmall(shrubMesh, shrubData, SHRUB_FADE.end, cx, cy, cz);
     partSmall(grassMesh, grassData, GRASS_FADE.end, cx, cy, cz);
+    for (const p of plants) partSmall(p.mesh, p.data, p.end, cx, cy, cz);
     last.set(cx, cy, cz);
     sinceRepart = 0;
   }
@@ -697,6 +758,8 @@ export function buildTreeMeshes(placements, { groundAt = () => 0, colliders = nu
   console.info('[trees]', n, 'trees', stats);
   return {
     group, count: n, stats, update, placements,
+    /** Planting by place (the header's `planting`), once: for a caller that gave `plants` instead. */
+    plant: sheet ? (list) => { plant(list); last.set(Infinity, 0, 0); } : null,
     /** debug: current near-instance counts per species */
     get nearCounts() { return Object.fromEntries(SPECIES.map((s, i) => [s, near[i].mesh.count])); },
   };

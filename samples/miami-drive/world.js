@@ -34,6 +34,8 @@ export const MIAMI_PRESETS = { dawn: 6.8, morning: 9, noon: 13.2, afternoon: 16.
 
 const PASTEL = ['#f6b8c8', '#a9e5d0', '#9ed6e6', '#f7e39a', '#f7c39c', '#cdb7ee', '#f3a7a0', '#b6e3a8', '#8fd3d0', '#fbd2df'];
 const WHITE = ['#f6f1e6', '#efe8da', '#f9f6f0', '#e9e3d6', '#f2ece0'];
+/** Off South Beach's sand (bake frame): no lawn or hedge there. */
+const offBeach = (x, z) => x < 640 - z * 0.2 || z > 1900;
 export const DECO_ROADS = /^(Ocean Drive|Collins Avenue|Washington Avenue|Española Way|Espanola Way)$/;
 
 /** Hotel / diner names on the neon (invented; tools/checks/names.mjs passes each). */
@@ -105,7 +107,7 @@ export function prepareMiamiData(data) {
 const WALK = { flag: 1.524, kerb: 'concrete', tone: [0.46, 0.365, 0.325] };
 
 /** MapWorld look options for the tier (q = resolveQuality() settings; the city kit adds the map, traffic, streaming, lights). */
-export function miamiWorldOptions({ q, plugins, camera, flag = () => false }) {
+export function miamiWorldOptions({ q, plugins, camera, flag = () => false, sheet = null }) {
   return {
     atmosphere: {
       sun: MIAMI_SUN, timePresets: MIAMI_PRESETS, camera,
@@ -122,7 +124,7 @@ export function miamiWorldOptions({ q, plugins, camera, flag = () => false }) {
     verge: true, // grass or concrete beside every road, kerbed islands behind the exits' gores (WORLD_STANDARD 6)
     // the island's pink-tinted sidewalks with tree pits, mown lawns, car parks in bays, chipped kerbs, leaves and sand in
     // the gutters (WORLD_STANDARD 7 and 10; ?noground, ?noworn, ?nolitter leave them out)
-    ground: { walk: WALK, lawn: true, lots: true, worn: !flag('noworn'), litter: !flag('nolitter') },
+    ground: { walk: WALK, lawn: true, lots: true, worn: !flag('noworn'), litter: !flag('nolitter'), blades: sheet && !flag('noblades') && { free: offBeach } },
     edges: { designed: EDGES.ends }, // the map's edge on the mainland and on Mid Beach (world/Edges.js; ?noedges)
     streaming: { far: true }, // the island past the streamed tiles as a box per building (world/FarBuildings.js; ?nofar)
     // Ocean Drive between 8th and 9th Street, northbound (bake frame: x east, z south), the deco district
@@ -138,7 +140,17 @@ export function miamiWorldOptions({ q, plugins, camera, flag = () => false }) {
         utilityPoles: () => false,
       },
     },
-    vegetation: {
+    // desktop: South Florida's own trees and planting on the plant sheet (Vegetation.js 'subtropical'; ?noplants: the old ones):
+    // royal palms down the avenues, coconuts by the sea, live oaks, gumbo limbos and poincianas on the side streets
+    vegetation: sheet ? {
+      ...sheet, max: 48000, plants: { free: offBeach },
+      // (cooler, deeper greens: the sheet's own went lime under the lamps and the warm dusk)
+      leafTint: { liveOak: [0.24, 0.35, 0.21, 0.55], gumboLimbo: [0.27, 0.38, 0.21, 0.5], laurelFig: [0.21, 0.35, 0.2, 0.55], seaGrape: [0.28, 0.36, 0.2, 0.45], royalPalm: [0.26, 0.38, 0.23, 0.6], coconutPalm: [0.29, 0.38, 0.2, 0.55], cabbagePalm: [0.25, 0.37, 0.23, 0.6] },
+      rules: [
+        { road: /^(Ocean Drive|Collins Avenue|.*Beach Walk.*)$/, species: 'coconutPalm', share: 0.8, other: 'cabbagePalm', radius: 40 },
+        { road: /(Boulevard|Causeway|^Washington Avenue|^Brickell Avenue|^Alton Road|^Flagler|^5th Street)/, species: 'royalPalm', share: 0.9, other: 'liveOak', radius: 30 },
+      ],
+    } : {
       max: q.car.lod === 'high' ? 48000 : 20000, // the map has some 70,000 places for one (the default 12,000 thinned South Beach's)
       rules: [{ road: () => true, species: 'palm', share: 0.86, other: 'round', radius: 40 }],
       // the broadleaf trees a deep, muted green: the atlas's yellow-green leaves went lime under the warm dusk light
@@ -573,9 +585,38 @@ float sWet = clamp(vWet + (sdN(vSandXZ * 0.25) - 0.5) * 0.45, 0.0, 1.0);
 // dry sand close to neutral (the texture's grain kept, its brown cast pulled toward a warm grey: uSandLook), the
 // wet band darker
 vec3 sDry = diffuseColor.rgb * 2.1;
+#ifdef USE_MAP // (the scan is a shell bank: most of its gravel smoothed out, to the fine pale sand of a groomed beach)
+sDry = mix(sDry, diffuse * texture2D(map, vMapUv, 4.5).rgb * 2.1, 0.62);
+#endif
 float sL = dot(sDry, vec3(0.2126, 0.7152, 0.0722));
-sDry = mix(sDry, sL * vec3(1.08, 1.0, 0.86), uSandLook.z) * uSandLook.y;
-diffuseColor.rgb = mix(sDry, sDry * vec3(0.6, 0.58, 0.58), smoothstep(0.3, 0.9, sWet));`)
+sDry = mix(sDry, sL * vec3(1.08, 1.0, 0.86), uSandLook.z) * mix(1.55, uSandLook.y, uDuskFill); // (by day as bright as it is; uSandLook.y is the dusk grade's)
+diffuseColor.rgb = mix(sDry, sDry * vec3(0.6, 0.58, 0.58), smoothstep(0.3, 0.9, sWet));
+// near the camera the sand has a shape: trodden hollows about half a metre across on the dry sand (their floor a little
+// darker), fine wind ripples between them; both gone where a pixel is wider than they are. sDip: their height, m
+float sPx = length(fwidth(vSandXZ)), sNear = 1.0 - smoothstep(0.05, 0.26, sPx), sDip = 0.0;
+if (sNear > 0.0) {
+  vec2 q = vSandXZ * 2.1, c = floor(q);
+  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+    vec2 g = c + vec2(float(i), float(j)); float h = sdH(g + 3.7); if (h < 0.35) continue;
+    vec2 o = vec2(sdH(g), sdH(g + 17.3)), d = q - g - o; float a = h * 40.0; d = vec2(d.x * cos(a) + d.y * sin(a), (d.y * cos(a) - d.x * sin(a)) * 1.7);
+    sDip -= 0.04 * h * (1.0 - smoothstep(0.1, 0.55, length(d))) - 0.016 * h * smoothstep(0.35, 0.55, length(d)) * (1.0 - smoothstep(0.55, 0.8, length(d)));
+  }
+  sDip += 0.004 * sin(dot(vSandXZ, vec2(0.93, 0.36)) * 62.0 + 5.0 * sdN(vSandXZ * 1.7)) * (1.0 - smoothstep(0.015, 0.05, sPx)) * sdN(vSandXZ * 0.4 + 9.0);
+  sDip *= sNear * (1.0 - smoothstep(0.1, 0.5, sWet));
+  diffuseColor.rgb *= 1.0 + 3.0 * clamp(sDip, -0.05, 0.02);
+}
+// the last tide's wrack: a broken line of brown weed and shell grit where the wet sand begins
+float sWr = 1.0 - smoothstep(0.03, 0.12, abs(sWet - 0.34 - 0.06 * (sdN(vSandXZ * 0.9) - 0.5)));
+float sTuft = smoothstep(0.52, 0.7, sdN(vSandXZ * 5.3) * 0.6 + sdN(vSandXZ * 17.0) * 0.4) * smoothstep(0.35, 0.6, sdN(vSandXZ * vec2(0.5, 0.13) + 4.0));
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.095, 0.062, 0.03) * (0.7 + 0.8 * sdN(vSandXZ * 31.0)), sWr * sTuft * 0.85);
+float sShell = step(0.987, sdH(floor(vSandXZ * 38.0))) * (1.0 - smoothstep(0.008, 0.02, sPx)) * smoothstep(0.15, 0.4, sWet);
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62, 0.56, 0.5), sShell * 0.8);`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+{ // the hollows' slopes on the shading normal (the height's screen derivatives, taken outside any branch)
+  vec3 sX = dFdx(-vViewPosition), sY = dFdy(-vViewPosition), r1 = cross(sY, normal), r2 = cross(normal, sX);
+  float dt = dot(sX, r1); vec3 gr = sign(dt) * (dFdx(sDip) * r1 + dFdy(sDip) * r2);
+  normal = normalize(max(abs(dt), 1e-9) * normal - gr);
+}`)
       // the wet band near the waterline is glossy (it mirrors the afterglow), coming in gradually; written where three
       // computes roughness
       .replace('#include <roughnessmap_fragment>', THREE.ShaderChunk.roughnessmap_fragment.replace('float roughnessFactor = roughness;', 'float roughnessFactor = mix(roughness, 0.3, smoothstep(0.15, 1.0, sWet));'))
@@ -583,7 +624,7 @@ diffuseColor.rgb = mix(sDry, sDry * vec3(0.6, 0.58, 0.58), smoothstep(0.3, 0.9, 
       // neutral fill on the dry sand, so it reads as pale sand rather than the violet hemisphere's mauve
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(1.0, 0.94, 0.88) * uSandLook.x * uDuskFill * (1.0 - 0.25 * sWet);');
   };
-  m.customProgramCacheKey = () => `miami-sand-2-${lod}`;
+  m.customProgramCacheKey = () => `miami-sand-3-${lod}`;
   return m;
 }
 

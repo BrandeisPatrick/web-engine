@@ -55,6 +55,8 @@ export { Traffic } from './Traffic.js';
 export { TrafficSim, addTrafficType, TRAFFIC_TYPES, POSE_STRIDE, buildSignalInfos, playerInfoFrom, typeCounts } from './TrafficSim.js';
 export { buildTreeMeshes, bakeVegImpostors, IMP_VIEWS, impostorView } from './Vegetation.js';
 export { SPECIES, getVegModels } from './VegModels.js';
+export { placePlanting } from './Planting.js';
+export { LawnBlades } from './LawnBlades.js';
 export { makeVegAtlas, vegUV, VEG_ATLAS_SIZE, VEG_REGIONS } from './VegTextures.js';
 export { createVegMaterial, createImpostorMaterial as createVegImpostorMaterial, applyFoliageLighting, applyFoliageLightingTo, DEFAULT_FOLIAGE_LIGHT } from './VegMaterials.js';
 export {

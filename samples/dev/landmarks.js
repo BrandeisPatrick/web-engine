@@ -31,7 +31,7 @@ const CITIES = {
   },
   async chicago({ camera, S }) {
     const d = await import('../chicago-drive/dress.js');
-    return { base: `${BASE}chicago/`, time: d.MORNING, atmosphere: d.chicagoWorld({ camera, S, params: q }).atmosphere, postfx: d.chicagoPostFX({ S }) };
+    return { base: `${BASE}chicago/`, time: d.MORNING, atmosphere: (await d.chicagoWorld({ camera, S, params: q })).atmosphere, postfx: d.chicagoPostFX({ S }) };
   },
   // the two night cities: their hour and sun, a plain grade (their windows: the night layer, lit by the sky's windowGlow)
   async nyc({ camera, S }) {
