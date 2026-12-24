@@ -64,7 +64,7 @@ export function kitHome(B, ctx, segs, o) {
   for (const sg of segs) {
     const f = sg.f, y = sg.hidden ? null : o.eave(f);
     if (y !== null && f.L > 1.5) { // gutters along the eaves (open rafter tails under them on an old house)
-      const L = f.L + 2 * o.over, n = Math.max(1, Math.round(L)), k = L / n, raft = old && khash(seed, 566) < 0.5;
+      const L = f.L + 2 * o.over, n = Math.max(1, Math.round(L / 3)), k = L / n, raft = old && khash(seed, 566) < 0.5;
       for (let i = 0; i < n; i++) put('house-gutter', f, f.L + o.over - i * k, y - 0.01, o.over, 0, 0, 1, k);
       if (raft && o.over > 0.3) for (let i = 0, m = Math.max(1, Math.round(f.L)); i < m; i++) put('house-rafters', f, f.L - (i * f.L) / m, y - 0.17, 0, 0, 0, 1, f.L / m);
     }

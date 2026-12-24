@@ -1897,8 +1897,8 @@ export class BuildingBuilder {
     const roofInfo = [-1, -1, seed, enc(st.roofPbr, MODE.PLAIN)];
     // with the building kit, its runs in their place near the car (kitRun, kitTee)
     const K = ctx.kit;
-    const ledgeB = K ? this.kitTee(ctx, (y, hgt, proj) => (hgt < 0.3 ? (K.course === 'brick-band' ? this.kitRun(ctx, 'brick-band', y - 0.04, 1, 1, 1, 0.5, K.tC) : K.course === 'string-fret' ? this.kitRun(ctx, 'string-fret', y - 0.035, 1, 1) : this.kitRun(ctx, 'string-course', y, hgt / 0.26, proj / 0.09)) : this.kitRun(ctx, 'cornice-modern', y, hgt / 0.35, proj / 0.62))) : B;
-    if (parapet > 0) this.parapet(B, outer, flatTop, parapet, [-1, -1, seed, enc(st.pbr, MODE.WALLONLY)], st.tint, trimInfo, st.trimTint, !b.lod, mass, K && !b.lod ? this.kitTee(ctx, (yc, ct) => this.kitRun(ctx, 'parapet-coping', yc - 0.1 * ct / 0.16, ct / 0.16, 1)) : B);
+    const ledgeB = K ? this.kitTee(ctx, (y, hgt, proj) => (hgt < 0.3 ? (K.course === 'brick-band' ? this.kitRun(ctx, 'brick-band', y - 0.04, 1, 1, 1, 0.5, K.tC) : K.course === 'string-fret' ? this.kitRun(ctx, 'string-fret', y - 0.035, 1, 1) : this.kitRun(ctx, 'string-course', y, hgt / 0.26, proj / 0.09, 2.5)) : this.kitRun(ctx, 'cornice-modern', y, hgt / 0.35, proj / 0.62, 3)), false) : B;
+    if (parapet > 0) this.parapet(B, outer, flatTop, parapet, [-1, -1, seed, enc(st.pbr, MODE.WALLONLY)], st.tint, trimInfo, st.trimTint, !b.lod, mass, K && !b.lod ? this.kitTee(ctx, (yc, ct) => this.kitRun(ctx, 'parapet-coping', yc - 0.1 * ct / 0.16, ct / 0.16, 1, 4), false) : B);
     else if (!rs && !b.lod && st.cat !== 'shed' && h > 4) this.ledge(ledgeB, outer, flatTop - 0.35, 0.35, 0.18, trimInfo, st.trimTint);
     if (!b.lod && !st.curtain) {
       if (st.cornice && !rs) {
@@ -2160,7 +2160,7 @@ export class BuildingBuilder {
   }
   /**
    * A profile of the kit's by the metre (cornice, string course, coping, water table) along each wall of the outer ring
-   * whose ends turn square or run straight on, in modules of about unit metres, the corner piece at each convex square
+   * whose ends turn square or run straight on, in modules of about unit metres (a plain profile in long ones: a placement is 72 bytes), the corner piece at each convex square
    * corner (it holds what the two runs leave there; the coping's covers only the lip); y scale ky, z scale kz.
    * sd < 0: a run nothing of the engine's stands behind.
    * Returns the anchor of each wall the kit draws (its midpoint; null where the engine keeps its own run).
@@ -2196,10 +2196,10 @@ export class BuildingBuilder {
     R.kh = anc;
     return far ? { q: (...a) => { R.q(...a); F.q(...a); }, poly: (...a) => { R.poly(...a); F.poly(...a); } } : R;
   }
-  kitTee(ctx, place) {
+  kitTee(ctx, place, keep = true) { // keep false: a slim run, under a pixel past the kit's reach: no near copy where the kit draws it
     const R = ctx.cell.rel, F = ctx.cell.far;
     let anc = [];
-    return { q: (...a) => { R.q(...a); F.q(...a); }, poly: (...a) => { R.poly(...a); F.poly(...a); }, kit: (...a) => { anc = place(...a); }, at: (i) => { R.kh = anc[i] || null; }, done: () => { R.kh = null; } };
+    return { q: (...a) => { if (keep || !R.kh) R.q(...a); F.q(...a); }, poly: (...a) => { if (keep || !R.kh) R.poly(...a); F.poly(...a); }, kit: (...a) => { anc = place(...a); }, at: (i) => { R.kh = anc[i] || null; }, done: () => { R.kh = null; } };
   }
   /**
    * Bay i of a street wall's ground floor: the first frontage piece of kitFrontage's list that fits (kitFit) on level
@@ -2373,13 +2373,12 @@ export class BuildingBuilder {
     if (st.cat !== 'victorian' && h > 5 && R) {
       const N = R;
       const o = offsetRing(outer, 0.07), yt = st.store ? 0.22 : 0.5, info = st.basePbr >= 0 ? [-1, -1, seed, enc(st.basePbr, MODE.PLAIN)] : stone, tint = st.baseTint || tb([0.52, 0.5, 0.48]);
-      const anc = ctx.kit && this.kitRun(ctx, 'water-table', yBot, (yt - yBot) / 0.52, 1, 1, 0.5, ctx.kit.tB, ctx.kit.based); // the kit's in its place near the car
+      const anc = ctx.kit && this.kitRun(ctx, 'water-table', yBot, (yt - yBot) / 0.52, 1, 2.5, 0.5, ctx.kit.tB, ctx.kit.based); // the kit's in its place near the car
       for (let i = 0; i < n; i++) {
         const a = o[i], e = o[(i + 1) % n], L = Math.hypot(e[0] - a[0], e[1] - a[1]);
-        if (anc) N.kh = anc[i];
+        if (anc && anc[i]) continue; // the kit's or a ground floor's own near the car; past its reach under a pixel
         if (L > 0.3) N.q([[a[0], yBot, a[1]], [e[0], yBot, e[1]], [e[0], yt, e[1]], [a[0], yt, a[1]]], [(e[1] - a[1]) / L, 0, -(e[0] - a[0]) / L], info, tint);
       }
-      N.kh = null;
     }
     // the entrance: glass doors with a frame and a canopy on the longest street wall; between the shop fronts, at the end
     // of the wall, a stone doorway (the shops' awnings keep the canopy's place)
