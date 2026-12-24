@@ -261,6 +261,9 @@ export function planStreetLife(data, { seed = 1, mix = {}, spacing = 150, plots 
           const x = p.x + p.ux * p.L * u - p.uz * p.D * v, z = p.z + p.uz * p.L * u + p.ux * p.D * v;
           if (B.at(x, z).some((j) => j !== i && pointInPoly(x, z, data.buildings[j].p, data.buildings[j].hl)) || onRoad(x, z, 0.2)) { bad = true; break; }
         }
+        const nu = Math.ceil(p.L / 4), nv = Math.ceil(p.D / 4); // nor over its fence, which may stand past the building's own outline
+        for (let j = 0; j <= nu && !bad; j++) for (const v of [-0.5, 0.5]) { const u = j / nu - 0.5; if (onRoad(p.x + p.ux * p.L * u - p.uz * p.D * v, p.z + p.uz * p.L * u + p.ux * p.D * v, 0)) bad = true; }
+        for (let j = 0; j <= nv && !bad; j++) for (const u of [-0.5, 0.5]) { const v = j / nv - 0.5; if (onRoad(p.x + p.ux * p.L * u - p.uz * p.D * v, p.z + p.uz * p.L * u + p.ux * p.D * v, 0)) bad = true; }
         if (bad) continue;
         // the side with a street before it: the gate's
         let face = null;
