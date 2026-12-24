@@ -60,6 +60,20 @@ export function boxInPlanes(P, R, o) {
  * The pose a list was made for: same(camera) while the camera stands and looks as then, a jitter of its lens (TAA's, under
  * two pixels) aside. set(camera, out) also gives the planes of a view 1 % wider, so the list holds under that jitter.
  */
+/**
+ * The boxes of each eight rows in turn of a table of boxes (`stride` numbers a row, its box first): what a list asks about
+ * before the eight themselves. { of: 6 numbers each, lit: whether each showed when last asked }
+ */
+export function eightsOf(R, stride) {
+  const n = Math.floor(R.length / stride / 8), of = new Float32Array(n * 6);
+  for (let g = 0; g < n; g++) for (let c = 0; c < 3; c++) {
+    let a = Infinity, b = -Infinity;
+    for (let o = g * 8 * stride, e = o + 8 * stride; o < e; o += stride) { if (R[o + c] < a) a = R[o + c]; if (R[o + 3 + c] > b) b = R[o + 3 + c]; }
+    of[g * 6 + c] = a; of[g * 6 + 3 + c] = b;
+  }
+  return { of, lit: new Uint8Array(n) };
+}
+
 let _epoch = 0; // counts what makes every list out of date whatever its camera (hiding switched on or off)
 export class Pose {
   constructor() { this.e = -1; this.v = new Float64Array(16); this.p = new Float64Array(4); }
@@ -300,6 +314,14 @@ export class OcclusionCuller {
   }
 
   asks(seen, k) { return this.jump || seen[k] === 0 || ((this.tick + k) & 7) === 0; }
+
+  /** Whether none of the eight in block g of `E` (eightsOf) can show. */
+  dark(E, g) {
+    if (!this.asks(E.lit, g)) return false;
+    const o = g * 6, B = E.of, h = this.hides(B[o], B[o + 1], B[o + 2], B[o + 3], B[o + 4], B[o + 5]);
+    E.lit[g] = +!h;
+    return h;
+  }
 
   /** The grid made for `cam` as it stands (its matrixWorldInverse up to date): hides() and hidesSphere() answer for it. */
   ready(cam) {

@@ -118,6 +118,7 @@ const SUITES = [
   // MeshChunker's TileBatch: the same draws, order and detail as separate tile meshes
   { file: 'occlusion.mjs' },
   { file: 'part-draw.mjs' },
+  { file: 'kit-draw.mjs' },
   { file: 'culled-batch.mjs' },
   // the load's worker jobs (core/WorkerPool.js, world/load.worker.js) on real threads against the page's own path, and its
   // shortcuts (bounds, hash questions, kept road parts, claims, a traffic worker still building) against the plain way
