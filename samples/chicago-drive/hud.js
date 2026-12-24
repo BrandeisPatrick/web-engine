@@ -25,6 +25,19 @@ body.ch-touch .ch-credit{display:none}
 `;
 const DIRS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 
+/** A line without the points that lie within 0.4 m of the straight between the ones kept. */
+function straight(p) {
+  if (p.length < 3) return p;
+  const out = [p[0]]; let a = p[0], last = p[1];
+  for (let i = 2, from = 1; i < p.length; i++) {
+    const b = p[i], dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz) || 1;
+    for (let k = from; k < i; k++) if (Math.abs((p[k][0] - a[0]) * dz - (p[k][1] - a[1]) * dx) / L > 0.4) { out.push(last); a = last; from = i - 1; break; }
+    last = b;
+  }
+  out.push(p[p.length - 1]);
+  return out;
+}
+
 /** The engine theme in this demo's colours (before the GameShell, so its loading screen and cards use them). */
 export const applyTheme = () => setTheme({ accent: ACCENT, ok: '#7be08c', warn: '#ffb057' });
 
@@ -45,6 +58,7 @@ export class HUD {
     // the L on the map too (city.json `el`), as a railway
     const data = world.getMinimapData(), track = world.data.el.map((t) => t.p);
     data.roads = data.roads.concat(track); data.roadClasses = data.roadClasses.concat(track.map(() => 'rail')); data.roadLanes = data.roadLanes.concat(track.map(() => 0));
+    data.roads = data.roads.map(straight); // (the road plan's lines have a point every few metres)
     this.minimap = cityMinimap({ layer: L, world, data, palette: MAP, corner: touch ? 'tl' : 'bl', size: touch ? 150 : 200 });
     this.speed = new Panel({ parent: L, corner: 'br', className: 'ch-speed' }).add(new Readout({ label: 'SPEED', value: '0', unit: 'km/h' }));
     el('div', 'ch-credit', L.el, 'Map © OpenStreetMap contributors');

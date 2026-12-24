@@ -30,7 +30,7 @@ function clearLooks() {
 const WALK = { flag: 1.524, kerb: 'concrete', tone: [0.39, 0.385, 0.37] };
 
 /** MapWorld's look options: the sun, the river level, the buildings. */
-export function chicagoWorld({ camera, S, params, desk, flag = (k) => params.has(k) }) {
+export function chicagoWorld({ camera, S, params, desk, area, flag = (k) => params.has(k) }) {
   return {
     filler: false, // past the outline the edge's own houses, shops and canopy stand (edges)
     // the roads closed where they leave the map, a fence between them, the land going on past it (world/Edges.js; ?noedges)
@@ -49,11 +49,12 @@ export function chicagoWorld({ camera, S, params, desk, flag = (k) => params.has
     // concrete flags and tree pits, mown lawns, car parks in bays, chipped kerbs, leaves and grit in the gutters
     // (WORLD_STANDARD 7 and 10; ?noground, ?noworn, ?nolitter leave them out)
     ground: { walk: WALK, lawn: true, lots: true, worn: !flag('noworn'), litter: !flag('nolitter') },
-    vegetation: { max: 120000, impostorCell: 1400, ...(!desk && { thinTo: 45000 }) }, // the street trees and the parks' (districts.js), about 86,000: only those near are drawn as models
+    vegetation: { max: 120000, impostorCell: 1400, mix: { garden: [['round', 0.4], ['oak', 0.35], ['planeB', 0.25]] }, // (no palms or cypresses in its gardens)
+      ...(!desk && { thinTo: 45000 }) }, // the street trees and the parks' (districts.js), about 86,000: only those near are drawn as models
     // (a city this wide: road surface in sections, on a phone only the near ones and the sidewalks near; far buildings
     // in smaller squares; the raster's far pages packed)
-    streaming: { far: { cell: desk ? 1300 : 1100, trim: !desk }, rasterRadius: desk ? 1100 : 820, roadTile: desk ? 1024 : 512, roadCell: 256, shellCell: 40,
-      ...(!desk && { roadRadius: 1100, roadKeep: 160, walkCell: 320, walkRadius: 380, maxReach: 500, openRadius: 350, detailKeep: 70, detailMargin: 85, keep: 140 }) }, // the city past the streamed tiles as a box per building (world/FarBuildings.js; ?nofar)
+    streaming: { far: { cell: desk ? 1300 : 1100, trim: !desk }, rasterRadius: desk ? 900 : 820, roadTile: desk ? 1024 : 512, roadCell: 256, shellCell: 40,
+      ...(desk && { maxReach: 650, openRadius: 800, streamColliders: true, keep: 110, detailMargin: 70, detailKeep: 50 }), ...(!desk && !area && { roadRadius: 1100, roadKeep: 160, walkCell: 320, walkRadius: 380, maxReach: 500, openRadius: 350, detailKeep: 70, detailMargin: 85, keep: 140 }) }, // the city past the streamed tiles as a box per building (world/FarBuildings.js; ?nofar)
   };
 }
 
@@ -88,18 +89,20 @@ export function chicagoStart(game) {
   return best;
 }
 
-/** The map's named places (area.json `starts`) as a choice on the start and pause cards, a pick moving the car there; the
- *  one to start at (saved, or ?start=<part of its name>), null for the Loop's. */
+/** The map's named places (area.json `starts`) on the start and pause cards too (the full map has them with routes:
+ *  main.js `travel`): a pick moves the car there, on a phone by loading the area round it. The place picked last is
+ *  where the next drive starts, unless the link names one. */
 function startPlaces(game) {
-  const { world, shell, params } = game, places = world.starts || [];
+  const { world, shell, area, picked } = game, places = world.starts || [];
   if (places.length < 2 || !shell || !shell.addSelect) return null;
   const at = (name) => { const p = places.find((q) => q.name === name); return p && { x: p.p[0], z: p.p[1], h: p.h }; };
-  const want = (params.get('start') || '').toLowerCase(), named = want && places.find((p) => p.name.toLowerCase().includes(want));
   shell.addSelect('place', 'Start at', places.map((p) => [p.name, p.name]), { start: true });
-  if (named) shell.settings.set('place', named.name);
+  // (the spawn is the world's origin: a place asked for by link stands there)
+  const here = picked || area ? places.reduce((a, b) => (Math.hypot(...b.p) < Math.hypot(...a.p) ? b : a)) : null;
+  if (here) shell.settings.set('place', here.name);
   let now = shell.settings.get('place');
-  shell.settings.on('place', (name) => { const p = at(name); if (name === now || !p || !game.placeCar) return; now = name; game.start = p; game.placeCar(p.x, p.z, p.h); game.rig.snap(); });
-  return !params.has('bench') && now !== places[0].name ? at(now) : null;
+  shell.settings.on('place', (name) => { const p = at(name); if (name === now || !p || !game.placeCar) return; now = name; if (area && area.jump(places.find((q) => q.name === name))) return; game.start = p; game.placeCar(p.x, p.z, p.h); game.rig.snap(); });
+  return !here && !game.params.has('bench') && now !== places[0].name ? at(now) : null;
 }
 
 export async function dressChicago(game) {

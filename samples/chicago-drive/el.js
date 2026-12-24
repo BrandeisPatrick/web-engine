@@ -201,8 +201,19 @@ export function buildEl({ world, physics, scene, renderer, colliders = true, rai
     const c = (b0 + b1) / 2, px = cx - a[1] * c, pz = cz + a[0] * c;
     if (decks.some((o) => Math.hypot(o.x - px, o.z - pz) < 2.5)) continue;
     // open: the sides with a track beside them (no railing there)
-    decks.push({ x: px, z: pz, a, l: Math.min(150, u1 - u0) / 2, w: (b1 - b0) / 2, y: y + 0.95, open: [lo > -6, hi < 6], name: st ? names.indexOf(st.n) : -1, high: y - under(px, pz) > 4 });
+    const deck = { x: px, z: pz, a, l: Math.min(150, u1 - u0) / 2, w: (b1 - b0) / 2, y: y + 0.95, open: [lo > -6, hi < 6], name: st ? names.indexOf(st.n) : -1, high: y - under(px, pz) > 4, stair: null };
+    // the stair of a high platform: on its outer side along the street, where neither a road nor water is under it
+    const out = [-1, 1].find((_, i) => !deck.open[i]);
+    if (deck.high && out) {
+      const v = out * (deck.w + 1), h = deck.y - under(px, pz), run = h / 0.62;
+      for (const u of [0.3, -0.3, 0.7, -0.7].map((k) => k * deck.l)) {
+        const bad = [0.1, 0.5, 1].some((t) => { const x = px + a[0] * (u + run * t) - a[1] * v, z = pz + a[1] * (u + run * t) + a[0] * v; let on = !world.isLand(x, z); segs.near(x, z, 14, (g) => { if (project(g, x, z)[1] < g[4] + 1.2) on = true; }); return on; });
+        if (!bad) { deck.stair = { u, v, h, run }; break; }
+      }
+    }
+    decks.push(deck);
   }
+  segs.cells.clear(); lines.cells.clear(); // (every road's and track's segments: read at load only)
   if (colliders) for (const d of decks) if (!d.high) for (let s = -d.l + 2; s < d.l; s += 4) physics.addStaticBox({ center: [d.x + d.a[0] * s, d.y - 0.5, d.z + d.a[1] * s], size: [2, 1, 2], kind: 'el' });
 
   // ---------------------------------------------------------------- the squares: what stands in each
@@ -238,19 +249,10 @@ export function buildEl({ world, physics, scene, renderer, colliders = true, rai
     const post = outer.length === 1 ? outer[0] * (d.w - 0.3) : 0;
     for (let u = -cl + 1; u <= cl; u += 7.5) { B.box(at(u, post, 1.5), al, UP, sd, 0.09, 1.5, 0.09, STEEL); B.box(at(u, 0, 2.9), al, UP, sd, 0.07, 0.09, d.w, STEEL); }
     if (d.name >= 0) for (const u of [-cl * 0.6, 0, cl * 0.6]) S.push([at(u + 1, post, 2.35), al, d.name]);
-    if (!d.high) return;
-    // the stair: from the outer side, or a middle platform's end, along the street to the ground where no road or building stands
-    const v = (outer[0] || 1) * (d.w + 1), h = d.y - under(d.x, d.z), run = h / 0.62;
-    for (const u0 of outer.length ? [d.l * 0.3, -d.l * 0.3, d.l * 0.7, -d.l * 0.7] : []) {
-      const feet = [0.1, 0.5, 1].map((t) => at(u0 + run * t, v, 0)); let bad = false;
-      for (const [x, , z] of feet) { segs.near(x, z, 14, (g) => { if (project(g, x, z)[1] < g[4] + 1.2) bad = true; }); if (!world.isLand(x, z)) bad = true; }
-      if (bad) continue;
-      const L = Math.hypot(run, h), dir = [al[0] * run / L, -h / L, al[2] * run / L], nor = [al[0] * h / L, run / L, al[2] * h / L];
-      const c = at(u0 + run / 2, v, -h / 2);
-      B.box(c, dir, nor, sd, L / 2, 0.14, 0.8, DECKING);
-      for (const w of [-0.8, 0.8]) B.box([c[0] + sd[0] * w, c[1] + 1, c[2] + sd[2] * w], dir, nor, sd, L / 2, 0.45, 0.02, PANEL);
-      break;
-    }
+    if (!d.stair) return;
+    const { u, v, h, run } = d.stair, L = Math.hypot(run, h), dir = [al[0] * run / L, -h / L, al[2] * run / L], nor = [al[0] * h / L, run / L, al[2] * h / L], c = at(u + run / 2, v, -h / 2);
+    B.box(c, dir, nor, sd, L / 2, 0.14, 0.8, DECKING);
+    for (const w of [-0.8, 0.8]) B.box([c[0] + sd[0] * w, c[1] + 1, c[2] + sd[2] * w], dir, nor, sd, L / 2, 0.45, 0.02, PANEL);
   };
 
   function build(c) {

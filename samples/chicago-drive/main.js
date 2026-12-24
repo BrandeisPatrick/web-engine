@@ -7,9 +7,9 @@
 // says Chicago from a car: the river under its bridges (every street deck over it drivable), the lake at the end of
 // the streets east and along Lake Shore Drive, and the L (el.js: steel bents at the kerbs, girders, the tracks; the
 // car drives under it). This file is the city's settings; its look is dress.js, its bench views poses.js, its HUD
-// hud.js. The car starts on Lake Street under the L, or at the place picked on the start card (?start=<name>); the map's
+// hud.js. The car starts on Lake Street under the L, or at the place picked on the start card or the full map (?start=<name-with-dashes>); the map's
 // edge is closed with barriers; R puts the car back on the nearest street.
-// Query: ?quality=desktop|mobile, ?autostart=1, ?bench=1&size=WxH (window.__sample: poses.js), ?start=<name>,
+// Query: ?quality=desktop|mobile, ?autostart=1, ?bench=1&size=WxH (window.__sample: poses.js), ?start=<name>, ?phone,
 // ?t=<hours>|<preset>, ?notraffic, ?nostream=1, ?noel, ?nofx=1, ?profile=N. window.__chicago for the console.
 import { startCity } from '../shared/city-game.js';
 import { cityFleet, drivable } from '../shared/fleet.js';
@@ -39,7 +39,7 @@ startCity({
         postfx: { ssr: { scale: 0.4, steps: 20, maxRoughness: 0.45, maxDistance: 100, thickness: 0.6, jitter: false, denoise: 4, interval: 2 }, volumetric: false, ao: { samples: 16, maxPixels: 1e6 } },
         lights: { clustered: false }, // daylight: no lamps to light
         // occlusion off: under the L (pose el, 40 m on, turned 0.6 rad left) it hid a detail cell's near walls that show a few pixels; cause not found yet
-        world: { streamRadius: 900, streamSpawn: 600, traffic: { freeway: 3.5, street: 2.2 }, buildingTile: 400, heightReach: 4, buildingCell: 320, // 400 m tiles and 320 m cells of near detail whatever the map's size (cells an eighth of this map wide were built only with the car near their middle)
+        world: { streamRadius: 580, streamSpawn: 480, traffic: { freeway: 3.5, street: 2.2 }, buildingLod: 340, buildingTile: 400, heightReach: 3, buildingCell: 320, // 400 m tiles, 320 m cells of near detail, that detail to 340 m, whole buildings to 580 m and boxes past it: the heap
           farCull: { rails: 1000, structures: 1400, edges: 1600, lenses: 700, decals: 350 }, // what is under half a pixel past these (m)
           trafficHd: { count: 8, radius: 40, tris: 320000, midCount: 24, midRadius: 90, midTris: 230000, parked: true }, occlusion: false },
       },
@@ -56,7 +56,8 @@ startCity({
   },
   engine: { far: 3600, fov: 62 },
   // ---------------------------------------------------------------- the city
-  map: { url: MAP_URL, prepare: prepareChicago }, // the districts' walls and trees (districts.js)
+  map: { url: MAP_URL, prepare: prepareChicago, area: {} }, // the districts' walls and trees (districts.js); phones: only the regions round the car
+  travel: { title: 'Chicago', names: { Pilsen: 'Pilsen, 18th Street', 'Museum Campus': 'the Museum Campus' } }, // the starts as destinations on the full map
   trimMemory: { dropPlacement: true }, // the placements' editing data is not needed on the drive (?keepcpu retains it)
   clearLoad: true, // the load's garbage, cleared before the start card
   landmarks: `${import.meta.env.BASE_URL}chicago/landmarks/`, // the fifteen hand-built buildings (samples/shared/city-landmarks.js)
@@ -79,5 +80,6 @@ startCity({
   streets: { keep: (r, st) => !r.b && !st.minor, decks: true },
   messages: { edge: 'ROAD ENDS · R TO TURN BACK' },
   bench: chicagoBench,
-  ready: (game) => { const { player, ...rest } = game; window.__chicago = { ...rest, ...game.dress, car: player, atmo: game.world.atmo, quality: game.Q }; },
+  // (what only the load read of the map; ?keepcpu keeps it)
+  ready: (game) => { if (!game.params.has('keepcpu')) for (const k of ['pois', 'uses', 'grounds', 'platforms', 'stations', 'signals', 'lamps', 'parking', 'plazas']) if (game.world.data[k]) game.world.data[k] = []; const { player, ...rest } = game; window.__chicago = { ...rest, ...game.dress, car: player, atmo: game.world.atmo, quality: game.Q }; },
 });
