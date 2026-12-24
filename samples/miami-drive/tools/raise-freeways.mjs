@@ -18,8 +18,9 @@
 // the ground, stubs between two bridges, go out with it, or every freeway over one would climb to clear a train.
 // Run after the bake or `--add`, before tools/map-edits.mjs (its edits name the ways as this step leaves them; `gr` marks a
 // way it leaves on the ground).
-// Run it again after the edits: it changes no way it has done but reads which ends are on the ground anew.
-//   node samples/miami-drive/tools/raise-freeways.mjs samples/public/miami/map/city.json [--west-of=-4300]
+// Run it again with --after-edits once the edits are in: it reads which ends are on the ground anew, leaves out what the
+// edits left dangling and takes its `gr` marks off.
+//   node samples/miami-drive/tools/raise-freeways.mjs samples/public/miami/map/city.json [--west-of=-4300] [--after-edits]
 import fs from 'node:fs';
 import { isMain } from '../../../tools/cli.mjs';
 import { besideOverlaps, lanesWidth } from '../../../tools/fit-roads.mjs';
@@ -200,7 +201,7 @@ function ends(d, west) {
 }
 
 /** Tag the freeways' ground pieces west of `west` (bake frame) as bridges, in place -> { tagged, cut }. */
-export function raiseFreeways(d, { west = -4300 } = {}) {
+export function raiseFreeways(d, { west = -4300, after = false } = {}) {
   const n = { tagged: 0, cut: 0, narrowed: 0, under: 0, express: 0, moved: 0, lanes: 0 }, street = new Map();
   for (const r of d.roads) if (!FREE.test(r.c) && !WALK.test(r.c)) for (const p of r.p) (street.get(pk(p)) || street.set(pk(p), []).get(pk(p))).push(r);
   for (const r of d.roads) if (WALK.test(r.c)) { // (two points of a footpath closer than 0.5 m: one)
@@ -208,7 +209,7 @@ export function raiseFreeways(d, { west = -4300 } = {}) {
     if (P.length < r.p.length && P.length > 1) { if (r.x) { r.x = r.x.map((k) => P.indexOf(r.p[k])).filter((k) => k >= 0); if (!r.x.length) delete r.x; } r.p = P; }
   }
   d.rail = (d.rail || []).filter((r) => !METRO.test(r.k));
-  if (!d.roads.some((r) => FREE.test(r.c) && !r.b && !r.gr && r.p[0][0] < west && r.p.at(-1)[0] < west)) { ends(d, west); return n; } // done already
+  if (after) { ends(d, west); for (const r of d.roads) delete r.gr; return n; }
   n.express = dropExpress(d, west);
   for (const r of d.roads) if (r.c === 'motorway' && r.p[0][0] < west && !((r.l || 2) <= LANES && r.l !== 1)) { r.l = r.l === 1 ? 2 : LANES; delete r.w; }
   stepLanes(d, west);
@@ -252,7 +253,7 @@ export function raiseFreeways(d, { west = -4300 } = {}) {
 
 if (isMain(import.meta.url)) {
   const file = process.argv[2], west = process.argv.find((a) => a.startsWith('--west-of='));
-  const d = JSON.parse(fs.readFileSync(file, 'utf8')), n = raiseFreeways(d, west ? { west: +west.slice(10) } : {});
+  const d = JSON.parse(fs.readFileSync(file, 'utf8')), n = raiseFreeways(d, { ...(west && { west: +west.slice(10) }), after: process.argv.includes('--after-edits') });
   fs.writeFileSync(file, JSON.stringify(d));
   console.log(`${file}: ${n.express} express lanes and their slip roads left out, ${n.under} ways kept on the ground under a bridge, ${n.tagged} freeway pieces tagged bridge, ${n.cut} ramps' last metres left on the ground, ${n.narrowed} decks narrowed beside another, the farthest moved ${n.moved} m, ${n.lanes} a lane narrower`);
 }

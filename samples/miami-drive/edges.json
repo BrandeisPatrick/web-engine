@@ -1,4 +1,23 @@
 {
   "about": "Miami's designed road ends (world/Edges.js; positions in the bake frame). Every road end on the outline not listed follows the rule by its class: a street a line of road-works barriers, a freeway a concrete barrier.",
-  "ends": []
+  "ends": [
+    {
+      "at": [
+        -6968,
+        -4430
+      ],
+      "type": "barrier",
+      "c": "motorway",
+      "note": "Interstate 95 northbound, short of Northwest 46th Street's bridge"
+    },
+    {
+      "at": [
+        -7017,
+        -4430
+      ],
+      "type": "barrier",
+      "c": "motorway",
+      "note": "Interstate 95 southbound, the same"
+    }
+  ]
 }
