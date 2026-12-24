@@ -7,12 +7,13 @@
 import { bareGround } from '../src/world/BareGround.js';
 import { RBIT } from '../src/world/RoadNetwork.js';
 import { vergeCheck } from '../tools/verge-check.mjs';
+import { mapCities } from './helpers/cities.mjs';
 
 const BARE = 0.005, UNGUIDED = 0.05, RUN = 30;
 let failures = 0;
 const check = (name, ok, got = '', judged = true) => { if (!ok && judged) failures++; console.log(`${ok ? 'PASS' : judged ? 'FAIL' : 'SEEN'}  ${name}${got !== '' ? `  (${got})` : ''}`); };
-for (const city of ['atlanta', 'chicago', 'nyc', 'miami']) {
-  const r = await vergeCheck(new URL(`../samples/public/${city}/map/city.json`, import.meta.url).pathname, { city });
+for (const { city, file } of mapCities(['atlanta', 'chicago', 'nyc', 'miami'])) { // one with --city= [--map=]
+  const r = await vergeCheck(file, { city });
   const j = true, g = true, long = r.ramps.places.filter((p) => p.m > RUN);
   // Trimmed games read the three binary masks from bits. Exercise direct queries before a
   // map tool asks for a whole byte plane, then verify every byte and a second trim.

@@ -1731,6 +1731,8 @@ renderer; `streaming: false` or `?nostream=1` = the full build, kept for A/B and
     rebuild (the grid's `epoch` grows: the dynamics and their coupling re-adopt it). A box added later goes to its
     sector. Atlanta: 164,615 boxes, about 10,000 live on a drive across the map, the longest focus call 4 ms
     (headless; `tools/checks/world-load.mjs --sectors`). The bench's live frames hold it with the streamer.
+    With `trimMemory` the far sectors' boxes are packed again on a grid of 1/1024 m (`compact()`): about 13 bytes a box,
+    1.5 million of them on the 254 km² Atlanta map in 20 MB, none more than half a millimetre from where it was.
   - *Done: the ground raster's far pages packed* (`PagedRaster.pack(x, z, radius)`; MapWorld one page a frame farther
     than `streaming.rasterRadius` 1,500 m from the camera, looked at again each 64 m): run-length packed (a value and
     its run of up to 255), a city's pages about 13 times smaller, the long map's about 50; a read or a write opens one
