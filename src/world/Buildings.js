@@ -103,7 +103,9 @@ float fVn(vec2 p) { vec2 i = floor(p), f = fract(p); f *= f * (3.0 - 2.0 * f); r
 // to it, keeping its mean, so a far facade shows the near one's average instead of sparkling under TAA's jitter.
 // fPulse: the share of [x - fw, x + fw] covered by bars of half-width w round every integer (a hard edge near, 2w far)
 float fPulseI(float x, float w) { float u = x + w; return floor(u) * 2.0 * w + min(fract(u), 2.0 * w); }
-float fPulse(float x, float w, float fw) { return (fPulseI(x + fw, w) - fPulseI(x - fw, w)) / (2.0 * fw); }
+// (fw a derivative taken where the pixel's neighbours went another way is undefined: anything, a NaN too. One such pixel
+// in a car's reflection probe spreads over all of its blurred environment and the car is black; past 64 periods the mean)
+float fPulse(float x, float w, float fw) { fw = fw < 64.0 ? fw : 64.0; return (fPulseI(x + fw, w) - fPulseI(x - fw, w)) / (2.0 * fw); }
 // P(a u + (1 - a) v > c) for u, v uniform in [0, 1], a <= 0.5: the share of rooms a mixed hash lights
 float fAbove(float c, float a) {
   float b = 1.0 - a; c = clamp(c, 0.0, 1.0);
@@ -136,6 +138,7 @@ vec3 fRoom(vec2 id, vec2 f, vec3 rt, float seed, float lit, vec3 lcol, float day
   float h1 = fHash(id + seed * 31.7), h2 = fHash(id.yx + seed * 7.3 + 3.1);
   vec3 wallC = mix(mix(vec3(0.7, 0.64, 0.55), vec3(0.5, 0.54, 0.58), h1), vec3(0.78, 0.74, 0.68), h2 * 0.5);
   vec3 floorC = mix(vec3(0.16, 0.14, 0.13), vec3(0.36, 0.26, 0.17), h2);
+  vec2 q = vec2(h.x * 2.0, -h.z * 2.5), qw = fwidth(q) + 1e-4; // (outside the branch: a derivative)
   vec3 c; float lightTerm;
   if (t == tB.z) { // back wall (+ desk / shelf silhouettes)
     c = wallC; lightTerm = 0.75;
@@ -147,7 +150,6 @@ vec3 fRoom(vec2 id, vec2 f, vec3 rt, float seed, float lit, vec3 lcol, float day
       c = vec3(0.86, 0.86, 0.84); lightTerm = 0.55;
       // the light panels as their share of the pixel: the room slides behind the glass as the camera moves (TAA's
       // history cannot follow it), so a hard-edged panel a few pixels wide flashed in every lit window while driving
-      vec2 q = vec2(h.x * 2.0, -h.z * 2.5), qw = fwidth(q) + 1e-4;
       glow = fPulse(q.x - 0.5, 0.25, qw.x) * fPulse(q.y - 0.5, 0.2, qw.y);
     } else { c = floorC; lightTerm = 0.6; }
   } else { c = wallC * 0.85; lightTerm = 0.6; }

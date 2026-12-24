@@ -18,6 +18,8 @@
 - Buildings on a large map have their near detail everywhere. The detail cells were always 8 x 8, whatever the map's size,
   and a cell shows real windows, doors, shops and trim by the distance to its middle: on Miami's 15 km map the cells were
   2 km wide, and most streets never got any of it. Tiles are now at most 500 m wide and cells at most 360 m (MapWorld).
+- Miami's car is no longer solid black at some places by day. One window's ceiling lights could come out as NaN (a
+  derivative taken inside a branch), and one such pixel in the car's live reflection spread over all of it (Buildings.js).
 - Buildings behind a lawn, a forecourt or a car park have fronts. Only a wall with the sidewalk within 4.5 m got real windows,
   doors, shops and trim, so most buildings away from the old centres were flat boxes with drawn windows; now a wall that
   sees its street within 28 m does (`BuildingBuilder.facesStreet`, desktop).
