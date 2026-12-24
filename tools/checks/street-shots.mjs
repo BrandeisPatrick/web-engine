@@ -118,7 +118,7 @@ export async function streetShots(pageId, shots, prefix, { query = '', quality =
       // is for the whole map then) and its buildings show flat
       const frames = () => page.evaluate(() => new Promise((r) => { let n = 3; const f = () => (n-- ? requestAnimationFrame(f) : r()); f(); }));
       await frames(); // (the camera follows the car)
-      await page.evaluate(() => { const { engine, settle } = window.__sample; engine.stop(); return settle().then(() => engine.start()); }); // (no frames meanwhile: without a GPU each one costs seconds)
+      await page.evaluate(() => { const { engine, settle } = window.__sample; engine.stop(); return settle().then(() => { const { rig } = window.__sample.game; rig.enabled = true; rig.snap(); engine.start(); }); }); // (no frames meanwhile: without a GPU each one costs seconds; the bench's settle holds the camera)
       await frames(); // (what came in compiles its shaders on the first of them)
       await page.waitForTimeout(wait);
       const file = `${prefix}-${sh.name}.png`;
