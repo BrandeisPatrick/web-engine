@@ -5,7 +5,8 @@
 // water tanks and sidewalk sheds (structures.js), the street kit (street.js), the street lamps' pools, the facade
 // light (facades.js), wall relief and grime (walls.js), roof lines (rooftops.js), light in the air (airglow.js), steam
 // from vents (steam.js), the city's hum (CityAmbience) and people on the sidewalks who step clear of the car
-// (pedestrians.js), and the East River bridges' towers and cables (bridges.js). Also the square and the car's start on
+// (pedestrians.js), and the East River bridges' towers and cables (bridges.js) and
+// Central Park's wall (parkwall.js). Also the square and the car's start on
 // 7th Avenue.
 import * as THREE from 'three';
 import { Assets } from '@vibe/engine/core';
@@ -27,6 +28,7 @@ import { buildCrowns } from './crowns.js';
 import { AirGlow } from './airglow.js';
 import { buildRooftops } from './rooftops.js';
 import { buildBridges } from './bridges.js';
+import { buildParkWall } from './parkwall.js';
 import { geo } from './geo.js';
 import { cityDuskSky, OPEN_DUSK_SKY, NYC_SUN, DUSK_HOURS } from './look.js';
 
@@ -48,7 +50,8 @@ export function loadNyc(game) {
   const { engine, renderer, S } = game;
   assets = new Assets({ base: NYC });
   registerRenderLoaders(assets, renderer, { ktx2: false, meshopt: false });
-  if (S.nyc.pedestrians) for (const [k, f] of [['man', 'BusinessMan'], ['suit', 'ManInSuit'], ['woman', 'Woman']]) assets.add(k, { type: 'gltf', url: `models/${f}.glb`, weight: 1 });
+  if (S.nyc.pedestrians) for (const [k, f] of [...(game.desk ? [['man', 'BusinessMan']] : []), ['suit', 'ManInSuit'], ['woman', 'Woman']]) // (phones: two of the three, for the download)
+    assets.add(k, { type: 'gltf', url: `models/${f}.glb`, weight: 1 });
   engine.addSystem(assets.system({ loadWeight: 1 }), 'assets');
   // photographed interiors for the open shops (Poly Haven CC0 indoor HDRIs, tone-mapped to 512 x 256 equirect JPGs) and
   // the night environment for glass, cars and the damp street (a CC0 urban night HDRI, dimmed)
@@ -171,7 +174,7 @@ export async function dressNyc(game) {
   // down, gone by ~37 deg: a bright core about 4 m across under a 9 m head), twice as bright inside it in ?look=low
   // (1.5x in the open look, whose exposure is higher), and shielded over its first 5 m below the head (near)
   { const LP = world.props && world.props.lightPool; if (LP) { LP.color.setRGB(1.0, 0.62, 0.3).multiplyScalar(DESK ? (LOOK === 'open' ? 4.5 : 6.0) : 1.8); LP.reach = 15; LP.spot = { cosInner: 0.97, cosOuter: 0.8, near: 5 }; if (DESK) LP.yOffset = 0.15; LP._fresh = true; for (const l of LP.lights || []) { l.color.copy(LP.color); l.distance = 15; } } }
-  const bridges = buildBridges({ world, scene, desk: DESK });
+  const bridges = buildBridges({ world, scene, desk: DESK }), parkWall = buildParkWall({ world, scene });
   // facade light (facades.js), roof lines and wall clutter (rooftops.js), light in the air (airglow.js)
   const westAz = (NYC_SUN.azimuthStart + NYC_SUN.azimuthSpan * Math.min(1.15, (DUSK_HOURS - NYC_SUN.rise) / (NYC_SUN.set - NYC_SUN.rise))) * DEG;
   const WEST = { x: Math.sin(westAz), z: -Math.cos(westAz) }; // where the afterglow is (the set sun's azimuth)
@@ -180,7 +183,7 @@ export async function dressNyc(game) {
   const walls = params.has('nowalls') ? null : dressWalls({ world, west: WEST, sills: DESK }); // A/B: ?nowalls
   const roofs = buildRooftops({ world, scene, center: SQUARE, skip: crowns.crowned, facades: signs.facades, max: DESK ? 900 : 450, ac: 0 }); // window AC units: windowkit.js (real window layout)
   const air = new AirGlow({ scene, world, signs: signs.lights, beacons: roofs.beacons.concat(crowns.beacons), cones: DESK, maxCones: 40, cars: DESK ? 10 : 4 });
-  console.info('[nyc] rooftops', roofs.counts, 'airglow', air.counts, 'ground floors', ground.counts, 'window kit', kit.counts, 'crowns', crowns.counts, 'signage', signs.counts, 'bridges', bridges.counts);
+  console.info('[nyc] rooftops', roofs.counts, 'airglow', air.counts, 'ground floors', ground.counts, 'window kit', kit.counts, 'crowns', crowns.counts, 'signage', signs.counts, 'bridges', bridges.counts, 'park wall', parkWall.pieces);
   const lampPos = (world.props && world.props.lampHeads) || [];
   // vents: on the carriageway of named streets around the square (seeded), two of them under a striped stack
   const vents = [];

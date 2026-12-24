@@ -13,8 +13,7 @@
     "roads": { "bridgeRules": true, "markings": "nyc" },
     "verge": true,
     "ground": { "walk": "nyc", "lawn": true, "lots": true },
-    "streetKit": "new-york",
-    "roadside": false
+    "streetKit": "new-york"
   },
   "check": {
     "routes": "tools/checks/data/nyc-routes.json",

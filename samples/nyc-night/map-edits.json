@@ -179,6 +179,13 @@
       "steps": [["drop","motorway_link 1687,468>1846,486","motorway_link 1846,486>1954,345","service 55,5112>-150,5143","footway -131,-2783>-363,-2224","cycleway -138,-2761>-153,-2618","cycleway -605,-1844>-153,-2618","service -91,5133>-81,5199"]]
     },
     {
+      "says": "the 86th Street Transverse in Central Park and West 27th Drive are narrow one-way roads",
+      "builds": "without a parking lane",
+      "why": "nobody parks on either, and the parked cars stood over the edge in their bends",
+      "steps": [["width",7.2,"secondary 1537,-3167>1492,-3187"],
+        ["width",5,"secondary 1489,-3178>1537,-3167","residential -1220,852>-1333,698"]]
+    },
+    {
       "says": "four streets meet their next piece 0.2 to 1 m off its end",
       "builds": "one node",
       "why": "the pieces were trimmed or stitched each on its own; traffic needs the shared point",

@@ -64,7 +64,6 @@ const nycWorld = ({ camera, S, desk, lookName, params, flag, area }) => ({
 
 startCity({
   name: 'nyc-night', tag: 'nyc',
-  roadside: false, // a few hundred metres of expressway at the map's edge: not worth the kit's load and frame
   shell: {
     title: 'Night NYC', subtitle: 'Manhattan after the rain. Pick a car.', loading: 'Baking the city…',
     controls: [['W S', 'Drive, brake'], ['A D', 'Steer'], ['Space', 'Handbrake'], ['R', 'Back on the street']],
@@ -103,7 +102,11 @@ startCity({
   landmarks: `${NYC}landmarks/`, // the fourteen hand-built buildings, windows lit with the city's (samples/shared/city-landmarks.js)
   signs: `${NYC}signs/`, // its brands (names.json; world/Signs.js) on the shop boards signage.js hangs, LED screens on an avenue corner
   time: DUSK_HOURS, // late dusk (the afterglow down the cross streets); ?t=night = 1 a.m.
-  world: (game) => { savedStart(game); return nycWorld(game); },
+  world: (game) => {
+    savedStart(game);
+    if (!game.desk) game.city.roadside = false; // the freeway kit along FDR Drive and the West Side Highway: a megabyte, the desktop's
+    return nycWorld(game);
+  },
   // cabs; a walking game's fleet: kept within ~300 m of the camera (denser streets, same fleet)
   models: ({ desk }) => (desk ? NYC_FLEET.types : NYC_FLEET.cars.map((c) => c.type)), // New York's Blender cars (the saloon is the default car); phones: only the drivable ones
   traffic: ({ desk }) => ({ mix: NYC_FLEET.mix({ taxi: 0.3, police: 0.02, bus: 0.04, pickup: 0.02 }), area: { recycleRadius: desk ? 320 : 260, spawnRadius: desk ? 250 : 200, minCars: desk ? 16 : 9, anticipate: true, populateOnJump: true }, far: desk ? { spacing: 280, max: 180 } : { spacing: 300, max: 100 } }),
