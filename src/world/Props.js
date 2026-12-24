@@ -1547,6 +1547,8 @@ export class Props {
     const on = darkness > 0.3;
     const night = darkness > 0.05 ? 0.4 + darkness * 4 : 0;
     if (this.furnMat) this.furnMat.userData.u.uNight.value = night;
+    // the signals' lamps: the levels of a sunlit street (Props._colors); after dark they would burn out to white, a red one too
+    if (this.bulbMat) this.bulbMat.color.setScalar(1 - 0.84 * clamp(darkness / 0.5, 0, 1));
     if (this.panelMat) this.panelMat.userData.u.uNight.value = darkness > 0.05 ? 0.15 + darkness * 1.6 : 0;
     if (this.parkedMat) { const u = this.parkedMat.userData.pu; u.uDarkP.value = clamp((darkness - 0.12) / 0.45, 0, 1); u.uTimeP.value = time || 0; }
     if (cam) this.updateCulling(dt || 0, cam);

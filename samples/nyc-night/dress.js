@@ -162,9 +162,6 @@ export async function dressNyc(game) {
   const structures = buildStructures({ world, scene, square: SQUARE, skip: crowns.crowned, facades: signs.facades, lights: signs.lights, towers: DESK ? 90 : 50, sheds: DESK ? 14 : 8 });
   // the street: worn asphalt, flags, granite kerbs, what is set into them, scanned furniture with contact shadows (street.js)
   if (!params.has('nostreet')) await buildStreet({ world, scene, base: NYC, desk: DESK, center: SQUARE }); // A/B: ?nostreet
-  // pedestrian signal lenses (Props: a flat 8-sided disc, unlit colour): the engine's WALK white (1.7) and hand orange
-  // (3.0) are daytime levels; under this grade's exposure the WALK disc clipped flat white. Night levels: lit, not blown.
-  { const PC = world.props && world.props._colors; if (PC && PC.walk) { PC.walk.setRGB(0.3, 0.34, 0.33); PC.dont.setRGB(1.0, 0.34, 0.03); } }
   // street lamps: sodium-warm pools with real falloff (a little brighter and shorter-reaching than the engine's dusk
   // tuning). Desktop (clustered): each lamp a spot aimed down from the lamp head, so it lays a round pool with a soft rim
   // on the pavement and leaves the wall above its head alone; the cone a real luminaire's (full to ~14 deg off straight
