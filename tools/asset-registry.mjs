@@ -203,6 +203,21 @@ const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(
     preview: { az: 20, el: 12 },
   },
   {
+    id: 'works-kit', name: 'Works kit (Blender)', category: 'prop', usedBy: ['atlanta-drive', 'nyc-night', 'chicago-drive', 'miami-drive'], via: 'MapWorld',
+    files: ['samples/public/works/kit.glb', 'samples/public/works/lite.glb'],
+    credit: { file: 'samples/public/works/CREDITS.md', row: 'Every file in this folder', author: 'the repository', licence: 'MIT (the repository licence)', source: 'made for this repository', url: 'https://github.com/BrandeisPatrick/web-engine' },
+    tags: ['construction', 'crane', 'excavator', 'scaffolding', 'road works', 'fire engine', 'ambulance', 'food truck', 'market', 'stage', 'parade', 'helicopter', 'glb', 'blender', 'lod'],
+    facts: { pieces: 86, levels: 'near (<piece>) and far (<piece>_far); lite.glb: the far level of the pieces phones draw', bakedWith: 'python tools/blender/works/works_kit.py -- (bpy 5.3.1)' },
+    description: 'What a city\'s street life is made of, built in Blender from code (tools/blender/works/, the contract in its README.md): excavator, wheel loader, tipper, concrete mixer, flat lorry, tower crane and mobile crane, split at their joints; hoarding, gate, scaffolding with netting and a fan, steel frame, floors, lift core, site cabins, skip, generator, light tower, stacks of material; trench, plates, arrow board, signs, cones, drums and barricades; fire engine, ambulance, refuse lorry, delivery van; food truck, market stall, canopy, stage, film camera and lamps, race arch, parade floats, flags; helicopter, airship, pigeons, open hydrant, steam stack. Colour and wear in the vertex colours, no textures; plain words only on signs, no brands. StreetLife.js (world) places and moves them (WorksKit.js draws them in three draws a pass).',
+    snippet: `import * as THREE from 'three';
+import { loadWorksKit, WorksBatch } from '@vibe/engine/world';
+const kit = await loadWorksKit(${B} + 'works/'), batch = new WorksBatch(kit, { near: 4 });
+[['mixer', -9], ['mobileCrane', -4], ['fireEngine', 1.5], ['foodTruck', 6], ['arrowBoard', 10]].forEach(([n, x]) => batch.add(n, new THREE.Matrix4().makeTranslation(x, 0, 0), { color: 0xe8c14a }));
+batch.update(0, new THREE.Vector3(0, 2, -14), 0);        // per frame: update(dt, camera.position, night 0..1)
+scene.add(batch.group);`,
+    preview: { az: 200, el: 14 },
+  },
+  {
     id: 'building-kit', name: 'Building facade kit (Blender)', category: 'building', usedBy: ['atlanta-drive', 'chicago-drive', 'nyc-night', 'miami-drive'], via: 'MapWorld',
     files: ['building-kit.glb', 'sheet_diff.jpg', 'sheet_nor.jpg', 'sheet_arm.jpg', 'shops.webp'].map((f) => `samples/public/buildings/${f}`),
     credit: { file: 'samples/public/buildings/CREDITS.md', row: 'Every file in this folder', author: 'the repository', licence: 'MIT (the repository licence)', source: 'made for this repository', url: 'https://github.com/BrandeisPatrick/web-engine' },

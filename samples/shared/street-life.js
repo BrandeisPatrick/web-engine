@@ -77,6 +77,8 @@ export function cityLife(game) {
     },
     /** Its loose things against the car, after the car's step. */
     fixed(dt, player) { if (!life) return; const hit = life.couple(player.vc); life.step(dt); if (player.knock) player.knock(hit, life); },
+    /** Engine.warmUp states: what the scenes draw only now and then. */
+    warm: () => (life && life.fx ? [() => life.warm()] : []),
     update(dt, alpha, player) { if (life) life.update(dt, game.camera.position, game.world.atmo.darkness, alpha, player && player.vc); },
     /** The road works the city lays itself (LooseProps spots): the scenes keep off them. */
     keepOff(spots) { if (life) for (const s of spots) life.drop(s.x, s.z, 6); },

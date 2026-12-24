@@ -32,6 +32,8 @@ export function hash(...a) {
 }
 
 /** Items by the cells their box touches. */
+/** Metres between two of a kind (the same scene twice in one view reads as a copy). */
+const APART = { flags: 420, pigeons: 260, market: 260, stage: 480, film: 420, foodtrucks: 240, breakdown: 300, hydrant: 300, scaffold: 170, delivery: 170, van: 200, patch: 190, works: 260, steam: 110 };
 class Cells {
   constructor(size) { this.c = size; this.m = new Map(); }
   add(x0, z0, x1, z1, v) {
@@ -72,7 +74,7 @@ export function plotOf(ring) {
  *   mix: how often each kind comes, against the others (0 or absent: never); spacing: metres between sites; plots:
  *   metres between building sites (0: none); shut: metres between shut streets (0: none); max: sites at most
  */
-export function planStreetLife(data, { seed = 1, mix = {}, spacing = 150, plots = 420, shut = 900, clear = [], charted = null, max = 1400 } = {}) {
+export function planStreetLife(data, { seed = 1, mix = {}, spacing = 150, plots = 420, shut = 900, clear = [], charted = null, max = 3000 } = {}) {
   const sites = [], taken = new Cells(128), out = { sites, clear: [], traffic: { closures: [], closed: [] }, counts: {} };
   const roads = data.roads.map((r) => (r && r.p && r.p.length > 1 ? { r, st: roadStyle(r) } : null));
   const R = new Cells(32), B = new Cells(32), T = new Cells(16);
@@ -92,6 +94,7 @@ export function planStreetLife(data, { seed = 1, mix = {}, spacing = 150, plots 
   const onRoad = (x, z, pad, own = -2, service = true) => R.at(x, z).some((s) => s[5] !== own && (service || !s[6]) && segD(x, z, s) < s[4] + pad);
   const allowed = (x, z, r) => (!charted || charted.has(x, z)) && !clear.some((c) => (c[0] - x) ** 2 + (c[1] - z) ** 2 < (c[2] + r) ** 2);
   const spaced = (x, z, d) => taken.within(x, z, d, (s) => (s.x - x) ** 2 + (s.z - z) ** 2 >= d * d);
+  const other = (kind, x, z, k = 1) => { const d = APART[kind] * k; return taken.within(x, z, d, (s) => s.kind !== kind || (s.x - x) ** 2 + (s.z - z) ** 2 >= d * d); };
   const put = (s) => {
     s.id = sites.length; s.seed = Math.floor(hash(seed, s.id, Math.round(s.x), Math.round(s.z)) * 1e9);
     sites.push(s); taken.add(s.x, s.z, s.x, s.z, s); out.counts[s.kind] = (out.counts[s.kind] || 0) + 1;
@@ -291,7 +294,7 @@ export function planStreetLife(data, { seed = 1, mix = {}, spacing = 150, plots 
         if ((near[0] - x) * ux + (near[1] - z) * uz < 0) { ux = -ux; uz = -uz; }
         for (const kind of weighted(openKinds, mix, (k) => hash(seed, 33, gi, t, k))) {
           const [W, L] = OPEN[kind];
-          let ok = true;
+          let ok = other(kind, x, z);
           for (let a = -1; a <= 1.01 && ok; a += 0.5) for (let b = -1; b <= 1.01; b += 0.5) {
             const px = x + ux * a * L / 2 - uz * b * W / 2, pz = z + uz * a * L / 2 + ux * b * W / 2;
             if (!pointInPoly(px, pz, g.p, g.hl) || inBuilding(px, pz) || onRoad(px, pz, 2) || wet(px, pz) || (kind !== 'pigeons' && T.at(px, pz).some((v) => Math.hypot(v[0] - px, v[1] - pz) < 2.4))) { ok = false; break; }
@@ -320,13 +323,11 @@ export function planStreetLife(data, { seed = 1, mix = {}, spacing = 150, plots 
   for (const [, list] of order) {
     if (sites.length >= max) break;
     list.sort((a, b) => a[0] - b[0]);
-    for (let t = 0, tries = 0; t < list.length && tries < 14; t++) {
-      const [h, i, s, dir] = list[t], [x, z] = pointAt(i, s);
-      if (!spaced(x, z, spacing * 0.62)) continue;
-      tries++;
-      let done = false;
-      for (const kind of weighted(streetKinds, mix, (k) => hash(seed, 8, Math.floor(h * 1e9), k))) { const q = fit[kind](i, s, dir); if (q) { put(q); done = true; break; } }
-      if (done) break;
+    const cand = list.filter((c) => { const [x, z] = pointAt(c[1], c[2]); return spaced(x, z, spacing * 0.62); }).slice(0, 40);
+    if (!cand.length) continue;
+    // the kind first, then a place for it in the cell (else the kinds that fit anywhere would crowd out the works)
+    find: for (const kind of weighted(streetKinds, mix, (k) => hash(seed, 8, Math.floor(cand[0][0] * 1e9), k))) {
+      for (const [, i, s, dir] of cand) { const [x, z] = pointAt(i, s); if (!other(kind, x, z)) continue; const q = fit[kind](i, s, dir); if (q) { put(q); break find; } }
     }
   }
   return out;

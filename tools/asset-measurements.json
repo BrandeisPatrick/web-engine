@@ -1777,5 +1777,13 @@
   "instances": 2,
   "skinned": 0,
   "points": 0
+ },
+ "works-kit": {
+  "triangles": 246566,
+  "meshes": 3,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 0,
+  "points": 0
  }
 }

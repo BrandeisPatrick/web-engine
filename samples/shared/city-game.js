@@ -777,6 +777,7 @@ async function boot(game, tag) {
   const wallStates = world.walls?.near ? [() => world.walls.warmCaster()] : [];
   // warm-up states: motion blur on; the sun's lens flare on screen (its programs draw only when the sun is in view:
   // Atlanta linked three of them 32 s into a drive); the look's own (dress `warm`)
+  if (life) wallStates.push(...life.warm());
   const states = [...wallStates, ...((D && D.warm) || [])];
   if (blur) states.push(() => { blurOn(true); return () => blurOn(false); });
   if (atmo.flare) states.push(() => { const f = atmo.flare, p = f.position.clone(), v = f.visible; f.position.copy(camera.position).addScaledVector(camera.getWorldDirection(new Vector3()), 1000); f.visible = true; f.updateMatrixWorld(); return () => { f.position.copy(p); f.visible = v; f.updateMatrixWorld(); }; });

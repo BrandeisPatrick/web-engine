@@ -193,7 +193,7 @@ export const SCENES = {
   hydrant(S) { // opened: a jet over the parking lane, a wet street
     S.put('openHydrant', 0.55, 0, { yaw: PI });
     S.box(0.4, -0.15, 0.7, 0.15, 0.8);
-    let n = 0; S.tick((dt) => { for (n += dt; n > 0.012; n -= 0.012) S.puff('water', 0.3, 0.45, S.jit(0.04), -4.6 + S.jit(0.5), 1.9 + S.jit(0.4), S.jit(0.35)); });
+    let n = 0; S.tick((dt) => { for (n = Math.min(0.1, n + dt); n > 0.005; n -= 0.005) S.puff('water', 0.3, 0.45, S.jit(0.05), -4.9 + S.jit(0.8), 2.3 + S.jit(0.5), S.jit(0.45)); });
     S.person('child', 'playing', -1.2, 1.7, 0.6); S.person('child', 'running', -1.6, -1.6, 2.2); S.person('adult', 'standing', 2.0, 1.4, -PI / 2);
     S.sound('life.water', 0.3, 0.5, 0, 0.5);
   },
@@ -217,7 +217,7 @@ export const SCENES = {
     for (let i = 0; i < n; i++) {
       const z = L / 2 - 3.8 - i * 7.6, c = pick(S, [0xe8c14a, 0x5aa6a0, 0xd96a4a, 0xf0eee8, 0x7fb069, 0xc75b7a]);
       S.put('foodTruck', x, z, { color: c }); vehicleBox(S, x, z, 2.2, 6.6, 2.8);
-      S.put('table', 3.2, z - 1.6, { yaw: PI / 2, free: true });
+      S.put('table', 3.2, z - 1.6, { yaw: PI / 2, free: true, color: pick(S, CLOTHS) });
       S.person('server', 'leaning', x + 0.5, z + 0.3, -PI / 2, 0.55);
       for (let k = 0; k < 3; k++) S.person('adult', 'queueing', 1.6 + k * 0.05, z + 0.4 + k * 0.85, k ? 0 : PI / 2);
     }
@@ -324,7 +324,7 @@ export const SCENES = {
       if (scare && !gone) { gone = 1; S.shot('life.flap', 0, 1, 0, 0.6); }
       let left = 0;
       for (const b of birds) {
-        if (gone && b.up < 0) { b.up = -0.001 - 0.25 * ((b.s * 7) % 1); b.go = true; }
+        if (gone && !b.go) { b.up = -0.001 - 0.25 * ((b.s * 7) % 1); b.go = true; }
         let y = 0, flap = 0, fold = 1, pitch = 0;
         if (b.go) {
           b.up += dt;

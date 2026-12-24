@@ -536,7 +536,7 @@ def _balloons(P, at):
 TINTLESS = PAINT
 
 
-@piece('floatWhale', 'parade', 4200, 380)
+@piece('floatWhale', 'parade', 4600, 380)
 def float_whale(P):
     """A parade float: a smiling whale over waves, a spout of streamers, balloons."""
     _float(P, (0.03, 0.30, 0.32), (0.85, 0.85, 0.82))
@@ -559,8 +559,8 @@ def float_whale(P):
         col(P, DARK, kit.blob, P, (s * 0.92, 2.35, -1.82), (0.06, 0.09, 0.09), PAINT, nu=8, nv=5, rough=0)
     for i in range(3 if P.far else 9):
         a = 2 * math.pi * i / (3 if P.far else 9)
-        p = [(0.75 * k * math.cos(a) * 0.4, 3.2 + 1.1 * math.sin(k * 0.9), -0.8 + 0.75 * k * math.sin(a) * 0.4) for k in (0, 1, 2, 3)]
-        col(P, WHITE if i % 2 else (0.35, 0.6, 0.75), P.sweep, p, 0.035, FABRIC, 4)
+        p = [(0.32 * k * math.cos(a), 3.2 + 1.15 * math.sin(k * 0.95), -0.8 + 0.32 * k * math.sin(a)) for k in (0, 1, 2, 3)]
+        col(P, WHITE if i % 2 else (0.35, 0.6, 0.75), P.sweep, kit.spline(p, 1 if P.far else 3), 0.035, FABRIC, 4)
     for i in range(4 if P.far else 12):                              # waves round the deck
         z = -3.3 + i * (2.2 if P.far else 0.6)
         for s in (-1, 1):

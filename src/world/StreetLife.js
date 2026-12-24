@@ -36,7 +36,7 @@ export const PUFFS = {
   dust: [0, 1.5, 0.25, 1.5, 0.34, [0.42, 0.36, 0.28], [0.5, 0.45, 0.38], 1.6, -0.1],
   spill: [0, 0.8, 0.16, 0.3, 0.85, [0.13, 0.09, 0.055], [0.16, 0.115, 0.075], 0.2, 9],
   steam: [0, 3.4, 0.35, 2.6, 0.3, [0.85, 0.86, 0.88], [0.8, 0.82, 0.85], 0.5, -0.25],
-  water: [0, 0.95, 0.05, 0.26, 0.55, [0.72, 0.8, 0.88], [0.85, 0.9, 0.95], 0.25, 9],
+  water: [0, 0.8, 0.1, 0.42, 0.42, [0.72, 0.8, 0.88], [0.85, 0.9, 0.95], 0.25, 9],
   confetti: [0, 3.2, 0.09, 0.09, 1, null, null, 1.6, 2],
   spark: [1, 0.75, 0.05, 0.02, 1, [7, 3.6, 1.0], [3, 0.6, 0.05], 0.4, 9],
 };
@@ -272,6 +272,14 @@ export class StreetLife {
     this._fly(dt); this._units();
     this.batch.update(dt, cam, Math.min(1, Math.max(0, (darkness - 0.12) / 0.45)));
     if (this.fx) this.fx.forEach((f, i) => { const on = this._fxT[i] > 0; f.mesh.visible = on; if (on) { this._fxT[i] -= dt; f.update(dt, this.world.atmo ? this.world.atmo.camera : undefined); } });
+  }
+
+  /** A warm-up state (Engine.warmUp): the particles drawn once, so their programs are not linked in play when the first dust flies. */
+  warm() {
+    if (!this.fx) return undefined;
+    this.puff('steam', this.cam.x, this.cam.y - 40, this.cam.z, 0, 0, 0); this.puff('spark', this.cam.x, this.cam.y - 40, this.cam.z, 0, 0, 0);
+    for (const f of this.fx) { f.mesh.visible = true; f.update(1e-3, this.world.atmo ? this.world.atmo.camera : undefined); }
+    return () => { for (const f of this.fx) f.mesh.visible = false; };
   }
 
   /** What to build and what to take down round the camera. all: at once (a jump, the load). */

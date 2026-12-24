@@ -335,6 +335,9 @@ export class TrafficSim {
    * @param {boolean} [o.anticipate=false]  read bends, passing gaps and player cut-ins before reaching them
    * @param {boolean} [o.populateOnJump=false]  place a fresh local fleet on long fast-travel jumps
    * @param {number} [o.minCars=0]  density floor on sparse networks, subject to available lane length
+   * @param {number[][]|null} [o.closures]  closed parts of kerb lanes (header)
+   * @param {number[][]|null} [o.closed]  streets shut to traffic (header)
+   * @param {{ type: string, role: string, L: number, W: number, H: number, Hc: number, WB: number, every?: number[], first?: number }[]|null} [o.roles]  vehicles with a role (header)
    */
   constructor({ roads = [], signals = [], groundAt = null, baked = null, spawn = null, seed = 7, count = 250, density = null, mix = null, recycleRadius = RECYCLE_R, spawnRadius = 620, anticipate = false, populateOnJump = false, minCars = 0, closures = null, closed = null, roles = null } = {}) {
     // opt-in area (a walking game keeps the fleet close): vehicles beyond recycleRadius (m from the camera) respawn
