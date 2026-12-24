@@ -48,6 +48,7 @@ import { releaseStaticGeometry } from '@vibe/engine/render';
 import { loadJob } from '@vibe/engine/core';
 import { miamiFacadeMaterials, signAtlas } from './building-materials.js';
 import { NEON_NAMES } from './world.js';
+import { inOld } from './districts.js';
 import { DECO_ROADS, PASTELS, WHITES, bbox, grow, hash, rnd, frameOf, distToPolylines, buildOne, buildTiles } from './building-geometry.js';
 
 /** The `miami` plugin's neon, quietened (see afterProps): tubes hidden, sign letters and their lights warm and dimmer. */
@@ -88,6 +89,8 @@ export function miamiBuildingsPlugin(o = {}) {
         const b = data.buildings[i];
         if (!b || b._lm || b.lod || !b.p || b.p.length < 3) continue;
         if (/^(roof|carport|lifeguard_tower|bridge|pavilion|tent|tweak)$/.test(b.t || '')) continue;
+        // South Beach only (districts.js OLD): every tile here is built at load and kept; the grown map's buildings stream
+        if (!inOld(b.p[0][0] + world.offset.x, b.p[0][1] + world.offset.z)) continue;
         const pitched = b.r && b.r !== 'flat' ? b.r : null;
         let fp = null;
         try { fp = probe.footprint(b); } catch { fp = null; }

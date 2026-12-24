@@ -3,7 +3,7 @@
   "frame": { "lat": 25.7785, "lon": -80.1365 },
   "map": "samples/public/miami/map",
   "stages": {
-    "bake": { "size": 2600, "outer": 9000 },
+    "bake": { "size": 2600, "outer": 9000, "area": "area.json" },
     "edits": { "file": "map-edits.json" },
     "design": {},
     "fit": {},

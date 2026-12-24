@@ -6,6 +6,12 @@
 // the props, the neon's clock, the car's probe), and its own knobs.
 import * as THREE from 'three';
 
+// the grown map's views: the car [x, z] in the bake frame and its heading
+const CITY = {
+  biscayne: [-5105.8, 300.3, 0.116], brickell: [-5467.1, 1484, 2.908], wynwood: [-6266.4, -2289.8, 0.02], havana: [-8000.3, 1412.9, -1.534],
+  causeway: [-2251.4, 358.2, -2.014], i95: [-6917.2, -2499.7, 0.039], midbeach: [1360, -3905.2, -0.138], dolphin: [-6900, -1168, 1.5],
+};
+
 export function miamiBench(game) {
   const { world, camera } = game, atmo = world.atmo, D = game.dress;
   const { plugin, sky, roadside, nearPalms } = D;
@@ -52,6 +58,15 @@ export function miamiBench(game) {
       look(cam, p.x + o.x, p.y + o.y, p.z + o.z, p.x, p.y + 0.6, p.z);
     },
   };
+  for (const [name, [bx, bz, h]] of Object.entries(CITY)) {
+    const x = bx - world.offset.x, z = bz - world.offset.z;
+    if (world.charted && !world.charted.has(x, z)) continue;
+    poses[name] = (cam) => {
+      fov(cam, 60); traffic(true); carAt(x, z, h);
+      const p = car().root.position, dx = -Math.sin(h), dz = -Math.cos(h);
+      look(cam, p.x - dx * 7.8, p.y + 2.3, p.z - dz * 7.8, p.x + dx * 20, p.y + 1.6, p.z + dz * 20);
+    };
+  }
   // neonT: the neon clock after()'s last update showed; palmT: the palms' wind clock; cad: the car's probe phase and
   // the casters' frame count before the live frames; face: the probe's next face
   let neonT = 0, palmT = 0, cad = null, face = 0;

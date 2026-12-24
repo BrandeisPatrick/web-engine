@@ -71,7 +71,8 @@
         "vh": { "type": "number", "min": 0, "description": "a viaduct: the bridge way is held level at least this high over the lowest ground under it, m (map-edits `viaduct`)" },
         "sw": { "type": "number", "min": 0, "description": "sidewalk each side, m (fit-roads walkWidths)" },
         "u": { "$ref": "#/definitions/flag", "description": "kept under a deck, railway or building" },
-        "ex": { "$ref": "#/definitions/flag", "description": "a trunk that is an expressway" }
+        "ex": { "$ref": "#/definitions/flag", "description": "a trunk that is an expressway" },
+        "ease": { "type": "number", "min": 0, "description": "a deck: m over which a change of grade is rounded (RoadNetwork easeChains)" }
       }
     },
     "area": {

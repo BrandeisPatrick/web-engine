@@ -9,7 +9,7 @@ coconut palms, the props, the plate, the colour grade (LUT) and every sound are 
 
 | File | Source | Licence | Bytes |
 |---|---|---|---|
-| `map/city.json` (South Beach, Miami Beach: a 2.6 km square centred on 25.7785, -80.1365, with the east end of the MacArthur Causeway; baked with `tools/bake-map.mjs --lat 25.7785 --lon -80.1365 --size 2600 --bridge-ext 0,0` from the Overpass API on 2026-11-11; on 2026-12-06 the trunk ways OpenStreetMap calls an expressway (the MacArthur Causeway) were flagged `ex: 1` from that day's Overpass data, so Alton Road is a main street) | © OpenStreetMap contributors, <https://www.openstreetmap.org/copyright> | ODbL 1.0 (attribution required: "© OpenStreetMap contributors") | 458,639 |
+| `map/city.json` (South Beach, Miami Beach: a 2.6 km square centred on 25.7785, -80.1365, with the east end of the MacArthur Causeway; baked with `tools/bake-map.mjs --lat 25.7785 --lon -80.1365 --size 2600 --bridge-ext 0,0` from the Overpass API on 2026-11-11; on 2026-12-06 the trunk ways OpenStreetMap calls an expressway (the MacArthur Causeway) were flagged `ex: 1` from that day's Overpass data, so Alton Road is a main street; on 2026-12-24 grown to Mid Beach, the causeways and their islands, the port and the mainland (90 km2 of outline, `samples/miami-drive/area.json`) from the BBBike extract `Miami.osm.pbf`, with `tools/osm-extract.py` and `bake-map.mjs --add`) | © OpenStreetMap contributors, <https://www.openstreetmap.org/copyright> | ODbL 1.0 (attribution required: "© OpenStreetMap contributors") | 9,218,993 |
 
 ## Textures (Poly Haven, CC0 1.0)
 
