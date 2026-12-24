@@ -29,6 +29,10 @@
   | Miami midbeach | 1521 / 271 | 467 / 135 | | |
   | Miami dolphin | 2115 / 257 | 1150 / 233 | | |
 
+  Three heavier Miami streets, not bench views, at noon, one frame with its shadows and post passes: (-8000, 1413) 4670 / 587
+  to 907 / 295, (-6266, -2290) 3700 / 397 to 967 / 279, (-5106, 300) 3770 / 443 to 1262 / 328. The before counts may hold a
+  refresh of the far shadow map; with every shadow map drawn anew in one frame the new ones are at most 1831 / 407.
+
   Heap: Atlanta 620 to 617 MB (still over the 600 MB budget), Chicago 241 to 239, New York 342 to 332, Miami 645 to 513
   (that one together with the packed collision boxes of the entry on Miami's load).
   - It costs main-thread time. Making the lists takes 3.4 to 3.6 ms a frame in Atlanta on the test machine (a cloud
