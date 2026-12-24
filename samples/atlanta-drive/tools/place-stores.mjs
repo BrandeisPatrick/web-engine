@@ -5,13 +5,11 @@
 //   node samples/atlanta-drive/tools/place-stores.mjs [--pois=tools/atlanta-metro/pois.json]
 //        [--import=<file>] [--dry] [--explain]
 //
-// Reads map/metro.json.gz and map/city.json as they are now and writes
+// Reads map/metro.json.gz, map/lots.json.gz and map/city.json as they are now and writes
 // map/sites.json, so run it again after either map changes. --import takes a
 // fresh extract ([{ kind, game: [x, z], size, dt }], game in the map's frame) and
 // packs it into pois.json first.
 import { readFileSync, writeFileSync } from 'node:fs';
-import { gunzipSync } from 'node:zlib';
-import { unpackMap } from '@vibe/engine/world';
 import { roadStyle } from '@vibe/engine/world';
 import { addCorridors } from '../metro/index.js';
 import { wayfinding } from '../metro/places.js';
@@ -20,6 +18,7 @@ import { insidePark } from '../metro/mountain.js';
 import { parkProfile } from '../metro/park-road.js';
 import { placeStore } from '../metro/stores.js';
 import { BoxIndex, boxOf, overlap } from '../metro/architecture/lots.js';
+import { readMetro } from './maps.mjs';
 import { LAYOUTS } from '../../shared/street/stores/layouts.js';
 
 const root = new URL('../../../', import.meta.url), at = file => new URL(file, root);
@@ -50,7 +49,7 @@ const FIXED = [
 ];
 const MAIN = /^(trunk|primary|secondary|tertiary)$/;
 
-const delta = unpackMap(JSON.parse(gunzipSync(readFileSync(at('samples/public/atlanta/map/metro.json.gz')))));
+const delta = readMetro();
 const city = JSON.parse(readFileSync(at('samples/public/atlanta/map/city.json')));
 const places = wayfinding(delta, true), lots = {};
 for (const list of ['plots', 'infill', 'edgeLots']) lots[list] = delta[list] || [];

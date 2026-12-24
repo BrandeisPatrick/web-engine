@@ -44,7 +44,7 @@ export const SPEC = {
   plan: { type: 'bool', def: false, help: 'print the queries, their areas and the sizes to expect; no network, nothing written' },
   input: { type: 'string', def: '', help: 'saved Overpass answers instead of the network, separated by commas' },
   city: { type: 'string', def: path.join(MAPS, 'city.json'), help: 'the downtown map' },
-  metro: { type: 'string', def: path.join(MAPS, 'metro.json.gz'), help: 'the metro map' },
+  metro: { type: 'string', def: path.join(MAPS, 'metro.json.gz'), help: 'the metro map with every lot (what grow.py writes, before it is split in two files)' },
   out: { type: 'string', def: path.join(MAPS, 'homes.json.gz'), help: 'the file to write' },
   sites: { type: 'string', def: path.join(ROOT, 'samples/public/atlanta/landmarks/landmarks.json'), help: 'landmarks.json files whose sites stay clear, separated by commas' },
   cache: { type: 'string', def: '.osm-cache', help: 'raw response cache' },

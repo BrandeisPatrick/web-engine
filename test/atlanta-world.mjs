@@ -6,15 +6,14 @@ import { mkdtempSync, readFileSync, rmdirSync, unlinkSync, writeFileSync } from 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { gunzipSync } from 'node:zlib';
-import { unpackMap } from '../src/world/MapPack.js';
 import { addCorridors } from '../samples/atlanta-drive/metro/index.js';
 import { wayfinding } from '../samples/atlanta-drive/metro/places.js';
 import { roadsideStores } from '../samples/atlanta-drive/metro/stores.js';
+import { readMetro } from '../samples/atlanta-drive/tools/maps.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const map = name => readFileSync(join(root, 'samples/public/atlanta/map', name));
-const metro = unpackMap(JSON.parse(gunzipSync(map('metro.json.gz'))));
+const metro = readMetro();
 const data = addCorridors(JSON.parse(map('city.json')), metro, wayfinding(metro, true),
   null, roadsideStores(JSON.parse(map('sites.json')).sites, true)); // (the stores' driveways and car parks too)
 const scratch = mkdtempSync(join(tmpdir(), 'atlanta-drive-'));

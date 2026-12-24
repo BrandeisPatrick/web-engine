@@ -3,8 +3,6 @@
 // If a site is in the way after a map changed, run samples/atlanta-drive/tools/place-stores.mjs.
 import './helpers/dom-shim.mjs';
 import { readFileSync } from 'node:fs';
-import { gunzipSync } from 'node:zlib';
-import { unpackMap } from '../src/world/MapPack.js';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { TileBuildingBuilder } from '../src/world/Buildings.js';
@@ -18,9 +16,10 @@ import { overlap, boxOf, BoxIndex } from '../samples/atlanta-drive/metro/archite
 import { LAYOUTS, bays } from '../samples/shared/street/stores/layouts.js';
 import { STORES, FUEL } from '../samples/shared/street/stores/brands.js';
 import { storeShell } from '../samples/shared/architecture/stores.js';
+import { readMetro } from '../samples/atlanta-drive/tools/maps.mjs';
 
 const file = name => readFileSync(new URL('../samples/public/atlanta/map/' + name, import.meta.url));
-const read = () => [JSON.parse(file('city.json')), unpackMap(JSON.parse(gunzipSync(file('metro.json.gz'))))];
+const read = () => [JSON.parse(file('city.json')), readMetro()];
 const { sites } = JSON.parse(file('sites.json'));
 const again = 'run samples/atlanta-drive/tools/place-stores.mjs after a change of the map';
 

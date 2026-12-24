@@ -59,6 +59,7 @@ const SUITES = [
   { file: 'atlanta-details.mjs', shim: true },
   { file: 'atlanta-metro.mjs' },
   { file: 'atlanta-mobile.mjs' },
+  { file: 'atlanta-regions.mjs' },
   { file: 'city-area.mjs' }, // the same for every city: the regions round the car, starts, routes
   { file: 'atlanta-frontages.mjs' },
   { file: 'atlanta-graphics.mjs' },

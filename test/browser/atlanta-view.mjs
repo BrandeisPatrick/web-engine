@@ -4,10 +4,11 @@
 // calls and triangles per bench pose, the heap after a forced collection, the download, page errors. Frame times are
 // not measured. --shots saves each view; --starts also opens the drive at places from the map, from behind the car.
 //
-//   node tools/atlanta-metro/view.mjs [--tier=desktop|mobile] [--query=phone] [--poses=a,b] [--starts=emory,decatur]
+//   node test/browser/atlanta-view.mjs [--tier=desktop|mobile] [--query=phone] [--poses=a,b] [--starts=emory,decatur]
+//        [--snapshot=<file>]   (a V8 heap snapshot at the first pose, for tools/checks/heap-held.mjs --read)
 //        [--shots=<dir>] [--size=756x491] [--drive=<seconds>] [--profile]   (--profile: what is live at the first pose, by the function that made it)
 import fs from 'node:fs';
-import { startVite, launchChrome, watchErrors, pageTotals, parseArgs, parseSize } from '../../test/browser/playwright.config.mjs';
+import { startVite, launchChrome, watchErrors, pageTotals, parseArgs, parseSize } from './playwright.config.mjs';
 
 const a = parseArgs(), tier = a.tier || 'desktop', size = parseSize(a.size || (tier === 'mobile' ? '640x360' : '756x491'));
 const vite = await startVite({ port: 5300 + Math.floor(Math.random() * 300) }), browser = await launchChrome();
@@ -72,14 +73,24 @@ try {
     const { context, page, errors, heap, cdp, s } = await open(`bench=1&size=${size.w}x${size.h}`);
     const m = errors.length ? null : await heap();
     console.log(`${tier}: ready in ${s.toFixed(0)} s, heap ${m?.heapMB.toFixed(0)} MB, download ${m?.assetMB.toFixed(2)} MB`);
+    // A held view renders 48 frames to settle its histories: minutes each in software. The counts need one, a picture a few.
+    if (m) await page.evaluate(() => {
+      const fx = window.__atlanta?.postfx; if (!fx) return;
+      const render = fx.render; let left = 3;
+      fx.render = function (dt) { if (left-- > 0) return render.call(this, dt); };
+      window.__frames = (n) => { left = n; };
+    });
     if (m) for (const pose of list(a.poses) || await page.evaluate(() => window.__sample.poses.slice())) {
-      const r = await page.evaluate(async (p) => { const h = window.__sample; h.pose(p); await h.settle(); h.render(); const i = h.info(); return { draws: i.drawCalls, tris: i.triangles, png: h.engine.renderer.domElement.toDataURL('image/png') }; }, pose);
+      const r = await page.evaluate(async (p) => { const h = window.__sample; window.__frames?.(1); h.pose(p); window.__frames?.(3); await h.settle(); window.__frames?.(2); h.render(); const i = h.info(); return { draws: i.drawCalls, tris: i.triangles, png: h.engine.renderer.domElement.toDataURL('image/png') }; }, pose);
       console.log(`  ${pose.padEnd(16)} ${String(r.draws).padStart(4)} draws  ${(r.tris / 1e6).toFixed(2)} M triangles  heap ${(await heap()).heapMB.toFixed(0)} MB`);
-      if (a.profile) { console.log(await page.evaluate(arrays)); profile((await cdp.send('HeapProfiler.getSamplingProfile')).profile); break; }
-      if (a.shots) {
-        await page.evaluate((p) => { const h = window.__sample; h.pose(p); (h.converged || h.capture)(24); }, pose);
-        fs.writeFileSync(`${a.shots}/${pose}.png`, await page.screenshot());
+      if (a.snapshot) {
+        const out = fs.openSync(a.snapshot, 'w');
+        cdp.on('HeapProfiler.addHeapSnapshotChunk', ({ chunk }) => fs.writeSync(out, chunk));
+        await cdp.send('HeapProfiler.takeHeapSnapshot', { reportProgress: false });
+        fs.closeSync(out); break;
       }
+      if (a.profile) { console.log(await page.evaluate(arrays)); profile((await cdp.send('HeapProfiler.getSamplingProfile')).profile); break; }
+      if (a.shots) fs.writeFileSync(`${a.shots}/${pose}.png`, Buffer.from(r.png.split(',')[1], 'base64'));
     }
     for (const e of errors) { bad++; console.log('  ' + e); }
     await context.close();

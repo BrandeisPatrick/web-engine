@@ -1,6 +1,6 @@
 // Extra OSM corridors are a delta on the same downtown bake. The original street geometry,
 // custom landmarks and the manual Connector fixes stay in one coordinate frame.
-import { ATL } from '../dress.js';
+import { ATL, SPAWN } from '../dress.js';
 import { fetchCityData } from '../../shared/city-data.js';
 import { parkTrees, insidePark } from './mountain.js';
 import { parkProfile, parkRoad } from './park-road.js';
@@ -18,6 +18,10 @@ import { residenceFinishes } from '../../shared/architecture/finishes.js';
 import { outline, compactPlots } from './architecture/plots.js';
 import { GARDEN, placeHomes, ringOf, metres } from './architecture/homes.js';
 import { roadsideStores } from './stores.js';
+import { joinLots, nearMetro, startOf } from './regions.js';
+
+// Starts that are in neither map: dress.js, and the southbound freeway entry by the Buford Highway shops.
+const START = { ...SPAWN, northeast: { x: 2946.38, z: -5341.98, heading: 1.8884 } };
 
 // Centre and size in metres, rotation in degrees. Each plot goes through MapWorld's
 // usual building, detail, streaming and collision machinery, including its far level.
@@ -107,16 +111,22 @@ export function addCorridors(map, delta, places = null, select = null, stores = 
 
 export async function metroWorld(game) {
   const compact = game.S.atl.compact;
-  const [delta, sites, homes] = await Promise.all([
-    fetchCityData(ATL + 'map/metro.json.gz'),
+  // (let go of once the map has them: the closures below live as long as the game, and the lists are 20 MB)
+  const recovery = game.S.atl.regional ? (await import('./recovery.js')).recoveryDrive(game) : null;
+  const id = game.params.get('start') || game.params.get('metro');
+  let [delta, sites, homes] = await Promise.all([
+    recovery ? nearMetro(ATL + 'map/metro/', { at: roads => startOf(roads, { resume: recovery.resume, id, spawn: START[id] || START.downtown }),
+      // (the area shrinks where the roads are dense; without the downtown map's it is never too small)
+      fit: (at, { roads }) => recovery.fit(at, b => roads.reduce((n, r) => n + r.p.some(p => p[0] > b.minX && p[0] < b.maxX && p[1] > b.minZ && p[1] < b.maxZ), 0)) }) :
+      Promise.all(['metro', 'lots'].map(name => fetchCityData(`${ATL}map/${name}.json.gz`))).then(([metro, lots]) => joinLots(metro, lots)),
     fetchCityData(ATL + 'map/sites.json'),
     game.desk ? fetchCityData(ATL + 'map/homes.json.gz') : null,
   ]);
   const stores = roadsideStores(sites.sites, game.desk);
-  const recovery = game.S.atl.regional ? (await import('./recovery.js')).recoveryDrive(game) : null;
-  const id = game.params.get('start') || game.params.get('metro');
   const places = wayfinding(delta, game.desk);
   let shops;
+  // Parking meters stand on the downtown map's streets, wherever those lead: a side street in the suburbs has none.
+  const metered = new Set();
   game.metro = { recovery, travelControls, residenceFinishes, compactPlots };
   const home = out => residence(out, !game.desk);
   const campus = out => college(out, !game.desk);
@@ -132,12 +142,12 @@ export async function metroWorld(game) {
     function chooseSpawn(map) {
       const start = findPlace(map.starts, id) || findPlace(delta.entries || [], id);
       if (start) spawn.at = { x: start.p[0], z: start.p[1], heading: start.h, name: start.name };
-      // A southbound freeway entry by the Buford Highway shops.
-      else if (id === 'northeast') spawn.at = { x: 2946.38, z: -5341.98, heading: 1.8884 };
+      else if (id === 'northeast') spawn.at = { ...START.northeast };
     }
     return {
       ...look, spawn,
       extendMap(map) {
+        for (const r of map.roads) if (r.n) metered.add(r.n);
         addCorridors(map, delta, places, combined => {
           chooseSpawn(combined);
           const near = recovery?.configure(combined, spawn.at);
@@ -146,13 +156,14 @@ export async function metroWorld(game) {
           places.shopApron = (x, z, r) => shops.covers(x, z, r) || stores.paves(x, z, r);
           return near;
         }, stores, homes);
+        delta = sites = homes = null;
       },
       plugins: [...(look.plugins || []), places, stores, meadow(game.desk, places)],
       props: { ...look.props,
         streets: { ...look.props?.streets,
           startClearance: 12,
           ...(compact && { utilityPoles: () => false }),
-          parkingMeters: name => !/^(North Gate Road|Robert E Lee Boulevard|Dowman Drive|Eagle Row|Fishburne Drive|North Decatur Road|Oxford Road|Oakdale Road|Fairview Road|Clifton Road|Emory Drive|Lullwater Road)/.test(name) },
+          parkingMeters: name => metered.has(name) && !/^(North Gate Road|Robert E Lee Boulevard|Dowman Drive|Eagle Row|Fishburne Drive|North Decatur Road|Oxford Road|Oakdale Road|Fairview Road|Clifton Road|Emory Drive|Lullwater Road)/.test(name) },
         reserve: (x, z, r) => look.props?.reserve?.(x, z, r) ||
           places.occupies(x, z, r) || places.inSightline(x, z) || onBlock(x, z, r) || shops.covers(x, z, r) || stores.covers(x, z, r) },
       // With a fixed grid over the expanded map a detail cell could be two
@@ -167,11 +178,12 @@ export async function metroWorld(game) {
       // distant pages stay lossless and reopen on their first access.
       // Keep a whole road tile within the streamer's upload budget on the Connector.
       chunk: game.desk ? look.chunk : { ...look.chunk, structures: 128, structureRest: 512 },
-      streaming: { ...look.streaming, rasterRadius: game.desk ? 1100 : 820, roadTile: 1024, roadCell: 256,
-        ...(compact && { roadRadius: 820, roadKeep: 160, roadTile: 512, walkCell: 160, walkRadius: 380, streamColliders: true,
+      // the buildings' boxes come with their tiles: the car is never past them, and the whole metro's are 40 MB
+      streaming: { ...look.streaming, streamColliders: true, rasterRadius: game.desk ? 1100 : 820, roadTile: 1024, roadCell: 256,
+        ...(compact && { roadRadius: 820, roadKeep: 160, roadTile: 512, walkCell: 160, walkRadius: 380,
           maxReach: 360, heightReach: 1.2, detailKeep: 70, detailMargin: 85, keep: 140 }),
         shellCell: 40, far: { cell: 900, trim: !game.desk } },
-      vegetation: { ...look.vegetation, impostorCell: 1400, smallAtlas: compact, max: 400000, ...(!game.desk && { thinTo: 200000 }), keep: (x, z) =>
+      vegetation: { ...look.vegetation, impostorCell: 1400, smallAtlas: compact, max: 500000, thinTo: game.desk ? 320000 : 200000, keep: (x, z) =>
         (!look.vegetation.keep || look.vegetation.keep(x, z)) && !places.occupies(x, z, 2) &&
           !places.inSightline(x, z) && !onBlock(x, z, 0.5, true) && !shops.covers(x, z, 1) && !stores.clears(x, z) },
       // Only close roads on the new outline. The downtown map's old northern

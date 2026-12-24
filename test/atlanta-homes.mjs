@@ -17,6 +17,7 @@ import { compactPlots } from '../samples/atlanta-drive/metro/architecture/plots.
 import { addCorridors } from '../samples/atlanta-drive/metro/index.js';
 import { residencePlan } from '../samples/shared/architecture/residences.js';
 import { gardenPaths } from '../samples/shared/architecture/gardens.js';
+import { readMetro } from '../samples/atlanta-drive/tools/maps.mjs';
 
 const maps = new URL('../samples/public/atlanta/map/', import.meta.url);
 const read = name => { const b = readFileSync(new URL(name, maps)); return unpackMap(JSON.parse(b[0] === 31 ? gunzipSync(b) : b)); };
@@ -102,7 +103,7 @@ for (const [q, w, d] of [[0, 12, 16], [1, 16, 12], [2, 12, 16], [3, 16, 12]]) {
 }
 
 // ---- the shipped file
-const file = read('homes.json.gz'), city = read('city.json'), delta = read('metro.json.gz');
+const file = read('homes.json.gz'), city = read('city.json'), delta = readMetro();
 assert.ok(readFileSync(new URL('homes.json.gz', maps)).length < 90000);
 assert.match(file.source, /OpenStreetMap contributors, ODbL/);
 assert.equal(file.wings.length, file.core.concat(file.homes).reduce((n, r) => n + r[r.length - 1], 0));

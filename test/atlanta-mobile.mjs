@@ -2,8 +2,6 @@
 import './helpers/dom-shim.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { gunzipSync } from 'node:zlib';
-import { unpackMap } from '../src/world/MapPack.js';
 import { Charted } from '../src/world/MapData.js';
 import { RoadNetwork } from '../src/world/RoadNetwork.js';
 import { ColliderGrid, PagedRaster } from '../src/physics/spatial.js';
@@ -11,6 +9,7 @@ import { resolveQuality } from '../src/core/Quality.js';
 import { atlantaQuality } from '../samples/atlanta-drive/mobile.js';
 import { recoveryDrive } from '../samples/atlanta-drive/metro/recovery.js';
 import { RouteGuide } from '../samples/atlanta-drive/metro/routes.js';
+import { readMetro } from '../samples/atlanta-drive/tools/maps.mjs';
 
 const phone = { userAgent: 'iPhone', maxTouchPoints: 5, coarse: true };
 const mac = { userAgent: 'Macintosh', maxTouchPoints: 0, coarse: false, hardwareConcurrency: 10 };
@@ -98,7 +97,7 @@ for (const detailed of [false, true]) {
 // Use the production input. A remote route must still reach Stone Mountain
 // even though its scenery is outside the expressway's initial 3D region.
 const file = name => readFileSync(new URL('../samples/public/atlanta/map/' + name, import.meta.url));
-const city = JSON.parse(file('city.json')), metro = unpackMap(JSON.parse(gunzipSync(file('metro.json.gz'))));
+const city = JSON.parse(file('city.json')), metro = readMetro();
 const roads = [...city.roads, ...metro.roads];
 const start = { x: 2946.38, z: -5341.98, heading: 1.8884 };
 const stone = metro.starts.find(s => s.id === 'stone');

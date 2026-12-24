@@ -73,17 +73,18 @@ def ring(poly):
     return [rounded(p) for p in poly.coords[:-1]]
 
 
-def stops(surfaces, lines):
-    paths = {k:l for k,l,t in surfaces}
+def stops(surfaces, lines, places=NEIGHBORHOODS):
+    """places: (id, name, street, a point near it). surfaces: the traced streets of STOPS, or None for the places only."""
+    paths = {k:l for k,l,t in surfaces or ()}
     out = []
-    for key, name, seg, frac, direction, area in STOPS:
+    for key, name, seg, frac, direction, area in STOPS if surfaces else ():
         road = paths[tuple(seg.split())]
         d = road.length*frac
         dx,dz = tangent(road,d)
         p = shift(at(road,d),(-dz,dx),direction*1.75)
         heading = math.atan2(-dx*direction,-dz*direction)
         out.append(dict(id=key,name=name,p=rounded(p),h=round(heading,5),area=area))
-    for key,name,street,near in NEIGHBORHOODS:
+    for key,name,street,near in places:
         road,opts = min(((l,t) for l,t in lines if t['n']==street and l.length>80),
                         key=lambda item: item[0].distance(Point(near)))
         d = min(road.length-40,max(40,road.project(Point(near))))

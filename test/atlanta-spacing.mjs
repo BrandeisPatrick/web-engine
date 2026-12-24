@@ -2,17 +2,16 @@
 // would miss a regression that clustered them all in one dense patch.
 import './helpers/dom-shim.mjs';
 import { readFileSync } from 'node:fs';
-import { gunzipSync } from 'node:zlib';
-import { unpackMap } from '../src/world/MapPack.js';
 import assert from 'node:assert/strict';
 import { SegmentHash } from '../src/physics/spatial.js';
 import { signedArea } from '../src/world/geom.js';
 import { prep, samplePolyline, roadStyle } from '../src/world/RoadNetwork.js';
 import { addCorridors } from '../samples/atlanta-drive/metro/index.js';
 import { wayfinding } from '../samples/atlanta-drive/metro/places.js';
+import { readMetro } from '../samples/atlanta-drive/tools/maps.mjs';
 
 const file = (name) => readFileSync(new URL('../samples/public/atlanta/map/' + name, import.meta.url));
-const delta = unpackMap(JSON.parse(gunzipSync(file('metro.json.gz'))));
+const delta = readMetro();
 const city = JSON.parse(file('city.json'));
 addCorridors(city, delta, wayfinding(delta, true));
 

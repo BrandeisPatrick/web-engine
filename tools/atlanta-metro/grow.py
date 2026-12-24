@@ -3,7 +3,8 @@
 Reads the map that bake.py wrote (unpacked: tools/pack-map.mjs --unpack) and the same extract. Every road and every
 building of that map stays where it is, but for lots that a new street needs; new lots go along the new streets only.
 
-  python tools/atlanta-metro/grow.py ../atlanta.ndjson ../base.json samples/public/atlanta/map/metro.json.gz
+  python tools/atlanta-metro/grow.py ../atlanta.ndjson ../base.json ../grown.json.gz
+  node samples/atlanta-drive/tools/maps.mjs split ../grown.json.gz
 """
 import gzip
 import json
@@ -16,7 +17,7 @@ import shapely as sh
 from shapely import STRtree, unary_union
 from shapely.geometry import LineString, Point, Polygon
 
-from bake import ease_turns, entries, extent, road_data
+from bake import ease_turns, entries, extent, road_data, stops
 from corridors import network
 from details import details
 from fill import fill
@@ -24,10 +25,24 @@ from frontages import context, street_lots
 from highways import Highways
 from lots import box, parcels
 from neighborhoods import neighborhoods
-from roadside import roadside
 from routes import CITY, Network, surface
 
 ROOT = Path(__file__).resolve().parents[2]
+# Places to start on the new streets: id, name, street, a point near it.
+PLACES = [
+    ('mount-paran', 'Mount Paran', 'Mount Paran Road Northwest', (-1086, -7952)),
+    ('brookhaven', 'Brookhaven', 'Windsor Parkway Northeast', (2326, -7914)),
+    ('oak-grove', 'Oak Grove', 'Oak Grove Road Northeast', (5741, -5068)),
+    ('bolton', 'Bolton', 'Moores Mill Road', (-3529, -5154)),
+    ('grove-park', 'Grove Park', 'West Lake Avenue Northwest', (-4648, -174)),
+    ('oakland-city', 'Oakland City', 'Avon Avenue Southwest', (-3411, 3748)),
+    ('east-point', 'East Point', 'Headland Drive', (-4507, 5283)),
+    ('college-park', 'College Park', 'Herschel Road', (-4401, 7148)),
+    ('lakewood', 'Lakewood Heights', 'Lakewood Avenue Southeast', (752, 4911)),
+    ('gresham-park', 'Gresham Park', 'Bouldercrest Road Southeast', (4318, 4720)),
+    ('east-lake', 'East Lake', '2nd Avenue', (5515, 2598)),
+    ('belvedere', 'Belvedere', 'Columbia Drive', (7577, 1277)),
+]
 
 
 def roads_of(file):
@@ -36,6 +51,14 @@ def roads_of(file):
     streets = network(net, list(surface(net)))
     highways = Highways(net, file, streets)
     return net, highways, neighborhoods(file, net, streets, highways)
+
+
+def tidy(p):
+    out = [p[0]]
+    for q in p[1:-1]:
+        q = [round(v, 1) for v in q]
+        if math.dist(q, out[-1]) > .8 and math.dist(q, p[-1]) > .8: out.append(q)
+    return [*out, p[-1]]
 
 
 def shape_of(data):
@@ -61,9 +84,13 @@ def grow(file, base, dest, stage=None):
     joins = {tuple(e['p']) for e in CITY['ends']} & {p for l, _ in lines for p in (l.coords[0], l.coords[-1])}
     roads, signals = road_data(lines, joins)
     fresh = [bool(r.pop('fresh', 0)) for r in roads]
+    for r, new in zip(roads, fresh):        # a decimetre is enough for a back street, and a third of the bytes
+        if new and r['c'] == 'residential': r['p'] = tidy(r['p'])
     lines = [(l, {k: v for k, v in t.items() if k != 'fresh'}) for l, t in lines]
-    poly, bounds = extent(lines, base['starts'])
-    data = {**base, **bounds, 'joins': sorted(joins), 'roads': roads, 'signals': signals,
+    starts = base['starts'] + stops(None, [(l, t) for l, t in lines if not t.get('b')], PLACES)
+    poly, bounds = extent(lines, starts)
+    data = {**base, **bounds, 'joins': sorted(joins), 'roads': roads, 'signals': signals, 'starts': starts,
+            'parts': [dict(name=s['name'], kind='district') for s in starts],
             'entries': entries(roads), **details(file, roads)}
     print('Roads', len(base['roads']), '->', len(roads), 'km', round(sum(l.length for l, _ in lines)/1000, 1),
           'area', round(poly.area/1e6, 1), 'holes', len(bounds['chartHoles']))
@@ -110,14 +137,9 @@ def lots(file, base, data, lines, fresh, poly):
     data['plots'] = sorted(data['plots']+plots, key=order)
     print('New mapped lots', len(plots), dict(Counter(types[r[6]] for r in plots)))
     made = street_lots(file, data, only=only, gap=(10, 26))
-    data['infill'] = sorted(data['infill']+made, key=order)
-    kept = data['edgeLots']
-    more = roadside(file, data, only=only)
-    # (the pass hands back every lot the game admits, the old ones with them)
-    old = {tuple(r) for r in kept}
-    data['edgeLots'] = kept+[r for r in more['edgeLots'] if tuple(r) not in old]
-    data['shopfronts'] += more['shopfronts']
-    data['vergeBeds'] += more['vergeBeds']
+    data['old'] = len(data['infill'])       # the first ones, in the order they were (samples/atlanta-drive/tools/maps.mjs)
+    data['infill'] = data['infill']+sorted(made, key=order)
+    # (no second row of offices and flats, roadside.py: these are streets of houses, their shops are the mapped ones)
     print('Lots', sum(len(base[k]) for k in ('plots', 'infill', 'edgeLots')), '->', sum(len(data[k]) for k in ('plots', 'infill', 'edgeLots')),
           'shop fronts', len(base['shopfronts']), '->', len(data['shopfronts']))
 

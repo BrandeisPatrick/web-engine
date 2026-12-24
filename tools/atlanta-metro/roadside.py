@@ -76,10 +76,8 @@ def wooded(road, line):
     return road['c'] == 'motorway' and road.get('n') not in built and math.hypot(*line.centroid.coords[0]) > 5200
 
 
-def corridors(scene, only=None):
+def corridors(scene):
     for i, road in enumerate(scene['roads']):
-        if only is not None and i not in only:
-            continue
         if i < scene['split'] or len(road['p']) < 2 or road['bridge']:
             continue
         if road.get('c') not in ('motorway', 'trunk', 'primary', 'secondary'):
@@ -235,10 +233,10 @@ def verge_beds(sites, roads):
     return beds
 
 
-def roadside(file, data, scene=None, only=None):
+def roadside(file, data, scene=None):
     scene = scene or context(data)
     sites = Sites(file, data, scene)
-    roads = list(corridors(scene, only))
+    roads = list(corridors(scene))
     candidates = fill(sites, data, roads)
     lots = context({**data, 'edgeLots': candidates}, '--edge-lots')
     fronts = shopfronts(sites, scene, data, roads, lots)

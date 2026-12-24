@@ -27,6 +27,9 @@ const lowBeam = { slope: 0.78, inner: 0.605, outer: 0.675 };
 // motion. Decide before warm-up, so a disabled pass uses no render targets.
 const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
+// A phone builds an area round the car: it takes the downtown map without what that area leaves out (metro/regions.js).
+const map = { url: `${ATL}map/city.json.gz`, prepare: prepareAtlanta };
+
 startCity({
   name: 'atlanta-drive', tag: 'atlanta',
   // Let a drive link suggest a starting vehicle on the first visit.
@@ -50,6 +53,7 @@ startCity({
       atlantaQuality(q, this.overrides, { userAgent: navigator.userAgent, maxTouchPoints: navigator.maxTouchPoints,
         coarse: matchMedia('(pointer: coarse)').matches, continuing: history.state?.atlantaDrive,
         phone: new URLSearchParams(location.search).has('phone') });
+      if (q.settings.atl.regional) map.url = `${ATL}map/metro/city.json.gz`;
     },
     overrides: {
       desktop: {
@@ -94,7 +98,7 @@ startCity({
   // the wall, road and ground photo sets New York ships (Poly Haven, CC0): each role's folder is the manifest's id
   textures: ({ S }) => ({ base: `${import.meta.env.BASE_URL}nyc/${S.atl.textures}/`, manifestIds: true }),
   // ---------------------------------------------------------------- the city
-  map: { url: `${ATL}map/city.json.gz`, prepare: prepareAtlanta },
+  map,
   // The full city has tens of thousands of tree and edge placements. Only the finished
   // meshes and colliders are needed during a drive. ?keepcpu retains the editing data.
   trimMemory: { dropPlacement: true },
