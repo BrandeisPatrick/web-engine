@@ -154,11 +154,11 @@ export async function dressNyc(game) {
   const ground = buildGroundFloors({ world, scene, signs, kit: streetKit0, material: streetMat, center: SQUARE, radius: DESK ? 220 : 150, lobbyIndex: interiors.length === INTERIORS.length ? INTERIORS.length - 1 : 0, clutter: DESK ? 1 : 0.5 });
   // window frames and AC units placed from the engine's real window layout (windowkit.js)
   const kit = buildWindowKit({ world, scene, kit: streetKit0, material: streetMat, center: SQUARE, frameRadius: DESK ? 150 : 0, acRadius: DESK ? 230 : 140, frames: DESK && !world.buildingKit }); // with the facade kit its window units are the frames
-  ground.group.add(kitMeshes(streetKit0, streetMat, { center: SQUARE })); // a mesh per quadrant round the square: the frustum culls them
+  ground.group.add(world.inSight(kitMeshes(streetKit0, streetMat, { center: SQUARE }))); // a mesh per quadrant round the square: the frustum culls them
   // tower tops: setbacks, crowns, mechanical screens, turrets on the tall blocks (crowns.js; the roof clutter skips them)
   const crowns = buildCrowns({ world, scene, center: SQUARE, radius: DESK ? 950 : 600, max: DESK ? 400 : 160 });
   // rooftop water tanks and sidewalk sheds (their under-deck tubes join the sign lights)
-  buildStructures({ world, scene, square: SQUARE, skip: crowns.crowned, facades: signs.facades, lights: signs.lights, towers: DESK ? 90 : 50, sheds: DESK ? 14 : 8 });
+  const structures = buildStructures({ world, scene, square: SQUARE, skip: crowns.crowned, facades: signs.facades, lights: signs.lights, towers: DESK ? 90 : 50, sheds: DESK ? 14 : 8 });
   // the street: worn asphalt, flags, granite kerbs, what is set into them, scanned furniture with contact shadows (street.js)
   if (!params.has('nostreet')) await buildStreet({ world, scene, base: NYC, desk: DESK, center: SQUARE }); // A/B: ?nostreet
   // pedestrian signal lenses (Props: a flat 8-sided disc, unlit colour): the engine's WALK white (1.7) and hand orange
@@ -177,6 +177,8 @@ export async function dressNyc(game) {
   // wall relief in the dusk light, grime, curtains (walls.js; mobile: no streaks under the sills)
   const walls = params.has('nowalls') ? null : dressWalls({ world, west: WEST, sills: DESK }); // A/B: ?nowalls
   const roofs = buildRooftops({ world, scene, center: SQUARE, skip: crowns.crowned, facades: signs.facades, max: DESK ? 900 : 450, ac: 0 }); // window AC units: windowkit.js (real window layout)
+  // of all that, what is in sight (MapWorld.inSight)
+  for (const o of [structures.group, roofs.group, crowns.group, scene.getObjectByName('nyc-street-kit')]) if (o) world.inSight(o);
   const air = new AirGlow({ scene, world, signs: signs.lights, beacons: roofs.beacons.concat(crowns.beacons), cones: DESK, maxCones: 40, cars: DESK ? 10 : 4 });
   console.info('[nyc] rooftops', roofs.counts, 'airglow', air.counts, 'ground floors', ground.counts, 'window kit', kit.counts, 'crowns', crowns.counts, 'signage', signs.counts);
   const lampPos = (world.props && world.props.lampHeads) || [];

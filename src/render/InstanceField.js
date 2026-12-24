@@ -6,8 +6,9 @@
 //
 //   const F = instanceField(meshes, { renderer, occlusion, cell: 120 });   // the meshes leave their parent, F.mesh takes their place
 //   F.show(mesh index, instance, on)      one of them hidden or shown again
-// The material must not draw other instanced meshes (its vertex shader reads the sheet wherever it is instanced), and no
-// instance attributes but the matrix and the colour are carried over.
+// The material must not draw other instanced meshes, unless they are fields of their own too (each then has a copy): its
+// vertex shader reads the sheet wherever it is instanced. No instance attributes but the matrix and the colour are carried
+// over.
 import * as THREE from 'three';
 import { viewPlanes, boxInPlanes, Pose } from './Culling.js';
 import { InstanceSheet, InstanceList, GLSL_SHEET } from './InstanceSheet.js';
@@ -17,6 +18,7 @@ const T = 4, C = 9; // texels an instance (its matrix's three rows, its colour);
 /** `material`'s instance matrix and colour from a sheet, where it is drawn instanced. */
 export function sheetInstances(material, uniforms) {
   const prev = material.onBeforeCompile, key = material.customProgramCacheKey;
+  material.userData.beforeField = { hook: prev, key };
   material.onBeforeCompile = function (sh, r) {
     prev.call(this, sh, r);
     Object.assign(sh.uniforms, uniforms);
@@ -43,6 +45,15 @@ export function instanceField(meshes, { renderer, occlusion = null, cell = 120 }
 }
 
 const shown = (o) => { for (let p = o; p; p = p.parent) if (!p.visible) return false; return true; };
+const taken = new WeakSet();
+/** A material for one field alone: the mesh's, or a copy of it where another field has that already (a change to the first is not seen by the copy). */
+function own(material) {
+  if (!taken.has(material)) { taken.add(material); return material; }
+  const m = material.clone();
+  m.onBeforeCompile = material.userData.beforeField.hook; m.customProgramCacheKey = material.userData.beforeField.key;
+  taken.add(m);
+  return m;
+}
 class InstanceField {
   constructor(meshes, renderer, occlusion, cell) {
     const m0 = meshes[0], geometry = m0.geometry, parent = m0.parent, n = meshes.reduce((s, m) => s + m.count, 0);
@@ -85,7 +96,7 @@ class InstanceField {
     this.sheet = new InstanceSheet(renderer, { texels: T, rows: Math.ceil(n / 256) });
     this.first = this.sheet.add(D, n);
     const u = this.u = { uSheet: { value: this.sheet.texture }, uList: { value: null } }, ud = this.ud = { uSheet: u.uSheet, uList: { value: null } };
-    const m = this.mesh = new THREE.InstancedMesh(geometry, sheetInstances(m0.material, u), 1);
+    const m = this.mesh = new THREE.InstancedMesh(geometry, sheetInstances(own(m0.material), u), 1);
     if (colours) m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(3).fill(1), 3);
     m.name = m0.name; m.castShadow = m0.castShadow; m.receiveShadow = m0.receiveShadow; m.renderOrder = m0.renderOrder; m.layers.mask = m0.layers.mask;
     m.frustumCulled = false; m.matrixAutoUpdate = false; m.userData = m0.userData;

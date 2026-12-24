@@ -25,12 +25,13 @@ export function sheetWindows(material, uniforms) {
   material.onBeforeCompile = function (sh, r) {
     prev.call(this, sh, r);
     Object.assign(sh.uniforms, uniforms);
-    const has = new Set();
-    sh.vertexShader = sh.vertexShader.replace(/attribute (vec[34]) (iP|iD|iF|iInfo|iTint|iSk);/g, (_, t, n) => { has.add(n); return `${t} ${n};`; })
+    // (an attribute may stand in a branch of the preprocessor: each says itself that it is there)
+    const own = (n, code) => `#ifdef SHEET_${n}\n${code}\n#endif\n`;
+    sh.vertexShader = sh.vertexShader.replace(/attribute (vec[34]) (iP|iD|iF|iInfo|iTint|iSk);/g, '\n#define SHEET_$2\n$1 $2;\n')
       .replace('void main() {', `${GLSL_SHEET(TEXELS)}
 void main() {
-{ int id = sheetId(gl_InstanceID); iP = sheetTexel(id, 0); iD = sheetTexel(id, 1); ${has.has('iF') ? 'iF = sheetTexel(id, 2);' : ''} iInfo = sheetTexel(id, 3);
-  ${has.has('iTint') || has.has('iSk') ? 'vec4 t = sheetTexel(id, 4);' : ''} ${has.has('iTint') ? 'iTint = vec3(floor(t.x / 65536.0), mod(floor(t.x / 256.0), 256.0), mod(t.x, 256.0)) / 255.0;' : ''} ${has.has('iSk') ? 'iSk = vec4(t.yzw, 0.0);' : ''} }`);
+{ int id = sheetId(gl_InstanceID); iP = sheetTexel(id, 0); iD = sheetTexel(id, 1); iInfo = sheetTexel(id, 3); vec4 t = sheetTexel(id, 4);
+${own('iF', 'iF = sheetTexel(id, 2);')}${own('iTint', 'iTint = vec3(floor(t.x / 65536.0), mod(floor(t.x / 256.0), 256.0), mod(t.x, 256.0)) / 255.0;')}${own('iSk', 'iSk = vec4(t.yzw, 0.0);')}}`);
   };
   material.customProgramCacheKey = function () { return `${key.call(this)}|sheet`; };
   return material;

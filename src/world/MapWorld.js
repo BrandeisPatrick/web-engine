@@ -1320,6 +1320,25 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
     return SO && SO.roadRadius ? SO.roadRadius : roadReach(this._camera || (this.atmo && this.atmo.camera));
   }
 
+  /**
+   * A game's own static things (a group, or one mesh) drawn like the world's, by what of them is in sight: a big mesh by
+   * its parts (render/PartDraw.js), an instanced one by squares of `cell` metres (render/InstanceField.js: matrices and
+   * colours only), a CulledBatchedMesh without what is hidden. Before their arrays are let go (trimMemory). Nothing in it
+   * may move afterwards. On a tier without occlusion it is left as it is.
+   * @param {THREE.Object3D} root @param {{ cell?: number, size?: number }} [o]  size: metres, a part's box at most
+   */
+  inSight(root, { cell = 80, size = 24 } = {}) {
+    if (!this.occlusion || !this.renderer || !root) return root;
+    const fields = [];
+    root.traverse((m) => {
+      if (m instanceof CulledBatchedMesh) this._occlude(m);
+      else if (m.isInstancedMesh) { if (!m.isSkinnedMesh && m.count * (m.geometry.index || m.geometry.attributes.position).count > 3000 && !Object.values(m.geometry.attributes).some((a) => a.isInstancedBufferAttribute)) fields.push(m); }
+      else if (m.isMesh && !m.isBatchedMesh && !m.isSkinnedMesh && !m.drawParts) m.drawParts = meshParts(m.geometry, { size });
+    });
+    for (const m of fields) instanceField([m], { renderer: this.renderer, occlusion: this.occlusion, cell });
+    return root;
+  }
+
   /** A batch whose view leaves out what is hidden behind the buildings, its list made ahead of each frame. */
   _occlude(m) { m.occlusion = this.occlusion; this.occlusion.lists.add(m); }
 
