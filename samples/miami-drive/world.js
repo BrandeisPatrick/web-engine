@@ -1,6 +1,8 @@
-// Miami Beach for the drive: the baked OpenStreetMap district (samples/public/miami/map/city.json, South Beach between
-// South Pointe and 16th Street with the MacArthur Causeway's east end) dressed as a Miami dusk through MapWorld's
-// options and one plugin:
+// Miami for the drive: the baked OpenStreetMap city (samples/public/miami/map/city.json: South Beach and Mid Beach, the
+// causeways with their islands, the port, and the mainland from Brickell to the Design District and Little Havana)
+// dressed as a Miami dusk through MapWorld's options and one plugin. South Beach between South Pointe and 16th Street
+// (districts.js OLD, the map's first box) is built here and in buildings.js as listed below; past it districts.js tags the
+// engine's own buildings by district and paints Wynwood's walls, and the beach goes on north to 47th Street (northBeach):
 //   - data prep: low buildings near Ocean Drive / Collins / Washington get pastel OSM colour tags (art-deco pinks,
 //     mints, aquas, lemons, peaches, lavenders), everything else whites and creams; no brick / Victorian styles
 //   - palms on every street (vegetation rules + mixes), acorn lamps on Ocean Drive, cobra heads elsewhere
@@ -15,11 +17,13 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { MapWorld } from '@vibe/engine/world';
+import EDGES from './edges.json';
 import { buildDuneRoad, DUSK_FILL } from './dune-road.js';
 import { PALM_FADE_FS, PALM_DITHER_FS } from './palm.js';
+import { OLD, inOld, dressBuilding, causewayPalms } from './districts.js';
 
 const BASE = import.meta.env.BASE_URL;
-export const MIAMI_MAP_URL = `${BASE}miami/map/city.json`;
+export const MIAMI_MAP_URL = `${BASE}miami/map/city.json.gz`;
 
 // ------------------------------------------------------------------ sun model: a Miami summer day (rise 6:30, set 20:15)
 // Art-directed azimuth: the real June sun sets at ~297 deg (WNW), behind the hotel row of Ocean Drive, which runs
@@ -77,12 +81,18 @@ export function prepareMiamiData(data) {
     });
     data._beachParksDropped = before - data.parks.length;
   }
+  for (const p of causewayPalms(data)) data.trees.push(p);
   // Ocean Drive as a two-lane, two-way street (the drive runs north along it; OSM has it one-way southbound)
   for (const r of data.roads) if (r.n === 'Ocean Drive' && r.c !== 'footway' && r.o) { delete r.o; r.l = Math.max(2, r.l || 2); }
   for (const b of data.buildings) {
     if (!b.p || b.p.length < 3) continue;
     const [cx, cz] = centroidOf(b.p);
     const r = rnd(hash(`${cx.toFixed(1)},${cz.toFixed(1)}`));
+    if (!inOld(cx, cz)) { // the grown map: its district's look on the engine's buildings
+      let a = 0; for (let i = 0, j = b.p.length - 1; i < b.p.length; j = i++) a += (b.p[j][0] + b.p[i][0]) * (b.p[j][1] - b.p[i][1]);
+      dressBuilding(b, cx, cz, Math.abs(a) / 2, r);
+      continue;
+    }
     const near = deco.length ? distToPolylines(cx, cz, deco).d : Infinity;
     if (!b.c) b.c = near < 70 && b.h < 30 ? PASTEL[Math.floor(r() * PASTEL.length)] : WHITE[Math.floor(r() * WHITE.length)];
     if (!b.rc) b.rc = '#d9d4c8';
@@ -113,6 +123,7 @@ export function miamiWorldOptions({ q, plugins, camera, flag = () => false }) {
     // the island's pink-tinted sidewalks with tree pits, mown lawns, car parks in bays, chipped kerbs, leaves and sand in
     // the gutters (WORLD_STANDARD 7 and 10; ?noground, ?noworn, ?nolitter leave them out)
     ground: { walk: WALK, lawn: true, lots: true, worn: !flag('noworn'), litter: !flag('nolitter') },
+    edges: { designed: EDGES.ends }, // the map's edge on the mainland and on Mid Beach (world/Edges.js; ?noedges)
     streaming: { far: true }, // the island past the streamed tiles as a box per building (world/FarBuildings.js; ?nofar)
     // Ocean Drive between 8th and 9th Street, northbound (bake frame: x east, z south), the deco district
     spawn: { at: { x: 550.4, z: -9.6, heading: -0.1948, name: 'Ocean Drive' } },
@@ -129,6 +140,7 @@ export function miamiWorldOptions({ q, plugins, camera, flag = () => false }) {
       },
     },
     vegetation: {
+      max: q.car.lod === 'high' ? 48000 : 20000, // the map has some 70,000 places for one (the default 12,000 thinned South Beach's)
       rules: [{ road: () => true, species: 'palm', share: 0.86, other: 'round', radius: 40 }],
       // the broadleaf trees a deep, muted green: the atlas's yellow-green leaves went lime under the warm dusk light
       leafTint: { round: [0.14, 0.3, 0.22, 1] },
@@ -263,6 +275,7 @@ export function miamiPlugin(o = {}) {
       for (const b of data.buildings) {
         if (!b.p || b.p.length < 3 || b.h > 40 || b.h < 6 || (b._lm && !b._lm.startsWith('miami-'))) continue; // not on a hand-built landmark
         const [cx, cz] = centroidOf(b.p);
+        if (cx + world.offset.x < OLD.minX) continue; // (the beach's own: the mainland has none)
         const dO = ocean.length ? distToPolylines(cx, cz, ocean).d : Infinity;
         const dS = strip.length ? distToPolylines(cx, cz, strip).d : Infinity;
         const onOcean = dO < 70, onStrip = !onOcean && dS < 45;
@@ -401,7 +414,7 @@ export function miamiPlugin(o = {}) {
       // ---- beach: sand east of the boardwalk, lifeguard huts, coconut palms
       buildBeach(P, ctx, { ...o, hutSpots: P0huts });
       if (o.wet) wetRoads(world); // the wet look is an option (?wet=1); dry by default
-      clipShoreEast(world, ocean);
+      clipShoreEast(world, ocean, P);
       brighterTrafficLamps(world);
       P.stats = { signs: signs.length, tubes: tubes.length, neonLights: P.neonLights.length, neonLightsBeforeMerge: P.rawNeonLights, ms: Math.round(performance.now() - t0), ...P.beachStats };
       return P.group;
@@ -582,10 +595,13 @@ function buildBeach(P, ctx, o) {
   if (!walk.length) { P.beachStats = { beach: 0 }; return; }
   let minZ = Infinity, maxZ = -Infinity;
   for (const pl of walk) for (const p of pl) { minZ = Math.min(minZ, p[1]); maxZ = Math.max(maxZ, p[1]); }
+  // (South Beach's stretch, the road and its dressing with it, ends where the map's first box did; northBeach goes on)
+  const northZ = minZ;
+  minZ = Math.max(minZ, OLD.minZ - world.offset.z);
+  if (minZ > maxZ) { P.beachStats = { beach: 0 }; return; }
   // per z row: the east-most walk x, then the sand runs from there + 6 m to 25 m into the water
   const step = o.lod === 'low' ? 4 : 2;
-  const rows = [];
-  for (let z = minZ - 40; z <= maxZ + 40; z += step) {
+  const rowAt = (z) => {
     let wx = -Infinity;
     for (const pl of walk) for (let i = 0; i < pl.length - 1; i++) {
       const a = pl[i], b = pl[i + 1];
@@ -593,13 +609,14 @@ function buildBeach(P, ctx, o) {
       const t = (z - a[1]) / ((b[1] - a[1]) || 1e-6), x = a[0] + (b[0] - a[0]) * t;
       if (x > wx) wx = x;
     }
-    if (!Number.isFinite(wx)) continue;
+    if (!Number.isFinite(wx)) return null;
     let sx = wx + 6, ex = sx;
     // walk east to the shoreline
     for (let k = 0; k < 400 && world.isLand(ex, z); k++) ex += 1;
-    if (ex - sx < 8) continue;
-    rows.push({ z, x0: sx, x1: ex + 22 });
-  }
+    return ex - sx < 8 ? null : { z, x0: sx, x1: ex + 22 };
+  };
+  const rows = [], z00 = minZ - 40;
+  for (let z = z00; z <= maxZ + 40; z += step) { const R = z < minZ ? null : rowAt(z); if (R) rows.push(R); }
   if (rows.length < 2) { P.beachStats = { beach: 0 }; return; }
   // the sand surface: dry sand rising gently to a berm 0.3 m above the walk level, then a 6 % slope under the water
   const WL = world.waterLevel;
@@ -698,7 +715,60 @@ function buildBeach(P, ctx, o) {
   if (palms2) P.group.add(palms2);
   P.palmInstances = [...(palms ? palms.userData.instances : []), ...(palms2 ? palms2.userData.instances : [])];
   beachDressing(P, rows, r, o, world);
+  northBeach(P, { rowAt, step, from: rows[0].z, to: northZ }, o, sand.material);
   P.beachStats = { beachRows: rows.length, huts: huts.length, palms: palms ? palms.count : 0, grass: P.grassCount || 0, lamps: P.beachLamps.length, loungers: P.beachProps.length };
+}
+
+/**
+ * The beach on from South Beach's north end to the map's: the same sand, surf and palms, without the Dune Road (the
+ * grid of rows goes on from the first row's z). Extends P.sandHeight and P.beachRows (north first, one step apart).
+ */
+function northBeach(P, { rowAt, step, from, to }, o, sandMat) {
+  const rows = [];
+  for (let z = from - step; z >= to; z -= step) { const R = rowAt(z); if (R) rows.unshift(R); else if (rows.length) break; }
+  if (rows.length < 20) return;
+  const WL = P.waterLevel, z0 = rows[0].z, south = P.sandHeight;
+  const yAt = (R, x) => { const shore = R.x1 - 22; return x < shore ? 0.07 + 0.24 * Math.min(1, (x - R.x0) / 30) * (1 - Math.min(1, Math.max(0, (x - shore + 25) / 25))) : Math.max(0.07 - (x - shore) * 0.07, WL - 1.2); };
+  const north = (x, z) => {
+    const f = (z - z0) / step, i = Math.floor(f), t = f - i, A = rows[i], B = rows[i + 1];
+    if (!A || !B || x < Math.max(A.x0, B.x0) || x > Math.min(A.x1, B.x1)) return -Infinity;
+    return yAt(A, x) * (1 - t) + yAt(B, x) * t;
+  };
+  P.sandHeight = (x, z) => (z < from - step ? north(x, z) : south(x, z));
+  // the sand in tiles 400 m long (culled apart), a row each 8 m
+  const r = rnd(78), nx = 14, every = Math.max(1, Math.round(8 / step)), per = Math.round(400 / (every * step)), keep = rows.filter((R, i) => i % every === 0 || i === rows.length - 1);
+  for (let a = 0; a + 1 < keep.length; a += per) {
+    const T = keep.slice(a, a + per + 1), pos = [], wet = [], uv = [], idx = [];
+    for (const R of T) for (let i = 0; i <= nx; i++) {
+      const t = i / nx, x = R.x0 + (R.x1 - R.x0) * t;
+      pos.push(x, yAt(R, x), R.z); wet.push(Math.max(0, Math.min(1, (x - (R.x1 - 22) + 8) / 8))); uv.push(x / 5, R.z / 5);
+    }
+    for (let j = 0; j + 1 < T.length; j++) for (let i = 0; i < nx; i++) { const q = j * (nx + 1) + i, b = q + 1, c = q + nx + 1; idx.push(q, c, b, b, c, c + 1); }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('aWet', new THREE.Float32BufferAttribute(wet, 1)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.setIndex(idx); g.computeVertexNormals();
+    const m = new THREE.Mesh(g, sandMat); m.name = 'beach-sand-north'; m.receiveShadow = true; P.group.add(m);
+  }
+  P.group.add(surfMesh(rows.filter((R, i) => i % 2 === 0), WL, P.surfMat));
+  const palms = coconutPalms(rows, o.lod === 'low' ? 40 : 18, r, (x, z) => { const v = P.sandHeight(x, z); return Number.isFinite(v) ? v : 0; }, () => true, null, P.palmFade);
+  if (palms) { P.group.add(palms); P.palmInstances.push(...palms.userData.instances); }
+  P.northRows = rows.length;
+  P.beachRows = [...rows, ...P.beachRows];
+}
+
+/** The strip the surf is drawn on: from 3 m inside the shoreline to 28 m out. */
+function surfMesh(rows, waterLevel, mat) {
+  const pos = [], uv = [], idx = [];
+  rows.forEach((R, n) => {
+    const shore = R.x1 - 22;
+    pos.push(shore - 3, waterLevel + 0.06, R.z, shore + 28, waterLevel + 0.06, R.z);
+    uv.push(0, R.z, 1, R.z);
+    if (n) { const a = (n - 1) * 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
+  });
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
+  const m = new THREE.Mesh(g, mat); m.name = 'surf'; m.renderOrder = 2;
+  return m;
 }
 
 /**
@@ -709,17 +779,6 @@ function buildBeach(P, ctx, o) {
 function beachDressing(P, rows, r, o, world) {
   const low = o.lod === 'low';
   // ---- surf: a strip over the water from 2 m inside the shoreline to 26 m out
-  const pos = [], uv = [], idx = [];
-  let n = 0;
-  for (let i = 0; i < rows.length; i += 2) {
-    const R = rows[i], shore = R.x1 - 22;
-    pos.push(shore - 3, world.waterLevel + 0.06, R.z, shore + 28, world.waterLevel + 0.06, R.z);
-    uv.push(0, R.z, 1, R.z);
-    if (n > 0) { const a = (n - 1) * 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
-    n++;
-  }
-  const fg = new THREE.BufferGeometry();
-  fg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); fg.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); fg.setIndex(idx);
   const fu = { uTime: { value: 0 }, uLight: { value: 1 } };
   const fm = new THREE.ShaderMaterial({
     uniforms: fu, transparent: true, depthWrite: false,
@@ -743,8 +802,8 @@ function beachDressing(P, rows, r, o, world) {
         gl_FragColor = vec4(vec3(0.92, 0.95, 1.0) * uLight * 1.4, clamp(a * 1.5, 0.0, 0.9) * smoothstep(0.0, 0.04, u));
       }`,
   });
-  const foam = new THREE.Mesh(fg, fm); foam.name = 'surf'; foam.renderOrder = 2; foam.frustumCulled = false;
-  P.group.add(foam); P.foam = fu;
+  const foam = surfMesh(rows.filter((R, i) => i % 2 === 0), world.waterLevel, fm); foam.frustumCulled = false;
+  P.group.add(foam); P.foam = fu; P.surfMat = fm; P.waterLevel = world.waterLevel;
   // ---- dune grass: thin blade fans scattered along the back of the sand
   const blades = [], cnt = low ? 400 : 1600;
   for (let k = 0; k < cnt; k++) {
@@ -958,12 +1017,16 @@ function coconutPalms(rows, spacing, r, gy = () => 0, keep = () => true, xFn = n
  * runs into the sea instead. Their materials discard fragments more than 60 m east of Ocean Drive (the bay side to the
  * west keeps its walls).
  */
-function clipShoreEast(world, ocean) {
+function clipShoreEast(world, ocean, P) {
   if (!ocean.length) return;
   // Ocean Drive as a line x = x0 + k z through its two ends (world frame)
   let a = ocean[0][0], b = ocean[0][0];
   for (const pl of ocean) for (const p of pl) { if (p[1] < a[1]) a = p; if (p[1] > b[1]) b = p; }
   const k = (b[0] - a[0]) / ((b[1] - a[1]) || 1), x0 = a[0] - k * a[1];
+  // north of South Beach the shore leaves that line: there a line 25 m behind the sand, touching its back at the west
+  const zN = OLD.minZ - world.offset.z, N = (P.beachRows || []).slice(0, P.northRows || 0);
+  let kn = 0, xn = 1e6;
+  if (N.length > 1) { kn = (N.at(-1).x0 - N[0].x0) / (N.at(-1).z - N[0].z); xn = Math.min(...N.map((R) => R.x0 - kn * R.z)) - 25; }
   const names = new Set(['seawalls', 'pier-dressing', 'riprap']);
   const mats = new Set();
   world.group.traverse((o) => { if (names.has(o.name) && o.material) mats.add(o.material); });
@@ -976,7 +1039,7 @@ function clipShoreEast(world, ocean) {
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vClipW;')
         .replace('#include <project_vertex>', '#include <project_vertex>\n#ifdef USE_INSTANCING\nvClipW = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;\n#else\nvClipW = (modelMatrix * vec4(transformed, 1.0)).xyz;\n#endif');
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vClipW;')
-        .replace('void main() {', `void main() {\n  if (vClipW.x > ${x0.toFixed(2)} + ${k.toFixed(4)} * vClipW.z + 60.0) discard;`);
+        .replace('void main() {', `void main() {\n  if (vClipW.z > ${zN.toFixed(1)} ? vClipW.x > ${x0.toFixed(2)} + ${k.toFixed(4)} * vClipW.z + 60.0 : vClipW.x > ${xn.toFixed(2)} + ${kn.toFixed(4)} * vClipW.z) discard;`);
     };
     m.customProgramCacheKey = () => `${prevKey ? prevKey.call(m) : ''}-miami-clip`;
     m.needsUpdate = true;

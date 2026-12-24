@@ -1,4 +1,4 @@
-// Neon Coast: a dusk drive through Miami Beach, on the city kit (samples/shared/city-game.js: the game shell, quality
+// Neon Coast: a dusk drive through Miami, from the beach over the causeways to the mainland, on the city kit (samples/shared/city-game.js: the game shell, quality
 // tiers, engine, world, post-processing, input, camera, loose props, the bench harness). The engine's showcase for
 // asset quality (a 90s coupe with clear-coated paint, glass, lamps that light the road: car.js on car-glb.js /
 // car-model.js, spec.js), driving feedback (chase camera with an impact kick, synth engine / tyres / wind / surf in
@@ -27,6 +27,11 @@ const HERO = { id: 'coupe', name: 'Corsa Vela', blurb: 'The hero car. A V8 grand
 
 // input: the kit's driving actions with this car's pedal and steering ramps, its own handbrake and help keys and mute
 // (touch: the kit's controls; the help line is on the pause card)
+// the fleet by the length of road round the player (the map is too large for a fixed one), and cars far down the freeways
+const TRAFFIC = {
+  desktop: { area: { recycleRadius: 400, spawnRadius: 330, minCars: 16, anticipate: true, populateOnJump: true }, far: { spacing: 260, max: 180 } },
+  mobile: { area: { recycleRadius: 260, spawnRadius: 200, minCars: 9, anticipate: true, populateOnJump: true }, far: { spacing: 300, max: 100 } },
+};
 const PEDAL = inputRamp(0.14, 0.07), STEER = inputRamp(0.2, 0.09), A = DRIVE_ACTIONS;
 const ACTIONS = {
   ...A, throttle: { ...A.throttle, smoothing: PEDAL }, brake: { ...A.brake, smoothing: PEDAL }, steer: { ...A.steer, smoothing: STEER },
@@ -38,7 +43,7 @@ const ACTIONS = {
 startCity({
   name: 'miami-drive', tag: 'miami',
   shell: {
-    title: 'Neon Coast', subtitle: 'Miami Beach at dusk.', loading: 'Loading Miami Beach…',
+    title: 'Neon Coast', subtitle: 'Miami at dusk, from the beach to Little Havana.', loading: 'Loading Miami…',
     controls: [['W S', 'Drive, brake / reverse'], ['A D', 'Steer'], ['Space', 'Handbrake'], ['R', 'Back on the road'], ['H', 'Help']],
     touchHelp: 'Left thumb steers; GAS, BRK and HB on the right',
   },
@@ -55,7 +60,7 @@ startCity({
         // no lights.cutoff here (ClusteredLights): at 0.01 and above it takes a street lamp's highlight off the car's
         // roof (chase), and at 0.0025, where the picture holds, it saves nothing measurable
         lights: { clustered: true, clusteredRange: 85 },
-        world: { streamRadius: 800, streamSpawn: 500, traffic: 70, trafficHd: { count: 8, radius: 40, tris: 320000, midCount: 24, midRadius: 90, midTris: 230000, parked: true } },
+        world: { streamRadius: 800, streamSpawn: 500, traffic: { freeway: 4, street: 2.6 }, trafficHd: { count: 8, radius: 40, tris: 320000, midCount: 24, midRadius: 90, midTris: 230000, parked: true } },
         // the walls' photos and the vans' liveries are on the GPU before the last compressTextures call and stay
         // uncompressed; compressed early they take 97 MB less there and the walls change by up to 6 / 255
         textures: { compressEarly: false },
@@ -67,7 +72,7 @@ startCity({
         shadows: { cascades: 1, kernel: 'fast', singleMapSize: 1024 },
         postfx: { gbuffer: false, aa: 'fxaa', ssr: false, volumetric: false, motionBlur: 0 },
         lights: { clustered: false },
-        world: { streamRadius: 420, streamSpawn: 420, traffic: 24, trafficHd: { count: 0, midCount: 8, midRadius: 35, parked: true } },
+        world: { streamRadius: 420, streamSpawn: 420, traffic: { freeway: 2, street: 1.2 }, trafficHd: { count: 0, midCount: 8, midRadius: 35, parked: true } },
         textures: { maxSize: 1024 },
         car: { lod: 'low' },
         effects: { particles: 0.35, decals: 0.5 },
@@ -79,14 +84,15 @@ startCity({
   // (textures-lite: every layer procedural) and fetch only the beach sand (~2 MB)
   textures: ({ desk }) => ({ base: desk ? `${BASE}miami/textures/` : `${BASE}miami/textures-lite/`, basisPath: `${BASE}miami/basis/` }),
   // ---------------------------------------------------------------- the city
-  map: { url: MIAMI_MAP_URL, prepare: prepareMiamiData },
+  map: { url: MIAMI_MAP_URL, prepare: prepareMiamiData, area: {} }, // phones: only the area round the car (samples/shared/travel/area.js)
+  travel: { title: 'Greater Miami', names: { Downtown: 'Downtown Miami' } }, // the map's starts (area.json) as destinations on the full map
   landmarks: `${BASE}miami/landmarks/`, // the fourteen hand-built buildings, windows lit with the city's (samples/shared/city-landmarks.js)
   signs: `${BASE}miami/signs/`, // its brands and places (names.json; world/Signs.js): crowns on the towers, LED screens on Collins Avenue (dress.js)
   time: 'dusk',
   // Miami's Blender cars (fleet.js) in the desktop traffic and on the car cards (phones keep the code-built fleet and
   // the hero car and skip their downloads; the mix ignores a type that is not loaded)
   models: ({ desk }) => (desk ? MIAMI_FLEET.types : []),
-  traffic: () => ({ mix: MIAMI_FLEET.mix() }),
+  traffic: ({ Q }) => ({ ...TRAFFIC[Q.tier], mix: MIAMI_FLEET.mix() }),
   world: async (game) => miamiWorldOptions({ q: game.S, camera: game.camera, flag: game.flag, plugins: await miamiPlugins(game) }),
   lightSlots: 128, // neon 0..95, the car 100..106
   load: loadMiami,
@@ -115,7 +121,7 @@ startCity({
   sound: miamiSound,
   props: miamiProps, propTypes: MIAMI_TYPES,
   streets: { keep: (r) => !/^(footway|path|cycleway|steps)$/.test(r.c), name: duneName, reset: duneReset },
-  messages: { reset: 'BACK ON THE ROAD' },
+  messages: { reset: 'BACK ON THE ROAD', edge: 'ROAD ENDS · R TO TURN BACK' },
   bench: miamiBench,
   ready: (game) => { const { player, loose, ...rest } = game; window.__miami = { ...rest, ...game.dress, car: player, props: loose, atmo: game.world.atmo, quality: game.Q }; },
 });

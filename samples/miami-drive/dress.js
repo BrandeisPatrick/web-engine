@@ -8,6 +8,7 @@ import { lutFromFunction, DEFAULT_GRADE, loadTextureSet, loadTextureManifest } f
 import { createMemoryTrim } from '@vibe/engine/render';
 import { applyFoliageLightingTo, vegUV, screenSpots } from '@vibe/engine/world';
 import { miamiPlugin } from './world.js';
+import { muralsPlugin } from './districts.js';
 import { miamiBuildingsPlugin } from './buildings.js';
 import { buildCarModel } from './car-model.js';
 import { loadCarGlb } from './car-glb.js';
@@ -77,7 +78,7 @@ export async function miamiPlugins({ renderer, S, Q, flag, params, lights }) {
   const sand = await loadTextureManifest(`${BASE}miami/textures/`).then((m) => loadTextureSet('coast_sand_01', { renderer, base: `${BASE}miami/textures/`, manifest: m })).catch(() => null);
   const engineBld = params.get('bld') === 'engine';
   plugin = miamiPlugin({ lights, lod: S.car.lod, sand, maxLights: 20, boardwalkLamps: false, wet: flag('wet'), decoTrim: engineBld });
-  return [plugin, engineBld ? null : miamiBuildingsPlugin({ tier: Q.tier, reach: S.world.reach })];
+  return [plugin, engineBld ? null : miamiBuildingsPlugin({ tier: Q.tier, reach: S.world.reach }), flag('nomurals') ? null : muralsPlugin()];
 }
 
 /** The hero model, built while the world loads: ?car=concept (the Khronos Car Concept glTF, desktop) or ?car=sedan (the generated sedan). */
