@@ -211,13 +211,13 @@ export class StreetLife {
       for (let r = 180; r < 640 && !F.at; r += 60) for (let k = 0; k < 16; k++) { const x = c.x + r * Math.cos(k * 0.3927), z = c.z + r * Math.sin(k * 0.3927); if (!this.world.isLand(x, z) && !this.world.isLand(x + 25, z) && !this.world.isLand(x - 25, z)) { F.at = [x, z]; break; } }
       if (!F.at) return;
     }
-    if (F.t < 60 && (F.next = (F.next || 0) - dt) < 0) { F.next = 0.5 + F.rnd() * 1.6; F.up.push({ x: F.at[0] + (F.rnd() - 0.5) * 50, z: F.at[1] + (F.rnd() - 0.5) * 50, y: 2, v: 58 + F.rnd() * 14, h: 85 + F.rnd() * 55, c: HUES[Math.floor(F.rnd() * HUES.length)], big: F.rnd() }); }
+    if (F.t < 60 && (F.next = (F.next || 0) - dt) < 0) { F.next = 0.3 + F.rnd() * 1.1; F.up.push({ x: F.at[0] + (F.rnd() - 0.5) * 50, z: F.at[1] + (F.rnd() - 0.5) * 50, y: 2, v: 50 + F.rnd() * 14, h: 52 + F.rnd() * 48, c: HUES[Math.floor(F.rnd() * HUES.length)], big: F.rnd() }); }
     for (const u of F.up) {
       u.y += u.v * dt;
       this.fx[1].spawn(u.x, u.y, u.z, 0, -6, 0, 0.6, 0.7, 0.1, 1, 5, 3, 1.2, 1, 0.3, 0.1, 0.5, 2); this._fxT[1] = Math.max(this._fxT[1], 0.7);
       if (u.y < u.h) continue;
-      const n = 150 + Math.floor(120 * u.big), v = 20 + 14 * u.big, d = u.c;
-      for (let i = 0; i < n; i++) { const a = i * 2.39996, y = 1 - (2 * (i + 0.5)) / n, r = Math.sqrt(1 - y * y), k = v * (0.88 + 0.12 * F.rnd()); this.fx[1].spawn(u.x, u.y, u.z, k * r * Math.cos(a), k * y, k * r * Math.sin(a), 2.0 + 0.6 * F.rnd(), 1.25, 0.35, 1, d[0], d[1], d[2], d[0] * 0.25, d[1] * 0.2, d[2] * 0.2, 1.1, 3.2); }
+      const n = 260 + Math.floor(200 * u.big), v = 19 + 15 * u.big, d = u.c;
+      for (let i = 0; i < n; i++) { const a = i * 2.39996, y = 1 - (2 * (i + 0.5)) / n, r = Math.sqrt(1 - y * y), k = v * (0.88 + 0.12 * F.rnd()); this.fx[1].spawn(u.x, u.y, u.z, k * r * Math.cos(a), k * y, k * r * Math.sin(a), 1.8 + 0.8 * F.rnd(), 0.75, 0.22, 1, d[0], d[1], d[2], d[0] * 0.25, d[1] * 0.2, d[2] * 0.2, 1.1, 3.2); }
       this._fxT[1] = 3; u.done = true;
       if (this.sfx) this.sfx.play('life.boom', { at: { x: u.x, y: u.y, z: u.z }, gain: 0.9 });
     }

@@ -1,13 +1,15 @@
 // A city's street life in the city kit (city-game.js): the city's own mix of what goes on (its `life` setting,
-// samples/<city>/life.js), the plan made while
-// the map is prepared, the works kit loaded beside the world, the scenes run by StreetLife (world/StreetLife.js), the
-// siren and the refuse truck handed to the traffic, the car's knocks. ?nolife leaves all of it out; ?life=<seed>: another
-// set of places. game.life: the StreetLife (life.people(): a place for each person of the scenes, drawn by life-people.js).
+// samples/<city>/life.js), the plan made while the map is prepared, the works kit loaded beside the world, the scenes run by
+// StreetLife (world/StreetLife.js), their people (life-people.js), the siren and the refuse truck handed to the traffic, the
+// car's knocks. ?nolife leaves all of it out; ?life=<seed>: another set of places. game.life: the StreetLife.
 //
-// The setting: { mix: how often a kind comes against the others (StreetLifePlan.js), spacing: metres from one to the next,
-//   plots: metres between building sites, shut: between streets shut for a race or a parade, clear: where it keeps
-//   away from, [[x, z, radius]] in the bake frame, open: streets never shut, air: { heli, blimp: [x, z] it circles (bake frame), fireworks over the
-//   water after dark }, siren, refuse: [s, s] how long the vehicles the traffic drives for it stay away }
+// The setting:
+//   mix             how often a kind comes against the others (StreetLifePlan.js)
+//   spacing         metres from one site to the next; plots: between building sites; shut: between shut streets
+//   open            names of streets never shut for a race or a parade
+//   clear           [[x, z, radius]] in the bake frame: nothing there
+//   air             { heli, blimp: [x, z] it circles (bake frame), fireworks: over the water after dark }
+//   siren, refuse   [s, s]: how long the vehicles the traffic drives for it stay away
 //
 //   const life = cityLife(game);                       // before the world; null: none (no mix, ?nolife)
 //   new MapWorld({ ..., life: life && life.plan })     // the plan, from the prepared map
