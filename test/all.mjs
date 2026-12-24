@@ -2,7 +2,7 @@
 // that build world geometry need the no-op canvas shim. The suites run in parallel, a pool of (CPUs - 1) processes
 // (`--jobs=N` to change it, `--jobs=1` runs them one by one), and each suite's output is printed in one block when it
 // ends. `slow` suites start first, so the longest one does not start last. `gb` is a suite's peak memory where it is
-// over 1.5 GB (a whole city built): only as many run at once as the machine holds. `alone` suites run one at a time after the
+// over 1.5 (a whole city built; read with process.resourceUsage()): only as many run at once as the machine holds. `alone` suites run one at a time after the
 // pool, on a quiet machine, because a loaded one moves a reading they hold to a tight limit:
 //   - CPU work timed against a limit under 10x its idle reading (on an M4 with every suite in the pool, car-visual's
 //     sedan build took 172 of its 400 ms, 78 idle; every other timed check stayed at least 6x under its limit);
@@ -19,16 +19,19 @@ import { fileURLToPath } from 'node:url';
 
 const here = (p) => fileURLToPath(new URL(p, import.meta.url));
 const SHIM = here('./helpers/dom-shim.mjs');
+// A suite over the four baked maps runs once a city, each in a process of its own: maps this size do not fit one after
+// the other in one process's memory.
+const eachCity = (file, more = {}) => Object.entries({ atlanta: 1.5, chicago: 5.4, miami: 3.9, nyc: 3.8 }).map(([city, gb]) => ({ file, shim: true, args: [`--city=${city}`], name: `${file} on ${city}`, gb, ...more }));
 const NYC_HILLS = ['--city=nyc', `--terrain=${here('../samples/public/nyc/map/terrain.bin.gz')}`]; // the ground its page draws
 const SUITES = [
   { file: 'car-sim.mjs' },
   { file: 'world-build.mjs', shim: true },
   { file: 'world-lights.mjs', shim: true },
-  { file: 'world-bridges.mjs', shim: true },
+  ...eachCity('world-bridges.mjs'),
   // rail crossings (standard 2.1d): no gap in a track over a road, a cutting or water; rail decks at their clear height
-  { file: 'rail-crossings.mjs', shim: true },
+  ...eachCity('rail-crossings.mjs'),
   // every raised deck holds a car (standard 2.5): a barrier collider wherever a drop is beside a deck's edge, the city car driven into them
-  { file: 'deck-barriers.mjs', shim: true },
+  ...eachCity('deck-barriers.mjs'),
   // a map's own word on which freeway ways go down into a cutting or up a viaduct, and a ramp's barriers over one (world/Cutting.js)
   { file: 'cut-flags.mjs', shim: true },
   // freeway merges, exits and lane tapers (world/RoadMerges.js): lane lengths, flush tapers, gores, edges, decks, traffic
@@ -38,7 +41,7 @@ const SUITES = [
   // a hilly map's ground (world/TerrainPages.js, GroundLod.js): packed heights, pages, level pads, no holes, nothing pierced
   { file: 'terrain.mjs', shim: true },
   // New York as its page builds it, on its real ground (the runs without it build every map flat)
-  ...['world-bridges.mjs', 'deck-barriers.mjs', 'buried-roads.mjs', 'road-smoothness.mjs'].map((file) => ({ file, shim: true, args: NYC_HILLS, name: `${file} on New York's hills` })),
+  ...['world-bridges.mjs', 'deck-barriers.mjs', 'buried-roads.mjs', 'road-smoothness.mjs'].map((file) => ({ file, shim: true, args: NYC_HILLS, name: `${file} on New York's hills`, gb: 4.6 })),
   { file: 'road-pieces.mjs' },
   // the map builder's outlines (tools/bake-map.mjs --area, --add): the cut, the ends, the facilities, an add that moves nothing
   { file: 'bake-area.mjs' },
@@ -49,13 +52,13 @@ const SUITES = [
   // the world standard on the four baked cities: road widths, ramps, car-park lanes, buildings off the paved width
   { file: 'world-standard.mjs' },
   // one surface on each spot of road (standard 1.7) on the four baked cities, as their games build them
-  { file: 'road-overlaps.mjs', shim: true, slow: true },
+  ...eachCity('road-overlaps.mjs', { slow: true }),
   // no road under the ground (standard 2.1c): no ground, lawn, car park or plaza drawn over a road or over it beside its edge without a wall
-  { file: 'buried-roads.mjs', shim: true, slow: true },
+  ...eachCity('buried-roads.mjs', { slow: true }),
   // every lane as flat as it is drawn (standard 1.12): steps and kinks along the wheel tracks of the four baked cities
-  { file: 'road-smoothness.mjs', shim: true, slow: true },
+  ...eachCity('road-smoothness.mjs', { slow: true }),
   // the freeway kit (world/Roadside.js) on the baked cities: placed where freeways are, out of every carriageway
-  { file: 'roadside.mjs', shim: true },
+  ...eachCity('roadside.mjs'),
   // every freeway lane and through path clear by half a car, every deck over one at its clear height, no path turning back
   { file: 'freeway-lanes.mjs', shim: true },
   { file: 'freeway-beds.mjs', shim: true },
@@ -72,7 +75,7 @@ const SUITES = [
   // gas stations, drive-throughs and large stores: map/sites.json against the maps, the models at both levels
   { file: 'atlanta-sites.mjs' },
   { file: 'atlanta-traffic.mjs', shim: true },
-  { file: 'verge.mjs', shim: true },
+  ...eachCity('verge.mjs'),
   // a map that is not a square (city.json v2): the paged raster, the charted area and its edge wall, the v2 fields, a fixture built
   { file: 'map-outline.mjs', shim: true },
   // its edge (world/Edges.js): closures on the wall's line, the fence, designed ends, traffic cut, roads drawn on, land past it
@@ -87,13 +90,13 @@ const SUITES = [
   { file: 'map-pipeline.mjs' }, // the map toolchain (tools/map/run.mjs): status, dry run, cached stages that re-run only on a changed input, the generated tool docs
   // the ground where the driver looks (world/Ground.js) on Atlanta and New York: car park bays, accessible bays,
   // decals off the surface, no sidewalk at kerb height over a driveway
-  { file: 'ground.mjs', shim: true },
+  { file: 'ground.mjs', shim: true, gb: 4.2 },
   // the building facade kit (world/BuildingKit.js): its rules name only pieces it has, kit off builds as before, pieces inside their walls
   { file: 'building-kit.mjs' },
   { file: 'building-looks.mjs' }, // ?buildings=<look>: every shader patch point found in the facade sets, the kit and the cities' own patches
   // the street furniture kit (world/StreetKit.js) in Props: pieces for every Furniture.js type, nothing in a carriageway,
   // crossing or driveway, colliders, the same placement on every build, the kit off as before
-  { file: 'street-kit.mjs', shim: true },
+  { file: 'street-kit.mjs', shim: true, gb: 6.1 },
   // Atlanta's landmark models against its map: names, origins, files, no generated block left inside one
   { file: 'landmarks.mjs' },
   // cluster LOD (tools/cluster-lod.mjs, render/ClusterLOD.js): errors monotone up the hierarchy, the finest cut is the

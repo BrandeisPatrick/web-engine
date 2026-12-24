@@ -100,7 +100,7 @@ const PART = 16384; // boxes in one part of a grid's list
  *
  * Paging (a map larger than what is near the player): page(size) keeps every box in the sector (size x size m
  * squares) of its centre, packed (8 numbers and a kind each, about 70 bytes instead of about 400 as an indexed object;
- * after compact() about 20, packBoxes), and empties the live grid; focus(x, z, radius, keep) then holds live the
+ * after compact() about 13, packBoxes), and empties the live grid; focus(x, z, radius, keep) then holds live the
  * sectors whose boxes come within `radius` of (x, z), and lets go of those past radius + keep once they are as many
  * boxes as the rest (one rebuild of the live grid in place of many small ones). A box added after page() goes to its
  * sector, and live at once if the sector is. page(size, true) (a world about to load): every box live until the first
@@ -288,7 +288,7 @@ export class ColliderGrid {
   }
 
   /**
-   * Every sector's boxes packed (packBoxes: on a grid of 1/1024 m, about 10 bytes a box in place of 66), from here on also
+   * Every sector's boxes packed (packBoxes: on a grid of 1/1024 m, about 13 bytes a box in place of 66), from here on also
    * those of a sector let go of. The live grid is untouched. Adding a box reopens just its sector for writing.
    * @param {(step: () => boolean) => void} [later]  at the end of a load: takes the work, to call while it returns true
    *   (core spareJob); a sector asked for before is made then
