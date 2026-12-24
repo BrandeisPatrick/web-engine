@@ -11149,7 +11149,7 @@
     "url": "https://www.openstreetmap.org/copyright",
     "creditsFile": "samples/public/miami/CREDITS.md"
    },
-   "bytes": 471556,
+   "bytes": 9218993,
    "facts": {
     "area": "2.6 km square around 25.7785, -80.1365 (South Beach, Miami Beach)",
     "bakedWith": "tools/bake-map.mjs --lat 25.7785 --lon -80.1365 --size 2600"
