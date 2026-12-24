@@ -49,6 +49,7 @@ startCity({
   },
   engine: { far: 3600, fov: 62 },
   // ---------------------------------------------------------------- the city
+  people: { place: 'cold', streets: { main: 10, side: 6, home: 1.5 } }, // the pedestrians (shared/city-people.js)
   map: { url: MAP_URL },
   landmarks: `${import.meta.env.BASE_URL}chicago/landmarks/`, // the fifteen hand-built buildings (samples/shared/city-landmarks.js)
   signs: `${import.meta.env.BASE_URL}chicago/signs/`, // its brands and places (names.json; world/Signs.js): the shop fronts, the towers' names

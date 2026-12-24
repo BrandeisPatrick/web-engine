@@ -64,7 +64,7 @@
 //                    (STREET_KIT, world/StreetKit.js LOOKS; ?nostreetkit: the engine's procedural furniture, as on phones)
 //   models(game)     the Blender cars to load (vehicle types, samples/public/vehicles/<type>/): before the world and the
 //                    cars, so the traffic `mix` and `cars` can name them
-//   people           (no setting) the pedestrians of the four cities: city-people.js; ?nopeople, ?people=<n>
+//   people           { place, streets, placeAt? }: the pedestrians (city-people.js; none without it); ?nopeople, ?people=<n>
 //   lightSlots       CityLights slots the city sets itself (city-lights.js); lights: CityLights.attach options
 //   load(game)       before the loading bar: add assets / load systems to game.engine
 //   postfx(game)     PostFX look options (grade, look, lut, ao, bloom, autoExposure, taa)

@@ -1,7 +1,7 @@
 // Dev-only (not in the build; /dev/people.html): the people kit (samples/public/people/, made by tools/blender/people/)
 // drawn by world/People.js in the engine's light with its post-processing: a crowd dressed by chance, one level at a time, or
 // the clips side by side.
-// URL: ?place=chicago (dressPerson's place) &n=24 &seed=1 &level=0..3 (all at that level; none: by distance) &clip=walk (all play it)
+// URL: ?place=cold (dressPerson's place) &n=24 &seed=1 &level=0..3 (all at that level; none: by distance) &clip=walk (all play it)
 //      &clips (one person per clip) &worker &dog &lite (the phones' file) &t=hours &nofx &w=&h= (canvas, CSS px)
 // window.__people = { ready, view([x, y, z], [x, y, z], fov), step(seconds), crowd, kit }: the people stand in rows of eight, 1.1 m apart, facing +Z.
 import * as THREE from 'three';
@@ -28,7 +28,7 @@ scene.add(crowd.mesh);
 const rnd = rand(num('seed', 1)), clips = Object.keys(kit.clips), n = q.has('clips') ? clips.length : num('n', 24);
 for (let i = 0; i < n; i++) {
   const clip = q.has('clips') ? clips[i] : q.get('clip') || null, dog = /^dog/.test(clip || '') || q.has('dog');
-  const look = dressPerson(rnd, { place: q.get('place') || 'atlanta', hour: num('t', 14), parts: kit.parts, worker: q.has('worker') });
+  const look = dressPerson(rnd, { place: q.get('place') || 'mild', hour: num('t', 14), parts: kit.parts, worker: q.has('worker') });
   if (dog) look.parts = ['dog'];
   if (/umbrella/.test(clip || '') && !look.parts.includes('umbrella')) look.parts.push('umbrella');
   if (/phone/.test(clip || '')) look.parts.push('phone');

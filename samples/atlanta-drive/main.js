@@ -94,6 +94,7 @@ startCity({
   // the wall, road and ground photo sets New York ships (Poly Haven, CC0): each role's folder is the manifest's id
   textures: ({ S }) => ({ base: `${import.meta.env.BASE_URL}nyc/${S.atl.textures}/`, manifestIds: true }),
   // ---------------------------------------------------------------- the city
+  people: { place: 'mild', streets: { main: 7, side: 3, home: 0.7 } }, // the pedestrians (shared/city-people.js)
   map: { url: `${ATL}map/city.json.gz`, prepare: prepareAtlanta },
   // The full city has tens of thousands of tree and edge placements. Only the finished
   // meshes and colliders are needed during a drive. ?keepcpu retains the editing data.

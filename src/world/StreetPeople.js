@@ -2,7 +2,7 @@
 // each street is, waiting at the signals and crossing on WALK, at the bus shelters, on the benches and café chairs, in twos
 // and threes talking, on the phone, with a dog or a pushchair.
 //
-//   const people = new StreetPeople({ world, kit, place: 'chicago', max: 110, camera, car: () => carInfo });
+//   const people = new StreetPeople({ world, kit, place: 'cold', max: 110, camera, car: () => carInfo });
 //   world.plugins.push(people);              // update(dt, cameraPos) once a frame;  scene.add(people.mesh)
 //   people.scatter(x, z, seed);              // everyone placed anew round a point (a start, a bench view)
 //
@@ -17,21 +17,15 @@
 // sidewalk; one a car would still reach is taken out of the scene and walks on somewhere else. Nobody is ever shown being
 // hit, and nothing reacts to an impact.
 //
-// How many: PEOPLE_DENSITY (people per 100 m of sidewalk by place and kind of street, by the hour), at most `max`.
+// How many: PEOPLE_DENSITY (people per 100 m of sidewalk by kind of street, by the hour; a city's own: `streets`), at most `max`.
 import * as THREE from 'three';
 import { RBIT, prep, samplePolyline } from './RoadNetwork.js';
 import { mulberry32 } from './geom.js';
 import { PeopleCrowd, dressPerson } from './People.js';
 
-/** People per 100 m of sidewalk at midday: beside shops and offices (`main`), larger streets otherwise (`side`), house streets (`home`). */
-export const PEOPLE_DENSITY = {
-  'new-york': { main: 13, side: 8, home: 3 },
-  chicago: { main: 10, side: 6, home: 1.5 },
-  miami: { main: 9, side: 4.5, home: 1 },
-  atlanta: { main: 7, side: 3, home: 0.7 },
-};
+/** People per 100 m of sidewalk at midday: beside shops and offices (`main`), larger streets otherwise (`side`), house streets (`home`); at night at least the share `night` of them. */
+export const PEOPLE_DENSITY = { main: 8, side: 4, home: 1, night: 0 };
 const HOURS = [[0, 0.25], [5, 0.12], [7, 0.55], [9, 0.9], [12, 1], [18, 1], [21, 0.75], [24, 0.25]]; // the share of them out by the hour
-const OUT = { 'new-york': 0.75, miami: 0.6 }; // the least share at night in a city that stays up
 const STEP = 2, WALKABLE = RBIT.SIDEWALK, NO = RBIT.ROAD | RBIT.BUILDING | RBIT.WATER;
 const share = (h) => { for (let i = 1; i < HOURS.length; i++) if (h <= HOURS[i][0]) { const [a, x] = HOURS[i - 1], [b, y] = HOURS[i]; return x + ((y - x) * (h - a)) / (b - a); } return 1; };
 const headingOf = (dx, dz) => Math.atan2(-dx, -dz);
@@ -73,19 +67,20 @@ export class StreetPeople {
    * @param {object} o
    * @param {any} o.world  a loaded MapWorld
    * @param {import('./People.js').PeopleKit} o.kit
-   * @param {string} [o.place]  PEOPLE_DENSITY and dressPerson's place: 'new-york', 'chicago', 'miami', 'atlanta'
-   * @param {(x: number, z: number) => string | null} [o.placeAt]  another place's clothes at a spot (Miami's beach front: 'beach')
+   * @param {string} [o.place]  dressPerson's place (People.js PLACES)
+   * @param {(x: number, z: number) => string | null} [o.placeAt]  another place's clothes at a spot (a beach front: 'beach')
    * @param {number} [o.max]  people at most
    * @param {number} [o.radius]  metres round the player they live in
-   * @param {number} [o.density]  times PEOPLE_DENSITY
+   * @param {{ main?: number, side?: number, home?: number, night?: number } | null} [o.streets]  how busy this city's streets are, over PEOPLE_DENSITY
+   * @param {number} [o.density]  times that
    * @param {THREE.Camera} [o.camera]  newcomers are placed out of its view, or far off
    * @param {() => any} [o.car]  the player's car: { x, z, fx, fz (forward), hl, hw (half length, width), speed }
    * @param {number} [o.seed]
    * @param {object} [o.crowd]  PeopleCrowd's options (levels, shadows)
    */
-  constructor({ world, kit, place = 'atlanta', placeAt = null, max = 110, radius = 105, density = 1, camera = null, car = null, seed = 4711, crowd = {} }) {
+  constructor({ world, kit, place = 'mild', placeAt = null, max = 110, radius = 105, density = 1, streets = null, camera = null, car = null, seed = 4711, crowd = {} }) {
     this.name = 'people'; this.world = world; this.roads = new WalkRoads(world.net); this.raster = world.raster; this.place = place; this.placeAt = placeAt; this.radius = radius; this.camera = camera; this.car = car;
-    this.density = density; this.D = PEOPLE_DENSITY[place] || PEOPLE_DENSITY.atlanta;
+    this.density = density; this.D = { ...PEOPLE_DENSITY, ...streets };
     this.max = max; this.kit = kit;
     this.crowd = new PeopleCrowd(kit, { max: Math.ceil(max * 1.15) + 4, ...crowd }); // (a dog is one of the crowd)
     this.mesh = this.crowd.mesh;
@@ -350,7 +345,7 @@ export class StreetPeople {
 
   _count() { // how many are out now
     const h = this.world.atmo ? this.world.atmo.hours : 14;
-    this.want = Math.min(this.max, Math.round((this._base || 0) * this.density * Math.max(OUT[this.place] || 0, share(h))));
+    this.want = Math.min(this.max, Math.round((this._base || 0) * this.density * Math.max(this.D.night, share(h))));
   }
 
   _fill(x, z, any) {

@@ -57,7 +57,7 @@ for (const [name, K] of [['kit', kit], ['lite kit', lite]]) {
 {
   const crowd = new PeopleCrowd(kit, { max: 40 }), rnd = mulberry32(5), cam = new THREE.PerspectiveCamera(62, 1.5, 0.1, 500);
   cam.position.set(0, 1.6, 0); cam.updateMatrixWorld();
-  for (let i = 0; i < 30; i++) crowd.add({ look: dressPerson(rnd, { place: 'chicago', parts: kit.parts }), x: (i % 5) - 2, z: -3 - i * 4, clip: 'walk' });
+  for (let i = 0; i < 30; i++) crowd.add({ look: dressPerson(rnd, { place: 'cold', parts: kit.parts }), x: (i % 5) - 2, z: -3 - i * 4, clip: 'walk' });
   crowd.add({ look: dressPerson(rnd, { parts: kit.parts }), x: 0, z: 30, clip: 'idle' });
   for (let k = 0; k < 40; k++) crowd.update(1 / 30, cam.position);
   crowd.mesh.onBeforeRender(null, null, cam);
@@ -75,7 +75,7 @@ const w = new MapWorld({ scene: new THREE.Scene(), renderer: null, data: { map }
 await w.load(() => {});
 console.log = log;
 const car = { x: 1e6, z: 1e6, fx: 0, fz: -1, hl: 2.4, hw: 0.95, speed: 0 };
-const at = w.props.signals[Math.floor(w.props.signals.length / 2)], make = () => new StreetPeople({ world: w, kit, place: 'chicago', max: 90, radius: 100, density: 2, car: () => car });
+const at = w.props.signals[Math.floor(w.props.signals.length / 2)], make = () => new StreetPeople({ world: w, kit, place: 'cold', max: 90, radius: 100, density: 2, car: () => car });
 const A = make(), B = make();
 car.x = at.x; car.z = at.z + 0.01; car.y = 0;
 A.scatter(at.x, at.z, 9); B.scatter(at.x, at.z, 9);

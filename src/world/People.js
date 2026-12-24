@@ -4,7 +4,7 @@
 //
 //   const kit = await loadPeople(import.meta.env.BASE_URL + 'people/');            // { lite: true }: the phones' file
 //   const crowd = new PeopleCrowd(kit, { max: 120 });  scene.add(crowd.mesh);
-//   const p = crowd.add({ look: dressPerson(rng, { place: 'chicago', hour: 18, parts: kit.parts }), x, y, z, heading: 0, clip: 'walk' });
+//   const p = crowd.add({ look: dressPerson(rng, { place: 'cold', hour: 18, parts: kit.parts }), x, y, z, heading: 0, clip: 'walk' });
 //   per frame: p.x = ...; p.rate = speed / kit.clips.walk.speed; crowd.play(p, 'wait'); crowd.update(dt);
 //
 // StreetPeople.js walks them round a MapWorld city.
@@ -321,6 +321,12 @@ class CrowdMesh extends THREE.Mesh {
   onBeforeRender(renderer, scene, camera) { this._use(this._crowd._list(camera, false)); }
   onBeforeShadow(renderer, object, camera, shadowCamera) { this._use(this._crowd._list(shadowCamera, true)); }
   raycast() { /* people are not picked */ }
+  /** The people's own bounds (three asks a multi-draw mesh for them, not its geometry). */
+  computeBoundingBox() {
+    const B = this.boundingBox = (this.boundingBox || new THREE.Box3()).makeEmpty(), v = new THREE.Vector3();
+    for (const p of this._crowd.list) B.expandByPoint(v.set(p.x - 0.5, p.y, p.z - 0.5)).expandByPoint(v.set(p.x + 0.5, p.y + 1.85, p.z + 0.5));
+  }
+  computeBoundingSphere() { this.computeBoundingBox(); this.boundingSphere = this.boundingBox.getBoundingSphere(this.boundingSphere || new THREE.Sphere()); }
 }
 
 /**
@@ -479,13 +485,13 @@ const TRAINERS = [0xc9c6bf, 0x1e1f22, 0x9aa0a6, 0x31466b, 0xb23c3a, 0xb5afa1].ma
 const BAGS = [0x22252b, 0x5a3a24, 0x7a2e2b, 0x2d4a4a, 0xb9a27c, 0x4a4f3a, 0x8a8f96].map(hex);
 const HATS = [0x20242c, 0x7a2b2b, 0x3c4a5c, 0x6b6250, 0xb9aa8a].map(hex);
 
-/** How a place dresses: the share of cold-weather clothes, beach wear, office wear, sport, umbrellas. */
+/** How a place dresses: the share of cold-weather clothes, beach wear, office wear, sport, umbrellas, bare legs on a warm day. */
 export const PLACES = {
-  'new-york': { cold: 0.62, beach: 0, office: 0.34, sport: 0.04, umbrella: 0.07 },
-  chicago: { cold: 0.80, beach: 0, office: 0.34, sport: 0.05, umbrella: 0 },
-  atlanta: { cold: 0.10, beach: 0, office: 0.26, sport: 0.09, umbrella: 0 },
-  miami: { cold: 0, beach: 0.30, office: 0.12, sport: 0.10, umbrella: 0 },
-  beach: { cold: 0, beach: 0.85, office: 0, sport: 0.14, umbrella: 0 },
+  mild: { cold: 0.10, beach: 0, office: 0.26, sport: 0.09, umbrella: 0, shorts: 0.22 },
+  chilly: { cold: 0.62, beach: 0, office: 0.34, sport: 0.04, umbrella: 0.07, shorts: 0 },
+  cold: { cold: 0.80, beach: 0, office: 0.34, sport: 0.05, umbrella: 0, shorts: 0 },
+  hot: { cold: 0, beach: 0.30, office: 0.12, sport: 0.10, umbrella: 0, shorts: 0.35 },
+  beach: { cold: 0, beach: 0.85, office: 0, sport: 0.14, umbrella: 0, shorts: 0.35 },
 };
 
 /**
@@ -495,8 +501,8 @@ export const PLACES = {
  *   (a part it lacks is left out or replaced: the phones' file); worker: in work clothes with a safety vest and helmet
  * @returns {PersonLook}
  */
-export function dressPerson(rnd, { place = 'atlanta', hour = 14, parts = null, worker = false, sit = false } = {}) {
-  const P = PLACES[place] || PLACES.atlanta, one = (a) => a[Math.min(a.length - 1, Math.floor(rnd() * a.length))], odds = (k) => rnd() < k, vary = (c, k = 0.05) => c.clone().offsetHSL((rnd() - 0.5) * 0.02, 0, (rnd() - 0.5) * k);
+export function dressPerson(rnd, { place = 'mild', hour = 14, parts = null, worker = false, sit = false } = {}) {
+  const P = PLACES[place] || PLACES.mild, one = (a) => a[Math.min(a.length - 1, Math.floor(rnd() * a.length))], odds = (k) => rnd() < k, vary = (c, k = 0.05) => c.clone().offsetHSL((rnd() - 0.5) * 0.02, 0, (rnd() - 0.5) * k);
   if (worker && parts && !parts.has('vest_m')) worker = false; // (the phones' file has no work clothes)
   const f = rnd() < (worker ? 0.2 : 0.5), b = f ? 'f' : 'm', senior = !worker && odds(0.16), has = (n) => !parts || parts.has(n);
   const sun = hour > 8.5 && hour < 18.5, office = !worker && odds(P.office) && (hour < 20), sport = !office && !senior && odds(P.sport), beach = !office && !sport && odds(P.beach), cold = !worker && !sport && odds(P.cold);
@@ -548,7 +554,7 @@ export function dressPerson(rnd, { place = 'atlanta', hour = 14, parts = null, w
     } else if (office) { if (odds(0.55)) { wear(`suit_${b}`, 'suit_m'); L.top = vary(one(SUITS)); L.top2 = vary(one([hex(0xd8d8d5), hex(0xc9d8e8), hex(0xd8cbc6)])); L.topPattern = 0; L.accent = vary(one([hex(0x6b2230), hex(0x23365a), hex(0x3a4a3c), hex(0x5a4a6a)])); } else { wear(f ? 'blouse_f' : 'shirt_m'); L.top = vary(one([hex(0xd6d5cf), hex(0xbcd0e2), hex(0xdfc9cf), hex(0x8fa4b8)])); L.topPattern = odds(0.3) ? 3 : 0; } }
     else { const k = rnd(); wear(k < 0.34 ? `tee_${b}` : k < 0.52 ? `hoodie_${b}` : k < 0.66 ? `sweater_${b}` : f ? 'blouse_f' : k < 0.84 ? 'shirtout_m' : 'polo_m', f ? 'tee_f' : 'tee_m'); if (k < 0.34 || k > 0.52) L.topPattern = print(); }
     const suit = L.parts.some((n) => /^suit/.test(n));
-    if (suit && !f) { wear('trousers_m'); L.bottom = L.top.clone(); } else if (f && L.parts.includes('coat_f') && odds(0.5) && wear('tights_f')) { /* a dress under the coat */ } else if (f && !L.parts.includes('coat_f') && odds(office || senior ? 0.42 : 0.16)) { wear(odds(0.65) ? 'skirt_f' : 'pleated_f', 'skirt_f'); L.bottom = vary(one([...SUITS, ...TOPS.slice(1, 8)])); if (odds(0.3)) L.bottomPattern = 2; } else if (office || senior) chinos(); else if (!cold && sun && odds(place === 'atlanta' ? 0.22 : 0.35) && P.cold < 0.3) { wear(`shorts_${b}`); L.bottom = vary(one(CHINO)); } else { const k = rnd(); k < 0.62 ? jeans() : k < 0.82 ? chinos() : f ? (wear('leggings_f', 'jeans_f'), (L.bottom = vary(hex(0x1b1d22)))) : (wear('joggers_m', 'jeans_m'), (L.bottom = vary(one(CHINO)))); }
+    if (suit && !f) { wear('trousers_m'); L.bottom = L.top.clone(); } else if (f && L.parts.includes('coat_f') && odds(0.5) && wear('tights_f')) { /* a dress under the coat */ } else if (f && !L.parts.includes('coat_f') && odds(office || senior ? 0.42 : 0.16)) { wear(odds(0.65) ? 'skirt_f' : 'pleated_f', 'skirt_f'); L.bottom = vary(one([...SUITS, ...TOPS.slice(1, 8)])); if (odds(0.3)) L.bottomPattern = 2; } else if (office || senior) chinos(); else if (!cold && sun && odds(P.shorts)) { wear(`shorts_${b}`); L.bottom = vary(one(CHINO)); } else { const k = rnd(); k < 0.62 ? jeans() : k < 0.82 ? chinos() : f ? (wear('leggings_f', 'jeans_f'), (L.bottom = vary(hex(0x1b1d22)))) : (wear('joggers_m', 'jeans_m'), (L.bottom = vary(one(CHINO)))); }
     const skirt = L.parts.some((n) => /^(skirt|pleated)/.test(n));
     if (cold && odds(0.5) && !(office && !f)) { wear(`boot_${b}`, `trainer_${b}`); L.shoe = vary(one(SHOES)); } else if (office || (senior && odds(0.6)) || skirt) { wear(f ? 'flat_f' : 'oxford_m'); L.shoe = vary(one(SHOES)); } else wear(`trainer_${b}`);
   }

@@ -197,7 +197,7 @@ const kit = await loadPeople(${B} + 'people/');
 const crowd = new PeopleCrowd(kit, { max: 8 });
 scene.add(crowd.mesh);
 let s = 7; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
-for (let i = 0; i < 5; i++) crowd.add({ look: dressPerson(rnd, { place: 'atlanta', parts: kit.parts }), x: i * 0.95 - 1.9, heading: Math.PI, clip: i % 2 ? 'idle' : 'walk' });
+for (let i = 0; i < 5; i++) crowd.add({ look: dressPerson(rnd, { place: 'mild', parts: kit.parts }), x: i * 0.95 - 1.9, heading: Math.PI, clip: i % 2 ? 'idle' : 'walk' });
 crowd.update(1, camera.position);   // per frame: crowd.update(dt, camera.position)`,
     preview: { az: 20, el: 6 },
   },
