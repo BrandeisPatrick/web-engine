@@ -26,7 +26,9 @@ export function lifePeople(game, life) {
   let version = -1, t = 0, places = [];
   const appear = (q) => {
     const rnd = dice(hash(q.id)), hour = game.world.atmo ? game.world.atmo.hours : 14, clips = CLIP[q.pose] || CLIP.standing, sit = clips[0] === 'sit';
-    const look = dressPerson(rnd, { place: (game.people.placeAt && game.people.placeAt(q.x, q.z)) || game.people.place, hour, parts: kit.parts, worker: q.kind === 'worker', sit });
+    const dress = () => dressPerson(rnd, { place: (game.people.placeAt && game.people.placeAt(q.x, q.z)) || game.people.place, hour, parts: kit.parts, worker: q.kind === 'worker', sit });
+    let look = dress();
+    for (let k = 0; k < 60 && q.kind === 'runner' && look.gait !== 'jog'; k++) look = dress(); // (nobody races in a coat)
     const p = crowd.add({ look, x: q.x, y: q.y, z: q.z, heading: q.yaw, clip: clips[Math.floor(rnd() * clips.length)] });
     if (!p) return;
     if (q.path && q.speed) { // along the path at their own distance beside it, over and over
