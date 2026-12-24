@@ -1,5 +1,5 @@
 // The city picker's pictures and download sizes, from the pages themselves (samples/shared/cities.js lists the cities):
-//   node tools/city-cards.mjs
+//   node tools/city-cards.mjs [--timeout=90]    (s a page may take to load: more without a GPU)
 // For every city whose page exists: opens it in headless Chrome (desktop tier, ?bench=1, its first bench pose), writes
 // samples/public/cities/<id>.jpg (640 x 360, under 60 KB) and the first-play download in MB (the same measure as
 // `assetMB` in npm run perf: pageTotals) into the city's `mb` in cities.js. A city without a page is skipped and keeps
@@ -17,6 +17,7 @@ let vite = null, browser = null;
 const cleanup = async () => { if (browser) await browser.close().catch(() => {}); if (vite) await vite.close().catch(() => {}); browser = vite = null; };
 onSignals(cleanup);
 let failed = false;
+const timeout = 1000 * (Number(/^--timeout=(\d+)$/.exec(process.argv[2] || '')?.[1]) || 90);
 try {
   vite = await startVite();
   browser = await launchChrome();
@@ -27,12 +28,12 @@ try {
     await context.addInitScript(() => { try { performance.setResourceTimingBufferSize(20000); } catch { /* not supported */ } });
     const page = await context.newPage(), errors = watchErrors(page);
     try {
-      const s = await loadSample(page, `${vite.base}${path}?bench=1&size=1280x720&quality=desktop`, errors);
+      const s = await loadSample(page, `${vite.base}${path}?bench=1&size=1280x720&quality=desktop`, errors, { timeout });
       if (s.status !== 'ready' || errors.length) throw new Error(`${s.status} ${s.note} ${errors.join(' | ')}`);
       await page.evaluate(async () => { const h = window.__sample; h.pose(h.poses[0]); await h.settle(); });
       const { assetMB } = await page.evaluate(pageTotals);
       await page.addStyleTag({ content: 'body *{visibility:hidden}#app canvas{visibility:visible}' }); // the picture is the road, not the HUD
-      const png = await page.screenshot({ type: 'png' });
+      const png = await page.screenshot({ type: 'png', timeout });
       // 1280 x 720 -> 640 x 360 JPEG in a blank page's canvas, quality lowered until under 60 KB
       const shot = await context.newPage();
       const b64 = await shot.evaluate(async (data) => {
