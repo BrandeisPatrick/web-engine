@@ -42,9 +42,9 @@
 // data: the geometry is byte-identical); the load goes on meanwhile and the meshes join the group in the in-thread
 // order when they come back (a core loadJob, which engine.warmUp waits for). ?bldworkers=0 builds them in-thread.
 import * as THREE from 'three';
-import { GeoBuf, NullBuf, BuildingBuilder, BuildingKit, KitPlan, RBIT, localizeMeshOrigin } from '@vibe/engine/world';
+import { GeoBuf, NullBuf, BuildingBuilder, BuildingKit, KitPlan, RBIT, insetRing, localizeMeshOrigin } from '@vibe/engine/world';
 import { polygonToBoxes } from '@vibe/engine/physics';
-import { releaseStaticGeometry } from '@vibe/engine/render';
+import { meshParts, releaseStaticGeometry } from '@vibe/engine/render';
 import { loadJob } from '@vibe/engine/core';
 import { miamiFacadeMaterials, signAtlas } from './building-materials.js';
 import { NEON_NAMES } from './world.js';
@@ -200,10 +200,11 @@ export function miamiBuildingsPlugin(o = {}) {
       const meshes = (r) => {
         const t = performance.now();
         r.t0.forEach((x, j) => {
-          const t = P.tiles0[r.i0[j]]; t.res = x; t.mesh = finish(x.b0, P.mats, 'buildings-miami', true); t.far = finish(x.bf, P.mats, 'buildings-miami-far', true);
+          const t = P.tiles0[r.i0[j]]; t.res = x; t.mesh = finish(x.b0, P.mats, 'buildings-miami', true, !!world.occlusion); t.far = finish(x.bf, P.mats, 'buildings-miami-far', true, !!world.occlusion);
+          if (world.occlusion && (t.walls = hidingWalls(t.list))) { P.group.add(t.walls); world.occlusion.add(t.walls); }
           if (P.kit && x.plan && t.mesh) P.kit.add(t, Object.assign(new KitPlan(), x.plan), t.mesh, Infinity); // drawn while the near version is visible (a closure made here kept r, every tile's buffers, 450 MB)
         });
-        r.t1.forEach((x, j) => { const t = P.tiles1[r.i1[j]]; t.res = x; t.mesh = finish(x.b1, P.mats, 'buildings-miami-l1', true); });
+        r.t1.forEach((x, j) => { const t = P.tiles1[r.i1[j]]; t.res = x; t.mesh = finish(x.b1, P.mats, 'buildings-miami-l1', true, !!world.occlusion); });
         mainMs += performance.now() - t;
       };
       loadJob(Promise.all(P.jobs.map((j) => j.then(meshes))).then(() => {
@@ -246,6 +247,7 @@ export function miamiBuildingsPlugin(o = {}) {
         const nearOn = t.nearOn = t.nearOn ? d < RANGE.near + RANGE.hyst : d < RANGE.near;
         if (t.mesh) t.mesh.visible = nearOn || (!t.far && d < RANGE.view);
         if (t.far) t.far.visible = !nearOn && d < RANGE.view;
+        if (t.walls) t.walls.visible = !!((t.mesh && t.mesh.visible) || (t.far && t.far.visible));
       }
       const until = dt > 0 ? performance.now() + L2_MS : Infinity; // a warm frame (dt 0) builds all in range
       for (const t of P.tiles1) {
@@ -259,7 +261,7 @@ export function miamiBuildingsPlugin(o = {}) {
             const job = t.job || (t.job = { b2: new GeoBuf(4096), i: 0 });
             while (job.i < t.list.length && performance.now() < until) buildOne(P, t.list[job.i++], [NUL, NUL, job.b2]);
             if (job.i === t.list.length) {
-              t.near = finish(job.b2, P.mats, 'buildings-miami-l2', false) || EMPTY; t.job = null;
+              t.near = finish(job.b2, P.mats, 'buildings-miami-l2', false, !!(world && world.occlusion)) || EMPTY; t.job = null;
               if (t.near !== EMPTY) P.group.add(t.near);
             }
           } else if (t.near && d > RANGE.l2 * 1.9 + 40) {
@@ -336,13 +338,34 @@ function startJobs(P, world) {
 const unBuf = (b) => (b ? GeoBuf.from(b) : new GeoBuf(1));
 function unpack(d) { return { t0: d.t0.map((x) => ({ ...x, b0: unBuf(x.b0), bf: unBuf(x.bf) })), t1: d.t1.map((x) => ({ ...x, b1: unBuf(x.b1) })) }; }
 
-function finish(buf, mats, name, cast) {
+/**
+ * What of a tile's buildings hides the things behind them (the engine's OcclusionCuller): each one's walls 2.5 m inside
+ * its outline, so a rounded corner or a recessed front is not taken for wall, and short of its top. A building beside another has no wall there; a tower
+ * counts up to its podium (what stands on that is set back); houses and what stands on legs not at all.
+ */
+function hidingWalls(list) {
+  const W = [];
+  for (const { fp, kind, edges } of list) {
+    if (kind === 'house' || kind === 'raised' || !fp.outer || fp.mh > 0) continue;
+    const h = kind === 'tower' ? Math.min(13.5, fp.h * 0.25) - 3.5 : fp.h - 2, R = h > 3 ? insetRing(fp.outer, 2.5) : null;
+    if (!R || R.length !== fp.outer.length) continue;
+    R.forEach((a, i) => {
+      const b = R[(i + 1) % R.length], p = fp.outer[i], q = fp.outer[(i + 1) % R.length];
+      if (edges[i] && edges[i].f && edges[i].kind !== 'party' && (b[0] - a[0]) * (q[0] - p[0]) + (b[1] - a[1]) * (q[1] - p[1]) > 0) W.push(a[0], a[1], b[0], b[1], fp.base, fp.base + h);
+    });
+  }
+  if (!W.length) return null;
+  const o = new THREE.Object3D(); o.name = 'miami-hiding-walls'; o.visible = false; o.userData.occluders = new Float32Array(W);
+  return o;
+}
+function finish(buf, mats, name, cast, parts = false) {
   if (!buf.n) return null;
   const m = buf.build(mats, name);
   if (!m) return null;
   m.castShadow = cast;
   localizeMeshOrigin(m);
   m.updateMatrix();
+  if (parts) m.drawParts = meshParts(m.geometry, { size: 30 }); // drawn by what of it is in sight
   releaseStaticGeometry(m);
   return m;
 }

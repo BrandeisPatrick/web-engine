@@ -38,7 +38,7 @@ export class GroundLod {
   /**
    * @param {import('./TerrainPages.js').PagedSurface} surface
    * @param {THREE.Material} material
-   * @param {{ reach?: number, far?: number, cutReach?: number, perFrame?: number }} [o]  reach: a node is split when nearer
+   * @param {{ reach?: number, far?: number, cutReach?: number, perFrame?: number, parts?: boolean }} [o]  reach: a node is split when nearer
    *   than this times its size; far: metres drawn; cutReach: metres within which a cutting's ground stays exact;
    *   perFrame: nodes built in one update; parts: nodes drawn by sixteenths
    * @param {{ list: Array<{ ring: number[][], holes: number[][][] }>, material: THREE.Material }} [lawns]

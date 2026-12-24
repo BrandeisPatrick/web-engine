@@ -122,7 +122,7 @@ function splitSource(geo, o) {
  * with it (it rejects; a slow machine has two minutes). Null: no worker is up, or not a geometry to split; chunkMesh does
  * it all then.
  * @param {THREE.Mesh} mesh
- * @param {{ cell?: number, bands?: any, minTris?: number, restCell?: number, triClass?: Uint8Array }} o  chunkGeometry's
+ * @param {{ cell?: number, bands?: any, minTris?: number, restCell?: number, triClass?: Uint8Array, parts?: number }} o  chunkGeometry's
  * @param {ReturnType<typeof import('../core/WorkerPool.js').workerPool>} pool
  * @returns {Promise<any> | null}
  */
@@ -280,7 +280,7 @@ const ALL = 0x7fffffff;
  */
 export class TileBatch extends CulledBatchedMesh {
   /**
-   * @param {{ attributes: Record<string, any>, index: any, tiles: any[] }} split  tileSplit.splitTiles', world-space (its arrays become the batch's)
+   * @param {{ attributes: Record<string, any>, index: any, tiles: any[], parts?: any }} split  tileSplit.splitTiles', world-space (its arrays become the batch's)
    * @param {THREE.BufferGeometry} source  what was split: its attributes' kinds
    * @param {THREE.Material} material
    */

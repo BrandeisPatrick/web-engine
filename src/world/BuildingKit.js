@@ -499,7 +499,7 @@ export class BuildingKit {
     const self = this;
     this.counts = { plans: 0, placements: 0, drawn: 0, meshes: 0, triangles: 0, get instances() { return self._inRange(); } }; // instances: in range at their levels, drawn: of those what the last view drew
     this.version = 0; // counts the plans' changes (add, remove): what draws on the kit's pieces (world/Signs.js) rebuilds by it
-    this._clock = new LevelClock(); this._dirty = true; this._ver = 0; this._pl = new Float64Array(24); // _ver: the changes of what is drawn
+    this._clock = new LevelClock(); this._dirty = true; this._ver = 0; this._eye = 1; this._pl = new Float64Array(24); // _ver: the changes of what is drawn
     if (occlusion) occlusion.lists.add(this);
     uniforms.uKitMid.value = KIT_FAR; uniforms.uKitUnit.value = KIT_FAR_FROM;
   }
@@ -516,7 +516,7 @@ export class BuildingKit {
     if (!plan || !plan.n) return;
     if (plan.a.length > plan.n * S) { const a = plan.a; plan.a = a.slice(0, plan.n * S); releaseArray(a); }
     this.remove(key);
-    this.plans.set(key, { plan, lod, far, first: -1, named: false, pieces: [...new Set(Array.from({ length: plan.n }, (_, i) => plan.a[i * S]))], ...kitGroups(plan, this.kit, this._bounds) });
+    this.plans.set(key, { plan, lod, far, first: -1, named: false, eye: 0, mesh: null, seen: null, pieces: [...new Set(Array.from({ length: plan.n }, (_, i) => plan.a[i * S]))], ...kitGroups(plan, this.kit, this._bounds) });
     this._dirty = true; this.version++;
   }
   /**
@@ -577,12 +577,12 @@ export class BuildingKit {
       placements += plan.n;
       if (!this.sheet) continue;
       if (e.first < 0) { if (d < 0 || (d < KIT_AHEAD && bytes > 0)) { this._send(e); bytes -= plan.n * F4 * 4; } } // (in range: now; soon: some a frame)
-      else if (d > 2 * KIT_AHEAD) { this.sheet.remove(e.first); e.first = -1; }
+      else if (d > 2 * KIT_AHEAD) { this.sheet.remove(e.first); e.first = -1; e.mesh = e.seen = null; }
       else if (e.named) this._send(e);
     }
     this.counts.plans = this.plans.size; this.counts.placements = placements;
     if (!this._clock.due(dt, cam, this._dirty)) return;
-    this._dirty = false; this._ver++;
+    this._dirty = false; this._ver++; this._eye++;
     this.U.uKitEye.value.copy(cam);
     // the meshes any plan in range may draw at the levels its distance allows
     for (const m of this._all) m.visible = false;
@@ -597,6 +597,7 @@ export class BuildingKit {
   // a plan's placements into the sheet, in its groups' order
   _send(e) {
     this._ver++;
+    if (!e.mesh) { e.mesh = new Int16Array(e.plan.n); e.seen = new Uint32Array(e.groups.length / G); }
     const A = e.plan.a, n = e.plan.n, d = new Float32Array(n * F4);
     for (let i = 0, q = 0; i < n; i++, q += F4) {
       const o = e.order[i] * S, kz = A[o + 17];
@@ -655,15 +656,20 @@ export class BuildingKit {
     const P = this._pl, c = this.U.uKitEye.value, L = KIT_LEVELS.length, of = this._of, all = this._all, count = T.count.fill(0), M = all.length;
     let ids = this._ids, ms = this._mesh1, n = 0;
     for (const e of this.plans.values()) {
-      const { plan, groups: R, order, box: b, first, far: F } = e, B = plan.box;
-      if ((first < 0 && this.sheet) || !shows(e) || c.x < B[0] - F || c.x > B[2] + F || c.z < B[1] - F || c.z > B[3] + F) continue;
+      const { plan, groups: R, order, box: b, first, far: F, mesh, seen } = e, B = plan.box;
+      if (first < 0 || !mesh || !shows(e) || c.x < B[0] - F || c.x > B[2] + F || c.z < B[1] - F || c.z > B[3] + F) continue;
       const at = boxInPlanes(P, b, 0), A = plan.a, m2 = F * F;
       if (!at || (occ && occ.hides(b[0], b[1], b[2], b[3], b[4], b[5]))) continue;
       for (let g = 0; g < R.length; g += G) {
         if (at === 1 && !boxInPlanes(P, R, g)) continue;
         if (occ && occ.hides(R[g], R[g + 1], R[g + 2], R[g + 3], R[g + 4], R[g + 5])) continue;
-        for (let i = R[g + 6], e1 = i + R[g + 7]; i < e1; i++) {
-          const o = order[i] * S, l = this._level(A, o, c, m2), m = l < 0 ? -1 : of[A[o] * L + l];
+        const at0 = R[g + 6], at1 = at0 + R[g + 7], q = g / G;
+        if (seen[q] !== this._eye) { // each piece's mesh at its level from this camera point: worked out where the group is first seen from it
+          seen[q] = this._eye;
+          for (let i = at0; i < at1; i++) { const o = order[i] * S, l = this._level(A, o, c, m2); mesh[i] = l < 0 ? -1 : of[A[o] * L + l]; }
+        }
+        for (let i = at0; i < at1; i++) {
+          const m = mesh[i];
           if (m < 0 || (shadow && !all[m].castShadow)) continue;
           if (n === ids.length) { const a = new Uint32Array(2 * n), q = new Uint16Array(2 * n); a.set(ids); q.set(ms); this._ids = ids = a; this._mesh1 = ms = q; }
           ids[n] = first + i; ms[n++] = m; count[m]++;

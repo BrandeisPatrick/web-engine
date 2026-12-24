@@ -231,7 +231,7 @@ What each tier sets (`QUALITY_TIERS` in `src/core/Quality.js`; `test/docs.mjs` f
 | `lights.clustered` | `true` | `false` | every lamp lit (ClusteredLights) or a NearestLights pool |
 | `lights.clusteredRange` | `220` | `90` | MapWorld: metres of lamps listed around the camera |
 | `world.streamRadius` | `900` | `450` | MapWorld: building tiles loaded within (m) |
-| `world.occlusion` | `true` | `false` | MapWorld: skip draws hidden behind building walls (OcclusionCuller; `?noocclusion=1` off). Off on phones: its 1 ms of main thread is about 4 ms at a 4x slower CPU, for 0.1-0.2 ms of GPU |
+| `world.occlusion` | `true` | `false` | MapWorld: what is in sight is chosen by parts and what stands hidden behind building walls is not drawn ("Drawing only what shows"; `?noocclusion=1` off). Off on phones: its main-thread time is several times a Mac's there |
 | `world.traffic` | `150` | `40` | MapWorld: cars |
 | `world.pedestrians` | `60` | `16` | MapWorld: pedestrians |
 | `world.detail` | `1` | `0.5` | MapWorld: detail scale |
@@ -1014,6 +1014,36 @@ coarser clusters; no level switch pops, because neighbouring cuts differ by unde
   `node test/cluster-lod.mjs` checks the rules (monotone errors, the finest cut is the model, every cut sealed,
   the file reads back as built, culling, hysteresis) and `tools/checks/cluster-ab.mjs` compares it with the
   hand-made levels on the GPU (docs/CHECKS.md).
+
+### Drawing only what shows (`src/render/Culling.js`, desktop tier)
+
+A street in a city shows a few ten thousand triangles; whole tiles, cells and batches sent a million and more. With
+`MapWorld({ occlusion: true })` (the city kit's desktop tier) the view draws parts, and leaves out the parts behind buildings.
+
+- **What hides.** `OcclusionCuller` draws the building walls that face the camera into a grid of 192 columns on the CPU,
+  near to far, and keeps for each tile the farthest depth of its nearest full cover: one wall, or two that meet at a corner
+  in it. A box or a sphere is hidden when every tile it touches has a cover nearer than it. It is conservative and made
+  for the pose the frame is drawn from, so nothing appears late, at any speed or turn (`test/occlusion.mjs` checks it with
+  rays). A wall counts only as far as it is drawn (Buildings.js), and may be open up to 1 m deep. Other walls that hide:
+  an object with `userData.occluders` (6 numbers a wall) given to `occlusion.add` (Miami's hotels do this).
+- **Who asks.** The world's batches (`CulledBatchedMesh.occlusion`: furniture, parked cars, road pieces, the freeway kit), the
+  tiles of the ground, walks and roads by 48 to 64 m squares (`chunkMesh`'s `parts`; the ground's nodes by sixteenths),
+  building shells, near walls and quays by stretches of their triangles (`render/PartDraw.js`), the window units
+  (`WindowSheet.js`) and the facade kit (`BuildingKit.js`), signal lenses, trees, and every other mesh as a whole.
+- **Instances by number** (`render/InstanceSheet.js`). A cell's window units or facade pieces go once into rows of one float
+  texture; a pass draws a list of their numbers from a small second texture. All windows of all cells are one draw, and the JS
+  heap keeps none of their attributes. `render/InstanceField.js` does the same for equal things over a wide area (the far
+  city's boxes, the houses and trees past the edge, rocks, the L's columns).
+- **When.** `OcclusionCuller.prepare()`, the last thing `MapWorld.update` does, makes the view's lists and sends them before the
+  frame: an upload in the middle of a pass splits it on Apple's GPUs. They hold under TAA's jitter. If the camera moves
+  after it, they are made again as they are drawn.
+- **Shadows.** A shadow pass uses the same parts with its own frustum and no occlusion. Trees whose shadow falls outside the
+  view are left out of it, with 27 degrees to spare beside the view.
+- **Your own things.** `world.inSight(group)` for a game's static group, before `trimMemory`: big meshes by parts, instanced ones
+  as fields, `CulledBatchedMesh` without what is hidden. By hand: `mesh.drawParts = meshParts(mesh.geometry)`,
+  `instanceField([mesh], { renderer, occlusion })`. Nothing in them may move.
+- **Checking it.** `tools/checks/live-page.mjs`: `census()` lists draws and triangles by system and pass; `ab(off, on)` counts the
+  pixels that differ between two states of the held view.
 
 ### Batches that cull per pass (`src/render/CulledBatch.js`)
 

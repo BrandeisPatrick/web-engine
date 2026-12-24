@@ -173,7 +173,8 @@ function streamingOptions(o) {
   return { ...DEFAULT_STREAMING, ...(o.streaming && typeof o.streaming === 'object' ? o.streaming : {}) };
 }
 /** Building shell meshes that get a local origin at the tiling step (Buildings.js GeoBuf.build names). */
-const FIELDS = { 'edge-houses': 120, 'edge-shops': 120, 'edge-clumps': 120, riprap: 60 }; // m: the squares an InstanceField of them is drawn by
+const PARTED = { seawalls: 30, 'pier-dressing': 30, 'beach-sand': 60, 'beach-sand-north': 60, 'dune-road-surface': 40 }; // m: merged meshes drawn by parts of that size (render/PartDraw.js)
+const FIELDS = { 'context-blocks': 160, 'edge-houses': 120, 'edge-shops': 120, 'edge-clumps': 120, riprap: 60 }; // m: the squares an InstanceField of them is drawn by
 const ROAD_PART = 48; // m: the squares a road tile is drawn by (TileBatch parts)
 const BUILDING_SHELL_NAMES = new Set(['buildings', 'buildings-far', 'buildings-near-walls']);
 const DETAIL_FAR = 160; // m at reach 1: the concrete's detail (SolidBuf.detail) is drawn on the tiles within this of the camera
@@ -1639,9 +1640,9 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
     // desktop at 2268x1473)
     for (const m of this.group.children) if (m.isTileBatch && (m.name === 'sidewalks+structures' || m.name === 'sidewalks' || m.name === 'freeway-beds')) m.detailFar = DETAIL_FAR * (o.reach || 1);
     if (this.occlusion) this.group.traverse((m) => { if (m instanceof CulledBatchedMesh) this._occlude(m); }); // their tiles and pieces behind walls skipped, as meshes of their own are
-    if (this.occlusion) { // the waterfront's walls and what hangs on them by their parts
+    if (this.occlusion) { // the lenses, the waterfront's walls, a beach
       this.props.occlude(this.occlusion);
-      if (this.waterfront) this.waterfront.group.traverse((m) => { if (m.isMesh && !m.isInstancedMesh && !m.isBatchedMesh && (m.name === 'seawalls' || m.name === 'pier-dressing') && !m.drawParts) m.drawParts = meshParts(m.geometry, { size: 30 }); });
+      this.group.traverse((m) => { if (m.isMesh && !m.isInstancedMesh && !m.isBatchedMesh && PARTED[m.name] && !m.drawParts) m.drawParts = meshParts(m.geometry, { size: PARTED[m.name] }); });
     }
     if (this.occlusion && this.renderer) { // the houses, shops and trees past the edge and the shore's rocks: one draw each, of those in sight
       const by = new Map();
@@ -1726,7 +1727,7 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
       if (!c || (!batch && m.geometry.boundingSphere && m.geometry.boundingSphere.radius < c)) continue; // already tile-sized
       // the merged arrays handed back at once (Atlanta's phone: about 0.1 GB), but a full build's buildings (pooled buffers)
       const compact = C.structureRest && (m.name === 'sidewalks' || m.name === 'sidewalks+structures');
-      out.push({ mesh: m, how: { bands: ring(c), minTris: compact ? 220 : 64, restCell: compact ? C.structureRest : 0, release: m.name !== 'buildings', batch, parts: batch && this.occlusion ? 64 : 0 } });
+      out.push({ mesh: m, how: { bands: ring(c), minTris: compact ? 220 : 64, restCell: compact ? C.structureRest : 0, release: m.name !== 'buildings', batch, parts: batch && this.occlusion && m.name !== 'ground-decals' && m.name !== 'tactile-pads' && m.name !== 'ponds' ? 64 : 0 } }); // (small flat things: whole tiles, their parts cost more to look at than they save)
     }
     return out;
   }

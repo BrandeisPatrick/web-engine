@@ -327,7 +327,7 @@ export class OcclusionCuller {
         const la = Lp.x * x0 + Lp.z * z0, lb = Lp.x * x1 + Lp.z * z1, ra = Rp.x * x0 + Rp.z * z0, rb = Rp.x * x1 + Rp.z * z1;
         if ((la > lb ? la : lb) + (Lp.y > 0 ? Lp.y * y1 : Lp.y * y0) < lw || (ra > rb ? ra : rb) + (Rp.y > 0 ? Rp.y * y1 : Rp.y * y0) < rw) continue; // beside the view
         const d2 = wallDist2(cx, cz, x0, z0, x1, z1), l2 = nx * nx + nz * nz, h2 = (y1 - y0) * (y1 - y0);
-        if ((l2 < h2 ? l2 : h2) * k2 < 4 * d2) continue; // its shorter side spans under about two tiles: skipped (culls less, safe)
+        if ((l2 < h2 ? l2 : h2) * k2 < d2) continue; // its shorter side spans under about a tile: skipped (culls less, safe)
         // near to far, by eighths of an octave: most far walls then stand behind what is covered already
         const b = Math.min(NB - 1, Math.max(0, (Math.log2(d2 + 1) * 4) | 0)), L = this._near2[b];
         let n = L.n; if (n === L.c.length) L.c.push(null), L.i.push(0);
@@ -360,7 +360,7 @@ export class OcclusionCuller {
         const x0 = w[i], z0 = w[i + 1], x1 = w[i + 2], z1 = w[i + 3], nx = z1 - z0, nz = x0 - x1, l2 = nx * nx + nz * nz, f = (cx - x0) * nx + (cz - z0) * nz;
         if (f <= 0 && f * f > NEAR * NEAR * l2) continue; // behind it, and still there NEAR metres on
         const d = Math.max(0, Math.sqrt(wallDist2(cx, cz, x0, z0, x1, z1)) - NEAR), h = w[i + 5] - w[i + 4];
-        if (d * d > r2 || Math.min(l2, h * h) * k2 < 4 * d * d) continue;
+        if (d * d > r2 || Math.min(l2, h * h) * k2 < d * d) continue;
         I[n++] = i;
       }
       if (!n) continue;
@@ -471,12 +471,18 @@ export class OcclusionCuller {
   hides(ax, ay, az, bx, by, bz) {
     this.stats.tested++;
     const V = this._V, P = this._P, cols = this.cols, rows = this._rows, near = this._near;
-    let minD = Infinity, x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    // its nearest depth, and first the tile its middle is in: most of what shows, shows there
+    const V2 = V[2], V6 = V[6], V10 = V[10], mx = (ax + bx) * 0.5, my = (ay + by) * 0.5, mz = (az + bz) * 0.5, md = -(V2 * mx + V6 * my + V10 * mz + V[14]);
+    const minD = md - (V2 < 0 ? -V2 : V2) * (bx - mx) - (V6 < 0 ? -V6 : V6) * (by - my) - (V10 < 0 ? -V10 : V10) * (bz - mz);
+    if (minD < near) return false; // reaches the near plane
+    {
+      const X = ((P[0] * (V[0] * mx + V[4] * my + V[8] * mz + V[12]) / md - P[8]) * 0.5 + 0.5) * cols, Y = ((P[5] * (V[1] * mx + V[5] * my + V[9] * mz + V[13]) / md - P[9]) * 0.5 + 0.5) * rows;
+      if (X >= 0 && X < cols && Y >= 0 && Y < rows && !(this._occ[(Y | 0) * cols + (X | 0)] < minD)) return false;
+    }
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
     for (let c = 0; c < 8; c++) {
       const x = c & 1 ? bx : ax, y = c & 2 ? by : ay, z = c & 4 ? bz : az;
-      const vz = V[2] * x + V[6] * y + V[10] * z + V[14];
-      if (-vz < near) return false; // reaches the near plane
-      if (-vz < minD) minD = -vz;
+      const vz = V2 * x + V6 * y + V10 * z + V[14];
       const vx = V[0] * x + V[4] * y + V[8] * z + V[12], vy = V[1] * x + V[5] * y + V[9] * z + V[13];
       const iw = -0.5 / vz, X = ((P[0] * vx + P[8] * vz + P[12]) * iw + 0.5) * cols, Y = ((P[5] * vy + P[9] * vz + P[13]) * iw + 0.5) * rows;
       if (X < x0) x0 = X; if (X > x1) x1 = X; if (Y < y0) y0 = Y; if (Y > y1) y1 = Y;

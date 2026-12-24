@@ -1,6 +1,15 @@
 # Changelog
 
 ## Unreleased
+- The desktop tier draws what shows, not whole tiles (ENGINE.md "Drawing only what shows"). TABLE
+  - Occlusion runs in every city, and works in a street: a finer test, two walls that share a corner hide together, and the
+    test is asked for parts of tiles, single windows, facade pieces, lamps and trees, not only for whole meshes. The wrong
+    wall that kept it off in Chicago is fixed: a party wall that is not drawn, a tower's open lobby and an open parking
+    deck counted as solid (Buildings.js).
+  - New: `render/InstanceSheet.js`, `render/InstanceField.js`, `render/PartDraw.js`, `world/WindowSheet.js`, `MapWorld.inSight`.
+    `BuildingKit` keeps its pieces in a texture and draws by lists; its uploads over frames (`KIT_UPLOAD`) are gone.
+  - Not measured: the frame time on a Mac. Each frame sends a few small list textures before it is drawn; the freeway
+    walls (WallKit) stay out of it, whose changing lists once cost a 43 to 66 ms frame. Run `played-frame --highway`.
 - Maps can grow far past what the Overpass servers and a phone allow. The map tools read a downloaded OpenStreetMap extract
   (`tools/osm-extract.py`, `OSM_EXTRACT=<file>`), `bake-map --add` bakes the coast again over a larger outer square, and a
   city bakes in a minute. With `map.area` a phone downloads and builds only the regions round the car, and a drive on
