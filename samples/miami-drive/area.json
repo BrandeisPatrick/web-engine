@@ -1,6 +1,21 @@
 { "parts": [
-  { "name": "South Beach", "kind": "core" },
-  { "name": "Mid Beach, the islands and the causeways", "kind": "district", "ring": [[-4100, -4500], [2100, -4500], [2100, 2350], [-1000, 2350], [-1500, 1500], [-4100, 1000]] },
-  { "name": "Downtown, Brickell, Wynwood and Little Havana", "kind": "district", "ring": [[-9000, -4500], [-4090, -4500], [-4090, 2000], [-4700, 2700], [-5900, 3560], [-9000, 3560]] }
+  {"name": "South Beach", "kind": "core"},
+  {"name": "Mid Beach, the islands and the causeways", "kind": "district", "ring": [[-4100, -4500], [2100, -4500], [2100, 2350], [-1000, 2350], [-1500, 1500], [-4100, 1000]]},
+  {"name": "Downtown, Brickell, Wynwood and Little Havana", "kind": "district", "ring": [[-9000, -4500], [-4090, -4500], [-4090, 2000], [-4700, 2700], [-5900, 3560], [-9000, 3560]]}
  ],
- "starts": [] }
+ "starts": [
+  {"name": "Ocean Drive", "p": [550.4, -9.6], "h": -0.1948},
+  {"name": "Mid Beach", "p": [1360, -3905.2], "h": -0.138},
+  {"name": "MacArthur Causeway", "p": [-2251.4, 358.2], "h": -2.014},
+  {"name": "Venetian Islands", "p": [-2595.8, -1361.5], "h": -1.515},
+  {"name": "Julia Tuttle Causeway", "p": [-2399.8, -3581.8], "h": 1.56},
+  {"name": "Port of Miami", "p": [-3924.8, 261.7], "h": -2.021},
+  {"name": "Downtown", "p": [-5105.8, 300.3], "h": 0.116},
+  {"name": "Brickell", "p": [-5467.1, 1484], "h": 2.908},
+  {"name": "Wynwood", "p": [-6266.4, -2289.8], "h": 0.02},
+  {"name": "Design District", "p": [-5674.1, -3886.1], "h": -1.538},
+  {"name": "Little Havana", "p": [-8000.3, 1412.9], "h": -1.534},
+  {"name": "Overtown", "p": [-6349.7, -894.7], "h": 0.041},
+  {"name": "Interstate 95", "p": [-6917.2, -2499.7], "h": 0.039},
+  {"name": "Allapattah", "p": [-8001.1, -1829.4], "h": -1.535}
+ ] }
