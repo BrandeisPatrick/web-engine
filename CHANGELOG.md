@@ -33,6 +33,102 @@
   for again, twice (`samples/shared/retry.js`). One 503 for one picture used to stop the city.
 - Eye adaptation no longer sticks on a dark frame: a pixel that is not a number is left out of the metering, and never
   stays in the adapted value (`ExposurePass`).
+- The desktop tier draws what shows, not whole tiles (ENGINE.md "Drawing only what shows"). Submitted by the bench
+  views, before and after, in thousands of triangles / draw calls (counted in headless Chrome; shadow: thousands of
+  triangles, where the view redrew a shadow map in both runs). Draw calls rise in five views, by up to 52:
+
+  | View | View pass before | after | Shadow before | after |
+  |---|---|---|---|---|
+  | Atlanta downtown | 2145 / 296 | 478 / 138 | 218 | 95 |
+  | Atlanta merge | 2016 / 289 | 1114 / 253 | 523 | 249 |
+  | Atlanta skyline | 1820 / 260 | 1113 / 201 | 267 | 121 |
+  | Chicago el | 1457 / 238 | 244 / 135 | 35 | 24 |
+  | Chicago bridge | 1397 / 219 | 285 / 146 | 56 | 31 |
+  | Chicago lake | 1291 / 185 | 311 / 138 | 178 | 128 |
+  | New York avenue | 1785 / 187 | 348 / 169 | | |
+  | New York square | 1877 / 208 | 545 / 217 | 436 | 217 |
+  | New York sidewalk | 1741 / 191 | 420 / 186 | | |
+  | Miami chase | 2558 / 277 | 1056 / 298 | | |
+  | Miami strip | 2712 / 281 | 826 / 262 | | |
+  | Miami beach | 1501 / 194 | 773 / 246 | | |
+  | Miami car | 2404 / 262 | 1093 / 292 | | |
+  | Miami biscayne | 2146 / 253 | 1336 / 249 | | |
+  | Miami brickell | 2020 / 262 | 532 / 180 | | |
+  | Miami wynwood | 2352 / 250 | 955 / 142 | | |
+  | Miami havana | 2584 / 301 | 1014 / 161 | | |
+  | Miami causeway | 1494 / 261 | 847 / 280 | | |
+  | Miami i95 | 2220 / 276 | 920 / 215 | | |
+  | Miami midbeach | 1521 / 271 | 467 / 135 | | |
+  | Miami dolphin | 2115 / 257 | 1150 / 233 | | |
+
+  Three heavier Miami streets, not bench views, at noon, one frame with its shadows and post passes: (-8000, 1413) 4670 / 587
+  to 907 / 295, (-6266, -2290) 3700 / 397 to 967 / 279, (-5106, 300) 3770 / 443 to 1262 / 328. The before counts may hold a
+  refresh of the far shadow map; with every shadow map drawn anew in one frame the new ones are at most 1831 / 407.
+
+  Heap: Atlanta 620 to 617 MB (still over the 600 MB budget), Chicago 241 to 239, New York 342 to 332, Miami 645 to 513
+  (that one together with the packed collision boxes of the entry on Miami's load).
+  - It costs main-thread time. Making the lists takes 3.4 to 3.6 ms a frame in Atlanta on the test machine (a cloud
+    machine without a GPU), above the 1 ms aimed at. A whole frame's script time, without the GPU's draws, median (p95):
+    Atlanta downtown 11.4 (31.4) to 13.6 (31.1) ms, merge 15.6 (28.7) to 17.2 (29.0), skyline 19.5 (30.0) to 18.9 (26.8);
+    Chicago 6.2-8.0 to 8.5-11.4; New York 11.8-15.3 to 15.2-17.6; Miami 9.6-16.3 to 11.5-17.2.
+  - Occlusion runs in every city, and works in a street: a finer test, two walls that share a corner hide together, and the
+    test is asked for parts of tiles, single windows, facade pieces, lamps and trees, not only for whole meshes. The wrong
+    wall that kept it off in Chicago is fixed: a party wall that is not drawn, a tower's open lobby and an open parking
+    deck counted as solid (Buildings.js).
+  - New: `render/InstanceSheet.js`, `render/InstanceField.js`, `render/PartDraw.js`, `world/WindowSheet.js`, `MapWorld.inSight`.
+    `BuildingKit` keeps its pieces in a texture and draws by lists; a change of level no longer sends 3 to 7 MB over frames.
+  - The pictures are the old ones but for wind, clouds, glints and a few hairline cracks that let hidden walls through (at
+    most 86 of 834,624 pixels clearly different in Atlanta and Chicago with the clock stopped); on the phone tier in Chicago, to the byte.
+  - For new pieces: a window unit's new attribute must also go into `WindowSheet.js`; a wall drawn with a hole needs no
+    occluder there (Buildings.js); a game's static group goes through `world.inSight`.
+  - Not measured: the frame time on a Mac. Each frame sends a few small list textures before it is drawn; the freeway
+    walls (WallKit) stay out of it, whose changing lists once cost a 43 to 66 ms frame. Run `played-frame --highway`.
+- Glass towers, houses, side walls and roofs are modelled too. The building kit grew from 161 to 221 Blender pieces
+  (`tools/blender/buildings/glass.py`, `homes.py`, `upper.py`; 3.9 MB, desktop only). A glass tower wears one of six curtain
+  walls near the car (caps, blades, steel sections, sunshades, deep frames, rods), a lobby with a revolving door and clad
+  columns, and blades round its top (`KitTower.js`). Tall window slots have a spandrel at each floor and a ground floor
+  under them, and the bands between ribbon windows are precast panels, fluted concrete or ribbed metal. On a hill the
+  ground floor's bays step up with the street. A house has real windows, a front door, a porch or a portico, gutters, gable vents, dormers and sometimes a
+  garage (`KitHouse.js`). A side wall that shows down an alley has windows, back doors, ducts, ladders and condensers
+  (`BuildingBuilder.sideWall`). There are eight more window designs, chairs and plants on balconies, and terraces, planters,
+  fans, dishes and phone antennas on roofs. Miami's generated buildings have weights of their own (`samples/miami-drive/kit-mix.js`). `/dev/building-kit.html?kinds=towers` and `?kinds=houses` show them.
+- Miami, Chicago and New York have their own trees near the car, in place of round blobs of a few big leaves (desktop).
+  Miami: live oak, gumbo limbo with its copper bark, laurel fig, sea grape, royal poinciana in flower, royal, coconut and
+  cabbage palms. Chicago and New York: honey locust, London plane, pin oak, linden, ginkgo, elm and callery pear. Each has a
+  trunk, limbs and sprays of its own leaves; a palm's fronds near the car are leaflets of real geometry. All of it, leaf by
+  leaf, is modelled in Blender from code (`tools/blender/vegetation/plant_sheet.py`, one 0.6 to 0.7 MB picture a set) and
+  drawn by `vegetation: { species: 'subtropical' | 'north', leaves, hero: true }`. `?noplants` shows the old trees.
+- Planting along the streets by rule (`Planting.js`, desktop, all four cities): clipped hedges and flowering shrubs at the
+  feet of buildings that stand on a lawn and inside the parks' street edges, low plants in the open tree pits, real shrubs
+  in the sidewalks' planters and pots, tall grass past the freeways' edges and
+  along grassed banks. Atlanta keeps its own trees and wears the northern sheet for the planting alone (`plantSheet`).
+- Trees of a plant sheet cost less than the blobs did: they fall to their far level at 48 m and to a picture at 213 m, whatever
+  the tier's `reach`, and cast their shadow through the far level alone. Chicago's Grant Park view went from 6.1 to 2.6
+  million triangles.
+- Miami's beach is pale sand by day (it was brown gravel), trodden near the camera, with a broken line of weed at the last
+  tide's edge.
+- Grass blades as geometry on every lawn within 12 m of the camera, in all four cities (`ground: { blades: true }`,
+  `LawnBlades.js`, desktop, one draw; `?noblades` leaves them out).
+- `/dev/plants.html`: every tree of a set and its planting in a row, in seconds, for judging a change.
+- People walk in all four cities. They are new figures built in Blender from code (`tools/blender/people/`, 99 parts): eight
+  sculpted faces, hair, hands with fingers, clothes with folds, collars and pockets, bags, umbrellas, a pushchair, a dog on
+  a lead, workers with vest and helmet. Each person is put together at run time from the parts, in their own colours,
+  height and build, so neighbours differ (`dressPerson`). They dress for the place: coats in Chicago, beach wear on Ocean
+  Drive. They walk on the sidewalks by how busy the street and the hour are, wait at the signals and cross on WALK, stand at
+  the bus shelters, sit on benches and at café tables, talk and look at their phones. They step aside for a car and are
+  never shown being hit. The whole crowd is one draw call per pass (`PeopleCrowd`, `StreetPeople`; `samples/public/people/`:
+  2.6 MB, phones 0.34 MB). `?nopeople` leaves them out, `?people=<n>` sets how many. `/dev/people.html` shows the kit. They replace
+  New York's downloaded figures (`samples/nyc-night/pedestrians.js`).
+- The cities have something going on. Building sites with hoarding, a rising steel frame, a tower crane that slews and lifts,
+  and an excavator that digs; road works that close a lane, with cones, drums and an arrow board; vans double parked,
+  scaffolding, food trucks, markets, a stage, a film shoot, a race and a parade on shut streets, steam stacks, an open
+  hydrant, broken-down cars, pigeons that fly up, a news helicopter, an airship, and fireworks over the water at night. The
+  places are picked from each city's map by rule and by seed, each city with its own mix (`samples/<city>/life.js`,
+  `src/world/StreetLife.js`; `?nolife` leaves it out). 86 new pieces, modelled in Blender from code (`tools/blender/works/`).
+- The traffic merges past a closed lane, keeps out of shut streets, and pulls over for a fire engine or an ambulance with its
+  siren on; a refuse lorry makes its round (`TrafficSim` options `closures`, `closed`, `roles`; off unless set).
+- `LooseProps` can hand its poses to the caller to draw (`draw`), MapWorld takes a plan from the prepared map (`life`), and
+  the sound kit has ten street sounds (`LIFE_SOUNDS`).
 - Maps can grow far past what the Overpass servers and a phone allow. The map tools read a downloaded OpenStreetMap extract
   (`tools/osm-extract.py`, `OSM_EXTRACT=<file>`), `bake-map --add` bakes the coast again over a larger outer square, and a
   city bakes in a minute. With `map.area` a phone downloads and builds only the regions round the car, and a drive on

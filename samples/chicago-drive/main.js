@@ -17,6 +17,7 @@ import { MAP_URL, MORNING, chicagoWorld, chicagoPostFX, chicagoStart, dressChica
 import { prepareChicago } from './districts.js';
 import { chicagoBench } from './poses.js';
 import { HUD, applyTheme } from './hud.js';
+import { LIFE } from './life.js';
 
 const F = cityFleet('chicago-drive'); // Chicago's Blender cars (samples/shared/fleet.js)
 
@@ -38,10 +39,9 @@ startCity({
         shadows: { cascades: 2, kernel: 'pcf', farInterval: 4 },
         postfx: { ssr: { scale: 0.4, steps: 20, maxRoughness: 0.45, maxDistance: 100, thickness: 0.6, jitter: false, denoise: 4, interval: 2 }, volumetric: false, ao: { samples: 16, maxPixels: 1e6 } },
         lights: { clustered: false }, // daylight: no lamps to light
-        // occlusion off: under the L (pose el, 40 m on, turned 0.6 rad left) it hid a detail cell's near walls that show a few pixels; cause not found yet
         world: { streamRadius: 580, streamSpawn: 480, traffic: { freeway: 3.5, street: 2.2 }, buildingLod: 340, buildingTile: 400, heightReach: 3, buildingCell: 320, // 400 m tiles, 320 m cells of near detail, that detail to 340 m, whole buildings to 580 m and boxes past it: the heap
           farCull: { rails: 1000, structures: 1400, edges: 1600, lenses: 700, decals: 350 }, // what is under half a pixel past these (m)
-          trafficHd: { count: 8, radius: 40, tris: 320000, midCount: 24, midRadius: 90, midTris: 230000, parked: true }, occlusion: false },
+          trafficHd: { count: 8, radius: 40, tris: 320000, midCount: 24, midRadius: 90, midTris: 230000, parked: true } },
       },
       mobile: {
         engine: { maxPixelRatio: 1.25, adaptiveResolution: true },
@@ -56,6 +56,7 @@ startCity({
   },
   engine: { far: 3600, fov: 62 },
   // ---------------------------------------------------------------- the city
+  people: { place: 'cold', streets: { main: 10, side: 6, home: 1.5 } }, // the pedestrians (shared/city-people.js)
   map: { url: MAP_URL, prepare: prepareChicago, area: {} }, // the districts' walls and trees (districts.js); phones: only the regions round the car
   travel: { title: 'Chicago', names: { Pilsen: 'Pilsen, 18th Street', 'Museum Campus': 'the Museum Campus' } }, // the starts as destinations on the full map
   trimMemory: { dropPlacement: true }, // the placements' editing data is not needed on the drive (?keepcpu retains it)
@@ -79,6 +80,7 @@ startCity({
   roadWorks: 'West Lake Street',
   streets: { keep: (r, st) => !r.b && !st.minor, decks: true },
   messages: { edge: 'ROAD ENDS · R TO TURN BACK' },
+  life: LIFE, // building sites, road works, sirens, markets (../shared/street-life.js; ?nolife)
   bench: chicagoBench,
   // (what only the load read of the map; ?keepcpu keeps it)
   ready: (game) => { if (!game.params.has('keepcpu')) for (const k of ['pois', 'uses', 'grounds', 'platforms', 'stations', 'signals', 'lamps', 'parking', 'plazas']) if (game.world.data[k]) game.world.data[k] = []; const { player, ...rest } = game; window.__chicago = { ...rest, ...game.dress, car: player, atmo: game.world.atmo, quality: game.Q }; },

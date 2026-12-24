@@ -19,6 +19,7 @@
 // ?notraffic, ?nohd, ?nostream=1, ?nofiller, ?nostreet, ?nowalls, ?keepcpu, ?nofx=1, ?cascades=N, ?touch=1,
 // ?profile=N. window.__nyc for the console.
 import { startCity } from '../shared/city-game.js';
+import { plantSheet } from '../shared/plant-sheet.js';
 import { CARS, DEFAULT_CAR, NYC_FLEET } from './cars.js';
 import { drivable } from '../shared/fleet.js';
 import { KIT_WEIGHTS } from './kit-mix.js';
@@ -28,9 +29,10 @@ import { oldShare, prepareNyc } from './districts.js';
 import { startPlaces, savedStart } from './starts.js';
 import { duskLooks, nightGrade, nightLook, nightLut, NYC_SUN, DUSK_HOURS } from './look.js';
 import { HUD, applyTheme } from './hud.js';
+import { LIFE } from './life.js';
 
 /** MapWorld's settings (`area`: a phone holds only the regions round the car, which streams its own way). */
-const nycWorld = ({ camera, S, desk, lookName, params, flag, area }) => ({
+const nycWorld = async ({ camera, S, desk, lookName, params, flag, area }) => ({
   filler: !area && !params.has('nofiller'), // the low context ring beyond the baked square (A/B: ?nofiller)
   atmosphere: {
     camera, shadows: S.shadows, sun: NYC_SUN, looks: duskLooks(lookName), // every hour's (the hour can change in play)
@@ -52,13 +54,15 @@ const nycWorld = ({ camera, S, desk, lookName, params, flag, area }) => ({
   verge: true, // grass or concrete beside every road, kerbed islands behind the exits' gores (WORLD_STANDARD 6)
   // 5 ft flags, mown lawns, car parks in bays, chipped kerbs, leaves and grit in the gutters (WORLD_STANDARD 7 and 10;
   // ?noground, ?noworn, ?nolitter leave them out)
-  ground: { walk: 'nyc', lawn: true, lots: true, worn: !flag('noworn'), litter: !flag('nolitter') },
+  ground: { walk: 'nyc', lawn: true, lots: true, worn: !flag('noworn'), litter: !flag('nolitter'), blades: desk && !flag('noblades') },
   // the city past the streamed tiles as a box per building (world/FarBuildings.js; ?nofar). The rest holds a map this
   // size in memory: a building's collider boxes come with its tile (the grid stands 29 degrees off the axes, so each is
   // many small boxes), the ground raster past 1.1 km stays packed, roads and shells are culled by cells
   streaming: { far: { cell: 900, trim: !desk }, ...(!area && { streamColliders: true, rasterRadius: 1100, roadTile: 1024, roadCell: 256, shellCell: 40 }),
     ...(params.has('bench') && { budgetMs: 40, maxConcurrent: 8, uploadBytesPerFrame: 6e7 }) }, // (a bench pose jumps kilometres: its tiles are built before the capture)
-  vegetation: { max: desk ? 30000 : 12000, impostorCell: 1400 }, // the city's mapped street trees, and Central Park's
+  // the city's mapped street trees, and Central Park's; desktop: the northern streets' own trees and planting on the plant
+  // sheet (Vegetation.js 'north'; ?noplants: the old ones)
+  vegetation: { max: desk ? 30000 : 12000, impostorCell: 1400, ...await plantSheet({ desk, flag, camera }, 'north', `${NYC}plants/sheet.webp`) },
   edges: { thin: true }, // the bridges' landings and 110th Street: roads closed at the outline, blocks going on past it
 });
 
@@ -84,20 +88,21 @@ startCity({
         world: { windowShadows: false, // (the frames' and air conditioners' own shadows: 1.6 M triangles in a street of brownstones, a line or two of pixels at night)
           farCull: { rails: 1200, lenses: 700, decals: 450 }, buildingLod: 330, detailFloors: 8, streamRadius: 600, streamSpawn: 600, // (farCull: what is under half a pixel past these metres; the building kit's pieces to 330 m and on eight floors, whole buildings to 600: a street of brownstones went over the triangles at the kit's 600 and 900)
           traffic: { freeway: 8, street: 9.5 }, trafficHd: { count: 8, radius: 40, tris: 320000, midCount: 24, midRadius: 90, midTris: 230000, parked: true } },
-        nyc: { pedestrians: 16, signRange: 150, cars: 16, steam: 1, textures: 'textures', pbrSize: 2048, maxScreens: 90, gpuParticles: true },
+        nyc: { signRange: 150, cars: 16, steam: 1, textures: 'textures', pbrSize: 2048, maxScreens: 90, gpuParticles: true },
       },
       mobile: {
         engine: { maxPixelRatio: 1.25, adaptiveResolution: true },
         shadows: { cascades: 1, kernel: 'fast', singleMapSize: 1024 },
         lights: { clustered: false },
         world: { heightReach: 4, buildingLod: 240, windowShadows: false, looseShadows: false, farCull: { rails: 800, structures: 1500, edges: 1000, lenses: 500, decals: 260 }, streamRadius: 450, streamSpawn: 400, traffic: { freeway: 4, street: 4.8 }, trafficHd: { count: 0, midCount: 8, midRadius: 30, parked: true } },
-        nyc: { pedestrians: 6, signRange: 0, cars: 0, steam: 0.45, textures: 'textures-512', pbrSize: 512, maxScreens: 60, gpuParticles: false },
+        nyc: { signRange: 0, cars: 0, steam: 0.45, textures: 'textures-512', pbrSize: 512, maxScreens: 60, gpuParticles: false },
       },
     },
   },
   engine: { far: 3200, fov: 62 },
   textures: ({ S }) => ({ base: `${NYC}${S.nyc.textures}/`, manifestIds: true }), // the roles' folders: texture-sets.json ids (walls.js)
   // ---------------------------------------------------------------- the city
+  people: { place: 'chilly', streets: { main: 13, side: 8, home: 3, night: 0.75 } }, // the pedestrians (shared/city-people.js)
   map: { url: `${NYC}map/city.json.gz`, prepare: prepareNyc, area: {} }, // phones: only the regions round the car (samples/shared/travel/area.js)
   travel: { title: 'New York' }, // the map's starts (area.json) as destinations on the full map (M), a route on the corner map
   landmarks: `${NYC}landmarks/`, // the fourteen hand-built buildings, windows lit with the city's (samples/shared/city-landmarks.js)
@@ -135,6 +140,7 @@ startCity({
   messages: { edge: 'EDGE OF THE MAP · R TO TURN BACK' },
   bench: (game) => { startPlaces(game); return nycBench(game); }, // (the car exists, nothing is warmed up yet)
   clearLoad: true, // (gigabytes of the load's garbage, cleared before the start card)
+  life: LIFE, // building sites, road works, sirens, markets (../shared/street-life.js; ?nolife)
   ready: (game) => { // window.__nyc: the game (not `player`: the drive test checks there is no walker), its look, the car as `drive`
     // what only the load and the dressing read goes: placement lists, footprints (made again tile by tile), far raster pages
     if (!game.flag('keepcpu')) game.world.trimMemory(game.renderer, { dropPlacement: true });

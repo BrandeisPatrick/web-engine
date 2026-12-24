@@ -11,6 +11,7 @@ export { registerAudioLoader, SamplePlayer } from './Samples.js';
 /** @typedef {import('./EngineAudio.js').EngineAudioState} EngineAudioState  what EngineAudio.update reads */
 export { SoundBank, INERT_VOICE } from './SoundBank.js';
 export { SOUND_PRESETS, PRESET_SAMPLE_RATE, renderSound, renderPreset } from './presets.js';
+export { LIFE_SOUNDS } from './LifeSounds.js';
 export { VoicePool } from './VoicePool.js';
 export { Footsteps } from './Footsteps.js';
 export { audioSelfTest, analyseMix, MIX_LIMITS } from './selfTest.js';

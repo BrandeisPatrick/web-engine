@@ -44,6 +44,7 @@ import * as THREE from 'three';
 import { RBIT, samplePolyline } from './RoadNetwork.js';
 import { pointInPoly, ringBounds, signedArea, mulberry32, hashStr, clamp } from './geom.js';
 import { buildTreeMeshes } from './Vegetation.js';
+import { placePlanting, pavedAt } from './Planting.js';
 import { BRIDGE, NEIGHBOURHOOD, PARK_CLEAR } from './standard.js';
 import { SegmentHash } from '../physics/spatial.js';
 import { NearestLights } from '../render/NearestLights.js';
@@ -56,6 +57,7 @@ import { dressStreets, crossingZones, pieceColliders, pieceBoxes, streetLook } f
 import { arterialPoles, hang, homeKerbs, arterialKerbs, utilityMarks, joinSpans, looseEnds, trunkGrid, wireSpans } from './Neighbourhood.js';
 import { LevelClock } from '../render/LODGroup.js';
 import { CulledBatchedMesh } from '../render/CulledBatch.js';
+import { Pose } from '../render/Culling.js';
 
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _p = new THREE.Vector3(), _e = new THREE.Euler();
 const _q2 = new THREE.Quaternion(), _n = new THREE.Vector3();
@@ -187,6 +189,68 @@ function lensReach(P, bulbs) {
   return true;
 }
 
+/**
+ * The view's lenses alone in the drawn copy (OcclusionCuller.lists): a head's in the frustum and not hidden behind the
+ * buildings, by the camera's pose; the copy goes to the GPU when other heads are in sight.
+ */
+function lensesInSight(P, occlusion) {
+  const B = P.bulbs;
+  if (!B || !B.instanceColor) return null;
+  if (!P.lensNear) { P.lensReach = Infinity; lensReach(P, B); P.group.add(P.lensNear); }
+  const M = B.instanceMatrix.array, units = [], junctions = []; // a head's lenses, a pedestrian's one: round which, the first, how many; a junction's: x, y, z, radius, past its last unit
+  for (const s of P.signals) {
+    const u0 = units.length;
+    for (const h of s.heads) units.push(h.idx[1], h.idx[0], 3);
+    for (const p of s.peds) units.push(p.idx, p.idx, 1);
+    const box = new THREE.Box3(), ball = new THREE.Sphere();
+    for (let u = u0; u < units.length; u += 3) box.expandByPoint(_p.set(M[units[u] * 16 + 12], M[units[u] * 16 + 13], M[units[u] * 16 + 14]));
+    if (units.length > u0) { box.getBoundingSphere(ball); junctions.push(ball.center.x, ball.center.y, ball.center.z, ball.radius, units.length); }
+  }
+  const U = Int32Array.from(units), J = Float64Array.from(junctions), N = P.lensNear, planes = new Float64Array(24), pose = new Pose(), near2 = P.lensReach ** 2, at = P._lensAt;
+  const seen = new Uint8Array(units.length / 3);
+  let list = new Int32Array(B.count), was = new Int32Array(B.count), drawn = -1;
+  P.lensView = {
+    prepare(renderer, camera) {
+      if (pose.same(camera)) return;
+      pose.set(camera, planes);
+      const E = camera.matrixWorld.elements, occ = occlusion.ready(camera) ? occlusion : null;
+      let n = 0;
+      for (let u = 0, j = 0, end = 0; u < U.length; u += 3) {
+        if (u === end) { // the next junction, all of it beside the view: on to the one after
+          end = J[j + 4];
+          const r = J[j + 3] + 1 + 0.004 * Math.hypot(J[j] - E[12], J[j + 2] - E[14]);
+          let on = true;
+          for (let p = 0; p < 24 && on; p += 4) on = planes[p] * J[j] + planes[p + 1] * J[j + 1] + planes[p + 2] * J[j + 2] + planes[p + 3] >= -r;
+          j += 5;
+          if (!on) { u = end - 3; continue; }
+        }
+        const o = U[u] * 16, x = M[o + 12], y = M[o + 13], z = M[o + 14], d2 = (x - E[12]) ** 2 + (z - E[14]) ** 2;
+        if (d2 > near2) continue;
+        const r = 1 + 0.004 * Math.sqrt(d2); // (a far disc is drawn at least two pixels across: farLenses)
+        let on = true;
+        for (let p = 0; p < 24 && on; p += 4) on = planes[p] * x + planes[p + 1] * y + planes[p + 2] * z + planes[p + 3] >= -r;
+        if (!on) continue;
+        if (occ && occ.asks(seen, u / 3)) { if (occ.hidesSphere(x, y, z, r)) { seen[u / 3] = 0; continue; } seen[u / 3] = 1; }
+        for (let i = U[u + 1], e = i + U[u + 2]; i < e; i++) list[n++] = i;
+      }
+      let same = n === drawn;
+      for (let k = 0; k < n && same; k++) same = list[k] === was[k];
+      if (same) return;
+      for (let k = 0; k < drawn; k++) at[was[k]] = -1;
+      const C = B.instanceColor.array, m = N.instanceMatrix.array, c = N.instanceColor.array;
+      for (let k = 0; k < n; k++) {
+        const i = list[k];
+        at[i] = k;
+        for (let e = 0; e < 16; e++) m[k * 16 + e] = M[i * 16 + e];
+        for (let e = 0; e < 3; e++) c[k * 3 + e] = C[i * 3 + e];
+      }
+      [list, was] = [was, list]; N.count = drawn = n;
+      for (const [a, w] of [[N.instanceMatrix, 16], [N.instanceColor, 3]]) { a.clearUpdateRanges(); a.addUpdateRange(0, Math.max(1, n) * w); a.needsUpdate = true; }
+    },
+  };
+  return P.lensView;
+}
+
 /** A kit piece's draw distance: its type's (CULL x reach), less where its second-largest size falls under 1.5 px; a sign post and a mast arm go as far as what they carry. */
 function kitCull(type, meta, reach = 1) {
   const c = (CULL[type] || 300) * reach, e = meta.max.map((v, i) => v - meta.min[i]).sort((a, b) => b - a);
@@ -214,8 +278,8 @@ class FurnitureSet {
 const roadRule = (v, dflt) => (typeof v === 'function' ? v : v instanceof RegExp ? (name) => v.test(name) : () => dflt);
 
 export class Props {
-  constructor({ net, raster, colliders, data, isLand, groundAt, seed = 7, streets = null, signStyle = null, trees = null, lights = null, skipLamps = null, reach = 1, lensReach = 0, kit = null, city = null, lots = null, plant = null, bedded = null, covers = true, reserve = null }) {
-    this.reserve = reserve;
+  constructor({ net, raster, colliders, data, isLand, groundAt, seed = 7, streets = null, signStyle = null, trees = null, lights = null, skipLamps = null, reach = 1, lensReach = 0, kit = null, city = null, lots = null, plant = null, bedded = null, covers = true, reserve = null, clearOf = null }) {
+    this.reserve = reserve; this.clearOf = clearOf; // (clearOf: a StreetKit KeepOut no car parks in, the street life's ground)
     this.covers = covers; // false: no manhole or storm-drain decals (MapWorld: RoadPieces.js places covers and inlets)
     this.kit = kit; this.city = city; this.look = kit ? streetLook(city) : {}; // the city's look with the kit (StreetKit.js LOOKS)
     this.lots = lots || []; // car parks laid out in bays (MapWorld world.lots, Ground.js layoutLot): the kit's lot pieces keep off them
@@ -238,6 +302,7 @@ export class Props {
     this.rnd = mulberry32(seed);
     this.group = new THREE.Group();
     this.group.name = 'props';
+    this.boxes = []; // the planters and pots, for a plant sheet's shrubs in them: [x, z, the rim's height]
     this.lampHeads = [];      // [x,y,z,gain?], relative to a 260 cd street lamp
     this.signals = [];        // {heads:[{idx:[r,y,g], group}], peds:[{idx, group}], offset, state}
     this.pointLights = [];
@@ -278,6 +343,11 @@ export class Props {
     this.buildPlazaFurniture();
     if (this.kit) this.counts.streetKit = dressStreets(this);
     if (this.look.kerbs) { homeKerbs(this); arterialKerbs(this); utilityMarks(this); }
+    if (this.trees && this.trees.plant) { // hedges, beds and grasses by rule (Planting.js), for the species sets that wear a plant sheet
+      const P = this.treeOpts.plants || {}, paved = pavedAt(this.data.plazas);
+      this.trees.plant(placePlanting({ raster: this.raster, net: this.net, grassAt: P.grassAt || (() => null), free: P.free || undefined, isLand: this.isLand || undefined, buildings: this.data.buildings, parks: this.data.parks, waters: this.data.water, paved, trees: this.trees.placements, planters: this.boxes }), (x, z) => this.rasterFree(x, z, 0.5, RBIT.SIDEWALK | RBIT.ROAD | RBIT.SERVICE) && !paved(x, z));
+    }
+    this.boxes = null;
     this.finishFurniture();
     this.buildPointLights();
     return this.group;
@@ -606,6 +676,9 @@ export class Props {
     if (dirty && this.lensNear) this.lensNear.instanceColor.needsUpdate = true;
   }
 
+  /** With an occlusion culler (MapWorld): what is hidden behind the buildings left out of the view. */
+  occlude(occlusion) { const L = lensesInSight(this, occlusion); if (L) occlusion.lists.add(L); }
+
   /** Lens i's colour, in the drawn copy too while it is near (lensReach). */
   _lens(i, c) {
     this.bulbs.setColorAt(i, c);
@@ -716,6 +789,7 @@ export class Props {
           if (cross) continue;
           if (this.raster && this.raster.any(px, pz, 1.2, RBIT.SERVICE | RBIT.BUILDING | RBIT.WATER)) continue;
           if (this.grid.near(px, pz, 2.5)) continue;
+          if (this.clearOf && [-2.4, 0, 2.4].some((e) => this.clearOf.hit(px + dx * e, pz + dz * e))) continue;
           const sq = Math.floor(px / 256) * 65536 + Math.floor(pz / 256), m = per.get(sq) || 0;
           if (m >= PARK_CAP) continue;
           // Keep room for the opening camera on either flank of the car.
@@ -1064,7 +1138,7 @@ export class Props {
           const y = this.baseY(p.x, p.z);
           F.add('planter', p.x, y, p.z, yawX(p.dx, p.dz), { color: new THREE.Color().setHSL(0.24 + rnd() * 0.08, 0.35 + rnd() * 0.2, 0.42 + rnd() * 0.12) });
           this.grid.add(p.x, p.z); this.grid.add(q.x, q.z); this.grid.add(q2.x, q2.z);
-          pieceColliders(this.colliders, PLANTER_BOX, p.x, y, p.z, yawX(p.dx, p.dz)); cnt.planters++;
+          pieceColliders(this.colliders, PLANTER_BOX, p.x, y, p.z, yawX(p.dx, p.dz)); cnt.planters++; this.boxes.push([p.x, p.z, 0.72]);
         }
       }
       if (drivable) this.roadDecals(R, at, rnd, cnt);
@@ -1132,7 +1206,7 @@ export class Props {
               if (!ok(p, 0.32, 0.8)) continue;
               const y = this.baseY(p[0], p[1]);
               F.add('pot', p[0], y, p[1], rnd() * 6.28, { color: c });
-              this.grid.add(p[0], p[1]); this.collide(p[0], y, p[1], 0.3, 0.3, 1.3); cnt.pots++;
+              this.grid.add(p[0], p[1]); this.collide(p[0], y, p[1], 0.3, 0.3, 1.3); cnt.pots++; this.boxes.push([p[0], p[1], 0.6]);
             }
           }
         }
@@ -1273,6 +1347,9 @@ export class Props {
     // glass and chain-link in a second, blended one (the same instances)
     this.furnMat = createFurnitureMaterial();
     this.headMat = this.furnMat; // lamp heads glow through the furniture material's night emission
+    /** Where people may sit: [x, y, z, yaw, 0 a bench (seat toward local -Z) or 1 a café set (two chairs along local X)] (StreetPeople.js). */
+    this.seats = [];
+    for (const t of ['bench', 'pastelBench', 'cafeSet']) for (const f of this.F.types.get(t) || []) this.seats.push([f.x, f.y, f.z, f.yaw, t === 'cafeSet' ? 1 : 0]);
     const K = this.kit ? this.kit.pieces : null;
     const entries = [];
     for (const [type, list] of this.F.types) {
@@ -1424,7 +1501,7 @@ export class Props {
       }
     }
     const N = this.lensNear;
-    if (N) { // the lenses within lensReach into the drawn copy
+    if (N && !this.lensView) { // the lenses within lensReach into the drawn copy
       const B = this.bulbs, M = B.instanceMatrix.array, C = B.instanceColor.array, at = this._lensAt, r2 = this.lensReach ** 2;
       let k = 0;
       for (let i = 0; i < B.count; i++) {

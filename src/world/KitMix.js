@@ -18,11 +18,13 @@ export const KIT_LOCAL = {
 const W = {
   sash: ['win-double-hung', 3], georgian: ['win-georgian', 1.5], segmental: ['win-segmental', 2], hooded: ['win-hooded', 1.5],
   eared: ['win-eared', 1.5], casement: ['win-casement', 1.2], tripartite: ['win-tripartite', 2],
+  jack: ['win-jack', 1.8], steel: ['win-steel', 1.2], mullion: ['win-mullion', 1.4], guard: ['win-guard', 1.2],
 };
 /**
  * [piece, weight] lists. `window`: by facade layer (FACADE) and wall (kitWall); a layer without a list keeps
  * kitWindow's. `shop`: the family of a building's shop fronts, by age (SHOP). `door`: the entrance bay by use and age.
- * `base`: the ground-floor bay of a street wall without a shop, by use and age (base-brick only on brick: kitChoices).
+ * `house`: a house's windows, by wall. `curtain`: a glass tower's wall (KitTower.js: each with its `-tall`, some `-deep`), `slot`:
+ * the spandrels of a tall slot, `band` the face of the wall between ribbon windows. `base`: the ground-floor bay of a street wall without a shop, by use and age (base-brick only on brick: kitChoices).
  * `cornice`, `course`, `top` (what stands on the parapet along the walls), `crest` (over the middle of the street front),
  * `bay` (projecting bays), `balcony`, `panel` (under the windows), `awning`: by wall, or by 'old' / 'new'.
  * 'none' is a choice like any other.
@@ -30,29 +32,36 @@ const W = {
 export const KIT_MIX = {
   window: {
     [FACADE.PAIR]: {
-      brick: [W.sash, W.georgian, W.segmental, W.hooded, W.eared, W.casement],
-      stone: [W.sash, W.eared, W.hooded, W.georgian], stucco: [W.sash, W.georgian, W.casement, W.eared],
-      modern: [W.sash, W.casement, ['win-georgian', 1]],
+      brick: [W.sash, W.georgian, W.segmental, W.hooded, W.eared, W.casement, W.jack],
+      stone: [W.sash, W.eared, W.hooded, W.georgian, W.steel], stucco: [W.sash, W.georgian, W.casement, W.eared, W.steel],
+      modern: [W.sash, W.casement, ['win-georgian', 1], ['win-ptac', 1.4]],
     },
     [FACADE.SMALL]: {
-      brick: [W.sash, W.segmental, W.georgian, W.hooded, ['win-casement', 0.8]], stone: [W.sash, W.georgian, W.eared],
-      stucco: [W.sash, W.casement, W.georgian, ['win-eared', 1]], modern: [W.sash, W.casement],
+      brick: [W.sash, W.segmental, W.georgian, W.hooded, ['win-casement', 0.8], W.jack], stone: [W.sash, W.georgian, W.eared, W.steel],
+      stucco: [W.sash, W.casement, W.georgian, ['win-eared', 1], W.steel], modern: [W.sash, W.casement, ['win-ptac', 1.6], ['win-steel', 0.8]],
     },
     [FACADE.PUNCHED]: {
-      brick: [W.sash, W.georgian, W.tripartite, W.casement, ['win-eared', 1]], stone: [W.sash, W.tripartite, W.casement, ['win-eared', 1]],
-      stucco: [W.sash, W.georgian, W.tripartite, W.casement],
-      modern: [['win-punched-modern', 3], ['win-box-frame', 1.6], ['win-fins', 1.2], ['win-casement', 0.8]],
+      brick: [W.sash, W.georgian, W.tripartite, W.casement, ['win-eared', 1], W.jack, W.mullion], stone: [W.sash, W.tripartite, W.casement, ['win-eared', 1], W.mullion, W.steel],
+      stucco: [W.sash, W.georgian, W.tripartite, W.casement, W.steel],
+      modern: [['win-punched-modern', 2.2], ['win-box-frame', 1.6], ['win-fins', 1.2], ['win-casement', 0.8], ['win-splay', 2], ['win-ptac', 1.4], ['win-grid', 1]],
     },
     [FACADE.CLASSIC]: {
-      brick: [['win-arched', 1.4], ['win-arched-stone', 1], ['win-pedimented', 1], W.tripartite], stone: [['win-arched-stone', 2.4], ['win-pedimented', 1.8], W.tripartite],
-      stucco: [['win-arched-stone', 2], ['win-pedimented', 1.4], W.tripartite],
+      brick: [['win-arched', 1.4], ['win-arched-stone', 1], ['win-pedimented', 1], W.tripartite, W.guard, W.mullion], stone: [['win-arched-stone', 2.4], ['win-pedimented', 1.8], W.tripartite, W.guard, W.mullion],
+      stucco: [['win-arched-stone', 2], ['win-pedimented', 1.4], W.tripartite, W.guard],
     },
-    [FACADE.RIBBON]: { modern: [['win-ribbon', 2], ['win-ribbon-shade', 1]] },
+    [FACADE.RIBBON]: { modern: [['win-ribbon', 2], ['win-ribbon-shade', 1], ['win-ribbon-fin', 1.4]] },
     [FACADE.INDUSTRIAL]: { any: [['win-industrial', 2], ['atl-loft-window', 2]] },
-    [FACADE.MODERN_RES]: { modern: [['win-sliding-door', 2], ['win-french-door', 1.2], ['win-res-panel', 1.8]] },
+    [FACADE.MODERN_RES]: { modern: [['win-sliding-door', 2], ['win-french-door', 1.2], ['win-res-panel', 1.8], ['win-grid', 1.2]] },
     [FACADE.VICTORIAN]: { any: [['win-victorian', 2], ['win-gable', 1.4]] },
-    [FACADE.OFFICE_MODERN]: { modern: [['win-punched-modern', 2.4], ['win-fins', 1.6], ['win-box-frame', 1.2]] },
+    [FACADE.OFFICE_MODERN]: { modern: [['win-punched-modern', 2], ['win-fins', 1.6], ['win-box-frame', 1.2], ['win-splay', 1.6], ['win-grid', 1.2]] },
   },
+  house: {
+    brick: [['house-brick', 2.4], ['house-shutter', 1.6], ['win-jack', 1], ['win-georgian', 0.6]], siding: [['house-sash', 2.4], ['house-craft', 2], ['house-shutter', 1], ['win-gable', 0.8]],
+    any: [['house-sash', 1.6], ['house-craft', 1.6], ['house-shutter', 1.4], ['win-casement', 0.8]],
+  },
+  curtain: { any: [['cw-cap', 2.2], ['cw-fin', 1.8], ['cw-ibeam', 1.4], ['cw-shade', 1], ['cw-box', 1.4], ['cw-baguette', 1]] },
+  band: { any: [['band-panel', 2], ['band-fluted', 1.4], ['band-metal', 1.2]] },
+  slot: { stone: [['slot-deco', 2], ['slot-fluted', 1]], brick: [['slot-deco', 1], ['slot-grid', 1]], any: [['slot-fluted', 2], ['slot-grid', 1.4], ['slot-deco', 0.6]] },
   shop: {
     old: [['aluminium', 2], ['timber', 3], ['deco', 1.3], ['arch', 1.2], ['steel', 0.8], ['ny-castiron-column', 1]],
     new: [['aluminium', 3], ['steel', 2.4], ['deco', 0.5], ['timber', 0.5]],

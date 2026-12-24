@@ -31,6 +31,15 @@
 //   const sim = new TrafficSim({ roads, signals, groundAt, spawn, seed, count, density, mix, recycleRadius, spawnRadius });  sim.build();
 //   (density: { freeway, street } cars per lane-km; mix: typeCounts; recycleRadius 700 / spawnRadius 620 m: the area
 //   the fleet is kept in around the camera)
+// Opt-in, for a city's street life (StreetLife.js); without them nothing changes (test/street-life.mjs):
+//   closures  [[x, z, ux, uz, half length, half width], ...] closed parts of a kerb lane (world frame; u along the road):
+//             a car on it moves over to the lane beside it in the 75 m before (a gap, or the zip: every waiting car is let
+//             in by the next one), and none spawns there. A lane with no lane beside it stays open (stats.shutSkipped)
+//   closed    [[x, z, radius], ...] streets shut to traffic: the edges whose middle lies in one have no lanes
+//   roles     [{ type, role: 'siren' | 'refuse', L, W, H, Hc, WB, every: [s, s] }] vehicles of their own after the fleet
+//             (the last ones of vehicles; not counted in it, no mesh of their own in Traffic): a siren comes from out of view
+//             towards the camera, passes on red once the junction is clear, and the cars before it pull over to the
+//             right and nearly stop; a refuse truck keeps right, slow, and stops every 25 to 45 m
 //   per frame: sim.readSignals(props.signals); sim.setView(x, y, z, pvMatrixElements); sim.setPlayer(info); sim.update(dt);
 //   sim.writePoses(f32) -> POSE_STRIDE floats per vehicle; sim.queryColliders(x, z, r, out); sim.summary()
 import * as THREE from 'three';
@@ -326,14 +335,19 @@ export class TrafficSim {
    * @param {boolean} [o.anticipate=false]  read bends, passing gaps and player cut-ins before reaching them
    * @param {boolean} [o.populateOnJump=false]  place a fresh local fleet on long fast-travel jumps
    * @param {number} [o.minCars=0]  density floor on sparse networks, subject to available lane length
+   * @param {number[][]|null} [o.closures]  closed parts of kerb lanes (header)
+   * @param {number[][]|null} [o.closed]  streets shut to traffic (header)
+   * @param {{ type: string, role: string, L: number, W: number, H: number, Hc: number, WB: number, every?: number[], first?: number }[]|null} [o.roles]  vehicles with a role (header)
    */
-  constructor({ roads = [], signals = [], groundAt = null, baked = null, spawn = null, seed = 7, count = 250, density = null, mix = null, recycleRadius = RECYCLE_R, spawnRadius = 620, anticipate = false, populateOnJump = false, minCars = 0 } = {}) {
+  constructor({ roads = [], signals = [], groundAt = null, baked = null, spawn = null, seed = 7, count = 250, density = null, mix = null, recycleRadius = RECYCLE_R, spawnRadius = 620, anticipate = false, populateOnJump = false, minCars = 0, closures = null, closed = null, roles = null } = {}) {
     // opt-in area (a walking game keeps the fleet close): vehicles beyond recycleRadius (m from the camera) respawn
     // 110..spawnRadius m away; the initial spread is 14..spawnRadius around the spawn. Defaults: 700 / 620 as before
     this.recycleR = recycleRadius; this.spawnR = spawnRadius;
     this.anticipate = anticipate;
     this.populateOnJump = populateOnJump;
     this.minCars = Math.max(0, minCars);
+    this.closures = closures; this.closed = closed; this.roles = roles || []; this._sirens = 0;
+    for (const R of this.roles) addTrafficType(R.type, R);
     this.density = density || null;
     this.mix = mix || null; // opt-in fleet mix ({ taxi: 0.3, ... }, see typeCounts); null = TRAFFIC_TYPES shares
     this.roads = roads; this.sigInfos = signals; this.groundAt = groundAt; this.baked = baked;
@@ -419,6 +433,7 @@ export class TrafficSim {
     this._laneHash = null; // the placement grid is only needed while building
     const t3 = performance.now();
     this._buildControls();
+    if (this.closures) this._closeLanes();
     this._buildSpawnPoints();
     this._buildArea();
     this._buildVehicles();
@@ -573,7 +588,7 @@ export class TrafficSim {
         const L = {
           id: lanes.length, conn: false, x: xs, z: zs, cum, len: cum[cum.length - 1], edge: e, fwd, k, n,
           from, to, v0: e.v0, rank: e.rank, bridge: e.bridge, outs: [], ctrl: CTRL_NONE, sig: null, grp: 0,
-          occ: 0, veh: [], endTrim: fwd ? tB : tA,
+          occ: 0, veh: [], endTrim: fwd ? tB : tA, wid: w,
         };
         lanes.push(L); from.out.push(L); to.inc.push(L);
         return L;
@@ -586,6 +601,7 @@ export class TrafficSim {
     }
     this.laneCount = lanes.length;
     this._dedupeLanes();
+    if (this.closed) for (const L of lanes) { const e = L.edge, [x, z] = pointAt(e.pts, e.cum, e.len / 2); if (this.closed.some((c) => (x - c[0]) ** 2 + (z - c[1]) ** 2 < c[2] * c[2])) L.off = true; }
     // ---- connectors
     let nConn = 0;
     for (const n of nodes) {
@@ -854,12 +870,39 @@ export class TrafficSim {
   }
 
   // ================================================================ spawn points
+  /** The closures on the lanes: L.shut { s0, s1, to } on a closed one, L.zip on the lane its cars move over to. */
+  _closeLanes() {
+    let n = 0, skipped = 0;
+    const cell = 64, H = new Map();
+    for (const c of this.closures) { const k = ckey(Math.floor(c[0] / cell), Math.floor(c[1] / cell)); let a = H.get(k); if (!a) H.set(k, (a = [])); a.push(c); }
+    for (const L of this.lanes) {
+      if (L.conn || L.off) continue;
+      const near = new Set();
+      for (let s = 0; s <= L.len + 20; s += 40) { sampleLane(L, Math.min(s, L.len), P0); const i = Math.floor(P0.x / cell), k = Math.floor(P0.z / cell); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const c of H.get(ckey(i + a, k + b)) || []) near.add(c); }
+      for (const c of near) {
+        let s0 = Infinity, s1 = -Infinity;
+        for (let s = 0; s <= L.len; s += 1) {
+          sampleLane(L, s, P0);
+          const dx = P0.x - c[0], dz = P0.z - c[1];
+          if (Math.abs(dx * c[2] + dz * c[3]) < c[4] && Math.abs(dz * c[2] - dx * c[3]) < c[5]) { s0 = Math.min(s0, s); s1 = s; }
+        }
+        if (s1 < s0) continue;
+        const free = (k) => this.lanes.find((M) => M.edge === L.edge && M.fwd === L.fwd && M.k === k && !M.off && !M.shut && !M.conn);
+        const to = free(L.k - 1) || free(L.k + 1);
+        if (!to || L.shut || s0 < 12) { skipped++; continue; }
+        L.shut = { s0, s1, to: to.id }; (to.zip ||= []).push(L.id); n++;
+      }
+    }
+    this.stats.shut = n; this.stats.shutSkipped = skipped;
+  }
+
   _buildSpawnPoints() {
     const sp = this.spawnPts = [];
     this._spGrid = new Map(); this._fastGrid = new Map(); // all spawn points / those on freeway (motorway, trunk) lanes
     for (const L of this.lanes) {
       if (L.conn || L.off || L.len < 24 || !L.outs.length) continue;
       for (let s = 8; s < L.len - 14; s += 22) {
+        if (L.shut && s > L.shut.s0 - 40 && s < L.shut.s1 + 4) continue;
         sampleLane(L, s, P0);
         const id = sp.length;
         sp.push({ lane: L.id, s, x: P0.x, z: P0.z });
@@ -1039,6 +1082,7 @@ export class TrafficSim {
 
   _place(v, p) {
     this._releaseAll(v);
+    v.off = v.offT = v.offV = v.pull = 0;
     const L = this.lanes[p.lane];
     v.lane = L.id; v.s = p.s; v.prev = -1;
     v.path[0] = this._choose(L.id);
@@ -1186,12 +1230,23 @@ export class TrafficSim {
       }
     });
     this.typeCounts = counts;
+    const fleet = this.vehicles.length;
+    for (const R of this.roles) { // (each of its own dice, so the fleet's stay as they are without them)
+      const T = TRAFFIC_TYPES.findIndex((t) => t.name === R.type), D = TRAFFIC_TYPES[T], id = this.vehicles.length, rnd = mulberry32((this.seed * 7919 + id * 104729) >>> 0);
+      this.vehicles.push({ id, type: T, ii: 0, L: D.L, W: D.W, Hc: D.Hc, WB: D.WB, amax: R.role === 'siren' ? 2.4 : 1.2, drv: 1, T: 1.1,
+        lane: -1, prev: -1, s: 0, v: 0, acc: 0, path: new Array(PATH_N).fill(-1), res: [], stopT: 0, stopDone: -1, sigGo: -1, waitT: 0, deadT: 0, idleT: 0, stun: 0,
+        x: 0, y: 0, z: 0, yaw: 0, pitch: 0, fx: 0, fz: -1, brake: 0, yawRate: 0, active: false, respawned: false, fadeIn: false,
+        box: { minX: 0, minY: -1e4, maxX: 0, maxY: -1e4, minZ: 0, maxZ: 0 },
+        boxes: Array.from({ length: MAX_SLICES }, () => ({ minX: 0, minY: -1e4, maxX: 0, maxY: -1e4, minZ: 0, maxZ: 0, kind: 'vehicle', id, vx: 0, vz: 0 })),
+        nb: 0, dsAcc: 0, hardT: 0, hardBy: null, rgb: [1, 1, 1], role: R.role, every: R.every || [60, 120], rnd, waitR: R.first ?? (R.every || [60, 120])[0] * (0.3 + 0.7 * rnd()), ageR: 0, haltAt: 0, haltT: 0 });
+    }
+    for (const v of this.vehicles) { v.off = 0; v.offT = 0; v.offV = 0; v.pull = 0; }
     // Rendering needs a contiguous block per type. Spawn in proportional order
     // independently, so even sparse outer roads get a mix of models.
-    this._spawnOrder = this.vehicles;
+    this._spawnOrder = this.roles.length ? this.vehicles.slice(0, fleet) : this.vehicles;
     if (this.density && this.mix) {
       const rank = v => (v.ii + 0.5) / counts[v.type];
-      this._spawnOrder = this.vehicles.slice().sort((a,b) => rank(a) - rank(b) || a.id - b.id);
+      this._spawnOrder = this.vehicles.slice(0, fleet).sort((a,b) => rank(a) - rank(b) || a.id - b.id);
     }
   }
 
@@ -1272,6 +1327,7 @@ export class TrafficSim {
       for (let i = 0; i < n; i++) this._step(h);
     }
     this._recycle();
+    if (this.roles.length) this._runRoles(dt);
     for (const v of this.vehicles) {
       if (!v.active) continue;
       const y0 = v.yaw;
@@ -1302,11 +1358,11 @@ export class TrafficSim {
     let dx = P1.x - P0.x, dz = P1.z - P0.z;
     const d = Math.hypot(dx, dz);
     if (d < 0.2) { sampleLane(L, v.s, P0); dx = P0.dx; dz = P0.dz; P1.x = P0.x; P1.z = P0.z; P1.y = P0.y; } else { dx /= d; dz /= d; }
-    const ty = Math.atan2(-dx, -dz);
+    const ty = Math.atan2(-dx, -dz) - (v.offV ? Math.atan2(v.offV, Math.max(v.v, 3)) : 0);
     if (snap) v.yaw = ty; else v.yaw = wrapPi(v.yaw + wrapPi(ty - v.yaw) * Math.min(1, dt * 20));
     const fx = -Math.sin(v.yaw), fz = -Math.cos(v.yaw);
     v.fx = fx; v.fz = fz;
-    const x = (P0.x + P1.x) * 0.5, z = (P0.z + P1.z) * 0.5;
+    const x = (P0.x + P1.x) * 0.5 - dz * v.off, z = (P0.z + P1.z) * 0.5 + dx * v.off;
     let hf = P1.y, hr = P0.y;
     if (!Number.isFinite(hf)) hf = v.y; if (!Number.isFinite(hr)) hr = v.y;
     v.x = x; v.z = z; v.y = (hf + hr) * 0.5;
@@ -1334,6 +1390,7 @@ export class TrafficSim {
       if (a.length > 1) a.sort((p, q) => p.s - q.s);
       for (let i = 0; i < a.length; i++) a[i].bi = i;
     }
+    if (this._sirens) this._pullOver();
     for (const v of V) if (v.active) {
       const target = this._accel(v, h);
       // Ease into acceleration and coasting. Always apply requested braking
@@ -1344,6 +1401,12 @@ export class TrafficSim {
       if (!v.active) continue;
       v.v = Math.max(0, v.v + v.acc * h);
       if (v.stun > 0) v.stun -= h;
+      if (v.pull > 0) { v.pull -= h; if (v.pull <= 0) v.offT = 0; }
+      if (v.off !== v.offT) { // sideways only while rolling
+        const d = v.offT - v.off, m = v.v > 0.4 ? Math.min(1.5, 0.3 + 0.2 * v.v) : v.role === 'siren' ? 0.35 : 0;
+        v.offV = Math.sign(d) * Math.min(m, Math.abs(d) * 1.6 + 0.05);
+        if (Math.abs(v.offV * h) >= Math.abs(d)) { v.off = v.offT; v.offV = 0; } else v.off += v.offV * h;
+      } else v.offV = 0;
       let ds = v.v * h;
       if (ds > 0 && this._hardBlocked(v, ds)) { ds = 0; v.v = 0; v.acc = Math.min(v.acc, 0); if (v.hardBy) v.hardT += h; }
       else if (ds > 0) { v.hardT = 0; v.hardBy = null; }
@@ -1359,7 +1422,115 @@ export class TrafficSim {
         this._enter(v, nid);
         L = lanes[nid];
       }
+      if (L.shut && v.s < L.shut.s0 && v.s > L.shut.s0 - 75) this._merge(v, L);
     }
+  }
+
+  /** Move v from its closed lane L to the one beside it, when there is a gap (its own place kept: v.off runs out). */
+  _merge(v, L) {
+    const N = this.lanes[L.shut.to];
+    sampleLane(L, v.s, P0);
+    const x = P0.x - P0.dz * v.off, z = P0.z + P0.dx * v.off;
+    let s = (v.s * N.len) / L.len;
+    for (let k = 0; k < 2; k++) { sampleLane(N, s, P1); s = Math.min(N.len - 1, Math.max(1, s + (x - P1.x) * P1.dx + (z - P1.z) * P1.dz)); }
+    for (const u of N.veh) {
+      const g = Math.abs(u.s - s) - (u.L + v.L) * 0.5;
+      if (u.s >= s ? g < 1.8 + 0.35 * v.v - 0.4 * Math.max(0, u.v - v.v) : g < 1.8 + 0.2 * u.v + 1.1 * Math.max(0, u.v - v.v)) return;
+    }
+    const pl = this._pl;
+    if (pl) { const dx = pl.x - x, dz = pl.z - z, a = dx * P1.dx + dz * P1.dz; if (Math.abs(pl.y - v.y) < 3 && a > -(7 + 1.2 * Math.max(0, this._plV.x * P1.dx + this._plV.z * P1.dz)) && a < 9 && Math.abs(dz * P1.dx - dx * P1.dz) < 5) return; }
+    sampleLane(N, s, P1);
+    this._releaseAll(v);
+    L.veh = L.veh.filter((u) => u !== v);
+    if (!N.veh.length) this._touched.push(N);
+    N.veh.push(v);
+    v.off = (z - P1.z) * P1.dx - (x - P1.x) * P1.dz; v.offT = 0;
+    v.lane = N.id; v.s = s; v.prev = -1; v.waitT = 0; v.sigGo = -1;
+    v.path[0] = this._choose(N.id);
+    for (let k = 1; k < PATH_N; k++) v.path[k] = this._choose(v.path[k - 1]);
+    this.merged = (this.merged || 0) + 1;
+  }
+
+  /** A siren's own lane is worth moving over for: the cars before it, and those coming towards it, keep right (v.pull). */
+  _pullOver() {
+    for (const S of this.vehicles) {
+      if (S.role !== 'siren' || !S.active) continue;
+      for (const u of this.vehicles) {
+        if (!u.active || u.role === 'siren') continue;
+        const dx = u.x - S.x, dz = u.z - S.z, a = dx * S.fx + dz * S.fz;
+        if (a < -7 || a > 85 || Math.abs(dz * S.fx - dx * S.fz) > 9 || Math.abs(u.y - S.y) > 3) continue;
+        const L = this.lanes[u.lane], d = u.fx * S.fx + u.fz * S.fz;
+        if (L.conn || Math.abs(d) < 0.6 || L.rank >= 5 || L.shut || L.zip) continue;
+        u.pull = 1.4;
+        u.offT = L.n > 1 && L.k < L.n - 1 && d > 0 && L.edge.st.oneway && this._sideFree(u, L) ? Math.min(2.15, L.wid * 0.66) : 0.8;
+      }
+    }
+  }
+  /** Nobody beside u in the lane on its right. */
+  _sideFree(u, L) {
+    for (const M of L.to.inc) if (M.edge === L.edge && M.fwd === L.fwd && M.k === L.k + 1) for (const w of M.veh) if (Math.abs(w.s - u.s) < (w.L + u.L) * 0.5 + 2) return false;
+    return true;
+  }
+  /** The siren gets past u without touching it. */
+  _passes(v, u) { return v.role === 'siren' && Math.abs(u.off - v.off) > (u.W + v.W) * 0.5 + 0.25; }
+
+  /** The vehicles with a role: in from out of view, off again once far away or stuck out of sight. */
+  _runRoles(dt) {
+    const c = this._cam;
+    this._sirens = 0;
+    for (const v of this.vehicles) {
+      if (!v.role) continue;
+      if (!v.active) {
+        if ((v.waitR -= dt) > 0) continue;
+        v.waitR = 1;
+        for (let t = 0; t < 6; t++) {
+          const p = this._pickSpawn(c.x, c.z, 110, this._hasFrustum ? Math.min(this.spawnR, 320) : this.spawnR, true, 1);
+          if (!p) break;
+          const L = this.lanes[p.lane], st = L.edge.st;
+          sampleLane(L, p.s, P0);
+          const to = (c.x - P0.x) * P0.dx + (c.z - P0.z) * P0.dz;
+          if (L.shut || L.zip || L.len < 45) continue;
+          if (v.role === 'siren' ? L.k !== 0 || (st.oneway && L.n < 2) || to < 0.5 * Math.hypot(c.x - P0.x, c.z - P0.z) : L.k !== L.n - 1) continue;
+          v.active = true; v.off = v.offT = v.offV = 0; v.ageR = 0; v.haltAt = 0; v.haltT = 0;
+          this._place(v, p);
+          if (v.role === 'siren') for (let k = 0, id = L.id; k < PATH_N; k++) id = v.path[k] = this._straight(id);
+          break;
+        }
+        continue;
+      }
+      v.ageR += dt;
+      const d = Math.hypot(v.x - c.x, v.z - c.z), seen = this._visible(v.x, v.y, v.z);
+      if (d > this.recycleR + 40 || v.deadT > 1.5 || (!seen && (v.ageR > 150 || v.idleT > 25) && d > 60)) {
+        this._releaseAll(v);
+        this.lanes[v.lane].veh = this.lanes[v.lane].veh.filter((u) => u !== v);
+        v.active = false; v.lane = -1; v.waitR = v.every[0] + (v.every[1] - v.every[0]) * v.rnd();
+        continue;
+      }
+      if (v.role === 'siren') this._sirens++;
+      const L = this.lanes[v.lane];
+      if (v.role === 'siren') { // out over the middle line, or hard against the left edge of a one-way street
+        let car = false;
+        if (!L.conn) for (const u of L.veh) if (u.s > v.s - 4 && u.s < v.s + 60) { if (u !== v) car = true; }
+        let out = Math.min(1.75, L.wid * 0.55);
+        if (car && (v.v < 6 || v.off < -2)) { // held by something wide: right round it on the other side, while nobody comes there
+          let free = true;
+          for (const u of this.vehicles) if (u.active && u.fx * v.fx + u.fz * v.fz < -0.5) { const dx = u.x - v.x, dz = u.z - v.z, a = dx * v.fx + dz * v.fz; if (a > -6 && a < 75 && Math.abs(dz * v.fx - dx * v.fz) < 8) { free = false; break; } }
+          if (free) out = L.wid * 1.05;
+        }
+        v.offT = car && L.rank < 5 ? (L.edge.st.oneway ? -0.35 : -out) : 0;
+      } else {
+        if (!(v.pull > 0)) v.offT = L.conn ? 0 : 0.35;
+        if (v.haltT > 0) v.haltT -= dt;
+        else if (!L.conn && (v.haltAt += v.v * dt) > 25 + 20 * ((v.id * 0.618 + v.ageR * 0.01) % 1) && v.s < L.len - 30 && v.s > 12) { v.haltT = 7; v.haltAt = 0; }
+      }
+    }
+  }
+  /** _choose, but straight on where there is a way (a siren does not wander). */
+  _straight(id) {
+    if (id < 0) return -1;
+    const L = this.lanes[id];
+    if (!L.conn) for (const c of L.outs) { const K = this.lanes[c], D = this.lanes[K.dst]; if (K.turn === 'S' && (!D.edge.st.oneway || D.n > 1)) return c; }
+    return this._choose(id);
   }
 
   _reserve(v, c) { if (v.res.indexOf(c.id) < 0) { v.res.push(c.id); c.occ++; c.holders.push(v); } }
@@ -1383,7 +1554,7 @@ export class TrafficSim {
     v.prev = v.lane; v.lane = nid;
     const P = v.path;
     for (let k = 0; k < PATH_N - 1; k++) P[k] = P[k + 1];
-    P[PATH_N - 1] = this._choose(P[PATH_N - 2]);
+    P[PATH_N - 1] = v.role === 'siren' ? this._straight(P[PATH_N - 2]) : this._choose(P[PATH_N - 2]);
     if (P[0] < 0) { P[0] = this._choose(nid); for (let k = 1; k < PATH_N; k++) P[k] = this._choose(P[k - 1]); }
     v.stopT = 0; v.waitT = 0;
   }
@@ -1421,11 +1592,13 @@ export class TrafficSim {
     const commitD = Math.max(4, (vel * vel) / (2 * 2.4) + 3);
     if (v.res.indexOf(Cn.id) >= 0) {
       // light changed after commitment but we can still stop comfortably, or we fell back (slow leader): release
+      if (v.role === 'siren') return 0;
       if ((G.ctrl === CTRL_SIGNAL && v.sigGo !== G.id && distEnd > (vel * vel) / 6 + 1.5 && this._light(G.sig, G.grp) !== 2) || distEnd > commitD + 4) this._release(v, Cn);
       else return 0;
     }
     let block = 0;
-    if (G.ctrl === CTRL_SIGNAL) {
+    const siren = v.role === 'siren'; // (past a red light or a stop sign, once its way across is free)
+    if (siren) { /* no control */ } else if (G.ctrl === CTRL_SIGNAL) {
       const li = this._light(G.sig, G.grp);
       if (li === 0) block = 1;
       else if (li === 1 && v.sigGo !== G.id) { if (distEnd > (vel * vel) / (2 * 3.2) + 0.5) block = 1; else v.sigGo = G.id; }
@@ -1439,7 +1612,7 @@ export class TrafficSim {
       if (!conf && afterId >= 0 && this.lanes[Cn.dst].len < v.L + 4 && this.lanes[afterId].conn) conf = this._connBlocked(v, this.lanes[afterId]) && 'next:' + this._connBlocked(v, this.lanes[afterId]);
       if (conf) { block = 2; v.whyJ = conf; if (vel < 0.6) v.waitT += h; }
     }
-    if (!block && distEnd < commitD) this._reserve(v, Cn);
+    if (!block && distEnd < (siren ? Math.max(commitD, 30) : commitD)) this._reserve(v, Cn);
     return block;
   }
 
@@ -1512,8 +1685,10 @@ export class TrafficSim {
     const halfL = v.L * 0.5;
     // ---- leader along the lane / planned path
     const bk = L.veh;
-    if (v.bi + 1 < bk.length) {
-      const u = bk[v.bi + 1];
+    let li = v.bi + 1;
+    if (v.role === 'siren') while (li < bk.length && this._passes(v, bk[li])) li++;
+    if (li < bk.length) {
+      const u = bk[li];
       obst(u.s - v.s - (u.L * 0.5 + halfL), u.v, GAP0, 'lead');
     } else {
       if (L.conn) { // vehicles ahead on sibling connectors (same source lane) overlap until the paths separate
@@ -1527,6 +1702,7 @@ export class TrafficSim {
         const nid = v.path[k]; if (nid < 0) break;
         const N = lanes[nid];
         let first = N.veh.length ? N.veh[0] : null;
+        if (first && v.role === 'siren') first = N.veh.find((u) => !this._passes(v, u)) || null;
         if (N.conn) {
           for (const cid of lanes[N.src].outs) {
             if (cid === nid) continue;
@@ -1537,6 +1713,19 @@ export class TrafficSim {
         dist += N.len;
       }
     }
+    // ---- a closed part of the lane ahead, a car waiting to move over from one, a siren, a round
+    if (L.shut && v.s < L.shut.s0 && L.shut.s0 - v.s < 95) obst(L.shut.s0 - v.s - halfL - 1.5, 0, 1.0, 'closed');
+    if (L.zip) for (const id of L.zip) {
+      const K = lanes[id], k = L.len / K.len;
+      let u = null;
+      for (const w of K.veh) if (w.s < K.shut.s0 && w.s > K.shut.s0 - 26 && w.v < 4 && (!u || w.s > u.s)) u = w;
+      if (!u) continue;
+      const g = u.s * k - v.s - halfL - u.L * 0.5, lead = bk[v.bi + 1];
+      if (g > 4 && g < 45 && g > (vel * vel) / (2 * B_COMF) && !(lead && lead.s < u.s * k)) obst(g, Math.max(1, u.v), 2.5, 'zip');
+    }
+    if (v.pull > 0) v0 = Math.min(v0, Math.abs(v.offT - v.off) > 0.15 ? 5 : 1);
+    if (v.role === 'siren') v0 = Math.min(17, v0 * 1.25);
+    else if (v.role === 'refuse') { v0 = Math.min(v0, 7.5); if (v.haltT > 0) obst(0.2, 0, 1, 'round'); }
     // ---- swept zones on this plain lane: stop short while their connector is reserved (never inside a junction)
     if (!L.conn && L.zones) {
       for (const z of L.zones) {
@@ -1640,9 +1829,9 @@ export class TrafficSim {
     if (this._hasFrustum && this._fwy.size) fast = this._onFreeway() ? 1 : 0;
     const want = this._want();
     have[0] = have[1] = 0;
-    for (const v of V) if (v.active) have[lanes[v.lane].rank >= 5 ? 0 : 1]++;
+    for (const v of V) if (v.active && !v.role) have[lanes[v.lane].rank >= 5 ? 0 : 1]++;
     for (const v of V) {
-      if (!v.active || budget <= 0) continue;
+      if (!v.active || budget <= 0 || v.role) continue;
       const d2 = (v.x - c.x) ** 2 + (v.z - c.z) ** 2;
       const far = d2 > R2 && !(d2 < AHEAD_KEEP * AHEAD_KEEP && lanes[v.lane].rank >= 5 && this._visible(v.x, v.y, v.z));
       // geometric deadlock: blocked by a vehicle that is (transitively) blocked by us - nobody can move without overlap
@@ -1726,7 +1915,7 @@ export class TrafficSim {
     if (sr >= 0 || v.prev < 0) sampleLane(lanes[v.lane], sr, P2); else { const [Pl, sp] = this._back(v.prev, sr); sampleLane(Pl, sp, P2); }
     let dx = P3.x - P2.x, dz = P3.z - P2.z; const d = Math.hypot(dx, dz);
     if (d < 0.2) { dx = v.fx; dz = v.fz; } else { dx /= d; dz /= d; }
-    out.x = (P2.x + P3.x) * 0.5; out.z = (P2.z + P3.z) * 0.5; out.fx = dx; out.fz = dz;
+    out.x = (P2.x + P3.x) * 0.5 - dz * v.off; out.z = (P2.z + P3.z) * 0.5 + dx * v.off; out.fx = dx; out.fz = dz;
     return out;
   }
 

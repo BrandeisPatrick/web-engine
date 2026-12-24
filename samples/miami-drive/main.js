@@ -15,12 +15,14 @@
 import { inputRamp } from '@vibe/engine';
 import { PAD_BUTTONS as B } from '@vibe/engine/input';
 import { startCity, DRIVE_ACTIONS } from '../shared/city-game.js';
+import { plantSheet } from '../shared/plant-sheet.js';
 import { cityFleet, drivable } from '../shared/fleet.js';
 import { miamiWorldOptions, prepareMiamiData, MIAMI_MAP_URL } from './world.js';
 import { BASE, miamiPostFX, miamiPlugins, loadMiami, miamiStart, dressMiami, createHero, miamiProps, miamiSound, duneReset, duneName } from './dress.js';
 import { miamiBench } from './poses.js';
 import { MIAMI_TYPES } from './props.js';
 import { HUD, applyTheme } from './hud.js';
+import { LIFE } from './life.js';
 
 const MIAMI_FLEET = cityFleet('miami-drive');
 const HERO = { id: 'coupe', name: 'Corsa Vela', blurb: 'The hero car. A V8 grand tourer, its own sound and lights.', create: createHero };
@@ -84,6 +86,13 @@ startCity({
   // (textures-lite: every layer procedural) and fetch only the beach sand (~2 MB)
   textures: ({ desk }) => ({ base: desk ? `${BASE}miami/textures/` : `${BASE}miami/textures-lite/`, basisPath: `${BASE}miami/basis/` }),
   // ---------------------------------------------------------------- the city
+  people: { // the pedestrians (shared/city-people.js): beach wear within sight of the sand
+    place: 'hot', streets: { main: 9, side: 4.5, home: 1, night: 0.6 },
+    placeAt: (world) => {
+      const line = world.data.roads.filter((r) => r && r.n === 'Ocean Drive' && r.p && !/foot|path/.test(r.c || '')).flatMap((r) => r.p);
+      return (x, z) => (line.some((p) => Math.abs(p[0] - x) < 70 && Math.abs(p[1] - z) < 70) ? 'beach' : null);
+    },
+  },
   map: { url: MIAMI_MAP_URL, prepare: prepareMiamiData, area: {} }, // phones: only the area round the car (samples/shared/travel/area.js)
   travel: { title: 'Greater Miami', names: { Downtown: 'Downtown Miami' } }, // the map's starts (area.json) as destinations on the full map
   landmarks: `${BASE}miami/landmarks/`, // the fourteen hand-built buildings, windows lit with the city's (samples/shared/city-landmarks.js)
@@ -94,7 +103,7 @@ startCity({
   // the hero car and skip their downloads; the mix ignores a type that is not loaded)
   models: ({ desk }) => (desk ? MIAMI_FLEET.types : []),
   traffic: ({ Q }) => ({ ...TRAFFIC[Q.tier], mix: MIAMI_FLEET.mix() }),
-  world: async (game) => miamiWorldOptions({ q: game.S, camera: game.camera, flag: game.flag, plugins: await miamiPlugins(game) }),
+  world: async (game) => { const [plugins, sheet] = await Promise.all([miamiPlugins(game), plantSheet(game, 'subtropical', `${BASE}miami/plants/sheet.webp`)]); return miamiWorldOptions({ q: game.S, camera: game.camera, flag: game.flag, plugins, sheet }); },
   lightSlots: 128, // neon 0..95, the car 100..106
   load: loadMiami,
   postfx: miamiPostFX,
@@ -123,6 +132,7 @@ startCity({
   props: miamiProps, propTypes: MIAMI_TYPES,
   streets: { keep: (r) => !/^(footway|path|cycleway|steps)$/.test(r.c), name: duneName, reset: duneReset },
   messages: { reset: 'BACK ON THE ROAD', edge: 'ROAD ENDS · R TO TURN BACK' },
+  life: LIFE, // building sites, road works, sirens, markets (../shared/street-life.js; ?nolife)
   bench: miamiBench,
   ready: (game) => { const { player, loose, ...rest } = game; window.__miami = { ...rest, ...game.dress, car: player, props: loose, atmo: game.world.atmo, quality: game.Q }; },
 });

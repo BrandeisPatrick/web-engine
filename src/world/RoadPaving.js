@@ -140,12 +140,12 @@ export class RoadPaving {
 
   /**
    * build() at once, but for the drawing in a worker of `pool` (core/WorkerPool.js over load.worker.js): a promise of
-   * { B, split }, the RoadBuf and its triangles in tiles of `cell` m (tileSplit.js splitTiles), or of null.
+   * { B, split }, the RoadBuf and its triangles in tiles of `cell` m (tileSplit.js splitTiles, parts: its parts), or of null.
    */
-  async buildAhead({ minX, minZ, maxX, maxZ }, pool, cell) {
+  async buildAhead({ minX, minZ, maxX, maxZ }, pool, cell, parts = 0) {
     const D = finish(this.draw(minX, minZ, maxX, maxZ, () => false));
     if (!D) return null;
-    const { B, runs, own } = D, message = { job: 'pave', n: B.n, idx: Int32Array.from(B.idx), runs, own, cell, attrs: B.attrs.map(([k, d, , name]) => [k, d, name]), arrays: Object.fromEntries(B.attrs.map(([k]) => [k, B[k]])) };
+    const { B, runs, own } = D, message = { job: 'pave', n: B.n, idx: Int32Array.from(B.idx), runs, own, cell, parts, attrs: B.attrs.map(([k, d, , name]) => [k, d, name]), arrays: Object.fromEntries(B.attrs.map(([k]) => [k, B[k]])) };
     const { idx, n, arrays, split, trimmed } = await pool.run(message, buffersOf(message));
     this.trimmed += trimmed;
     return { B: Object.assign(B, arrays, { idx, n, cap: n }), split };
@@ -198,11 +198,11 @@ export class RoadPaving {
 function finish(it) { for (;;) { const r = it.next(); if (r.done) return r.value; } }
 
 /** buildAhead's part for the worker: a drawn tile trimmed and split. */
-export function pave({ n, idx, runs, own, cell, attrs, arrays }) {
+export function pave({ n, idx, runs, own, cell, parts, attrs, arrays }) {
   const B = { attrs, n, cap: n, idx: Array.from(idx), ...arrays };
   const trimmed = finish(trim(B, runs, own, new TrimScratch(), () => false)), index = Uint32Array.from(B.idx);
   const src = { attributes: Object.fromEntries(attrs.map(([k, d, name]) => [name, { array: B[k], itemSize: d }])), index, triClass: null };
-  const split = cell ? splitTiles(src, { cell }) : null;
+  const split = cell ? splitTiles(src, { cell, parts }) : null;
   return { n: B.n, idx: index, arrays: Object.fromEntries(attrs.map(([k]) => [k, B[k]])), split, trimmed };
 }
 

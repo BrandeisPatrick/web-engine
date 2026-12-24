@@ -1036,6 +1036,14 @@
   "skinned": 0,
   "points": 0
  },
+ "miami-plants": {
+  "triangles": 2,
+  "meshes": 1,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 0,
+  "points": 0
+ },
  "miami-prop-bin": {
   "triangles": 144,
   "meshes": 1,
@@ -1118,6 +1126,14 @@
  },
  "miami-white_stucco": {
   "triangles": 3968,
+  "meshes": 1,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 0,
+  "points": 0
+ },
+ "north-plants": {
+  "triangles": 2,
   "meshes": 1,
   "instanced": 0,
   "instances": 0,
@@ -1698,6 +1714,14 @@
   "skinned": 0,
   "points": 0
  },
+ "people-kit": {
+  "triangles": 302945,
+  "meshes": 1,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 0,
+  "points": 0
+ },
  "roadside-kit": {
   "triangles": 2950,
   "meshes": 8,
@@ -1775,6 +1799,14 @@
   "meshes": 12,
   "instanced": 2,
   "instances": 2,
+  "skinned": 0,
+  "points": 0
+ },
+ "works-kit": {
+  "triangles": 246566,
+  "meshes": 3,
+  "instanced": 0,
+  "instances": 0,
   "skinned": 0,
   "points": 0
  }

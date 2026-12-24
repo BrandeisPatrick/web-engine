@@ -256,7 +256,7 @@ def crest_arch(lod):
 def spandrel_brick(lod):
     """A brick panel under a window, 1.0 x 0.6: a border on edge round a lozenge laid proud of the wall."""
     W, H = 1.0, 0.6
-    e = dict(kind='panel', replaces='new (under a window: brick walls)', nearTris=700, W=W, H=H, sx=[0.45, 0.45], sy=[0.28, 0.28], Wr=[0.8, 2.6], Hr=[0.56, 1.0])
+    e = dict(kind='panel', replaces='new (under a window: brick walls)', nearTris=700, W=W, H=H, sx=[0.45, 0.45], sy=[0.28, 0.28], Wr=[0.95, 2.6], Hr=[0.56, 1.0])
     P = Parts(lod)
     if P.far:                                                                                   # its field alone, proud of the wall
         P.face([(0, 0, 0.03), (W, 0, 0.03), (W, H, 0.03), (0, H, 0.03)], B, (0, 0, 1))

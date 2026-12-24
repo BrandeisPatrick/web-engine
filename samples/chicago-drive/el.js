@@ -271,6 +271,7 @@ export function buildEl({ world, physics, scene, renderer, colliders = true, rai
     for (const b of c.bents) { const across = [b.ux, 0, b.uz], top = b.y - 0.38 - GIRDER; B.box([b.x, top - 0.45, b.z], across, UP, cross(UP, across), b.hw + 0.35, 0.45, 0.24, STEEL); } // the cross girder under the deck girders
     for (const d of c.decks) platform(B, S, d);
     const deck = new THREE.Mesh(B.geometry(), mat); deck.name = 'el-deck';
+    world.inSight?.(deck, { size: 30 }); // (drawn by its parts in sight)
     const list = [deck];
     if (c.bents.length) {
       const columns = new THREE.InstancedMesh(column, mat, c.bents.length * 2); columns.name = 'el-columns';

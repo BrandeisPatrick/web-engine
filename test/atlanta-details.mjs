@@ -110,16 +110,20 @@ assert.ok(garageSpace(415.68, 278.313, 0.4) && !garageSpace(413.71, 277.32, 0.42
   assert.equal(cleared.count, 5);
   assert.deepEqual(cleared.placements, points.filter(t => t.z !== 71));
   cleared.update(1, camera.position);
-  const transforms = (t) => {
+  // (with a view the trees' shadows come from meshes of their own, `-casters`: the same trees in another order)
+  const transforms = (t, casters = false) => {
     const byZ = new Map();
-    for (const m of t.group.children) if (m.isInstancedMesh) for (let j = 0; j < m.count; j++) {
+    for (const m of t.group.children) if (m.isInstancedMesh && m.name.endsWith('-casters') === casters) for (let j = 0; j < m.count; j++) {
       const a = new THREE.Matrix4(); m.getMatrixAt(j, a);
-      byZ.set(a.elements[14], [m.name, ...a.elements]);
+      byZ.set(a.elements[14], [m.name.replace('-casters', ''), ...a.elements]);
     }
     return byZ;
   };
   const original = transforms(trees);
   for (const [z, row] of transforms(cleared)) assert.deepEqual(row, original.get(z));
+  const cast = transforms(trees, true);
+  assert.equal(cast.size, 6);
+  for (const [z, row] of cast) assert.deepEqual(row, original.get(z), 'a caster stands where its tree does');
 }
 
 // The camera can straddle a cell corner, teleport across the city or turn
@@ -142,6 +146,17 @@ assert.ok(garageSpace(415.68, 278.313, 0.4) && !garageSpace(413.71, 277.32, 0.42
   const sun = new THREE.OrthographicCamera(-60, 60, 60, -60);
   // every instance's matrix and tint, the equals (the same distance across the sun) in any order: the local trees lie cell by cell
   const rows = (o, count) => Array.from({ length: count }, (_, i) => [...o.instanceMatrix.array.subarray(i * 16, i * 16 + 16), ...o.geometry.attributes.aTint.array.subarray(i * 4, i * 4 + 4)].join()).sort();
+  const frustum = new THREE.Frustum(), pm = new THREE.Matrix4(), im = new THREE.Matrix4(), v = new THREE.Vector3();
+  let out = 0;
+  const leftOut = (mesh, all, cam) => {
+    if (mesh.name.endsWith('-casters')) return assert.equal(mesh.count, 0, 'casters are in no view');
+    frustum.setFromProjectionMatrix(pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
+    const P = mesh.geometry.attributes.position;
+    for (let k = mesh.count; k < all; k++, out++) {
+      im.fromArray(mesh.instanceMatrix.array, k * 16);
+      for (let j = 0; j < P.count; j += 11) assert.ok(!frustum.containsPoint(v.fromBufferAttribute(P, j).applyMatrix4(im)), `${mesh.name}: a tree in the view is left out`);
+    }
+  };
   for (const t of [...bases, 0]) for (const dx of [0, -1, 52, 440, -440, 0]) {
     camera.position.set(t + dx, 0, t);
     camera.rotation.y += Math.PI / 2;
@@ -153,13 +168,15 @@ assert.ok(garageSpace(415.68, 278.313, 0.4) && !garageSpace(413.71, 277.32, 0.42
       assert.equal(b.count, a.count, a.name);
       assert.ok(b.instanceMatrix.count >= a.count && b.geometry.attributes.aTint.count >= a.count);
       assert.deepEqual(rows(b, a.count), rows(a, a.count));
-      for (const mesh of [a, b]) mesh.onBeforeRender(renderer, null, camera);
-      assert.equal(b.count, a.count);
+      // the view leaves out trees at the end of the list, one more or less among equals: none of them has a point in it
+      const all = a.count;
+      for (const mesh of [a, b]) { mesh.onBeforeRender(renderer, null, camera); leftOut(mesh, all, camera); }
       for (const mesh of [a, b]) { mesh.onAfterRender(); mesh.onBeforeShadow(renderer, null, camera, sun); }
       assert.equal(b.count, a.count);
       for (const mesh of [a, b]) mesh.onAfterShadow();
     }
   }
+  assert.ok(out > 1000, `${out} left out`);
   const atlas = instances(local)[0].material.map;
   const pixels = atlas.image.data;
   assert.ok(pixels.byteLength > 0);

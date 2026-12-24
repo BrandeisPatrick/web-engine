@@ -14,6 +14,7 @@ import { KIT_MIX, KIT_LOCAL, SHOP, kitPick, kitTenant } from '../src/world/KitMi
 import { KIT_WEIGHTS as ATL } from '../samples/atlanta-drive/kit-mix.js';
 import { KIT_WEIGHTS as CHI } from '../samples/chicago-drive/kit-mix.js';
 import { KIT_WEIGHTS as NYC } from '../samples/nyc-night/kit-mix.js';
+import { KIT_WEIGHTS as MIA } from '../samples/miami-drive/kit-mix.js';
 import { pointInRing } from '../src/world/geom.js';
 import { SHOP_KINDS, SHOP_ATLAS, SHOP_LOBBY, shopKind } from '../src/world/ShopWindows.js';
 
@@ -30,8 +31,10 @@ for (const use of ['shop', 'office', 'res', 'industrial', 'garage']) for (const 
 const leaves = (t) => (Array.isArray(t) ? (Array.isArray(t[0]) ? t.map((e) => e[0]) : [t[0]]) : Object.values(t).flatMap(leaves));
 const { shop: families, tank: tanks, ...lists } = KIT_MIX;
 for (const n of [...leaves(lists), ...Object.keys(KIT_LOCAL)]) if (n !== 'none') named.add(n);
+for (const n of kit.names) if (/^(cw-.*(-tall|-deep)|lobby-|tower-crown|house-|wall-(duct|unit|ladder)|balcony-(set|green)|roof-(deck|planter|fan|cells|dish))/.test(n) && !n.endsWith('~m')) named.add(n); // KitTower.js, KitHouse.js, KitDress.js
+for (const n of leaves(KIT_MIX.curtain)) named.add(`${n}-tall`);
 for (const F of Object.values(SHOP)) for (const n of [F.bay, F.door, F.column]) if (n) named.add(n);
-check('the mix: every shop family is one SHOP knows, every city weight a piece, a family or a tank', leaves(families).every((n) => SHOP[n]) && [ATL, CHI, NYC].every((m) => Object.keys(m).every((n) => kit.pieces[n] || SHOP[n] || leaves(tanks).includes(n))));
+check('the mix: every shop family is one SHOP knows, every city weight a piece, a family or a tank', leaves(families).every((n) => SHOP[n]) && [ATL, CHI, NYC, MIA].every((m) => Object.keys(m).every((n) => kit.pieces[n] || SHOP[n] || leaves(tanks).includes(n))));
 { // by weight, a city's weights on top, a piece that does not fit left out, a city's own pieces at 0 elsewhere
   const L = [['a', 3], ['b', 1], ['ny-stoop', 2]], n = (city, ok) => { const c = {}; for (let i = 0; i < 1000; i++) { const p = kitPick(L, i / 1000, city, ok); c[p] = (c[p] || 0) + 1; } return JSON.stringify(c); };
   check('the mix: picks by weight', n() === '{"a":750,"b":250}' && n({ a: 0, 'ny-stoop': 1 }) === '{"b":334,"ny-stoop":666}' && n(null, (p) => p !== 'a') === '{"b":1000}' && kitPick(L, 0.5, null, () => false) === null, `${n()} ${n({ a: 0, 'ny-stoop': 1 })}`);
@@ -96,6 +99,19 @@ const B = build({ kit });
 const RUN = /^(cornice|string-|brick-band|parapet-coping|water-table|balustrade|chi-terracotta-cornice)/;
 const FREE = /^(planter-box|cafe-set|a-board)$/, CREST = /^crest-/; // on the sidewalk before the wall; on the parapet
 const by = {}, bad = [];
+let sided = 0;
+{ // every placement is finite, upright and wider and taller than its piece's fixed margins (else it turns inside out)
+  const wrong = new Set();
+  for (const c of B.cells) for (let i = 0, A = c.kit.a; i < c.kit.n; i++) {
+    const o = i * KIT_STRIDE, name = kit.names[A[o]], m = kit.pieces[name].meta;
+    let ok = [9, 16, 17].every((j) => A[o + j] > 1e-3);
+    for (let j = 0; j < KIT_STRIDE; j++) ok = ok && Number.isFinite(A[o + j]);
+    if (m.W && m.sx && m.sx.length) ok = ok && (A[o + 6] === 0 || m.W + A[o + 6] > m.sx[0] + m.sx[1]);
+    if (m.H && m.sy && m.sy.length) ok = ok && (A[o + 7] === 0 || m.H + A[o + 7] > m.sy[0] + m.sy[1]);
+    if (!ok) wrong.add(name);
+  }
+  check('kit on: no piece is squeezed past its margins or turned over', !wrong.size, [...wrong].join(' '));
+}
 for (const c of B.cells) {
   const A = c.kit.a;
   for (let i = 0; i < c.kit.n; i++) {
@@ -104,7 +120,7 @@ for (const c of B.cells) {
     // every piece of this street is on a z = 0 wall facing the street; its x span (origin, then -X = +x... X runs to -x)
     const W = (meta.W || 0) + A[o + 6], blk = blocks.find((q) => x >= q.x0 - 0.5 && x <= q.x0 + q.w + 0.5);
     const slack = name === 'blank-bay' ? 0.31 : name === 'shutters' ? 0.53 : 0.01;
-    const x0 = /blade|lamp|ac$/.test(name) ? x : x - (CREST.test(name) || /^bay-|oriel|chi-bay|pilaster-/.test(name) ? W * A[o + 16] : W), x1 = x; // X = up x n = (-1, 0, 0) here: the piece spans [x - W, x]
+    const x0 = /blade|lamp|ac$|^balcony-(set|green)$/.test(name) ? x : x - (CREST.test(name) || /^bay-|oriel|chi-bay|pilaster-/.test(name) ? W * A[o + 16] : W), x1 = x; // X = up x n = (-1, 0, 0) here: the piece spans [x - W, x]
     if (RUN.test(name)) { // a run along any wall: on its block's outline, facing out, its modules (x scale) inside the wall
       const ox = A[o + 4], oz = A[o + 5], kx = A[o + 16], b2 = blocks.find((q) => x >= q.x0 - 1e-3 && x <= q.x0 + q.w + 1e-3);
       const side = b2 && [[0, -1, z, x - b2.x0], [1, 0, x - b2.x0 - b2.w, z], [0, 1, z - 18, b2.x0 + b2.w - x], [-1, 0, x - b2.x0, 18 - z]].find((q) => q[0] === ox && q[1] === oz);
@@ -113,10 +129,28 @@ for (const c of B.cells) {
     }
     if (name.startsWith('roof-')) { if (!blk || x < blk.x0 || x > blk.x0 + blk.w || z < 0 || z > 18 || y < 5) bad.push(`${name}@${x.toFixed(1)},${y.toFixed(1)},${z.toFixed(2)}`); continue; } // on its roof
     if (FREE.test(name)) { if (!blk || z > -0.3 || z < -1.3 || y < -1e-3 || y > 0.3 || A[o + 5] !== -1) bad.push(`${name}@${x.toFixed(1)},${y.toFixed(1)},${z.toFixed(2)}`); continue; }
+    if (/^(lobby-|tower-crown|house-)/.test(name)) { if (!blocks.some((q) => x >= q.x0 - 0.4 && x <= q.x0 + q.w + 0.4 && z >= -0.4 && z <= 18.4) || y < -0.3) bad.push(`${name}@${x.toFixed(1)},${y.toFixed(1)},${z.toFixed(2)}`); continue; } // a tower's lobby stands 1.8 m in, its crown and a house's gables and eaves are on every side
+    if (A[o + 4] !== 0) { // a wall round the corner that shows down the gap between two blocks (sideWall): on it, inside it, facing out
+      const e = [-1, 1].find((q) => q === A[o + 4]), b3 = blocks.find((q) => Math.abs(x - (e < 0 ? q.x0 : q.x0 + q.w)) < 0.1), zw = [z, z - e * W];
+      if (!e || !b3 || Math.min(...zw) < -0.6 || Math.max(...zw) > 18.6 || y < -1e-3) bad.push(`${name}@${x.toFixed(1)},${y.toFixed(1)},${z.toFixed(2)}`);
+      sided++;
+      continue;
+    }
     if (Math.abs(z) > (name === 'fe-drop-ladder' ? 1.1 + 1e-3 : /^(standpipe|camera-dome|meter-bank)$/.test(name) ? 0.091 /* on a stone ground floor's face */ : 1e-3) || A[o + 4] !== 0 || A[o + 5] !== -1 || !blk || x0 < blk.x0 - slack || x1 > blk.x0 + blk.w + slack || y < -1e-3) bad.push(`${name}@${x.toFixed(1)},${y.toFixed(1)},${z.toFixed(2)}`);
   }
 }
 check('kit on: pieces on their own wall, inside it, above the ground', !bad.length, bad.slice(0, 4).join(' '));
+check('kit on: the walls down the gaps between blocks have windows too', sided > 200, sided);
+{ // glass towers, tall slots and houses
+  const count = (b, re) => b.cells.reduce((n, c) => { for (let i = 0; i < c.kit.n; i++) if (re.test(kit.names[c.kit.a[i * KIT_STRIDE]])) n++; return n; }, 0);
+  const one = (b, h, t, m, seed, style = {}) => { const B1 = new BuildingBuilder({ minX: -40, maxX: 100, minZ: -40, maxZ: 60 }, { streetAt: (x, z) => z < 0, detailGrid: [1, 1], kit, style: { massing: true, ...style } }); B1.add({ p: b, h, t, m }, mulberry32(seed)); return B1; };
+  const sq = (w, d, z = 0) => [[0, z], [w, z], [w, z + d], [0, z + d]], tower = one(sq(36, 30), 90, 'office', 'glass', 5);
+  check('a glass tower: a wall of panels, a lobby with doors and columns, a crown', count(tower, /^cw-[a-z]+(-deep)?$/) > 100 && count(tower, /-tall$/) > 20 && count(tower, /^lobby-doors$/) === 1 && count(tower, /^lobby-(bay|column)$/) > 8 && count(tower, /^tower-crown$/) > 20, `${count(tower, /^cw-/)} panels`);
+  const homes = Array.from({ length: 30 }, (_, i) => one(sq(10, 8, 2), 7 + (i % 3), 'house', i % 2 ? 'brick' : '', 50 + i));
+  check('a house: one front door each, windows, gutters, a porch, a portico or a garage at most of them', homes.every((b) => count(b, /^house-door$/) <= 1 && count(b, /^(win|house-(sash|craft|brick|shutter))/) >= 2) && homes.filter((b) => count(b, /^house-door$/)).length >= 26 /* the rest are built as small new flats */ && homes.filter((b) => count(b, /porch|portico|garage/)).length > 20 && homes.some((b) => count(b, /^house-gutter$/) > 4), homes.map((b) => count(b, /^house-door$/)).join(''));
+  const slots = one(sq(30, 20), 40, 'office', '', 3, { designs: null, oldProb: () => 0 }), any = Array.from({ length: 40 }, (_, i) => one(sq(30, 20), 40, 'office', '', 200 + i, { oldProb: () => 0 }));
+  check('tall slots have a spandrel at each slab', any.some((b) => count(b, /^slot-/) > 20) && slots.count === 1);
+}
 { // a street without a shop: its ground floors are built, not the upper floors' windows down to the sidewalk
   const count = (b, re) => b.cells.reduce((n, c) => { for (let i = 0; i < c.kit.n; i++) if (re.test(kit.names[c.kit.a[i * KIT_STRIDE]])) n++; return n; }, 0);
   const none = { storeProb: { prewar: 0, other: 0, curtain: 0 } }, plain = build({ kit, style: { massing: true, ...none } }), off = Object.fromEntries(['stone', 'brick', 'lobby', 'planter', 'loft'].map((k) => [`base-${k}`, 0]));

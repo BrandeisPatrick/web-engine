@@ -74,6 +74,9 @@ export { releaseStaticGeometry, releaseGeometry, releaseTextureData, createMemor
 export { GeometryUploads } from './GeometryUploads.js';
 export { LODGroup } from './LODGroup.js';
 export { ChunkCuller, OcclusionCuller } from './Culling.js';
+export { instanceField } from './InstanceField.js';
+export { InstanceSheet, InstanceList, GLSL_SHEET } from './InstanceSheet.js';
+export { meshParts, installPartDraw } from './PartDraw.js';
 export { CulledBatchedMesh } from './CulledBatch.js';
 export { DecalTrail } from './Decals.js';
 // skid marks and tyre smoke from VehicleController's wheels[i].slideHeat (one DecalTrail + one ParticleSystem)

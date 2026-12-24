@@ -56,10 +56,13 @@ import { TileStreamer } from './TileStreamer.js';
 import { RoadNetwork, createRoadMaterial, RBIT, SolidBuf, deckTop, deckPast, boxOf } from './RoadNetwork.js';
 import { createRoadRelief } from './RoadRelief.js';
 import { RoadPieces } from './RoadPieces.js';
+import { pavedAt } from './Planting.js';
+import { LawnBlades } from './LawnBlades.js';
 import { createWalkMaterial, walkStyle, LAWN, layoutLot, lotDetail, GroundDecals, treePits } from './Ground.js';
 import { BRIDGE, GROUND } from './standard.js';
 import { Props } from './Props.js';
 import { Roadside, exitSigns } from './Roadside.js';
+import { KeepOut } from './StreetKit.js';
 import { Walls, wallSite, deckCasters } from './WallKit.js';
 import { cutPiers, solidPiers } from './DeckPiers.js';
 import { buildVerge, vergeAhead } from './Verge.js';
@@ -83,6 +86,10 @@ import { nextTask } from '../core/nextTask.js';
 import { workerPool } from '../core/WorkerPool.js';
 import { SceneCopy } from '../render/SceneCopy.js';
 import { OcclusionCuller, ChunkCuller } from '../render/Culling.js';
+import { CulledBatchedMesh } from '../render/CulledBatch.js';
+import { meshParts, installPartDraw } from '../render/PartDraw.js';
+import { instanceField } from '../render/InstanceField.js';
+import { WindowSheet } from './WindowSheet.js';
 import { createMemoryTrim, releaseStaticGeometry } from '../render/Memory.js';
 import { GeometryUploads } from '../render/GeometryUploads.js';
 import { Waterfront, createGroundMaterial } from './Shore.js';
@@ -171,6 +178,9 @@ function streamingOptions(o) {
   return { ...DEFAULT_STREAMING, ...(o.streaming && typeof o.streaming === 'object' ? o.streaming : {}) };
 }
 /** Building shell meshes that get a local origin at the tiling step (Buildings.js GeoBuf.build names). */
+const PARTED = { seawalls: 30, 'pier-dressing': 30, 'beach-sand': 60, 'beach-sand-north': 60, 'dune-road-surface': 40 }; // m: merged meshes drawn by parts of that size (render/PartDraw.js)
+const FIELDS = { 'context-blocks': 160, 'edge-houses': 120, 'edge-shops': 120, 'edge-clumps': 120, riprap: 60 }; // m: the squares an InstanceField of them is drawn by
+const ROAD_PART = 72; // m: the squares a road tile is drawn by (TileBatch parts)
 const BUILDING_SHELL_NAMES = new Set(['buildings', 'buildings-far', 'buildings-near-walls']);
 const DETAIL_FAR = 160; // m at reach 1: the concrete's detail (SolidBuf.detail) is drawn on the tiles within this of the camera
 
@@ -217,6 +227,8 @@ export class MapWorld {
    *   approaches closed by walls down to the ground and an abutment face: RoadNetwork.deckStructure; WORLD_STANDARD 2.6c)
    * @param {object} [o.buildings]  BuildingBuilder options ({ style, baseGrid (or tileSize: m), detailGrid (or cellSize: m), lodDist, detailFloors, maxWindows, windowShadows,
    *        kit: loadBuildingKit's, with style.massing (or style.kit 'upper': above the ground floor only): the facade kit on the street walls near the car, world.buildingKit })
+   * @param {(data: any, world: any) => any} [o.life]  a city's street life: called once the map is prepared (the world's frame), returns
+   *   planStreetLife's plan: `clear` ground keeps parked cars, trees and furniture off, `traffic` goes to TrafficSim
    * @param {object} [o.props]  Props options ({ seed, streets, signStyle }); reserve(x, z, radius)
    *   keeps sidewalk furniture out of a custom frontage, in the map's bake frame
    * @param {object} [o.vegetation]  Vegetation options (buildTreeMeshes: { rules, mix, species, leaves, hero });
@@ -327,6 +339,7 @@ export class MapWorld {
     this.streamOpts = streamingOptions(o);
     if (this.streamOpts && this.streamOpts.sector > 0) this.colliders.page(this.streamOpts.sector, true); // every sector live until the first update's focus
     this.streamer = null;
+    this.windows = null; // WindowSheet.js (streaming)
     this.roadLayer = null;          // the streamer's 'roads' layer (_buildRoads); roadLoad: its tiles built at load
     this._camera = null;            // the camera the world is drawn with (system()): the road surface's reach
     this.occlusion = o.occlusion && this.streamOpts ? new OcclusionCuller(typeof o.occlusion === 'object' ? o.occlusion : {}) : null;
@@ -366,6 +379,9 @@ export class MapWorld {
     if (!data) { data = generateProceduralCity(1337, o.procedural || {}); this.source = 'procedural'; }
     this.data = data;
     this._prepare(data);
+    // (o.life: a city's street life picked from the prepared map, StreetLifePlan.js: the plots it claims, the ground kept clear for it)
+    const life = o.life ? o.life(data, this) : null, lifeHit = life && life.clear.length ? new KeepOut(32) : null;
+    if (lifeHit) for (const c of life.clear) lifeHit.add(...c);
     P(0.04, 'Terrain');
     this.terrain = await terrainP;
     if (this.source === 'procedural') this.terrain = new Terrain(); // the DEM belongs to the real map: keep the fallback flat
@@ -450,7 +466,9 @@ export class MapWorld {
 
     P(0.55, 'Buildings');
     const BO = o.buildings || {};
-    if (BO.kit && ((BO.style || {}).massing || (BO.style || {}).kit === 'upper')) { this.buildingKit = new BuildingKit({ kit: BO.kit, uniforms: this.mat.facade.userData.uniforms }); this.group.add(this.buildingKit.group); }
+    if (BO.kit && ((BO.style || {}).massing || (BO.style || {}).kit === 'upper')) { this.buildingKit = new BuildingKit({ kit: BO.kit, uniforms: this.mat.facade.userData.uniforms, renderer: this.renderer, occlusion: this.occlusion }); this.group.add(this.buildingKit.group); }
+    // the streamed cells' window units as one mesh of those in sight
+    if (this.streamOpts && this.renderer) { this.windows = new WindowSheet({ renderer: this.renderer, occlusion: this.occlusion }); this.group.add(this.windows.group); }
     await this._buildBuildings(P);
     await nextTask();
 
@@ -465,10 +483,11 @@ export class MapWorld {
     const RS = o.roadside && o.roadside.kit ? new Roadside({ exits: !!o.verge, ...o.roadside, reach: o.reach || 1, net: this.net, raster: this.raster, raised: this.raised, walls: this.walls, beds: this.beds, exitSigns: exitSigns(data, this.offset), buildings: data.buildings }) : null;
     this.props = new Props({
       net: this.net, raster: this.raster, colliders: this.colliders, data, isLand: (x, z) => this.isLand(x, z), groundAt: (x, z) => this._groundAt(x, z),
-      reserve: PO.reserve && ((x, z, r) => PO.reserve(x + this.offset.x, z + this.offset.z, r)),
+      reserve: (PO.reserve || lifeHit) && ((x, z, r) => (PO.reserve ? PO.reserve(x + this.offset.x, z + this.offset.z, r) : false) || (lifeHit ? lifeHit.hit(x, z) : false)), clearOf: lifeHit,
       seed: PO.seed ?? 4242, streets: PO.streets || null, signStyle: PO.signStyle || null,
-      trees: { ...VO, micro: this.micro, ...((this.edges || this.beds) && { max: (VO.max || MAX_TREES) + (this.edges ? this.edges.plant.length : 0) + (this.beds ? this.beds.trees.length : 0) }),
-        ...(VO.keep && { keep: (x, z) => VO.keep(x + this.offset.x, z + this.offset.z) }) },
+      trees: { ...(this.occlusion && { view: this._camera || this.atmo?.camera || null, occlusion: this.occlusion, impostorCell: 480 }), ...VO, micro: this.micro, ...((this.edges || this.beds) && { max: (VO.max || MAX_TREES) + (this.edges ? this.edges.plant.length : 0) + (this.beds ? this.beds.trees.length : 0) }),
+        ...(VO.plants && this.verge && { plants: { grassAt: (x, z) => this.verge.grassAt(x, z), free: VO.plants.free && ((x, z) => VO.plants.free(x + this.offset.x, z + this.offset.z)) } }),
+        ...((VO.keep || lifeHit) && { keep: (x, z) => !(lifeHit && lifeHit.hit(x, z)) && (!VO.keep || VO.keep(x + this.offset.x, z + this.offset.z)) }) },
       lights: o.lights?.poolSpot ? { ...LO, poolSpot: o.lights.poolSpot } : LO, skipLamps: RS ? (st) => RS.lampless.has(st) : null, reach: o.reach || 1, lensReach: (o.farCull && o.farCull.lenses) || 0,
       covers: !(o.roads && o.roads.relief), // (with the relief the covers are placed pieces: RoadPieces.js)
       kit: o.street ? o.street.kit : null, city: o.street ? o.street.city : null, lots: this.lots, bedded: this.beds, plant: this.edges ? [...this.edges.plant, ...((this.verge && this.verge.plant) || [])] : this.verge && this.verge.plant, // (the tree line before the bare ground's: past the cap the last are left out)
@@ -483,6 +502,20 @@ export class MapWorld {
     if (RR || LT) {
       this.pieces = new RoadPieces({ net: this.net, raster: this.raster, groundAt: (x, z) => this._groundAt(x, z), trees: (this.props.trees && this.props.trees.placements) || [], parked: this.props.parked, covers: RR, litter: LT, reach: o.reach || 1 });
       if (this.pieces.mesh) this.group.add(this.pieces.mesh);
+    }
+    if (o.ground && o.ground.blades && this.verge) { // grass blades on the lawns round the camera (LawnBlades.js)
+      const R = this.raster, V = this.verge, bad = RBIT.ROAD | RBIT.SERVICE | RBIT.SIDEWALK | RBIT.BUILDING | RBIT.WATER, free = o.ground.blades.free, paved = pavedAt(data.plazas);
+      this.blades = new LawnBlades({
+        heightAt: (x, z) => this._groundAt(x, z),
+        kindAt: (x, z) => {
+          if (R.get(x, z) & bad || (free && !free(x + this.offset.x, z + this.offset.z)) || !this.isLand(x, z) || paved(x, z)) return 0;
+          if (R.get(x, z) & RBIT.PARK) return 1;
+          const k = V.grassAt(x, z), c = V.cell * 0.6; // (the ground's shader blends the classes over a cell: none on its fringe)
+          if (!k || !V.grassAt(x - c, z - c) || !V.grassAt(x + c, z - c) || !V.grassAt(x - c, z + c) || !V.grassAt(x + c, z + c)) return 0;
+          return k === 'rough' ? 2 : 1;
+        },
+      });
+      this.group.add(this.blades.mesh);
     }
     await nextTask();
 
@@ -502,7 +535,7 @@ export class MapWorld {
     const TO = this._trafficOpts();
     if (TO) {
       try {
-        this.traffic = new Traffic({ world: this, data, net: this.net, props: this.props, seed: TO.seed ?? 7, count: TO.count, density: TO.density || null, busLivery: TO.busLivery || null, worker: TO.worker, mix: TO.mix || null, area: TO.area || null, hd: TO.hd || null, far: TO.far || null });
+        this.traffic = new Traffic({ world: this, data, net: this.net, props: this.props, seed: TO.seed ?? 7, count: TO.count, density: TO.density || null, busLivery: TO.busLivery || null, worker: TO.worker, mix: TO.mix || null, area: life && life.traffic ? { ...TO.area, ...life.traffic } : TO.area || null, hd: TO.hd || null, far: TO.far || null });
         const tg = this.traffic.build();
         if (tg) this.group.add(tg);
       } catch (e) { console.warn('[MapWorld] traffic failed', e); this.traffic = null; }
@@ -883,7 +916,7 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
     let tris = 0, cutG = null;
     if (S.paged) {
       const lawns = this.data.parks.map((q) => ({ ring: sanitizeRing(q && q.p), holes: ((q && q.hl) || []).map((h) => sanitizeRing(h)).filter(Boolean) })).filter((q) => q.ring);
-      const L = this.groundLod = new GroundLod(S, this.mat.ground, typeof this.opts.terrain === 'object' ? this.opts.terrain.lod : undefined, { list: lawns, material: this.mat.grass }, this.landPolys.concat(this.pierPolys).map((q) => q.ring)), sp = this._spawn && this._spawn.position;
+      const L = this.groundLod = new GroundLod(S, this.mat.ground, { parts: !!this.occlusion, ...(typeof this.opts.terrain === 'object' && this.opts.terrain.lod) }, { list: lawns, material: this.mat.grass }, this.landPolys.concat(this.pierPolys).map((q) => q.ring)), sp = this._spawn && this._spawn.position;
       L.update(sp ? sp.x : 0, sp ? sp.z : 0, true);
       this.group.add(L.mesh);
       if (L.lawns) this.group.add(L.lawns.mesh);
@@ -1180,6 +1213,7 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
         }
       }
       this.group.add(FB.build());
+      if (this.occlusion && this.renderer) FB.inField({ renderer: this.renderer, occlusion: this.occlusion, cell: 120 });
     }
     for (const g of groups.values()) {
       const t = {
@@ -1292,13 +1326,13 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
     });
     for (const t of tiles) {
       t.build = () => ahead.get(t) || this._roadBuild(t);
-      t.dispose = () => { if (t.mesh) { this.group.remove(t.mesh); disposeRoad(t.mesh); t.mesh = null; } };
+      t.dispose = () => { if (t.mesh) { if (this.occlusion) this.occlusion.lists.delete(t.mesh); this.group.remove(t.mesh); disposeRoad(t.mesh); t.mesh = null; } };
       S.addTile(L, t.i, t.j, t);
     }
     const sp = this._spawn.position, t0 = performance.now(), R = this._roadReach();
     V.keepDrawn(k);
     if (pool && pool.ready) for (const t of tiles.filter((q) => TileStreamer.rectDist(q, sp.x, sp.z) <= R)) {
-      ahead.set(t, V.buildAhead(t, pool, SO.roadCell).then((r) => this._roadTile(r && r.B, t, r && r.split), () => this._roadTile(V.drain(t.minX, t.minZ, t.maxX, t.maxZ), t))); // (no worker after all: here)
+      ahead.set(t, V.buildAhead(t, pool, SO.roadCell, this.occlusion ? ROAD_PART : 0).then((r) => this._roadTile(r && r.B, t, r && r.split), () => this._roadTile(V.drain(t.minX, t.minZ, t.maxX, t.maxZ), t))); // (no worker after all: here)
       await nextTask();
     }
     const n = await S.prewarm({ x: sp.x, y: this.getGroundHeight(sp.x, sp.z) + 3, z: sp.z, h: 3 }, { radius: R });
@@ -1312,6 +1346,28 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
     return SO && SO.roadRadius ? SO.roadRadius : roadReach(this._camera || (this.atmo && this.atmo.camera));
   }
 
+  /**
+   * A game's own static things (a group, or one mesh) drawn like the world's, by what of them is in sight: a big mesh by
+   * its parts (render/PartDraw.js), an instanced one by squares of `cell` metres (render/InstanceField.js: matrices and
+   * colours only), a CulledBatchedMesh without what is hidden. Before their arrays are let go (trimMemory). Nothing in it
+   * may move afterwards. On a tier without occlusion it is left as it is.
+   * @param {THREE.Object3D} root @param {{ cell?: number, size?: number }} [o]  size: metres, a part's box at most
+   */
+  inSight(root, { cell = 80, size = 24 } = {}) {
+    if (!this.occlusion || !this.renderer || !root) return root;
+    const fields = [];
+    root.traverse((m) => {
+      if (m instanceof CulledBatchedMesh) this._occlude(m);
+      else if (m.isInstancedMesh) { if (!m.isSkinnedMesh && m.count * (m.geometry.index || m.geometry.attributes.position).count > 3000 && !Object.values(m.geometry.attributes).some((a) => a.isInstancedBufferAttribute)) fields.push(m); }
+      else if (m.isMesh && !m.isBatchedMesh && !m.isSkinnedMesh && !m.drawParts) m.drawParts = meshParts(m.geometry, { size });
+    });
+    for (const m of fields) instanceField([m], { renderer: this.renderer, occlusion: this.occlusion, cell });
+    return root;
+  }
+
+  /** A batch whose view leaves out what is hidden behind the buildings, its list made ahead of each frame. */
+  _occlude(m) { m.occlusion = this.occlusion; this.occlusion.lists.add(m); }
+
   /** A road tile's build (generator; RoadPaving.build): its mesh, added on commit. */
   * _roadBuild(t) { return this._roadTile(yield* this.net.paving.build(t.minX, t.minZ, t.maxX, t.maxZ), t); }
 
@@ -1322,7 +1378,7 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
     return {
       bytes: geoBytes(m.geometry),
       attach: () => { t.mesh = m; this.group.add(m); this._trimTile?.(m); },
-      discard: () => disposeRoad(m),
+      discard: () => { if (this.occlusion) this.occlusion.lists.delete(m); disposeRoad(m); },
     };
   }
 
@@ -1333,7 +1389,10 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
     // TileBatch culls inside the tile. The first frame uploads even an
     // offscreen tile and releases its static arrays before a U-turn.
     const cell = this.streamOpts?.roadCell;
-    return cell ? chunkMesh(m, { cell, batch: true, release: true, split }) : m;
+    if (!cell) { if (this.occlusion) m.drawParts = meshParts(m.geometry, { tris: 200, size: 48 }); return m; }
+    const r = chunkMesh(m, { cell, batch: true, release: true, split, parts: this.occlusion ? ROAD_PART : 0 });
+    if (r.isTileBatch && this.occlusion) this._occlude(r);
+    return r;
   }
 
   /** Building tile build (level 1): generator, one building / one geometry per slice; nothing touches the scene. */
@@ -1362,7 +1421,7 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
     const cell = this.streamOpts?.shellCell;
     // Pinning reserves the original geometry for plugin edits. Otherwise
     // one draw per district can skip whole blocks in each shadow pass.
-    if (cell > 0 && out.base && !t.pinned) shellRanges(localizeMeshOrigin(out.base), cell);
+    if (!this.occlusion && cell > 0 && out.base && !t.pinned) shellRanges(localizeMeshOrigin(out.base), cell);
     t.stats = { detailed: bld.detailed, tris: out.tris };
     const attach = () => {
       if (boxes) {
@@ -1429,6 +1488,7 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
         if (!e) return;
         if (!L) { disposeStreamed(e.near); return; }
         this._localizeBuildings(e.near);
+        if (this.windows) this.windows.take(c, e.near, L.lod);
         L.lod.addLevel(e.near, 0); c.near = e.near; c.lod = L; shadowTile(this.atmo, c);
         this._kitPlan(c, e.kit, L.lod); // keyed by the detail tile: a cell shared by two district tiles has a plan from each
         this._trimTile?.(e.near);
@@ -1451,6 +1511,7 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
   _detailDispose(c) {
     if (!c.near) return;
     if (this.buildingKit) this.buildingKit.remove(c);
+    if (this.windows) this.windows.remove(c);
     const L = c.lod, lv = L.lod.levels, i = lv.findIndex((l) => l.object === c.near);
     if (i >= 0) lv.splice(i, 1);
     L.lod.remove(c.near);
@@ -1603,7 +1664,16 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
     // the camera: past DETAIL_FAR x reach a kerb face (0.17 m) is two thirds of a pixel or less (a phone at 1280x720, the
     // desktop at 2268x1473)
     for (const m of this.group.children) if (m.isTileBatch && (m.name === 'sidewalks+structures' || m.name === 'sidewalks' || m.name === 'freeway-beds')) m.detailFar = DETAIL_FAR * (o.reach || 1);
-    if (this.occlusion) this.group.traverse((m) => { if (m.isTileBatch) m.occlusion = this.occlusion; }); // their tiles behind walls skipped, as tile meshes were
+    if (this.occlusion) this.group.traverse((m) => { if (m instanceof CulledBatchedMesh) this._occlude(m); }); // their tiles and pieces behind walls skipped, as meshes of their own are
+    if (this.occlusion) { // the lenses, the waterfront's walls, a beach
+      this.props.occlude(this.occlusion);
+      this.group.traverse((m) => { if (m.isMesh && !m.isInstancedMesh && !m.isBatchedMesh && PARTED[m.name] && !m.drawParts) m.drawParts = meshParts(m.geometry, { size: PARTED[m.name] }); });
+    }
+    if (this.occlusion && this.renderer) { // the houses, shops and trees past the edge and the shore's rocks: one draw each, of those in sight
+      const by = new Map();
+      for (const g of [this.edges && this.edges.group, this.waterfront && this.waterfront.group]) if (g) for (const m of g.children) if (m.isInstancedMesh && FIELDS[m.name]) by.has(m.name) ? by.get(m.name).push(m) : by.set(m.name, [m]);
+      for (const [name, list] of by) { const F = instanceField(list, { renderer: this.renderer, occlusion: this.occlusion, cell: FIELDS[name] }); if (F && name === 'riprap') this.waterfront.rockMesh = F.mesh; }
+    }
     // farCull (a phone's map): the railings', the sidewalks' and structures' tiles and the edge's meshes hidden past these
     // distances (m), where they are thinner than a pixel or behind the haze ({ rails, structures, edges, decals })
     const F = o.farCull;
@@ -1682,15 +1752,19 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
       if (!c || (!batch && m.geometry.boundingSphere && m.geometry.boundingSphere.radius < c)) continue; // already tile-sized
       // the merged arrays handed back at once (Atlanta's phone: about 0.1 GB), but a full build's buildings (pooled buffers)
       const compact = C.structureRest && (m.name === 'sidewalks' || m.name === 'sidewalks+structures');
-      out.push({ mesh: m, how: { bands: ring(c), minTris: compact ? 220 : 64, restCell: compact ? C.structureRest : 0, release: m.name !== 'buildings', batch } });
+      out.push({ mesh: m, how: { bands: ring(c), minTris: compact ? 220 : 64, restCell: compact ? C.structureRest : 0, release: m.name !== 'buildings', batch, parts: batch && this.occlusion && m.name !== 'ground-decals' && m.name !== 'tactile-pads' && m.name !== 'ponds' ? 80 : 0 } }); // (small flat things: whole tiles, their parts cost more to look at than they save)
     }
     return out;
   }
 
-  /** Give the building shell meshes under root a local origin (MeshChunker.localizeMeshOrigin). */
+  /** Give the building shell meshes under root a local origin (MeshChunker.localizeMeshOrigin) and, with occlusion, the parts they are drawn by (render/PartDraw.js). */
   _localizeBuildings(root) {
     if (!root) return;
-    root.traverse((m) => { if (m.isMesh && BUILDING_SHELL_NAMES.has(m.name)) localizeMeshOrigin(m); });
+    root.traverse((m) => {
+      if (!m.isMesh || !BUILDING_SHELL_NAMES.has(m.name)) return;
+      localizeMeshOrigin(m);
+      if (this.occlusion && !m.drawParts) m.drawParts = meshParts(m.geometry, { size: m.name === 'buildings-near-walls' ? 24 : 60 });
+    });
   }
 
   // ================================================================== runtime
@@ -1770,10 +1844,12 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
     else this.mat.water.userData.u.uTime.value = this.time;
     this.props.update(dt, cameraPos, this.atmo.darkness, this.time, this._viewInfo(cameraPos));
     if (this.pieces && cameraPos) this.pieces.update(dt, cameraPos);
+    if (this.blades && cameraPos) this.blades.update(cameraPos, this.time);
     if (this.roadside) this.roadside.update(dt, cameraPos, this.atmo.darkness);
     if (this.edges) this.edges.update(this.atmo.darkness);
     if (this.farBuildings) this.farBuildings.update(this.atmo.windowGlow);
     if (this.walls) this.walls.update(dt, cameraPos, this.atmo.darkness);
+    if (this.windows) this.windows.update(dt);
     if (this.farCuller && this.atmo.camera) this.farCuller.update(this.atmo.camera);
     if (this.buildingKit && cameraPos) this.buildingKit.update(dt, cameraPos, this.atmo.darkness, this.atmo.windowGlow);
     for (const pl of this.plugins) {
@@ -1788,6 +1864,7 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
         console.warn('[MapWorld] lights.clustered needs world.atmo.camera (world.system({ camera }) or atmosphere: { camera }): the lamps do not light without it');
       }
     }
+    if (this.occlusion && cameraPos) this.occlusion.prepare(); // last: the view's lists, from where everything stands now
   }
 
   /**
@@ -1802,7 +1879,7 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
       load: async (progress) => {
         await this.load(progress);
         if (camera && this.atmo) this.atmo.camera = camera;
-        if (camera && this.occlusion) this.occlusion.attach(this.renderer, camera);
+        if (camera && this.occlusion) { this.occlusion.attach(this.renderer, camera); installPartDraw(this.renderer, camera, this.occlusion); this.occlusion.watch(this.scene); }
         if (onLoad) await onLoad(this);
       },
       lateUpdate: (dt) => this.update(dt, camera ? pos.copy(camera.position) : null),

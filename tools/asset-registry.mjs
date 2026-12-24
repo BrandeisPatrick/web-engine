@@ -186,6 +186,22 @@ const kit = await loadRoadsideKit(${B} + 'roadside/');   // { pieces: { name: { 
     preview: { az: 20, el: 12 },
   },
   {
+    id: 'people-kit', name: 'People kit (Blender)', category: 'character', usedBy: ['atlanta-drive', 'nyc-night', 'chicago-drive', 'miami-drive'], via: 'loadPeople',
+    files: ['samples/public/people/people.glb', 'samples/public/people/people-lite.glb'],
+    credit: { file: 'samples/public/people/CREDITS.md', row: 'Every file in this folder', author: 'the repository', licence: 'MIT (the repository licence)', source: 'made for this repository', url: 'https://github.com/BrandeisPatrick/web-engine' },
+    tags: ['character', 'person', 'pedestrian', 'crowd', 'rigged', 'animated', 'dog', 'glb', 'blender', 'lod'],
+    facts: { levels: 'near, mid, low, far (meshes <part>.<level>); people-lite.glb: no near level', clips: '25: walks, a run, standing, waiting, phone, talking, sitting, side steps, a dog', bakedWith: 'python tools/blender/people/people_kit.py (bpy)' },
+    description: 'The pedestrians of the city demos, built in Blender from code (tools/blender/people/; the contract is its README.md): eight sculpted faces, hair, beards and hats, hands with fingers, clothes cut on two bodies with folds, collars, pockets and cuffs, shoes, bags, a safety vest and helmet, an umbrella, a phone, a pushchair and a dog, on one skeleton with 25 clips. World/People.js puts a person together from the parts (dressPerson), in their own colours and build, and draws the whole crowd in one multi-draw (PeopleCrowd); StreetPeople.js walks them round a city. The vertex colours are data (shade, colour slot, build, seams), so the meshes need that shader.',
+    snippet: `import { loadPeople, PeopleCrowd, dressPerson } from '@vibe/engine/world';
+const kit = await loadPeople(${B} + 'people/');
+const crowd = new PeopleCrowd(kit, { max: 8 });
+scene.add(crowd.mesh);
+let s = 7; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+for (let i = 0; i < 5; i++) crowd.add({ look: dressPerson(rnd, { place: 'mild', parts: kit.parts }), x: i * 0.95 - 1.9, heading: Math.PI, clip: i % 2 ? 'idle' : 'walk' });
+crowd.update(1, camera.position);   // per frame: crowd.update(dt, camera.position)`,
+    preview: { az: 20, el: 6 },
+  },
+  {
     id: 'street-kit', name: 'Street kit (Blender)', category: 'prop', usedBy: ['atlanta-drive', 'nyc-night', 'chicago-drive', 'miami-drive'], via: 'MapWorld',
     files: ['samples/public/street/kit-near.glb', 'samples/public/street/kit.glb'],
     credit: { file: 'samples/public/street/CREDITS.md', row: 'Every file in this folder', author: 'the repository', licence: 'MIT (the repository licence)', source: 'made for this repository', url: 'https://github.com/BrandeisPatrick/web-engine' },
@@ -203,12 +219,27 @@ const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(
     preview: { az: 20, el: 12 },
   },
   {
+    id: 'works-kit', name: 'Works kit (Blender)', category: 'prop', usedBy: ['atlanta-drive', 'nyc-night', 'chicago-drive', 'miami-drive'], via: 'MapWorld',
+    files: ['samples/public/works/kit.glb', 'samples/public/works/lite.glb'],
+    credit: { file: 'samples/public/works/CREDITS.md', row: 'Every file in this folder', author: 'the repository', licence: 'MIT (the repository licence)', source: 'made for this repository', url: 'https://github.com/BrandeisPatrick/web-engine' },
+    tags: ['construction', 'crane', 'excavator', 'scaffolding', 'road works', 'fire engine', 'ambulance', 'food truck', 'market', 'stage', 'parade', 'helicopter', 'glb', 'blender', 'lod'],
+    facts: { pieces: 86, levels: 'near (<piece>) and far (<piece>_far); lite.glb: the far level of the pieces phones draw', bakedWith: 'python tools/blender/works/works_kit.py -- (bpy 5.3.1)' },
+    description: 'What a city\'s street life is made of, built in Blender from code (tools/blender/works/, the contract in its README.md): excavator, wheel loader, tipper, concrete mixer, flat lorry, tower crane and mobile crane, split at their joints; hoarding, gate, scaffolding with netting and a fan, steel frame, floors, lift core, site cabins, skip, generator, light tower, stacks of material; trench, plates, arrow board, signs, cones, drums and barricades; fire engine, ambulance, refuse lorry, delivery van; food truck, market stall, canopy, stage, film camera and lamps, race arch, parade floats, flags; helicopter, airship, pigeons, open hydrant, steam stack. Colour and wear in the vertex colours, no textures; plain words only on signs, no brands. StreetLife.js (world) places and moves them (WorksKit.js draws them in three draws a pass).',
+    snippet: `import * as THREE from 'three';
+import { loadWorksKit, WorksBatch } from '@vibe/engine/world';
+const kit = await loadWorksKit(${B} + 'works/'), batch = new WorksBatch(kit, { near: 4 });
+[['mixer', -9], ['mobileCrane', -4], ['fireEngine', 1.5], ['foodTruck', 6], ['arrowBoard', 10]].forEach(([n, x]) => batch.add(n, new THREE.Matrix4().makeTranslation(x, 0, 0), { color: 0xe8c14a }));
+batch.update(0, new THREE.Vector3(0, 2, -14), 0);        // per frame: update(dt, camera.position, night 0..1)
+scene.add(batch.group);`,
+    preview: { az: 200, el: 14 },
+  },
+  {
     id: 'building-kit', name: 'Building facade kit (Blender)', category: 'building', usedBy: ['atlanta-drive', 'chicago-drive', 'nyc-night', 'miami-drive'], via: 'MapWorld',
     files: ['building-kit.glb', 'sheet_diff.jpg', 'sheet_nor.jpg', 'sheet_arm.jpg', 'shops.webp'].map((f) => `samples/public/buildings/${f}`),
     credit: { file: 'samples/public/buildings/CREDITS.md', row: 'Every file in this folder', author: 'the repository', licence: 'MIT (the repository licence)', source: 'made for this repository', url: 'https://github.com/BrandeisPatrick/web-engine' },
     tags: ['facade', 'shopfront', 'window', 'cornice', 'balcony', 'fire escape', 'rooftop', 'glb', 'blender', 'lod', 'kit'],
     facts: { levels: 'near (<piece>), mid (<piece>.mid), far (<piece>.far, absent where the shader facade carries it)', sheet: '2048 x 2048, 256 px a metre (colour, normal, occlusion / roughness / metalness)', bakedWith: 'blender -b --factory-startup -P tools/blender/buildings/building_kit.py' },
-    description: 'A facade kit for the buildings Buildings.js generates, modelled in Blender from code (tools/blender/buildings/, the contract in its README.md): ground-floor bays (shop with a recessed door, display window, and without a shop a stone, brick, lobby-glass, planter, loft or service bay, double door with canopy, office lobby, stoop, garage, loading dock, roller shutter, service door, blank bay, restaurant, corner entrance), sign fascia, blade sign, awnings, canopy, lamp; window units for every facade style with shutters, air conditioner, flower box and Juliet rail; balconies and fire-escape floors that stack; cornices, string course, coping, water table and their corners, quoins, pilaster, wall clutter; roof plant (air handler, condenser, cooling tower, water tank, bulkhead and lift overrun in plain or brick masonry, vents, duct, dish, mast, skylight, hatch, solar rack, billboard frame, plant screen); several designs of most of them (fourteen more windows by wall and age, timber, steel, deco and arched shop fronts, porticos, corbelled, deco and terracotta cornices, crests, balustrades, spandrel panels, curved and boxed balconies, a steel tank, a pergola, chimneys), of which each building picks one (world/KitMix.js); planters, menu boards and café sets for the sidewalk; and pieces for New York, Chicago, Miami and Atlanta. Wall pieces sit on the wall face z = 0 looking +Z, +X to the right seen from the street, origin at their left end; bays and windows stretch by a stated rule. Each piece has a near level (chamfered edges, hardware and mouldings), a mid and a far one; plain named materials unwrapped on one painted texture sheet (sheet_*.jpg beside it; awning canvas has stripe-able UVs). The engine places it on the street walls near the car (world/BuildingKit.js, loadBuildingKit); Miami places its own pieces on its own buildings (samples/miami-drive/building-geometry.js). Sign faces are blank (SignFace, uv 0..1), glass a separate material for the engine to replace. shops.webp is what the engine shows behind the ground floors\' glass: twelve small shops (clothing, grocer, bakery, cafe, books, flowers, barber, diner, office, hardware, bar, empty), a room and a window display each, modelled and rendered by tools/blender/buildings/shops.py (world/ShopWindows.js).',
+    description: 'A facade kit for the buildings Buildings.js generates, modelled in Blender from code (tools/blender/buildings/, the contract in its README.md): ground-floor bays (shop with a recessed door, display window, and without a shop a stone, brick, lobby-glass, planter, loft or service bay, double door with canopy, office lobby, stoop, garage, loading dock, roller shutter, service door, blank bay, restaurant, corner entrance), sign fascia, blade sign, awnings, canopy, lamp; window units for every facade style with shutters, air conditioner, flower box and Juliet rail; balconies and fire-escape floors that stack; cornices, string course, coping, water table and their corners, quoins, pilaster, wall clutter; roof plant (air handler, condenser, cooling tower, water tank, bulkhead and lift overrun in plain or brick masonry, vents, duct, dish, mast, skylight, hatch, solar rack, billboard frame, plant screen); several designs of most of them (fourteen more windows by wall and age, timber, steel, deco and arched shop fronts, porticos, corbelled, deco and terracotta cornices, crests, balustrades, spandrel panels, curved and boxed balconies, a steel tank, a pergola, chimneys), of which each building picks one (world/KitMix.js); planters, menu boards and café sets for the sidewalk; curtain walls, tall-slot spandrels, a lobby and a crown for glass towers (what stands proud of the engine\'s glass); windows, doors, porches, a dormer, vents, gutters and a garage for houses; ducts, ladders and condensers for side walls, terraces and plant for roofs; and pieces for New York, Chicago, Miami and Atlanta. Wall pieces sit on the wall face z = 0 looking +Z, +X to the right seen from the street, origin at their left end; bays and windows stretch by a stated rule. Each piece has a near level (chamfered edges, hardware and mouldings), a mid and a far one; plain named materials unwrapped on one painted texture sheet (sheet_*.jpg beside it; awning canvas has stripe-able UVs). The engine places it on the street walls near the car (world/BuildingKit.js, loadBuildingKit); Miami places its own pieces on its own buildings (samples/miami-drive/building-geometry.js). Sign faces are blank (SignFace, uv 0..1), glass a separate material for the engine to replace. shops.webp is what the engine shows behind the ground floors\' glass: twelve small shops (clothing, grocer, bakery, cafe, books, flowers, barber, diner, office, hardware, bar, empty), a room and a window display each, modelled and rendered by tools/blender/buildings/shops.py (world/ShopWindows.js).',
     snippet: `import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(${B} + 'buildings/building-kit.glb');
@@ -270,16 +301,16 @@ const gltf = await new GLTFLoader().loadAsync(${B} + 'miami/roadside/shrub_04_mi
 scene.add(gltf.scene);`,
   },
   ...[
-    ['BusinessMan', 'Business Man', 'business', 'JFrLIKqvCH', 'One of the Night NYC drive\'s pedestrians.', "c.name === 'CharacterArmature|Walk'"],
-    ['ManInSuit', 'Man in Suit', 'suit', 'mQnGoME1ez', 'One of the Night NYC drive\'s pedestrians.', "c.name === 'HumanArmature|Man_Walk'"],
-    ['Woman', 'Animated Woman', 'woman', '9kF7eTDbhO', 'One of the Night NYC drive\'s pedestrians (tinted per person).', "c.name === 'Armature|Walking'"],
+    ['BusinessMan', 'Business Man', 'business', 'JFrLIKqvCH', 'One of the Night NYC drive\'s pedestrians before the people kit.', "c.name === 'CharacterArmature|Walk'"],
+    ['ManInSuit', 'Man in Suit', 'suit', 'mQnGoME1ez', 'The walker of starter-walk.', "c.name === 'HumanArmature|Man_Walk'"],
+    ['Woman', 'Animated Woman', 'woman', '9kF7eTDbhO', 'One of the Night NYC drive\'s pedestrians before the people kit.', "c.name === 'Armature|Walking'"],
   ].map(([file, name, key, pp, use, walkRe]) => gltfModel({
     base: 'nyc/', key, url: `models/${file}.glb`, walk: walkRe,
     rest: {
       id: `nyc-${file}`, name, category: 'character', usedBy: ['nyc-night'], files: [`samples/public/nyc/models/${file}.glb`],
       credit: { file: 'samples/public/nyc/models/CREDITS.md', row: `\`${file}.glb\``, source: 'Quaternius via poly.pizza', url: `https://poly.pizza/m/${pp}` },
       tags: ['character', 'person', 'rigged', 'animated', 'glb', 'quaternius', 'low poly'],
-      description: `Rigged, animated low-poly character by Quaternius (CC0). ${use} The demo plays its walk and idle clips through an AnimationMixer per person (pedestrians.js).`,
+      description: `Rigged, animated low-poly character by Quaternius (CC0). ${use} Its walk and idle clips play through an AnimationMixer.`,
       preview: { az: 30, el: 10, frames: 20, result: 'gltf' },
     },
   })),
@@ -456,6 +487,30 @@ import { makeVegAtlas } from '@vibe/engine/world';
 const leaves = new Image(); leaves.src = ${B} + 'atlanta/trees/leaf-cards.webp'; await leaves.decode();
 const atlas = makeVegAtlas(1, leaves);
 const sheet = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.MeshBasicMaterial({ map: atlas.texture, transparent: true }));
+scene.add(sheet);`,
+    preview: { mode: 'flat', studio: false },
+  },
+  {
+    id: 'miami-plants', name: 'South Florida plant sheet (Blender)', category: 'texture', usedBy: ['miami-drive'], files: ['samples/public/miami/plants/sheet.webp'],
+    credit: { file: 'samples/public/miami/CREDITS.md', row: '`plants/sheet.webp`', author: 'the repository', licence: 'MIT (the repository licence)', source: 'made for this repository', url: 'https://github.com/BrandeisPatrick/web-engine' },
+    tags: ['leaves', 'atlas', 'blender', 'trees', 'hedge', 'flowers', 'grass', 'bark', 'palm', 'miami'],
+    facts: { size: '2048 x 2048', tiles: 'live oak, gumbo limbo, laurel fig, sea grape, royal poinciana, a cabbage palm\'s fan, a feather frond, hibiscus, bougainvillea, cocoplum hedge, fountain grass, four barks', bakedWith: 'python tools/blender/vegetation/plant_sheet.py -- --set miami' },
+    description: 'South Florida\'s trees and shrubs modelled leaf by leaf in Blender and rendered from above. The whole vegetation atlas of buildTreeMeshes({ species: \'subtropical\', leaves, hero: true }) (SHEET_REGIONS in VegTextures.js); the game loads it with samples/shared/plant-sheet.js.',
+    snippet: `import * as THREE from 'three';
+const map = await new THREE.TextureLoader().loadAsync(${B} + 'miami/plants/sheet.webp'); map.colorSpace = THREE.SRGBColorSpace;
+const sheet = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.MeshBasicMaterial({ map, transparent: true }));
+scene.add(sheet);`,
+    preview: { mode: 'flat', studio: false },
+  },
+  {
+    id: 'north-plants', name: 'Northern street plant sheet (Blender)', category: 'texture', usedBy: ['nyc-night', 'chicago-drive'], files: ['samples/public/nyc/plants/sheet.webp'],
+    credit: { file: 'samples/public/nyc/CREDITS.md', row: '`plants/sheet.webp`', author: 'the repository', licence: 'MIT (the repository licence)', source: 'made for this repository', url: 'https://github.com/BrandeisPatrick/web-engine' },
+    tags: ['leaves', 'atlas', 'blender', 'trees', 'hedge', 'flowers', 'grass', 'bark', 'plane', 'new york', 'chicago'],
+    facts: { size: '2048 x 2048', tiles: 'honey locust, London plane, pin oak, linden, ginkgo, elm, hydrangea, salvia and coneflowers, privet hedge, feather reed grass, four barks', bakedWith: 'python tools/blender/vegetation/plant_sheet.py -- --set north' },
+    description: 'The street trees and planting of Chicago and New York modelled leaf by leaf in Blender and rendered from above. The whole vegetation atlas of buildTreeMeshes({ species: \'north\', leaves, hero: true }) (SHEET_REGIONS in VegTextures.js); the game loads it with samples/shared/plant-sheet.js.',
+    snippet: `import * as THREE from 'three';
+const map = await new THREE.TextureLoader().loadAsync(${B} + 'nyc/plants/sheet.webp'); map.colorSpace = THREE.SRGBColorSpace;
+const sheet = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.MeshBasicMaterial({ map, transparent: true }));
 scene.add(sheet);`,
     preview: { mode: 'flat', studio: false },
   },

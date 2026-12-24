@@ -7,6 +7,8 @@
 //   kitFittings  what the services put on a wall: a fire connection and a camera by the entrance, meters, vents
 //   kitPiers     pilasters (stone) or panelled brick piers with a foot and a cap in place of a front's plain piers
 //   kitGalleries balconies per bay and floor in place of a flat block's full-length slabs
+//   kitLived     chairs and plants on a balcony here and there
+//   kitAlley     a duct, a ladder, condensers on a side wall that shows from the street
 //   kitWindowDress  what hangs at a window: a panel under it, a curved balcony, a rail across a full-height one
 //   kitForecourt the sidewalk at a door: planters, a board, a table and chairs, with colliders, off the road
 //   kitScreen    the louvred screen round a roof's plant
@@ -33,13 +35,16 @@ export function kitChoices(B, ctx, use, front) {
   const gapX = ribbon ? Infinity : Math.min((R[0][0] + 1 - R[R.length - 1][1]) * bw, R[1] ? (R[1][0] - R[0][1]) * bw : Infinity), gapY = fh - hh;
   // a tall surround (a pediment, a sill on blocks) takes up to 0.4 m of the opening's height: the wall is cut lower for it
   const less = (n) => { const o = P[n] && P[n].over; return o && !ribbon ? clamp(o.top + o.bot + 0.03 - gapY, 0, 0.4) : 0; };
-  const win = kitPick(mixList(KIT_MIX.window[st.win], wall), khash(seed, 500), city, (n) => kitWinFits(P[n], w, hh - less(n), gapX, gapY + less(n))) || kitWindow(st), cut = win ? less(win) : 0;
+  const wins = ctx.house ? mixList(KIT_MIX.house, wall) : mixList(KIT_MIX.window[st.win], wall);
+  const win = kitPick(wins, khash(seed, 500), city, (n) => kitWinFits(P[n], w, hh - less(n), gapX, gapY + less(n))) || kitWindow(st), cut = win ? less(win) : 0;
   const rows = new Set(); // the floors a string course runs at (Buildings.js's own rule): no panel across them
   if (st.courses > 0 && floors >= 3) { const every = st.courses >= 2 ? Math.max(3, Math.round(floors / 4)) : floors > 6 ? Math.round(floors / 2) : 99; for (let f = 1; f < floors - 1; f++) if (f === 1 || f % every === 0) rows.add(f); }
   const o = (win && P[win].over) || { x: 0, top: 0, bot: 0 }, under = gapY + cut - o.top - o.bot - 0.14; // the wall left between two windows
   const crown = parapet > 0 && L >= 9 && floors >= 2, top = crown && h > 11 ? choose('top', wall, 3) : null;
   return {
-    age, wall, city, front, win, cut, gapX, rows, over: o, headY: R[R.length - 1][3] * fh - cut,
+    age, wall, city, front, win, slot: st.win === FACADE.VERTICAL ? choose('slot', wall, 15) : null, band: st.win === FACADE.RIBBON ? choose('band', wall, 16) : null,
+    plain: st.prewar && !ribbon && kitWinFits(P['win-double-hung'], w, hh, gapX, gapY) ? 'win-double-hung' : win, // a side wall's: no carving there
+    cut, gapX, rows, over: o, headY: R[R.length - 1][3] * fh - cut,
     shop: choose('shop', age, 1) || 'aluminium', shops: mixList(KIT_MIX.shop, age),
     cornice: choose('cornice', wall, 2) || 'cornice-modern', course: choose('course', wall, 4) || 'string-course',
     top, crest: crown && !top && h <= 36 && st.cornice ? choose('crest', wall, 5) : null,
@@ -163,9 +168,46 @@ export function kitGalleries(B, ctx, f, bw, nb, y0) {
     for (let i = 0; i < nb; i += pat === 3 ? 2 : 1) {
       if ((pat === 1 && (i + k) % 2) || (pat === 2 && i % 3 === 2) || (pat === 3 && i + 2 > nb)) continue;
       B.kput(K, K.balcony, f, i * bw + 0.2 + w, y, 0, w - m.W, dH, 1, 1, 0.5, anc);
+      kitLived(B, ctx, f, i * bw + 0.2 + w / 2, w, y, k * 131 + i);
     }
   }
   return anc;
+}
+
+/** What people keep on a balcony w wide, its middle at s, its floor at y (the lowest six): chairs and a table, or plants. */
+export function kitLived(B, ctx, f, s, w, y, key) {
+  const h = khash(ctx.seed, 9000 + key + Math.floor(Math.abs(f.ax * 7 + f.az * 13))), n = h < 0.24 ? 'balcony-set' : h < 0.5 ? 'balcony-green' : null;
+  if (!n || w < 2.2 || y > 6 * ctx.fh + 0.1) return;
+  B.kput(ctx.kit, n, f, s, y + 0.02, 0, 0, 0, 1, 1, FADES, [f.ax + f.dx * s, f.az + f.dz * s], bytes([[0.75, 0.74, 0.7], [0.2, 0.2, 0.21], [0.45, 0.3, 0.2], [0.35, 0.42, 0.38]][Math.floor(h * 97) % 4]));
+}
+
+/**
+ * The services on a side wall f that shows down an alley (openings: its own): a kitchen's duct up the wall, a caged ladder, condensers on
+ * brackets under windows. In the wall between two bays' windows, where it is wide enough.
+ */
+export function kitAlley(B, ctx, f, openings, bw, nb, top, gl) {
+  const K = ctx.kit, { seed, fh, h } = ctx, wk = Math.floor(Math.abs(f.ax * 7 + f.az * 13)), P = B.kit.pieces;
+  const at = (s) => [f.ax + f.dx * s, f.az + f.dz * s], put = (n, s, y, ky = 1, tB = K.tB) => B.kput(K, n, f, s, y, 0, 0, 0, 1, ky, FADES, at(s), tB);
+  const free = (w, y0, y1, from) => { // the bay line nearest `from` with w clear from y0 to y1
+    for (let i = 0; i <= nb; i++) for (const q of i ? [from + i, from - i] : [from]) {
+      const s = q * bw;
+      if (q > 0 && q < nb && openings.every((o) => o[1] < s - w / 2 || o[0] > s + w / 2 || o[3] < y0 || o[2] > y1)) return s;
+    }
+    return null;
+  };
+  const steel = kitTint([150, 154, 156]);
+  if (h <= 40 && top > fh + 1.5 && (K.use === 'shop' || khash(seed, 570) < 0.3) && khash(seed, 571 + wk) < 0.6) {
+    const s = free(0.66, fh, top, Math.max(1, Math.floor(khash(seed, 572) * nb)));
+    if (s !== null) { const n = Math.max(1, Math.round(top - 0.4 - fh)), k = (top - 0.4 - fh) / n; for (let j = 0; j < n; j++) put('wall-duct', s, fh + j * k, k, steel); put('wall-duct-head', s, top - 0.4, 1, steel); openings.push([s - 0.4, s + 0.4, fh, top]); }
+  } else if (K.use === 'industrial' || khash(seed, 573 + wk) < 0.25) {
+    const s = free(0.8, 2.6, top, nb - 1), y0 = Math.max(0, gl(s || 0)) + 2.6;
+    if (s !== null && top - y0 > 2) { const L = P['wall-ladder'].meta.L, n = Math.max(1, Math.round((top + ctx.parapet - y0) / L)), k = (top + ctx.parapet - y0) / (n * L); for (let j = 0; j < n; j++) put('wall-ladder', s, y0 + j * L * k, k); openings.push([s - 0.5, s + 0.5, y0, top]); }
+  }
+  if (h <= 40) for (let j = 1, m = Math.floor(top / fh); j < m; j++) for (let i = 1; i < nb; i++) {
+    if (khash(seed, 9500 + wk * 3 + j * 131 + i) > 0.1) continue;
+    const s = i * bw, y = j * fh + 0.5;
+    if (openings.every((o) => o[1] < s - 0.5 || o[0] > s + 0.6 || o[3] < y - 0.35 || o[2] > y + 1)) put('wall-unit', s, y, 1, steel);
+  }
 }
 
 /** At the kit's window in the opening s0..s1, y0..y1 of f: the panel under it, a curved balcony, a rail across it. */

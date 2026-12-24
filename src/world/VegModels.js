@@ -5,13 +5,14 @@
 // shades like one soft volume (the shader does not flip them on back faces).
 import * as THREE from 'three';
 import { mulberry32, clamp, lerp, smoothstep } from './geom.js';
-import { vegUV, LEAF_SPRAYS, LEAF_KITE } from './VegTextures.js';
+import { vegUV, sheetUV, LEAF_SPRAYS, LEAF_KITE } from './VegTextures.js';
+import { palmTree, planting } from './VegPlants.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const UP = V(0, 1, 0);
 const DEG = Math.PI / 180;
 
-class GB {
+export class GB {
   constructor() { this.P = []; this.N = []; this.U = []; this.C = []; this.W = []; this.I = []; this.n = 0; }
   v(px, py, pz, nx, ny, nz, u, v, ao, w, leaf, rnd, fl) {
     this.P.push(px, py, pz); this.N.push(nx, ny, nz); this.U.push(u, v); this.W.push(w, leaf, rnd, fl);
@@ -34,7 +35,7 @@ class GB {
 }
 
 /** Generalised cylinder along pts (parallel-transport frames), bark UVs (u around, v along length). */
-function tube(gb, pts, radii, sides, uv, o = {}) {
+export function tube(gb, pts, radii, sides, uv, o = {}) {
   const n = pts.length, T = [], N = [], B = [];
   for (let k = 0; k < n; k++) T.push(pts[Math.min(n - 1, k + 1)].clone().sub(pts[Math.max(0, k - 1)]).normalize());
   let nr = Math.abs(T[0].y) < 0.9 ? V(0, 1, 0).cross(T[0]).normalize() : V(1, 0, 0).cross(T[0]).normalize();
@@ -64,7 +65,7 @@ function tube(gb, pts, radii, sides, uv, o = {}) {
  * Bent (V-folded) card: 6 verts / 4 tris. c centre, up/side unit vectors, hw/hh half sizes. Texture "stem"
  * end (region bottom, v1) is at -up. p: { C, Rad, sph, upMix, ao(pos), wind(pos), rnd, flutter, normal? }
  */
-function card(gb, c, up, side, hw, hh, fold, uv, p) {
+export function card(gb, c, up, side, hw, hh, fold, uv, p) {
   const nrm = side.clone().cross(up).normalize();
   const base = gb.n, pos = V(), g = V(), cn = V(), n = V();
   for (let row = 0; row < 2; row++) for (let col = 0; col < 3; col++) {
@@ -89,7 +90,7 @@ function card(gb, c, up, side, hw, hh, fold, uv, p) {
   gb.quad(base + 1, base + 2, base + 5, base + 4);
 }
 
-function randUnitPerp(up, rnd) {
+export function randUnitPerp(up, rnd) {
   const ref = Math.abs(up.y) < 0.95 ? UP : V(1, 0, 0);
   const s0 = ref.clone().cross(up).normalize(), s1 = up.clone().cross(s0);
   const a = rnd() * Math.PI * 2;
@@ -383,7 +384,7 @@ function pineMasses(o, at, rnd) {
 /** Both levels of one tree: { geo, tris, height, trunkR, colH, hero: the same }. */
 function crown(o) {
   const rnd = mulberry32(o.seed), gauss = () => (rnd() + rnd() + rnd() + rnd() - 2) * 1.73;
-  const far = new GB(), hero = new GB(), bark = vegUV(o.bark), leaf = vegUV(o.leaf), pine = !!o.whorl;
+  const uvOf = o.sheet ? sheetUV : vegUV, far = new GB(), hero = new GB(), bark = uvOf(o.bark), leaf = uvOf(o.leaf), pine = !!o.whorl;
   const top = pine ? o.height : o.cy + o.ry, low = pine ? o.crownBase - 1 : o.cy - o.ry;
   const C = pine ? V(0, (o.crownBase + o.height) / 2, 0) : V((rnd() - 0.5) * o.rx * 0.1, o.cy, (rnd() - 0.5) * o.rz * 0.1);
   const Rad = pine ? V(o.spread + 1.4, (top - low) / 2, o.spread + 1.4) : V(o.rx, o.ry, o.rz);
@@ -579,15 +580,49 @@ const SE = {
   loblolly: { seed: 73, height: 21, trunkR: 0.36, crownBase: 11.6, spread: 3.1, whorl: 1.6, mass: 1.4, cards: 94, card: 3.4, leaf: 'pine', bark: 'barkDark', wind: 0.32, stick: 0.3, dense: 0.9 },
 };
 
+// The trees of a plant sheet (VegTextures.js SHEET_REGIONS, tools/blender/vegetation/plant_sheet.py): South Florida's
+// (`subtropical`: live oak, gumbo limbo with its copper bark, laurel fig, sea grape, royal poinciana in flower, royal, coconut and
+// cabbage palms) and the northern streets' (`north`, Chicago and New York: honey locust, London plane, pin oak, linden,
+// ginkgo, elm, callery pear). At most eight a set (the impostor shader's table).
+export const SPECIES_SUBTROPICAL = ['liveOak', 'gumboLimbo', 'laurelFig', 'seaGrape', 'poinciana', 'royalPalm', 'coconutPalm', 'cabbagePalm'];
+export const SPECIES_NORTH = ['honeyLocust', 'planeTree', 'pinOak', 'linden', 'ginkgo', 'elm', 'pear'];
+const SUBTROPICAL = {
+  liveOak: { seed: 13, trunkH: 2.5, trunkR: 0.4, cy: 6.5, rx: 6.6, ry: 3.7, rz: 6.2, masses: 21, mass: 1.75, flat: 0.68, heart: 1, cards: 118, card: 2.5, out: 0.74, low: 0.5, limbs: 6, leader: 0.18, limbR: 0.62, leaf: 't0', bark: 'b0', wind: 0.22 },
+  gumboLimbo: { seed: 29, trunkH: 2.6, trunkR: 0.33, cy: 7.2, rx: 4.5, ry: 4.2, rz: 4.3, masses: 15, mass: 1.5, heart: 1, cards: 88, card: 2.5, out: 0.72, low: 0.6, limbs: 4, leader: 0.3, limbR: 0.72, leaf: 't1', bark: 'b2', wind: 0.24, dense: 0.6 },
+  laurelFig: { seed: 43, trunkH: 2.3, trunkR: 0.42, cy: 6.2, rx: 4.7, ry: 4.0, rz: 4.6, masses: 20, mass: 1.6, heart: 2, cards: 124, card: 2.2, out: 0.7, low: 0.62, limbs: 6, leader: 0.3, limbR: 0.66, leaf: 't2', bark: 'b1', wind: 0.18, dense: 0.95 },
+  seaGrape: { seed: 59, trunkH: 0.7, trunkR: 0.13, cy: 2.7, rx: 2.4, ry: 1.9, rz: 2.3, masses: 11, mass: 0.95, cards: 54, card: 1.75, out: 0.8, low: 0.6, limbs: 5, leader: 0.1, limbR: 0.85, leaf: 't3', bark: 'b1', wind: 0.12 },
+  poinciana: { seed: 67, trunkH: 2.7, trunkR: 0.3, cy: 6.1, rx: 6.0, ry: 2.3, rz: 5.8, masses: 17, mass: 1.7, flat: 0.46, cards: 98, card: 2.6, out: 0.78, low: 0.3, limbs: 5, leader: 0.12, limbR: 0.7, leaf: 't4', bark: 'b1', wind: 0.26, dense: 0.5, droop: 0.25, stick: 0.3 },
+};
+const NORTH = {
+  honeyLocust: { seed: 13, trunkH: 3.0, trunkR: 0.23, cy: 8.4, rx: 4.5, ry: 4.9, rz: 4.4, masses: 17, mass: 1.5, cards: 92, card: 2.5, out: 0.74, low: 0.6, limbs: 5, leader: 0.45, leaf: 't0', bark: 'b2', wind: 0.3, dense: 0.5, stick: 0.45 },
+  planeTree: { seed: 29, trunkH: 3.5, trunkR: 0.35, cy: 9.8, rx: 5.2, ry: 5.9, rz: 5.0, masses: 20, mass: 1.7, heart: 2, cards: 126, card: 2.45, out: 0.72, low: 0.74, limbs: 5, leader: 0.5, leaf: 't1', bark: 'b1', wind: 0.28 },
+  pinOak: { seed: 43, trunkH: 2.7, trunkR: 0.29, cy: 8.8, rx: 4.3, ry: 6.0, rz: 4.2, masses: 21, mass: 1.4, heart: 2, cards: 112, card: 2.35, limbs: 6, leader: 0.85, leaf: 't2', bark: 'b0', wind: 0.24, taper: 0.5, low: 0.8, droop: 0.35 },
+  linden: { seed: 59, trunkH: 2.3, trunkR: 0.26, cy: 7.3, rx: 3.7, ry: 5.0, rz: 3.6, masses: 19, mass: 1.4, heart: 2, cards: 112, card: 2.1, limbs: 5, leader: 0.75, leaf: 't3', bark: 'b0', wind: 0.2, taper: 0.4, low: 0.76, dense: 0.95 },
+  ginkgo: { seed: 67, trunkH: 2.6, trunkR: 0.21, cy: 7.4, rx: 3.2, ry: 4.9, rz: 3.1, masses: 15, mass: 1.15, cards: 82, card: 2.05, limbs: 5, leader: 0.8, leaf: 't4', bark: 'b3', wind: 0.22, taper: 0.45, low: 0.72, stick: 0.62, dense: 0.6 },
+  elm: { seed: 73, trunkH: 3.9, trunkR: 0.38, cy: 10.6, rx: 6.0, ry: 5.0, rz: 5.8, masses: 20, mass: 1.7, heart: 1, cards: 112, card: 2.6, out: 0.74, low: 0.42, limbs: 5, leader: 0.15, limbR: 0.66, leaf: 't5', bark: 'b0', wind: 0.3, droop: 0.4 },
+  pear: { seed: 83, trunkH: 1.7, trunkR: 0.16, cy: 5.4, rx: 2.6, ry: 3.8, rz: 2.5, masses: 16, mass: 1.05, heart: 1, cards: 86, card: 1.65, limbs: 5, leader: 0.75, leaf: 't5', bark: 'b3', wind: 0.18, taper: 0.5, low: 0.76, dense: 0.95 },
+};
+const PALMS = {
+  royalPalm: { kind: 'royal', seed: 11, height: 11.5, trunkR: 0.25, fronds: 17, frondL: 3.9, half: 0.74, wind: 0.32 },
+  coconutPalm: { kind: 'coconut', seed: 23, height: 9.2, trunkR: 0.17, fronds: 24, frondL: 4.5, half: 0.78, wind: 0.42 },
+  cabbagePalm: { kind: 'cabbage', seed: 37, height: 6.4, trunkR: 0.2, fronds: 30, frondL: 1.15, half: 0.62, wind: 0.2 },
+};
+
 const _cache = {};
 /**
  * Build (once per set) every model of a species set: 'default' { planeA, planeB, round, oak, palm, cypress, pine,
  * shrub, grass }, 'southeast' { willowOak, waterOak, magnolia, crapeMyrtle, dogwood, loblolly, shrub, grass }, each
  * {geo, tris, height, trunkR, colH} and, in 'southeast', `hero` (the last ~40 m's model of the same tree).
- * @param {'default'|'southeast'} [set]
+ * 'subtropical' and 'north' (a plant sheet's trees: SPECIES_SUBTROPICAL, SPECIES_NORTH) have it too, and the planting (VegPlants.js)
+ * `clump`, `hedge` and `tuft` in place of shrub and grass.
+ * @param {'default'|'southeast'|'subtropical'|'north'} [set]
  */
 export function getVegModels(set = 'default') {
   if (_cache[set]) return _cache[set];
+  if (set === 'subtropical' || set === 'north') return (_cache[set] = {
+    ...Object.fromEntries(Object.entries(set === 'subtropical' ? SUBTROPICAL : NORTH).map(([k, o]) => [k, crown({ ...o, sheet: true })])),
+    ...(set === 'subtropical' && Object.fromEntries(Object.entries(PALMS).map(([k, o]) => [k, palmTree(o)]))), ...planting(),
+  });
   const small = _cache.small || (_cache.small = { shrub: shrub({ seed: 83, cards: 10 }), grass: grassTuft() });
   if (set === 'southeast') return (_cache[set] = { ...Object.fromEntries(Object.entries(SE).map(([k, o]) => [k, crown(o)])), ...small });
   _cache[set] = {
