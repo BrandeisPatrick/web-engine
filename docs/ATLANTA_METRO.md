@@ -1,7 +1,7 @@
 # Atlanta Drive
 
 Open `/atlanta-drive/`. Peachtree Street is the default. Press **M** or tap **Map** to
-choose one of 32 destinations. **Route** draws directions from the car. **Start here**
+choose one of 56 destinations. **Route** draws directions from the car. **Start here**
 loads the destination and moves the car there. **City streets** avoids freeways,
 including on the trip to Stone Mountain. If you switch modes while driving, use
 **Update** to replace your route. **R** recovers the car.
@@ -66,14 +66,25 @@ alone draws the phone's graphics over the whole map. To measure it:
 
 ## Map and scale
 
-The combined playable outline covers about 130.9 km². The extension adds 902.3 km of road
-centerlines, counting each divided carriageway separately. About 385 km come from
-the neighborhood pass. All 153 joins match existing street endpoints. The build
-uses 18,804 mapped plot records from the extension. At the outer scale a house
+The combined playable outline covers about 251.9 km², from x -9,591 to 12,008 and z -13,108
+to 10,550. The extension adds 1,740 km of road centerlines, counting each divided
+carriageway separately. It was made in two steps. `bake.py` laid the main roads and the
+first neighborhoods out to I-285 (902 km, 130.9 km²). `grow.py` then filled the gaps between
+them with 552 km of neighborhood streets, and went on past I-285: Marietta, Smyrna and the
+ballpark district, Dunwoody and North Springs, Norcross and Lilburn, Panola Road, Forest
+Park and Riverdale, the airport and Fulton Industrial. Every road and building of the first
+step stays where it was, except the lots a new street runs over and the last 260 m of I-20
+before I-285 in the west. All 153 joins match existing street endpoints. The build
+uses 47,941 mapped plot records from the extension. At the outer scale a house
 can land on the pavement. On selected Druid Hills streets the bake looks for
 space to set these homes back on the same side. Existing lots stay in place
 when the game fills gaps with additional homes, shops and apartment buildings.
 The granite dome is a dedicated low-poly mesh.
+
+The airport has its terminal loop, the terminal, parking decks and concourses, and the
+ballpark district its stands and large buildings, as the outlines of the survey
+(`tools/atlanta-metro/works.py`, 81 buildings) in place of boxes. Runways, taxiways and planes
+are left out. The stands stand 90 m from their place: the squeezed map has a ramp there.
 
 The freeways form a closed network. I-285 makes the whole loop. These distances are
 of one carriageway after another, as the game draws them.
@@ -81,20 +92,21 @@ of one carriageway after another, as the game draws them.
 | Freeway | From and to | km |
 | --- | --- | ---: |
 | I-285, the Perimeter | the full loop | 110.8 |
-| I-20 | I-285 in the west to I-285 in the east | 32.6 |
-| I-75 | the Brookwood split to I-285, and the southern split to I-285 | 17.3 |
-| I-85, Northeast Expressway | the Brookwood split to I-285 | 17.3 |
+| I-20 | Fulton Industrial Boulevard to Panola Road | 40.5 |
+| I-75 | the Brookwood split to South Marietta Parkway, and the southern split to Old Dixie Highway | 27.8 |
+| I-85, Northeast Expressway | the Brookwood split to Indian Trail Lilburn Road | 24.3 |
 | US 78, Stone Mountain Freeway | Scott Boulevard to Stone Mountain | 10.2 |
 | GA 166, Langford Parkway | I-285 to the Downtown Connector | 10.2 |
-| GA 400 | I-85 to Mount Vernon Highway, north of I-285 | 9.5 |
+| GA 400 | I-85 to Northridge Road | 14.3 |
 | I-85 south | the southern split to I-285 | 8.3 |
 | Downtown Connector | the edge of the downtown map to the southern split | 7.7 |
 
 The ramps between freeways and to the streets add 91.6 km. Each freeway junction has a
-ramp for every sensible direction. Their shapes are simplified. I-285 crosses GA 400 and
-US 78 in a cloverleaf, and freeways that end at I-285 meet it in a trumpet. OpenStreetMap
-says which road is on top. Two crossings are the other way round in the game: Hammond Drive
-at GA 400 and Campbellton Road at Langford Parkway. The next deck is too close there for
+ramp for every sensible direction. Their shapes are simplified. I-285 crosses GA 400,
+US 78, I-20, I-75 and I-85 north in a cloverleaf. I-85 south and Langford Parkway end at I-285
+and meet it in a trumpet. The five that go on outward end on a street (`ONWARD` in `highways.py`). OpenStreetMap
+says which road is on top. Three crossings are the other way round in the game: Hammond Drive
+at GA 400, Campbellton Road at Langford Parkway, and I-20 over I-285 in the east. The next deck is too close there for
 the real order. Decks have at least 155 m on each side of a crossing to reach the ground.
 
 Not every real exit has a ramp. Where two exits are close, the game keeps one. GA 400 has no
@@ -296,6 +308,9 @@ The tool that writes the file reads the current maps, so run it again whenever
 ```sh
 node samples/atlanta-drive/tools/place-stores.mjs
 node test/atlanta-sites.mjs
+node test/atlanta-regions.mjs
+node test/atlanta-world.mjs --jobs=2      # the engine's map checks, about 13 minutes and 7 GB each
+node test/atlanta-drives.mjs              # a car on its physics from Downtown to every edge
 ```
 
 A site must be clear of roads, sidewalks, water, parks, named buildings, landmarks and
@@ -355,21 +370,21 @@ and [Emory's description of its early campus](https://magazine.emory.edu/issues/
 The campus uses pale marble courses, arched openings and red tile roofs. These
 are original interpretations. No photos from those sources ship with the game.
 
-The bake places 30,789 supplemental lots alongside the projected street
+The bake places 59,107 supplemental lots alongside the projected street
 network, respecting mapped buildings, parks, water, railways, sidewalks,
 entrances and the Stone Mountain outcrop. At load time the district and sign
-checks, the roadside stores and the wider suburban lots leave 29,476 of those lots. The use of each building follows the street
+checks, the roadside stores and the wider suburban lots leave 57,538 of those lots. The use of each building follows the street
 class and nearby mapped uses. These added buildings have no real addresses.
 The desktop and phone versions use the same positions.
 
-The second placement pass adds 19,653 houses, offices, apartments and shops along
-major roads and behind the first row, for 49,129 extra buildings in play
+The second placement pass adds 19,599 houses, offices, apartments and shops along
+major roads and behind the first row, for 77,137 extra buildings in play
 once the roadside stores have cleared their sites.
 It uses the game's merge profiles to keep lots out of exit tapers. Only
 walls that survive the landmark and sign checks can receive shop windows.
-The street kit supplies 1,486 shopfronts. The cars outside use the same
+The street kit supplies 1,619 shopfronts. The cars outside use the same
 vehicle models as curbside parking. Low shrubs behind the guardrails use
-the existing park vegetation. The compressed map extension is 609,463 bytes (`tools/pack-map.mjs` stores its long lists by column).
+the existing park vegetation. The compressed map extension is two files, the roads with the first lots (`metro.json.gz`, 694,718 bytes) and the other lots (`lots.json.gz`, 416,471 bytes). Both store their long lists by column. A phone reads neither: the build cuts them into one file of all roads and squares of lots 1,024 m wide (`samples/atlanta-drive/tools/regions.mjs`), and it fetches the squares its area touches.
 Past 5.2 km from the center only I-85 north, GA 400 and US 78 get buildings along
 the shoulder. The other freeways run between trees.
 
@@ -467,11 +482,15 @@ displaced controls or changed junctions before replacing the packaged file.
 python3 -m venv ../atlanta-map
 . ../atlanta-map/bin/activate
 python -m pip install osmium==4.4.0 networkx==3.7 shapely==2.2.0
-python tools/atlanta-metro/extract.py ../georgia.osm.pbf ../atlanta.ndjson
-python tools/atlanta-metro/bake.py ../atlanta.ndjson samples/public/atlanta/map/metro.json.gz
-node tools/pack-map.mjs samples/public/atlanta/map/metro.json.gz
+python tools/atlanta-metro/extract.py ../georgia.osm.pbf ../atlanta.ndjson          # the first step
+python tools/atlanta-metro/bake.py ../atlanta.ndjson ../base.json.gz
+gunzip ../base.json.gz
+python tools/atlanta-metro/extract.py ../georgia.osm.pbf ../wide.ndjson --wide      # the second, on top of it
+python tools/atlanta-metro/grow.py ../wide.ndjson ../base.json ../grown.json.gz     # (about 8 minutes)
+node samples/atlanta-drive/tools/maps.mjs split ../grown.json.gz
+node tools/atlanta-metro/terrain.mjs --cache ../tiles
 node samples/atlanta-drive/tools/place-stores.mjs
-node tools/atlanta-metro/homes.mjs --input <saved answers, separated by commas>
+node tools/atlanta-metro/homes.mjs --input <saved answers, separated by commas> --metro ../grown.json.gz
 npm run catalog
 node test/atlanta-metro.mjs
 node test/atlanta-homes.mjs
@@ -664,7 +683,7 @@ to test the published files. These browser profiles do not enforce a physical
 phone's memory limits.
 
 The full browser check includes `node test/browser/atlanta-city.mjs --all`. It changes
-and cancels a route, starts at all 32 destinations from the map with the whole
+and cancels a route, starts at all 56 destinations from the map with the whole
 metro loaded, then revisits Emory Drive, Downtown and Emory University. A phone page loads
 again when a start lies past the area it built; the check follows two of those too. It checks for leftover meshes, retained
 road arrays, the street names and recovery on both levels where Andrew Young
