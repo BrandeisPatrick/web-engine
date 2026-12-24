@@ -140,6 +140,7 @@ export function miamiWorldOptions({ q, plugins, camera, flag = () => false }) {
       },
     },
     vegetation: {
+      max: q.car.lod === 'high' ? 48000 : 20000, // the map has some 70,000 places for one (the default 12,000 thinned South Beach's)
       rules: [{ road: () => true, species: 'palm', share: 0.86, other: 'round', radius: 40 }],
       // the broadleaf trees a deep, muted green: the atlas's yellow-green leaves went lime under the warm dusk light
       leafTint: { round: [0.14, 0.3, 0.22, 1] },
