@@ -11,6 +11,11 @@
 //   ["join", a, b]       where way a crosses way b the two meet at a junction (a node in both)
 //   ["end", a, b]        way a ends where it crosses way b, at a junction
 //   ["lanes", n, way...] the way has n lanes (a ramp whose second lane came from a dropped one)
+//   ["width", w, way...] the way is paved w m wide (its fitted width, tools/fit-roads.mjs: two carriageways the map stacks
+//                        on two levels, laid side by side)
+//   ["viaduct", h, way...] the bridge ways are one viaduct: held level, h m over the lowest ground under
+//                        each, also where nothing passes under them
+//                        (two carriageways side by side that would each come down between their own crossings)
 //   ["snap", way, [x, z]] the way's nearer end moves onto the node at [x, z] (rounded to the metre) within 15 m: a gap the
 //                        map left where a lower level it ran through is not baked
 //   ["shape", way, [[x, z], ...]] the way runs along these points instead, each end on the vertex of another way within
@@ -19,6 +24,8 @@
 //                        trail that meets a cutting the game builds no footbridge over)
 //   ["mapped", way...]   the way keeps the line the map draws: tools/align-roads.mjs reads these and does not ease its
 //                        route (rule 1.13); nothing to do here
+//   ["pier", [[x, z], ...]] a deck on piles along these points (one more of the map's piers: land under a shore road the
+//                        map draws past the bank, as a promenade built out over the water)
 //   ["split", name, a, b, w] every building of that name (or at [x, z]: the building standing there) loses the band
 //                        w m each side of the line a-b (a street built through it): the pieces left on either side
 //                        stay buildings of their own, none if the band covers it
@@ -89,6 +96,12 @@ export function applyMapEdits(city, edits) {
   const find = (name) => { const hits = city.roads.filter((r) => wayName(r) === name); if (hits.length > 1) throw new Error(`map-edits: ${name} names ${hits.length} ways`); return hits[0]; };
   const freed = [];
   for (const e of edits) for (const [op, ...args] of e.steps) {
+    if (op === 'pier') {
+      const [p] = args, is = (city.piers ||= []).some((q) => JSON.stringify(q.p) === JSON.stringify(p));
+      if (!is) city.piers.push({ p: p.map((q) => [...q]) });
+      log.push(`${is ? 'skipped ' : ''}pier at ${p[0].map(r0).join(',')}${is ? ': in the map already' : ''}`);
+      continue;
+    }
     if (op === 'split') {
       const [name, a, b, w] = args, hits = city.buildings.filter((q) => q && (Array.isArray(name) ? q.p && inRing(name, q.p) : q.n === name));
       if (!hits.length) { log.push(`skipped split ${name}: no building ${Array.isArray(name) ? 'there' : 'of that name'}`); continue; }
@@ -137,7 +150,7 @@ export function applyMapEdits(city, edits) {
       log.push(`shape ${name}`);
       continue;
     }
-    const n = op === 'lanes' || op === 'bridge' ? args[0] : 0, names = n ? args.slice(1) : args;
+    const n = op === 'lanes' || op === 'bridge' || op === 'width' || op === 'viaduct' ? args[0] : 0, names = n ? args.slice(1) : args;
     const ways = names.map(find), missing = names.filter((n, i) => !ways[i]);
     if (missing.length) { log.push(`skipped ${op} ${missing.join(', ')}: not in the map`); continue; }
     if (op === 'drop') { for (const r of ways) { freed.push(...r.p); city.roads.splice(city.roads.indexOf(r), 1); } }
@@ -155,6 +168,8 @@ export function applyMapEdits(city, edits) {
       city.roads.splice(city.roads.indexOf(b), 1);
     }
     else if (op === 'lanes') for (const r of ways) r.l = n;
+    else if (op === 'width') for (const r of ways) r.w = n;
+    else if (op === 'viaduct') for (const r of ways) r.vh = n;
     else if (op === 'bridge') for (const r of ways) { r.b = 1; r.ly = n; r.g = [0, 0]; }
     else if (op === 'join' || op === 'end') {
       const [a, b] = ways, c = crossing(a, b);

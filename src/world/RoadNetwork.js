@@ -2346,9 +2346,10 @@ export class RoadNetwork {
     for (const R of B) {
       const motor = /^(motorway|trunk)/.test(R.st.cls), ly = Math.max(1, R.r.ly || 1);
       const base = R.wet || !this.rules ? (motor ? Math.max(8, 6.5 * ly) : 6 * ly) : 0; // (not opted in: every deck at its layer over land)
+      const held = R.src.vh ? R.src.vh + Math.min(...R.dn.map((i) => nodes[i].g)) : -Infinity; // (a viaduct of the map's: level, vh over the lowest ground under it, standard 2.1)
       R.dpts.forEach((p, i) => {
         const nd = nodes[R.dn[i]];
-        nd.target = Math.max(nd.target, nd.g + (this.isWater(p[0], p[1]) && !this.bascule ? (motor ? 44 + 8 * ly : 14) : base));
+        nd.target = Math.max(nd.target, held, nd.g + (this.isWater(p[0], p[1]) && !this.bascule ? (motor ? 44 + 8 * ly : 14) : base));
         if (R.wet) nd.land = Math.max(nd.land ?? -Infinity, nd.g + base);
       });
     }
