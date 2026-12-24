@@ -51,6 +51,11 @@ export { countryRoad, parkCorner, groundCover, paintedLines, COVER_MAX_SEGMENTS 
 export { LooseProps, LOOSE_TYPES, roadworks } from './LooseProps.js';
 /** @typedef {import('./LooseProps.js').LooseType} LooseType */
 /** @typedef {import('./LooseProps.js').LooseSpot} LooseSpot */
+// pedestrians from the Blender people kit: the kit, the crowd in one multi-draw, the wardrobe, and people walking a city's streets
+export { loadPeople, parsePeople, PeopleCrowd, dressPerson, PLACES } from './People.js';
+export { StreetPeople, PEOPLE_DENSITY } from './StreetPeople.js';
+/** @typedef {import('./People.js').PeopleKit} PeopleKit */
+/** @typedef {import('./People.js').PersonLook} PersonLook */
 export { Traffic } from './Traffic.js';
 export { TrafficSim, addTrafficType, TRAFFIC_TYPES, POSE_STRIDE, buildSignalInfos, playerInfoFrom, typeCounts } from './TrafficSim.js';
 export { buildTreeMeshes, bakeVegImpostors, IMP_VIEWS, impostorView } from './Vegetation.js';

@@ -85,6 +85,13 @@ startCity({
   // (textures-lite: every layer procedural) and fetch only the beach sand (~2 MB)
   textures: ({ desk }) => ({ base: desk ? `${BASE}miami/textures/` : `${BASE}miami/textures-lite/`, basisPath: `${BASE}miami/basis/` }),
   // ---------------------------------------------------------------- the city
+  people: { // the pedestrians (shared/city-people.js): beach wear within sight of the sand
+    place: 'hot', streets: { main: 9, side: 4.5, home: 1, night: 0.6 },
+    placeAt: (world) => {
+      const line = world.data.roads.filter((r) => r && r.n === 'Ocean Drive' && r.p && !/foot|path/.test(r.c || '')).flatMap((r) => r.p);
+      return (x, z) => (line.some((p) => Math.abs(p[0] - x) < 70 && Math.abs(p[1] - z) < 70) ? 'beach' : null);
+    },
+  },
   map: { url: MIAMI_MAP_URL, prepare: prepareMiamiData, area: {} }, // phones: only the area round the car (samples/shared/travel/area.js)
   travel: { title: 'Greater Miami', names: { Downtown: 'Downtown Miami' } }, // the map's starts (area.json) as destinations on the full map
   landmarks: `${BASE}miami/landmarks/`, // the fourteen hand-built buildings, windows lit with the city's (samples/shared/city-landmarks.js)

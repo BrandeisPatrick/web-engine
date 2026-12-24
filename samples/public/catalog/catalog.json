@@ -26,10 +26,10 @@
   "sound": "Sound"
  },
  "counts": {
-  "total": 233,
+  "total": 234,
   "byCategory": {
    "vehicle": 21,
-   "character": 3,
+   "character": 4,
    "building": 53,
    "prop": 56,
    "vegetation": 10,
@@ -47,12 +47,12 @@
    "sound": 3
   },
   "byKind": {
-   "file": 73,
+   "file": 74,
    "code": 160
   },
   "byScope": {
    "engine": 74,
-   "demo": 159
+   "demo": 160
   },
   "notReusable": 10
  },
@@ -1194,7 +1194,7 @@
    ],
    "thumb": "catalog/thumbs/nyc-Woman.jpg",
    "preview3d": true,
-   "description": "Rigged, animated low-poly character by Quaternius (CC0). One of the Night NYC drive's pedestrians (tinted per person). The demo plays its walk and idle clips through an AnimationMixer per person (pedestrians.js).",
+   "description": "Rigged, animated low-poly character by Quaternius (CC0). One of the Night NYC drive's pedestrians before the people kit. Its walk and idle clips play through an AnimationMixer.",
    "snippet": "import * as THREE from 'three';\nimport { Assets } from '@vibe/engine/core';\nimport { registerRenderLoaders } from '@vibe/engine/render';\nconst assets = new Assets({ base: import.meta.env.BASE_URL + 'nyc/' });\nregisterRenderLoaders(assets, renderer, { ktx2: false, meshopt: false });\nassets.add('woman', { type: 'gltf', url: 'models/Woman.glb' });\nawait assets.load();\nconst gltf = assets.get('woman');\nconst person = gltf.instantiate();                  // a skinning-safe clone (geometry and materials shared)\nscene.add(person);\nconst mixer = new THREE.AnimationMixer(person);\nmixer.clipAction(gltf.animations.find((c) => c.name === 'Armature|Walking')).play();\n// every frame: mixer.update(dt);",
    "preview": {
     "az": 30,
@@ -1275,7 +1275,7 @@
    ],
    "thumb": "catalog/thumbs/nyc-BusinessMan.jpg",
    "preview3d": true,
-   "description": "Rigged, animated low-poly character by Quaternius (CC0). One of the Night NYC drive's pedestrians. The demo plays its walk and idle clips through an AnimationMixer per person (pedestrians.js).",
+   "description": "Rigged, animated low-poly character by Quaternius (CC0). One of the Night NYC drive's pedestrians before the people kit. Its walk and idle clips play through an AnimationMixer.",
    "snippet": "import * as THREE from 'three';\nimport { Assets } from '@vibe/engine/core';\nimport { registerRenderLoaders } from '@vibe/engine/render';\nconst assets = new Assets({ base: import.meta.env.BASE_URL + 'nyc/' });\nregisterRenderLoaders(assets, renderer, { ktx2: false, meshopt: false });\nassets.add('business', { type: 'gltf', url: 'models/BusinessMan.glb' });\nawait assets.load();\nconst gltf = assets.get('business');\nconst person = gltf.instantiate();                  // a skinning-safe clone (geometry and materials shared)\nscene.add(person);\nconst mixer = new THREE.AnimationMixer(person);\nmixer.clipAction(gltf.animations.find((c) => c.name === 'CharacterArmature|Walk')).play();\n// every frame: mixer.update(dt);",
    "preview": {
     "az": 30,
@@ -1343,13 +1343,71 @@
    ],
    "thumb": "catalog/thumbs/nyc-ManInSuit.jpg",
    "preview3d": true,
-   "description": "Rigged, animated low-poly character by Quaternius (CC0). One of the Night NYC drive's pedestrians. The demo plays its walk and idle clips through an AnimationMixer per person (pedestrians.js).",
+   "description": "Rigged, animated low-poly character by Quaternius (CC0). The walker of starter-walk. Its walk and idle clips play through an AnimationMixer.",
    "snippet": "import * as THREE from 'three';\nimport { Assets } from '@vibe/engine/core';\nimport { registerRenderLoaders } from '@vibe/engine/render';\nconst assets = new Assets({ base: import.meta.env.BASE_URL + 'nyc/' });\nregisterRenderLoaders(assets, renderer, { ktx2: false, meshopt: false });\nassets.add('suit', { type: 'gltf', url: 'models/ManInSuit.glb' });\nawait assets.load();\nconst gltf = assets.get('suit');\nconst person = gltf.instantiate();                  // a skinning-safe clone (geometry and materials shared)\nscene.add(person);\nconst mixer = new THREE.AnimationMixer(person);\nmixer.clipAction(gltf.animations.find((c) => c.name === 'HumanArmature|Man_Walk')).play();\n// every frame: mixer.update(dt);",
    "preview": {
     "az": 30,
     "el": 10,
     "frames": 20,
     "result": "gltf"
+   }
+  },
+  {
+   "id": "people-kit",
+   "name": "People kit (Blender)",
+   "category": "character",
+   "categoryLabel": "Character",
+   "kind": "file",
+   "scope": "demo",
+   "demo": null,
+   "where": {
+    "files": [
+     "samples/public/people/people.glb",
+     "samples/public/people/people-lite.glb"
+    ]
+   },
+   "usedBy": [
+    "atlanta-drive",
+    "nyc-night",
+    "chicago-drive",
+    "miami-drive"
+   ],
+   "via": "loadPeople",
+   "reusable": true,
+   "reason": null,
+   "credit": {
+    "source": "made for this repository",
+    "author": "the repository",
+    "licence": "MIT (the repository licence)",
+    "url": "https://github.com/BrandeisPatrick/web-engine",
+    "creditsFile": "samples/public/people/CREDITS.md"
+   },
+   "bytes": 2885512,
+   "facts": {
+    "levels": "people.glb: 301501 triangles; people-lite.glb: 23784 triangles",
+    "clips": "25: walks, a run, standing, waiting, phone, talking, sitting, side steps, a dog",
+    "bakedWith": "python tools/blender/people/people_kit.py (bpy)",
+    "triangles": 302945
+   },
+   "tags": [
+    "character",
+    "person",
+    "pedestrian",
+    "crowd",
+    "rigged",
+    "animated",
+    "dog",
+    "glb",
+    "blender",
+    "lod"
+   ],
+   "thumb": "catalog/thumbs/people-kit.jpg",
+   "preview3d": true,
+   "description": "The pedestrians of the city demos, built in Blender from code (tools/blender/people/; the contract is its README.md): eight sculpted faces, hair, beards and hats, hands with fingers, clothes cut on two bodies with folds, collars, pockets and cuffs, shoes, bags, a safety vest and helmet, an umbrella, a phone, a pushchair and a dog, on one skeleton with 25 clips. World/People.js puts a person together from the parts (dressPerson), in their own colours and build, and draws the whole crowd in one multi-draw (PeopleCrowd); StreetPeople.js walks them round a city. The vertex colours are data (shade, colour slot, build, seams), so the meshes need that shader.",
+   "snippet": "import { loadPeople, PeopleCrowd, dressPerson } from '@vibe/engine/world';\nconst kit = await loadPeople(import.meta.env.BASE_URL + 'people/');\nconst crowd = new PeopleCrowd(kit, { max: 8 });\nscene.add(crowd.mesh);\nlet s = 7; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;\nfor (let i = 0; i < 5; i++) crowd.add({ look: dressPerson(rnd, { place: 'mild', parts: kit.parts }), x: i * 0.95 - 1.9, heading: Math.PI, clip: i % 2 ? 'idle' : 'walk' });\ncrowd.update(1, camera.position);   // per frame: crowd.update(dt, camera.position)",
+   "preview": {
+    "az": 20,
+    "el": 6
    }
   },
   {

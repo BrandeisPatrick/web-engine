@@ -87,20 +87,21 @@ startCity({
         world: { windowShadows: false, // (the frames' and air conditioners' own shadows: 1.6 M triangles in a street of brownstones, a line or two of pixels at night)
           farCull: { rails: 1200, lenses: 700, decals: 450 }, buildingLod: 330, detailFloors: 8, streamRadius: 600, streamSpawn: 600, // (farCull: what is under half a pixel past these metres; the building kit's pieces to 330 m and on eight floors, whole buildings to 600: a street of brownstones went over the triangles at the kit's 600 and 900)
           traffic: { freeway: 8, street: 9.5 }, trafficHd: { count: 8, radius: 40, tris: 320000, midCount: 24, midRadius: 90, midTris: 230000, parked: true } },
-        nyc: { pedestrians: 16, signRange: 150, cars: 16, steam: 1, textures: 'textures', pbrSize: 2048, maxScreens: 90, gpuParticles: true },
+        nyc: { signRange: 150, cars: 16, steam: 1, textures: 'textures', pbrSize: 2048, maxScreens: 90, gpuParticles: true },
       },
       mobile: {
         engine: { maxPixelRatio: 1.25, adaptiveResolution: true },
         shadows: { cascades: 1, kernel: 'fast', singleMapSize: 1024 },
         lights: { clustered: false },
         world: { heightReach: 4, buildingLod: 240, windowShadows: false, looseShadows: false, farCull: { rails: 800, structures: 1500, edges: 1000, lenses: 500, decals: 260 }, streamRadius: 450, streamSpawn: 400, traffic: { freeway: 4, street: 4.8 }, trafficHd: { count: 0, midCount: 8, midRadius: 30, parked: true } },
-        nyc: { pedestrians: 6, signRange: 0, cars: 0, steam: 0.45, textures: 'textures-512', pbrSize: 512, maxScreens: 60, gpuParticles: false },
+        nyc: { signRange: 0, cars: 0, steam: 0.45, textures: 'textures-512', pbrSize: 512, maxScreens: 60, gpuParticles: false },
       },
     },
   },
   engine: { far: 3200, fov: 62 },
   textures: ({ S }) => ({ base: `${NYC}${S.nyc.textures}/`, manifestIds: true }), // the roles' folders: texture-sets.json ids (walls.js)
   // ---------------------------------------------------------------- the city
+  people: { place: 'chilly', streets: { main: 13, side: 8, home: 3, night: 0.75 } }, // the pedestrians (shared/city-people.js)
   map: { url: `${NYC}map/city.json.gz`, prepare: prepareNyc, area: {} }, // phones: only the regions round the car (samples/shared/travel/area.js)
   travel: { title: 'New York' }, // the map's starts (area.json) as destinations on the full map (M), a route on the corner map
   landmarks: `${NYC}landmarks/`, // the fourteen hand-built buildings, windows lit with the city's (samples/shared/city-landmarks.js)

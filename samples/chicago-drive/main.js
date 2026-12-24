@@ -55,6 +55,7 @@ startCity({
   },
   engine: { far: 3600, fov: 62 },
   // ---------------------------------------------------------------- the city
+  people: { place: 'cold', streets: { main: 10, side: 6, home: 1.5 } }, // the pedestrians (shared/city-people.js)
   map: { url: MAP_URL, prepare: prepareChicago, area: {} }, // the districts' walls and trees (districts.js); phones: only the regions round the car
   travel: { title: 'Chicago', names: { Pilsen: 'Pilsen, 18th Street', 'Museum Campus': 'the Museum Campus' } }, // the starts as destinations on the full map
   trimMemory: { dropPlacement: true }, // the placements' editing data is not needed on the drive (?keepcpu retains it)

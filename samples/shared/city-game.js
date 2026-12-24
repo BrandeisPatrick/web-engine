@@ -64,6 +64,7 @@
 //                    (STREET_KIT, world/StreetKit.js LOOKS; ?nostreetkit: the engine's procedural furniture, as on phones)
 //   models(game)     the Blender cars to load (vehicle types, samples/public/vehicles/<type>/): before the world and the
 //                    cars, so the traffic `mix` and `cars` can name them
+//   people           { place, streets, placeAt? }: the pedestrians (city-people.js; none without it); ?nopeople, ?people=<n>
 //   lightSlots       CityLights slots the city sets itself (city-lights.js); lights: CityLights.attach options
 //   load(game)       before the loading bar: add assets / load systems to game.engine
 //   postfx(game)     PostFX look options (grade, look, lut, ao, bloom, autoExposure, taa)
@@ -107,6 +108,7 @@ import { MapWorld, roadStyle, isFreeway, LooseProps, LOOSE_TYPES, roadworks, loa
 import { CityLights } from './city-lights.js';
 import { createPlayerCar, loadCarModels, heroLoad } from './city-car.js';
 import { CITY_TRAFFIC } from './fleet.js';
+import { peopleKit, cityPeople } from './city-people.js';
 import { cityMap } from './city-map.js';
 import { fetchCityData } from './city-data.js';
 import { phoneArea, areaDrive, openArea, AREA_STREAMING } from './travel/area.js';
@@ -402,6 +404,7 @@ async function boot(game, tag) {
   if (game.area) world.overview = (data) => game.area.minimap(data);
   engine.addSystem(world.system({ camera, loadWeight: 6 }), 'world');
   if (city.load) city.load(game);
+  const peopleP = peopleKit(game); // the pedestrians' models, fetched meanwhile
   // the brands' signs (world/Signs.js), fetched while the world is built
   const signsP = city.signs && !flag('nosigns') ? loadSigns(city.signs, { renderer, tier: game.desk ? 'desktop' : 'phone', anisotropy: game.desk ? 8 : 4 }).catch((e) => console.warn(`${tag} no signs`, e)) : null;
   try {
@@ -478,6 +481,7 @@ async function boot(game, tag) {
   const sp = world.getSpawn();
   game.start = city.start && !game.picked ? city.start(game) : { x: sp.position.x, z: sp.position.z, h: sp.headingRad };
   const D = game.dress = (city.dress && await city.dress(game)) || {};
+  { const kit = await peopleP; if (kit) cityPeople(game, kit); } // the pedestrians (city-people.js; ?nopeople)
   if (bLooks && world.mat.facadeSet) game.buildingLook = bLooks.applyBuildingLook(game, params.get('buildings'));
   // (y: the decks above it are not stood on, a car going back under a bridge; none: the highest surface)
   game.placeCar = (x, z, h, y) => game.player.reset(x, physics.getGroundHeight(x, z, y), z, h);
@@ -679,6 +683,7 @@ async function boot(game, tag) {
       holdTraffic(() => { for (let i = 0; i < 3; i++) world.update(1, cam.position); world.update(0, cam.position); });
       if (world.traffic && world.traffic.refreshHD) world.traffic.refreshHD(cam.position); // the detailed-car rings round the posed camera
       if (Bn.after) Bn.after(cam);
+      if (game.people) game.people.scatter(cam.position.x, cam.position.z, 4711); // the same people for the same view
       stillSky();
       shownT = world.time; world.time = 0;
     },
@@ -689,7 +694,9 @@ async function boot(game, tag) {
       const t = world.time;
       let idle = 0;
       for (let k = 0; k < 800 && idle < 3; k++) {
+        if (game.people) game.people.held = true;
         holdTraffic(() => world.update(0.016, camera.position));
+        if (game.people) game.people.held = false;
         await new Promise((r) => setTimeout(r, 25));
         idle = St.stats.pending || St.stats.building || world.landmarks?.pending ? 0 : idle + 1; // (and the landmarks loaded by distance)
       }

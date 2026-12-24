@@ -1714,6 +1714,14 @@
   "skinned": 0,
   "points": 0
  },
+ "people-kit": {
+  "triangles": 302945,
+  "meshes": 1,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 0,
+  "points": 0
+ },
  "roadside-kit": {
   "triangles": 2950,
   "meshes": 8,
