@@ -22,6 +22,7 @@ import { NYC, loadNyc, dressNyc, nycStart, kitFronts } from './dress.js';
 import { nycBench } from './poses.js';
 import { duskLooks, nightGrade, nightLook, nightLut, NYC_SUN, DUSK_HOURS } from './look.js';
 import { HUD, applyTheme } from './hud.js';
+import { LIFE } from './life.js';
 
 startCity({
   name: 'nyc-night', tag: 'nyc',
@@ -112,6 +113,7 @@ startCity({
   roadWorks: '7th Avenue',
   streets: { keep: (r, st) => !r.b && (!st.minor || r.n === 'Broadway') },
   messages: { edge: 'EDGE OF MIDTOWN · R TO TURN BACK' },
+  life: LIFE, // building sites, road works, sirens, markets (../shared/street-life.js; ?nolife)
   bench: nycBench,
   ready: (game) => { // window.__nyc: the game (not `player`: the drive test checks there is no walker), its look, the car as `drive`
     const N = window.__nyc = {

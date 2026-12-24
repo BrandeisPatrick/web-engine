@@ -21,6 +21,7 @@ import { BASE, miamiPostFX, miamiPlugins, loadMiami, miamiStart, dressMiami, cre
 import { miamiBench } from './poses.js';
 import { MIAMI_TYPES } from './props.js';
 import { HUD, applyTheme } from './hud.js';
+import { LIFE } from './life.js';
 
 const MIAMI_FLEET = cityFleet('miami-drive');
 const HERO = { id: 'coupe', name: 'Corsa Vela', blurb: 'The hero car. A V8 grand tourer, its own sound and lights.', create: createHero };
@@ -122,6 +123,7 @@ startCity({
   props: miamiProps, propTypes: MIAMI_TYPES,
   streets: { keep: (r) => !/^(footway|path|cycleway|steps)$/.test(r.c), name: duneName, reset: duneReset },
   messages: { reset: 'BACK ON THE ROAD', edge: 'ROAD ENDS · R TO TURN BACK' },
+  life: LIFE, // building sites, road works, sirens, markets (../shared/street-life.js; ?nolife)
   bench: miamiBench,
   ready: (game) => { const { player, loose, ...rest } = game; window.__miami = { ...rest, ...game.dress, car: player, props: loose, atmo: game.world.atmo, quality: game.Q }; },
 });

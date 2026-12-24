@@ -1,5 +1,5 @@
 // Where a city's street life stands (src/world/StreetLifePlan.js) on the four baked maps with each city's own mix
-// (samples/shared/street-life.js), no browser: the plan is the same for the same seed and another for another; no site
+// (samples/<city>/life.js), no browser: the plan is the same for the same seed and another for another; no site
 // reaches into a lane the traffic drives (read from the traffic's own lane graph, TrafficSim) unless that lane is closed
 // there and has an open one beside it; none on another road, a driveway, a junction, in a building, on the start; a
 // street shut to traffic has no lane left open and leaves no lane without a way on; a building site stands on its own
@@ -14,19 +14,17 @@ import { TrafficSim, sampleLane } from '../src/world/TrafficSim.js';
 import { pointInPoly } from '../src/world/geom.js';
 import { SCENES, LOOSE } from '../src/world/StreetLifeScenes.js';
 import { StreetLife } from '../src/world/StreetLife.js';
+import { CITY_PAGE } from '../tools/map-edits.mjs';
 import { parseWorksKit } from '../src/world/WorksKit.js';
 
 let failures = 0;
 const check = (name, ok, note = '') => { if (!ok) failures++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${note !== '' ? `   (${note})` : ''}`); };
-const src = fs.readFileSync(new URL('../samples/shared/street-life.js', import.meta.url), 'utf8');
-const LIFE = new Function(`${src.slice(src.indexOf('export const LIFE'), src.indexOf('const UNITS')).replace('export const LIFE', 'const LIFE')} return LIFE;`)(); // (the module itself needs a page)
-const PAGES = { nyc: 'nyc-night', chicago: 'chicago-drive', atlanta: 'atlanta-drive', miami: 'miami-drive' };
 const load = (city) => { const data = JSON.parse(fs.readFileSync(new URL(`../samples/public/${city}/map/city.json`, import.meta.url), 'utf8')), w = prepareMapData(data, {}); return { data, w }; };
 const only = process.argv[2];
 
-for (const [city, page] of Object.entries(PAGES)) {
+for (const [city, page] of Object.entries(CITY_PAGE)) {
   if (only && only !== city) continue;
-  const C = LIFE[page], { data, w } = load(city), o = { ...C, seed: 5, charted: w.charted, clear: [[0, 0, 45]] }, t0 = performance.now();
+  const C = (await import(`../samples/${page}/life.js`)).LIFE, { data, w } = load(city), o = { ...C, seed: 5, charted: w.charted, clear: [[0, 0, 45]] }, t0 = performance.now();
   const plan = planStreetLife(data, o), ms = Math.round(performance.now() - t0), S = plan.sites;
   check(`${city}: planned`, S.length > 60, `${S.length} sites in ${ms} ms: ${Object.entries(plan.counts).map((e) => e.join(' ')).join(', ')}`);
   const gone = Object.keys(C.mix).filter((k) => C.mix[k] > 0 && !plan.counts[k]);

@@ -15,6 +15,7 @@ import { cityFleet, drivable } from '../shared/fleet.js';
 import { MAP_URL, MORNING, chicagoWorld, chicagoPostFX, chicagoStart, dressChicago } from './dress.js';
 import { chicagoBench } from './poses.js';
 import { HUD, applyTheme } from './hud.js';
+import { LIFE } from './life.js';
 
 const F = cityFleet('chicago-drive'); // Chicago's Blender cars (samples/shared/fleet.js)
 
@@ -68,6 +69,7 @@ startCity({
   hud: (game) => new HUD(game),
   roadWorks: 'West Lake Street',
   messages: { edge: 'EDGE OF THE LOOP · R TO TURN BACK' },
+  life: LIFE, // building sites, road works, sirens, markets (../shared/street-life.js; ?nolife)
   bench: chicagoBench,
   ready: (game) => { const { player, ...rest } = game; window.__chicago = { ...rest, ...game.dress, car: player, atmo: game.world.atmo, quality: game.Q }; },
 });

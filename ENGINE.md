@@ -1576,7 +1576,7 @@ degrees. Miami's 1 to 4 keys are gone: the setting is the one way.
 What goes on in a city: building sites with cranes and diggers at work, road works that close a lane, vans double parked,
 food trucks, markets, a stage, a film shoot, a race or a parade on a shut street, steam, an open hydrant, pigeons, a siren
 the traffic pulls over for, a refuse lorry on its round, a news helicopter, an airship, fireworks after dark. All four
-cities have it on both tiers, each with its own mix (`LIFE` in `samples/shared/street-life.js`); `?nolife` leaves it out,
+cities have it on both tiers, each with its own mix (`samples/<city>/life.js`, the city's `life` setting; `samples/shared/street-life.js` runs it); `?nolife` leaves it out,
 `?life=<seed>` picks other places.
 - **Where: `planStreetLife(data, { seed, mix, spacing, plots, shut, clear, charted })`.** Plain data from the prepared map,
   no three, no browser, 60 to 400 ms a city; the same seed gives the same plan. Give it to MapWorld as `life: (data, world)

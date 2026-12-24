@@ -5,7 +5,7 @@
   and an excavator that digs; road works that close a lane, with cones, drums and an arrow board; vans double parked,
   scaffolding, food trucks, markets, a stage, a film shoot, a race and a parade on shut streets, steam stacks, an open
   hydrant, broken-down cars, pigeons that fly up, a news helicopter, an airship, and fireworks over the water at night. The
-  places are picked from each city's map by rule and by seed, each city with its own mix (`samples/shared/street-life.js`,
+  places are picked from each city's map by rule and by seed, each city with its own mix (`samples/<city>/life.js`,
   `src/world/StreetLife.js`; `?nolife` leaves it out). 86 new pieces, modelled in Blender from code (`tools/blender/works/`).
 - The traffic merges past a closed lane, keeps out of shut streets, and pulls over for a fire engine or an ambulance with its
   siren on; a refuse lorry makes its round (`TrafficSim` options `closures`, `closed`, `roles`; off unless set).

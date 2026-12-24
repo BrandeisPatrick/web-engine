@@ -87,7 +87,7 @@
 //                    wind and squeal loops, impacts)
 //   props(game)      LooseProps spots; propTypes: their types; roadWorks: a road name: road works in its parking
 //                    lane ahead of the start
-//   (street life)    building sites, road works, sirens, markets ...: each city's own mix in street-life.js (LIFE; game.life);
+//   life             building sites, road works, sirens, markets ...: the city's mix (its life.js; street-life.js; game.life);
 //                    ?nolife: none, ?life=<seed>: other places
 //   streets          { keep(road, style), name(x, z), reset(game), decks }: which roads name the HUD and take R.
 //                    decks keeps the car and the street name on the current level at a grade separation.
