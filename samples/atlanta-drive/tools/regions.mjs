@@ -5,7 +5,7 @@
 //
 //   cutMetro(metro, city) -> Map name -> text: `roads.json`, `<i>_<j>.json` and `city.json`, the downtown map less UNREAD
 import { packMap } from '@vibe/engine/world';
-import { LISTS, LOTS, lotKey } from '../metro/regions.js';
+import { LISTS, LOTS, RINGS, lotKey } from '../metro/regions.js';
 
 // Layers of the downtown map that a phone's area has no use for: the land use is read by the verge, which it leaves out
 // (metro/index.js), the facilities by nothing in the game yet.
@@ -13,12 +13,16 @@ const UNREAD = ['uses', 'pois', 'grounds', 'stations', 'platforms'];
 
 export function cutMetro(metro, city) {
   const cells = new Map(), rest = { ...metro };
+  const cell = (key) => { if (!cells.has(key)) cells.set(key, Object.fromEntries(LISTS.map((l) => [l, []]))); return cells.get(key); };
   for (const name of LISTS) {
     delete rest[name];
-    for (const row of metro[name] || []) {
-      const key = lotKey(row[0], row[1]);
-      if (!cells.has(key)) cells.set(key, Object.fromEntries(LISTS.map((l) => [l, []])));
-      cells.get(key)[name].push(row);
+    for (const row of metro[name] || []) cell(lotKey(row[0], row[1]))[name].push(row);
+  }
+  for (const name of RINGS) {
+    delete rest[name];
+    for (const ring of metro[name] || []) {
+      const [xs, zs] = [0, 1].map((k) => ring.p.map((q) => Math.floor(q[k] / LOTS)));
+      for (let i = Math.min(...xs); i <= Math.max(...xs); i++) for (let j = Math.min(...zs); j <= Math.max(...zs); j++) (cell(`${i}_${j}`)[name] ||= []).push(ring);
     }
   }
   // (the downtown map's starts: the area is chosen before that map has come)

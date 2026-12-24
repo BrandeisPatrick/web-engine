@@ -75,14 +75,22 @@ class Beside:
         return hit/max(total, .1)
 
 
-def candidates(file, net, scope, reserved):
-    """Every unused named street of the area, up to the curbs of the roads that are there."""
+def candidates(file, net, scope, fixed, onward):
+    """Every unused named street of the area. onward: the streets that the corridors follow too, past the corridors' ends."""
+    drawn = defaultdict(list)
+    for l, t in fixed if onward else (): drawn[plain(t['n'])].append(l.buffer(30, quad_segs=2))
+    drawn = {n: unary_union(b) for n, b in drawn.items()}
     for row in open(file):
         if '"highway":' not in row or '"name":' not in row: continue
         wid, t, p = json.loads(row)
-        if wid in net.ways or not (style := street(t)): continue
+        if (wid in net.ways and not onward) or not (style := street(t)): continue
         line = LineString([project(q) for q in p])
         if not scope.intersects(line): continue
+        if (own := drawn.get(plain(style['n']))) is not None:
+            # (the other carriageway of a divided road, and the stretch that is there)
+            for part in pieces(line.difference(own)):
+                yield from ((q, style) for q in pieces(part.intersection(scope)))
+            continue
         yield from ((part, style) for part in pieces(line.intersection(scope)))
 
 
@@ -235,18 +243,18 @@ def sides(o, p):
     if d < o.length-2: yield LineString([p, *substring(o, d+1, min(o.length, d+30)).coords])
 
 
-def tie(chosen, fixed, reserved, cuts, anchors):
+def tie(chosen, fixed, reserved, cuts, anchors, reach=26):
     """The street graph of the new area, tied to junctions on the fixed roads."""
     near = STRtree([l for l, _ in fixed])
     def snap(u, name):
         q = Point(u)
         # A street that goes on past the end of its own first part.
-        for i in near.query(q, predicate='dwithin', distance=26):
+        for i in near.query(q, predicate='dwithin', distance=reach):
             line, t = fixed[i]
             if plain(t['n']) != name: continue
             for d in (0, line.length):
                 p = cuts[i][d]
-                if math.dist(p, u) <= 26: anchors.add(p); return p
+                if math.dist(p, u) <= reach: anchors.add(p); return p
         if not reserved.intersects(q.buffer(.55)): return u
         best = min((i for i in near.query(q, predicate='dwithin', distance=24) if plain(fixed[i][1]['n']) != name),
                    key=lambda i: fixed[i][0].distance(q)-curb(fixed[i][1]), default=None)
@@ -311,7 +319,7 @@ def spacing(p):
     return 170 + 60*max(0, min(1, (math.hypot(*p)-4500)/3500))
 
 
-def fill(file, net, lines, highways, scope, root):
+def fill(file, net, lines, highways, scope, root, spacing=spacing, onward=False):
     """The given roads, cut at the new junctions, and the new blocks."""
     core = Polygon(CITY['charted'][0]).buffer(16)
     express = []
@@ -333,7 +341,7 @@ def fill(file, net, lines, highways, scope, root):
     # Keep the exact ends of the roads: their neighbours name the same point.
     for c, (l, _) in zip(cuts, fixed): c[0], c[l.length] = l.coords[0], l.coords[-1]
     anchors = set()
-    g = connected(tie(candidates(file, net, scope, reserved), fixed, reserved, cuts, anchors), anchors)
+    g = connected(tie(candidates(file, net, scope, fixed, onward), fixed, reserved, cuts, anchors, 34 if onward else 26), anchors)
     blocks, g = junctions(list(chains(g, anchors, shape=True)), anchors)
     blocks, g = junctions(blocks, anchors)
     grower = Grower(contracted(g, anchors), fixed, anchors & set(g), spacing)

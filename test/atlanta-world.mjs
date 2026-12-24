@@ -3,7 +3,7 @@
 import './helpers/dom-shim.mjs';
 import { spawn } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { freemem, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { addCorridors } from '../samples/atlanta-drive/metro/index.js';
@@ -16,13 +16,20 @@ const map = name => readFileSync(join(root, 'samples/public/atlanta/map', name))
 const metro = readMetro();
 const data = addCorridors(JSON.parse(map('city.json')), metro, wayfinding(metro, true),
   null, roadsideStores(JSON.parse(map('sites.json')).sites, true)); // (the stores' driveways and car parks too)
+// The suites start at the road nearest the middle of the map's box, and lay the ground's 5 m lattice from there. Their known
+// places were found from the middle the map had when it ended at I-285: keep it, by a box as wide on both sides of it.
+const MIDDLE = [2568.4, -827.8], box = data.bounds, half = [Math.max(MIDDLE[0] - box.minX, box.maxX - MIDDLE[0]), Math.max(MIDDLE[1] - box.minZ, box.maxZ - MIDDLE[1])];
+data.bounds = { minX: MIDDLE[0] - half[0], minZ: MIDDLE[1] - half[1], maxX: MIDDLE[0] + half[0], maxZ: MIDDLE[1] + half[1] };
 const scratch = mkdtempSync(join(tmpdir(), 'atlanta-drive-'));
 const file = join(scratch, 'combined.json');
 const suites = ['world-standard', 'road-overlaps', 'buried-roads', 'world-bridges', 'deck-barriers', 'road-smoothness', 'roadside', 'freeway-lanes'];
 const terrain = join(root, 'samples/public/atlanta/map/terrain.bin.gz');
 const failed = [];
+const flag = name => process.argv.find(a => a.startsWith(`--${name}=`))?.split('=')[1];
+const jobs = +flag('jobs') || Math.max(1, Math.min(3, Math.floor(freemem() / 7e9)));
 writeFileSync(file, JSON.stringify(data));
-// Each suite builds the city for itself on its real hills. Three at a time: a world of this size takes about 1 GB.
+// Each suite builds the city for itself on its real hills: up to 7 GB each. --jobs=N of them at a time (default: what fits),
+// --only=a,b some of them.
 const run = suite => new Promise((done, fail) => {
   const child = spawn(process.execPath, [
     '--import', './test/helpers/dom-shim.mjs', 'test/' + suite + '.mjs', '--city=atlanta', '--map=' + file, '--terrain=' + terrain,
@@ -36,8 +43,8 @@ const run = suite => new Promise((done, fail) => {
   });
 });
 try {
-  const queue = suites.slice();
-  await Promise.all([0, 1, 2].map(async () => { while (queue.length) await run(queue.shift()); }));
+  const queue = suites.filter(s => !flag('only') || flag('only').split(',').includes(s));
+  await Promise.all(Array.from({ length: jobs }, async () => { while (queue.length) await run(queue.shift()); }));
 } finally {
   unlinkSync(file);
   rmdirSync(scratch);

@@ -7,7 +7,8 @@
 
 // The metro: one view from the chase camera at a start place (tools/atlanta-metro/grow.py) in each part of the outer map. A phone
 // builds the area round its start only: its bench has the views inside that.
-const PLACES = ['east-point', 'belvedere', 'mount-paran', 'east-lake', 'bolton', 'college-park'];
+const PLACES = ['east-point', 'belvedere', 'mount-paran', 'east-lake', 'bolton', 'college-park',
+  'airport', 'cumberland', 'marietta', 'norcross', 'north-springs', 'panola', 'forest-park', 'fulton'];
 
 export function atlantaBench(game) {
   const { world } = game, o = world.offset;

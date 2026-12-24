@@ -13,8 +13,9 @@ HERE = Path(__file__).resolve().parents[2]
 FRAME = json.loads((HERE / 'samples/atlanta-drive/city.manifest.json').read_text())['frame']
 M = math.pi / 180 * 6378137
 X = M * math.cos(math.radians(FRAME['lat']))
-# The Perimeter with room for the interchanges on it, and Stone Mountain in the east.
-SOUTH, NORTH, WEST, EAST = 33.58, 34.0, -84.56, -84.11
+# The Perimeter with room for the interchanges on it, and Stone Mountain in the east: what bake.py reads. With --wide
+# also what the map has outside the Perimeter (grow.py): Marietta, Roswell, Norcross, Lithonia, Forest Park, Six Flags.
+SOUTH, NORTH, WEST, EAST = (33.52, 34.06, -84.68, -84.05) if '--wide' in sys.argv else (33.58, 34.0, -84.56, -84.11)
 KEYS = ('highway', 'building', 'natural', 'leisure', 'landuse', 'railway', 'amenity', 'water')
 TAGS = set(KEYS) | set('building:levels height name ref bridge layer lanes oneway junction cycleway cycleway:both cycleway:left cycleway:right sidewalk surface route maxspeed bicycle destination'.split())
 # What a freeway's signs and lanes say (tools/atlanta-metro/details.py).
@@ -67,4 +68,4 @@ def extract(pbf, dest):
 
 
 if __name__ == '__main__':
-    extract(*sys.argv[1:])
+    extract(*[a for a in sys.argv[1:] if a != '--wide'])

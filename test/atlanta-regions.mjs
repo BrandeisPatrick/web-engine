@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { unpackMap } from '../src/world/MapPack.js';
 import { cutMetro } from '../samples/atlanta-drive/tools/regions.mjs';
-import { LISTS, LOTS, lotKey, nearMetro, startOf } from '../samples/atlanta-drive/metro/regions.js';
+import { LISTS, LOTS, RINGS, lotKey, nearMetro, startOf } from '../samples/atlanta-drive/metro/regions.js';
 import { readMetro } from '../samples/atlanta-drive/tools/maps.mjs';
 
 const at = f => readFileSync(new URL('../samples/public/atlanta/map/' + f, import.meta.url));
@@ -20,7 +20,7 @@ for (const list of LISTS) {
   for (const key of roads.lots) for (const row of (await load(key + '.json'))[list]) { assert.equal(lotKey(row[0], row[1]), key); all.push(row); }
   assert.deepEqual(sorted(all), sorted(metro[list]), list);
 }
-for (const k of Object.keys(metro)) if (!LISTS.includes(k)) assert.deepEqual(roads[k], metro[k], k);
+for (const k of Object.keys(metro)) if (!LISTS.includes(k) && !RINGS.includes(k)) assert.deepEqual(roads[k], metro[k], k);
 
 const slim = JSON.parse(files.get('city.json'));
 for (const k of ['roads', 'buildings', 'parks', 'parking', 'trees', 'ends', 'starts', 'water']) assert.deepEqual(slim[k], city[k], k);
@@ -33,6 +33,8 @@ for (const [query, want] of [[{}, downtown], [{ id: 'emory' }, metro.starts.find
     fit: p => { assert.deepEqual([p.x, p.z, p.heading], want.p ? [...want.p, want.h] : [want.x, want.z, want.heading]); return (box = { minX: p.x - 4200, maxX: p.x + 4200, minZ: p.z - 4200, maxZ: p.z + 4200 }); } });
   const inside = r => r[0] > box.minX && r[0] < box.maxX && r[1] > box.minZ && r[1] < box.maxZ;
   for (const list of LISTS) assert.deepEqual(sorted(near[list].filter(inside)), sorted(metro[list].filter(inside)), list);
+  const rings = m => RINGS.map(k => m[k].filter(r => r.p.some(inside)).map(r => JSON.stringify(r)).sort());
+  assert.deepEqual(rings(near), rings(metro));
   assert.ok(bytes < 700e3, `${bytes} of ${whole} bytes: 700 KB at most, as the whole map was held to`);
   console.log('PASS', query.id || (query.resume ? 'a drive that goes on' : 'downtown'), `${(bytes / 1024).toFixed(0)} KB, squares of ${LOTS} m`);
 }

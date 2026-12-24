@@ -91,6 +91,7 @@ export function addCorridors(map, delta, places = null, select = null, stores = 
   }
   for (const lot of delta.infill || []) addPlot(lot, false);
   for (const lot of delta.edgeLots || []) addPlot(lot, true);
+  map.buildings.push(...delta.works || []);   // the airport's and the ballpark district's (tools/atlanta-metro/works.py)
   paveShops(map, delta.shopfronts || []);
   stores?.lay(map);
   if (!near || near([11391, -2622])) parkTrees(map);

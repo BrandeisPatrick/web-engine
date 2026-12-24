@@ -169,7 +169,7 @@ def street_lots(file, data, scene=None, only=None, gap=(3.7,7.3)):
                     offset = side*(r['edge']+back+depth/2)
                     x,z = round(x0-dz*offset),round(z0+dx*offset)
                     if place(x,z,span,depth,angle,h,kind):
-                        s+=span+rng.uniform(*gap)
+                        s+=span+rng.uniform(*(gap(x0,z0) if callable(gap) else gap))
                         break
                 else: s+=6.6
     lots.sort(key=lambda p:(p[0]//250,p[1]//250,p[0],p[1]))

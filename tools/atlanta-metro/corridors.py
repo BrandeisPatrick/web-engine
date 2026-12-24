@@ -81,6 +81,62 @@ CORRIDORS = [
     ('Northside Drive', 'Northside Drive Northwest', 'secondary', 2, 'join', 'free', [(-1158,-6274), (-1050,-6700), (-2040,-7850), (-1950,-8400), (-2133,-9018), (-2100,-9300)]),
     ('Chamblee Tucker Road', '', 'secondary', 2, N('i85'), 'free', [N('i85'), (6100,-7280), (6300,-7330)]),
 ]
+# Past the Perimeter (grow.py). The roads that bake.py ends just beyond it go on: title -> controls after the last one, end.
+ONWARD = {
+    'Cobb Parkway': ([(-4637,-8324), (-4928,-8661), (-5273,-9063), (-5659,-9699), (-5866,-10211)], 'join'),
+    'Paces Ferry Road': ([(-5442,-6670)], 'join'),
+    'Marietta Boulevard Northwest': ([(-5656,-5834), (-5565,-6146), (-5442,-6670), (-5593,-7002), (-6194,-7297), (-6415,-7944)], 'join'),
+    'James Jackson Parkway': ([(-5728,-4462), (-5853,-4824), (-6049,-5492), (-6571,-6163), (-7031,-6839), (-7191,-7824)], 'join'),
+    'Lawrenceville Highway': ([(9592,-6089), (11277,-7324)], 'join'),
+    'Covington Highway': ([(8833,847), (9005,1485), (9102,1613), (10224,2070), (10734,2175)], 'join'),
+    'Glenwood Avenue Southeast': ([(9005,1485)], 'join'),
+    'Candler Road': ([(7460,4865), (8164,4852)], 'join'),
+    'Moreland Avenue Southeast': ([(4257,8886)], 'join'),
+    'Jonesboro Road Southeast': ([(1598,7982), (2065,8857), (2116,9045), (2565,9645), (2481,10352)], 'join'),
+    'Central Avenue': ([(379,8886), (496,9460), (667,10102), (594,10333), (628,10398)], 'join'),
+    'Main Street': ([(-5702,8301), (-6284,8629), (-6688,8807)], 'join'),
+    'Camp Creek Parkway': ([(-9361,1918)], 'join'),
+    'Cascade Road Southwest': ([(-9155,1747)], 'join'),
+    'Martin Luther King Junior Drive Southwest': ([(-7031,-30), (-7169,-375), (-7466,-653)], 'join'),
+}
+ONWARD_NAMES = {     # more names of the same road out there
+    'Cobb Parkway': 'Cobb Parkway South', 'Marietta Boulevard Northwest': 'Atlanta Road|South Atlanta Road|West Atlanta Road', 'Lawrenceville Highway': '',
+    'Central Avenue': 'Old Dixie Highway', 'Candler Road': 'Flat Shoals Parkway',
+}
+DRAWN = '*'      # the controls are the road: the survey's one-way pairs make no way through there
+OUTER = [
+    ('Windy Hill Road', '', 'secondary', 4, 'join', 'join', [(-7191,-7824), (-6415,-7944), (-5222,-8335), (-4850,-8563), (-4311,-8554), (-3910,-8767), (-3738,-8838)]),
+    ('Spring Road', '', 'secondary', 4, 'join', 'join', [(-6194,-7297), (-4257,-7889)]),
+    ('Delk Road', 'South Cobb Drive', 'secondary', 4, 'join', 'join', [(-5532,-9372), (-4929,-9455), (-4214,-9530), (-3839,-9637)]),
+    ('South Marietta Parkway', '', 'secondary', 4, 'join', 'join', [(-5866,-10211), (-5527,-10140), (-5097,-10472)]),
+    ('Powers Ferry Road', '', 'secondary', 4, 'join', 'join', [(-3738,-8838), (-3774,-9377), (-3839,-9637), (-4361,-10018), (-5097,-10472)]),
+    ('Roswell Road', '', 'primary', 4, 'join', 'join', [(598,-10386), (1233,-11152), (1849,-12239), (1804,-12903)]),
+    ('Spalding Drive', 'Dalrymple Road', 'secondary', 2, 'join', 'join', [(1233,-11152), (1505,-11180), (1718,-11229), (2063,-11442), (2370,-11777), (4158,-11410), (4707,-11401), (5638,-11214)]),
+    ('Northridge Road', '', 'secondary', 4, 'join', 'join', [(1849,-12239), (2178,-12263), (2302,-12259)]),
+    ('Dunwoody Place', '', 'secondary', 4, 'join', 'join', [(2178,-12263), (2208,-12580), (1804,-12903)]),
+    ('Roberts Drive', '', 'tertiary', 2, 'join', 'join', [(2302,-12259), (2370,-11777)]),
+    ('Mount Vernon Road', '', 'secondary', 2, 'join', 'join', [(2480,-10620), (4707,-11401)]),
+    ('Winters Chapel Road', '', 'secondary', 2, 'join', 'join', [(5910,-9700), (5638,-11214)]),
+    ('Buford Highway', '', 'primary', 4, 'join', 'join', [(6114,-8797), (6660,-9328), (7764,-9531), (8286,-9886), (8460,-10043)]),
+    ('Jimmy Carter Boulevard', '', 'primary', 4, 'join', 'join', [(7764,-9531), (8265,-8973), (8547,-8377), (8673,-7974), (9040,-7630), (9341,-7030), (9592,-6089)]),
+    ('Beaver Ruin Road', '', 'secondary', 4, 'join', 'join', [(8460,-10043), (9558,-9335)]),
+    ('Indian Trail Lilburn Road', '', 'secondary', 4, 'join', 'join', [(9558,-9335), (9865,-8806), (10382,-8245), (11277,-7324)]),
+    ('Singleton Road', '', 'secondary', 2, 'join', 'join', [(8673,-7974), (10382,-8245)]),
+    ('Wesley Chapel Road', '', 'secondary', 4, 'join', 'join', [(9102,1613), (8973,2591), (8946,2804), (8795,3307), (8548,3865), (8164,4852)]),
+    ('Panola Road', '', 'secondary', 4, 'join', 'join', [(10734,2175), (10603,3090), (10376,3791), (10037,5123), (9595,6075)]),
+    ('Snapfinger Road', '', 'secondary', 2, 'join', 'join', [(8795,3307), (9282,4383), (9595,6075)]),
+    ('Riverdale Road', DRAWN, 'secondary', 4, 'join', 'join', [(-4061,7941), (-3985,7990), (-3890,8110), (-3800,8200), (-3700,8240), (-3587,8250), (-3400,8255), (-3208,8256), (-3070,8310), (-2960,8410), (-2895,8560),
+        (-2870,8640), (-2800,8720), (-2700,8762), (-2600,8795), (-2520,8830), (-2480,8890), (-2475,8960), (-2457,9009)]),
+    ('Riverdale Road', '', 'secondary', 4, 'join', 'join', [(-2457,9009), (-1964,9602)]),
+    ('Terminal Parkway', DRAWN, 'secondary', 4, 'join', 'join', [(-3208,8256), (-3225,8170), (-3320,8110), (-3352,7990), (-3307,7910), (-3235,7795), (-3186,7731)]),
+    ('North Terminal Parkway', DRAWN, 'tertiary', 2, 'join', 'join', [(-3186,7731), (-3110,7746), (-2990,7756), (-2925,7762), (-2893,7785), (-2880,7850)]),
+    ('South Terminal Parkway', DRAWN, 'tertiary', 2, 'join', 'join', [(-2880,7850), (-2868,7930), (-2895,7962), (-2960,7962), (-3060,7946), (-3180,7925), (-3307,7910)]),
+    ('Forest Parkway', '', 'secondary', 4, 'join', 'join', [(-2457,9009), (-1814,8910), (-1007,8963), (379,8886), (1489,8876), (2116,9045), (3015,9135), (4257,8886)]),
+    ('Morrow Road', '', 'secondary', 2, 'join', 'join', [(667,10102), (2481,10352)]),
+    ('Flat Shoals Road', '', 'secondary', 2, 'join', 'join', [(-1964,9602), (-3801,10012), (-4612,10185), (-5290,10228), (-5652,10027), (-5916,9898), (-6300,9823)]),
+    ('Mallory Road', '', 'tertiary', 2, 'join', 'join', [(-6300,9823), (-6688,8807)]),
+    ('Fulton Industrial Boulevard', '', 'primary', 4, 'join', 'join', [(-6498,-2168), (-7295,-888), (-7466,-653), (-8386,349), (-9155,1747), (-9361,1918)]),
+]
 # Replaced by the I-285 interchanges at Doraville: this street runs along the freeway itself.
 DROPPED = {('dorf','auto')}
 
@@ -114,6 +170,12 @@ def route(net, controls, names):
     return clean, far
 
 
+def rounded(pts):
+    for _ in range(3):
+        pts = [pts[0], *(((a[0]*(1-k)+b[0]*k), (a[1]*(1-k)+b[1]*k)) for a, b in pairwise(pts) for k in (.25, .75)), pts[-1]]
+    return pts
+
+
 class Street:
     def __init__(self, key, line, style, free=None, local=()):
         self.key, self.line, self.style, self.free, self.local = key, line, style, free, set(local)
@@ -137,13 +199,30 @@ class Street:
             yield LineString([self.nodes[a], *p[1:-1], self.nodes[b]]), self.style
 
 
-def network(net, segments, verbose=False):
+def onward():
+    """CORRIDORS going on past the Perimeter, and the roads out there. The old part is laid as it was, to the point where
+    it ended, and the new part goes on from there: merged() makes one road of them."""
+    more = []
+    for title, alias, kind, lanes, first, last, controls in CORRIDORS:
+        if last == 'free' and title in ONWARD:
+            last, (further, end) = 'join', ONWARD[title]
+            names = '|'.join(n for n in (alias, ONWARD_NAMES.get(title)) if n)
+            more.append((title, names, kind, lanes, 'join', end, [controls[-1], *further]))
+        yield title, alias, kind, lanes, first, last, controls
+    yield from more
+    yield from OUTER
+
+
+def network(net, segments, verbose=False, corridors=CORRIDORS):
     """Every main street, old and new, with a common junction at each meeting point."""
     streets = [Street(k, l, t) for k, l, t in segments if k not in DROPPED]
     net.edges, net.fresh = set(), set()
-    for title, alias, kind, lanes, first, last, controls in CORRIDORS:
-        path, far = route(net, controls, [title, *alias.split('|')])
-        pts = [project(p) for p in path]
+    for title, alias, kind, lanes, first, last, controls in corridors:
+        if alias == DRAWN:
+            alias, far, pts = '', [], rounded(controls)
+        else:
+            path, far = route(net, controls, [title, *alias.split('|')])
+            pts = [project(p) for p in path]
         if far and verbose: print('controls off the road', title, far)
         ends = []
         for spec, p, i in ((first, pts[0], 0), (last, pts[-1], -1)):
@@ -163,6 +242,10 @@ def network(net, segments, verbose=False):
                 ends.append(p)
                 if spec == 'local': net.fresh.add(node(p))
         body = [p for p in pts if min(math.dist(p, ends[0]), math.dist(p, ends[1])) > 22]
+        if corridors is not CORRIDORS and title in ONWARD and any(o.style['n'] == title for o in streets):
+            # It goes on from its own first part: leave the points of the other carriageway beside that end out.
+            own = next(o for o in reversed(streets) if o.style['n'] == title).line
+            body = [p for p in body if math.dist(p, ends[0]) > 110 or own.project(Point(p)) > own.length-.01]
         line = smooth([ends[0], *body, ends[1]])
         style = dict(n=title, c=kind, l=lanes)
         s = Street(('new', len(streets)), line, style, free=last == 'free',
@@ -194,7 +277,26 @@ def network(net, segments, verbose=False):
                     continue
                 s.nodes[d] = p
         streets.append(s)
+    if corridors is not CORRIDORS: tie_ends(streets)
     return merged(streets)
+
+
+def tie_ends(streets):
+    """Tie an end to a road that was laid after it."""
+    for s in streets:
+        for d in (0, s.line.length):
+            p = s.nodes.get(d)
+            if p is None or p in s.local or any(p in o.nodes.values() for o in streets if o is not s): continue
+            near = min((o for o in streets if o is not s), key=lambda o: o.line.distance(Point(p)))
+            if near.line.distance(Point(p)) > 35: continue
+            q = near.mark(near.line.project(Point(p)))
+            pts = [c for c in s.line.coords[1:-1] if math.dist(c, q) > 12]
+            old = dict(s.nodes)
+            s.line = LineString([q, *pts, s.line.coords[-1]] if not d else [s.line.coords[0], *pts, q])
+            s.nodes = {0: node(s.line.coords[0]), s.line.length: node(s.line.coords[-1])}
+            for v in old.values():
+                e = s.line.project(Point(v))
+                if min(e, s.line.length-e) > 12: s.nodes[e] = v
 
 
 def merged(streets):

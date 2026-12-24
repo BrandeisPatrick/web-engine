@@ -21,7 +21,7 @@ import zlib from 'node:zlib';
 import { unpackMap } from '../../src/world/MapPack.js';
 import { fileURLToPath } from 'node:url';
 import { decodePNG } from '../bake-terrain.mjs';
-import { encodeTerrain } from '../../src/world/terrain-codec.js';
+import { decodeTerrain, encodeTerrain } from '../../src/world/terrain-codec.js';
 import { Terrain } from '../../src/world/Terrain.js';
 import { gradeRoads } from './grade.mjs';
 import { runCli } from '../cli.mjs';
@@ -32,6 +32,7 @@ export const SPEC = {
   out: { type: 'string', def: path.join(MAP, 'terrain.bin.gz'), help: 'output file' },
   metro: { type: 'string', def: path.join(MAP, 'metro.json.gz'), help: 'the metro map (bounds, freeways)' },
   city: { type: 'string', def: path.join(MAP, 'city.json'), help: 'the downtown map' },
+  keep: { type: 'string', help: 'a terrain.bin.gz whose true-scale part stays as it is, to the decimetre: when the map only grew outside it' },
   shade: { type: 'string', help: 'also write a shaded relief picture (binary PPM)' },
 };
 
@@ -195,6 +196,11 @@ export async function bakeAtlantaTerrain(o) {
   for (const g of [fine, outer]) for (const v of g.h) if (v < low) low = v;
   const base = Math.floor(low) - 1;
   for (const g of [fine, outer]) g.h = Int16Array.from(g.h, (v) => Math.round((v - base) * 10));
+  if (o.keep) {
+    const was = decodeTerrain(zlib.gunzipSync(fs.readFileSync(o.keep))), up = 10 * (was.info.base - base);
+    if (was.fine.nx !== fine.nx || was.fine.nz !== fine.nz || was.fine.x0 !== fine.x0 || was.fine.z0 !== fine.z0) throw new Error(`${o.keep}: another true-scale grid`);
+    fine.h = Int16Array.from(was.fine.h, (v) => v + up);
+  }
   // (the coarse grid under the fine one is never read past the band where the two blend, 150 m and a spline's reach in
   // from its edge: flat there, it packs to nothing)
   const deep = 150 + 2.5 * COARSE;

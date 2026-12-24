@@ -100,7 +100,11 @@ try {
     if (!errors.length) {
       await page.waitForTimeout(6000);
       if (a.shots) fs.writeFileSync(`${a.shots}/start-${id}.png`, await page.screenshot());
-      if (a.drive) { await page.keyboard.down('KeyW'); await page.waitForTimeout(a.drive * 1000); await page.keyboard.up('KeyW'); }
+      if (a.drive) {
+        const at = () => page.evaluate(() => { const { vc } = window.__atlanta.player, p = vc.position; return { x: p.x, y: p.y, z: p.z, ground: window.__atlanta.world.getGroundHeight(p.x, p.z), street: window.__atlanta.street?.[0] }; });
+        const from = await at(); await page.keyboard.down('KeyW'); await page.waitForTimeout(a.drive * 1000); const to = await at(); await page.keyboard.up('KeyW');
+        console.log(`  ${id}: W held ${a.drive} s: ${Math.hypot(to.x - from.x, to.z - from.z).toFixed(0)} m along ${to.street}, ${(to.y - to.ground).toFixed(2)} m over the ground`);
+      }
     }
     const m = errors.length ? null : await heap();
     console.log(`${id}: ready in ${s.toFixed(0)} s, heap ${m?.heapMB.toFixed(0)} MB, download ${m?.assetMB.toFixed(2)} MB, ${errors.length} errors`);
