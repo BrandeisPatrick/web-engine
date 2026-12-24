@@ -11,7 +11,7 @@
 //   await gpu(on)                        false (how the page starts): the GPU's draw calls are left out, so counting costs
 //                                        the main thread's time only; true (for a shot): drawn, the shadow maps made anew
 //   await ab(off, on, w, h)              the held view drawn after off() and after on(): how many pixels differ
-//                                        ({ differ, max, box }); the two pictures kept for `//abshot <file.png>`
+//                                        ({ differ, strong: by more than 16 of 255, max, box }); the two pictures kept for `//abshot <file.png>`
 // Lines of their own in a command: `//shot <file.png> [width height]` saves the picture after it, `//heap` adds the heap
 // after a collection, as the budget counts it (typed arrays too), and the download. The view between pictures is small (counts depend on its shape, 2268 x 1473, not on its size).
 // `//cpu` a CPU profile of the command: the functions with the most time of their own.
@@ -91,18 +91,18 @@ await page.evaluate(() => {
     const a = shotOf(w, h), again = shotOf(w, h);
     await on(); if (G.world.atmo.shadowCache) G.world.atmo.shadowCache.invalidate('shot');
     const b = shotOf(w, h), box = [w, h, 0, 0];
-    let differ = 0, max = 0, noise = 0;
+    let differ = 0, strong = 0, max = 0, noise = 0;
     for (let i = 0; i < a.length; i += 4) {
       const d = Math.max(Math.abs(a[i] - b[i]), Math.abs(a[i + 1] - b[i + 1]), Math.abs(a[i + 2] - b[i + 2]));
       if (a[i] !== again[i] || a[i + 1] !== again[i + 1] || a[i + 2] !== again[i + 2]) noise++;
       if (!d) continue;
       const x = (i / 4) % w, y = h - 1 - Math.floor(i / 4 / w);
-      differ++; if (d > max) max = d;
+      differ++; if (d > 16) strong++; if (d > max) max = d;
       box[0] = Math.min(box[0], x); box[1] = Math.min(box[1], y); box[2] = Math.max(box[2], x); box[3] = Math.max(box[3], y);
     }
     window.abPair = { a, b, w, h };
     gpu(was);
-    return { differ, max, noise, of: w * h, ...(differ && { box }) };
+    return { differ, strong, max, noise, of: w * h, ...(differ && { box }) };
   };
   window.abPicture = () => { // the two one over the other, then where they differ
     const { a, b, w, h } = window.abPair, c = Object.assign(document.createElement('canvas'), { width: w, height: 3 * h }), x = c.getContext('2d'), I = x.createImageData(w, 3 * h);

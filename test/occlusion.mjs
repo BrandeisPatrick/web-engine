@@ -91,6 +91,14 @@ cam.projectionMatrix.elements[8] += 0.4 / 2268; cam.projectionMatrix.elements[9]
 assert.deepEqual(ask(), a0); assert.equal(occ.stats.builds, n0, 'no new grid for a jitter');
 cam.updateProjectionMatrix();
 
+// ---- a list kept for its pose goes out of date with the camera, and when hiding is switched off or on; not with a jitter
+{
+  const { Pose } = await import('../src/render/Culling.js'), q = new Pose(), pl = new Float64Array(24), o = new OcclusionCuller();
+  assert.ok(!q.same(cam)); q.set(cam, pl); assert.ok(q.same(cam));
+  cam.projectionMatrix.elements[8] += 0.5 / 2268; assert.ok(q.same(cam)); cam.updateProjectionMatrix();
+  o.enabled = false; assert.ok(!q.same(cam), 'switched off: made again'); q.set(cam); o.enabled = false; assert.ok(q.same(cam)); o.enabled = true; assert.ok(!q.same(cam), 'and on');
+}
+
 // ---- the time (this machine)
 let t = performance.now();
 for (let i = 0; i < 200; i++) { look(41, 1.6, i * 0.5, 41, 4, 100 + i * 0.5); occ.ready(cam); }

@@ -1020,7 +1020,7 @@ coarser clusters; no level switch pops, because neighbouring cuts differ by unde
 A street in a city shows a few ten thousand triangles; whole tiles, cells and batches sent a million and more. With
 `MapWorld({ occlusion: true })` (the city kit's desktop tier) the view draws parts, and leaves out the parts behind buildings.
 
-- **What hides.** `OcclusionCuller` draws the building walls that face the camera into a grid of 192 columns on the CPU,
+- **What hides.** `OcclusionCuller` draws the building walls that face the camera into a grid of 160 columns on the CPU,
   near to far, and keeps for each tile the farthest depth of its nearest full cover: one wall, or two that meet at a corner
   in it. A box or a sphere is hidden when every tile it touches has a cover nearer than it. It is conservative and made
   for the pose the frame is drawn from, so nothing appears late, at any speed or turn (`test/occlusion.mjs` checks it with

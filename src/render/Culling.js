@@ -60,15 +60,18 @@ export function boxInPlanes(P, R, o) {
  * The pose a list was made for: same(camera) while the camera stands and looks as then, a jitter of its lens (TAA's, under
  * two pixels) aside. set(camera, out) also gives the planes of a view 1 % wider, so the list holds under that jitter.
  */
+let _epoch = 0; // counts what makes every list out of date whatever its camera (hiding switched on or off)
 export class Pose {
-  constructor() { this.v = new Float64Array(16); this.p = new Float64Array(4); }
+  constructor() { this.e = -1; this.v = new Float64Array(16); this.p = new Float64Array(4); }
   same(camera) {
     const V = camera.matrixWorldInverse.elements, P = camera.projectionMatrix.elements, v = this.v, p = this.p;
+    if (this.e !== _epoch) return false;
     for (let i = 0; i < 16; i++) if (V[i] !== v[i]) return false;
     return P[0] === p[0] && P[5] === p[1] && Math.abs(P[8] - p[2]) < 0.004 && Math.abs(P[9] - p[3]) < 0.004;
   }
   set(camera, out) {
     const P = camera.projectionMatrix.elements;
+    this.e = _epoch;
     this.v.set(camera.matrixWorldInverse.elements); this.p[0] = P[0]; this.p[1] = P[5]; this.p[2] = P[8]; this.p[3] = P[9];
     if (!out) return out;
     if (!camera.isPerspectiveCamera) return viewPlanes(camera, out);
@@ -209,17 +212,17 @@ const BLOCK = 8; // tiles across a block of the coarse level (its farthest cover
 export class OcclusionCuller {
   /**
    * @param {object} [o]
-   * @param {number} [o.cols=192]     tiles across the screen (rows follow the aspect)
+   * @param {number} [o.cols=160]     tiles across the screen (rows follow the aspect)
    * @param {number} [o.range=1500]  walls farther than this (m) are not rasterised
    * @param {number} [o.margin=0.5]  added to every tested object (m): vertex animation within three's own bounds slack
    * @param {number} [o.recess=1]    how far behind its face (m) a wall may be open: what is deeper is hidden
    */
   constructor(o = {}) {
-    this.cols = o.cols ?? 192;
+    this.cols = o.cols ?? 160;
     this.range = o.range ?? 1500;
     this.margin = o.margin ?? 0.5;
     this.recess = o.recess ?? 1;
-    this.enabled = true;
+    this._on1 = true;
     this.camera = null;
     this.meshes = new Set();
     /** What draws by a list of its own for each pass ({ prepare(renderer, camera) }): prepare() has the view's made before the frame. */
@@ -240,6 +243,10 @@ export class OcclusionCuller {
     this.tick = 0; this.jump = true; this._was = new Float64Array(6); // asks()'s
     this._near2 = Array.from({ length: NB }, () => ({ n: 0, c: [], i: [] })); // a build's walls by distance: whose (_worldWalls), which
   }
+  /** false: nothing is hidden (an A/B at runtime); every list is made again. */
+  get enabled() { return this._on1; }
+  set enabled(v) { if (!!v !== this._on1) { this._on1 = !!v; _epoch++; this.jump = this._stale = true; } }
+
   attach(renderer, camera) {
     this.detach();
     const self = this, orig = renderer.renderBufferDirect;
