@@ -45,7 +45,7 @@ const nycWorld = ({ camera, S, desk, lookName, params, flag, area }) => ({
   // Midtown: shop fronts on nearly every street-facing ground floor (Buildings.js storeProb, opt-in; shop fronts: groundfloors.js)
   // massing off: crowns.js, rooftops.js and groundfloors.js dress the towers, and the engine's massing cost 0.2 ms a
   // bench pose on a page already at the edge of 60 frames a second at 3440x1440
-  buildings: { tileSize: desk ? 520 : 400, cellSize: desk ? 260 : 200, style: { oldProb: oldShare, victorianProb: () => 0.01, storeProb: { prewar: 0.8, other: 0.95, curtain: 0.92, anyType: true }, storeDressing: desk && !flag('nokitfronts') ? kitFronts : false, frontages: true, kitMix: KIT_WEIGHTS, storeSills: true, massing: false, kit: 'upper', walkupEscapes: 0.5, entrances: true } }, // the facade kit's windows, trim and fire escapes on the desktop tier (BuildingKit.js); shop fronts stay groundfloors.js's, a walk-up in five has none (its stoop or door: the kit's)
+  buildings: { tileSize: desk ? 380 : 400, cellSize: desk ? 190 : 200, style: { oldProb: oldShare, victorianProb: () => 0.01, storeProb: { prewar: 0.8, other: 0.95, curtain: 0.92, anyType: true }, storeDressing: desk && !flag('nokitfronts') ? kitFronts : false, frontages: true, kitMix: KIT_WEIGHTS, storeSills: true, massing: false, kit: 'upper', walkupEscapes: 0.5, entrances: true } }, // the facade kit's windows, trim and fire escapes on the desktop tier (BuildingKit.js); shop fronts stay groundfloors.js's, a walk-up in five has none (its stoop or door: the kit's)
   // Midtown's real ground: 7 to 23 m above the sea, up from the Hudson (tools/city-terrain.mjs; ?noterrain: flat, for a comparison)
   terrain: flag('noterrain') ? false : { paged: true }, terrainUrl: `${NYC}map/terrain.bin.gz`,
   pbrSize: S.nyc.pbrSize,
@@ -82,7 +82,7 @@ startCity({
         // sidewalk for <= 0.012 / 255 mean (0.01 would save 0.1 ms more and take a soft far highlight off the pavement)
         lights: { clustered: true, clusteredRange: 200, cutoff: 0.0025 },
         world: { windowShadows: false, // (the frames' and air conditioners' own shadows: 1.6 M triangles in a street of brownstones, a line or two of pixels at night)
-          farCull: { rails: 1200, lenses: 700, decals: 450 }, streamRadius: 900, streamSpawn: 600, // (farCull: what is under half a pixel past these metres)
+          farCull: { rails: 1200, lenses: 700, decals: 450 }, buildingLod: 400, streamRadius: 750, streamSpawn: 600, // (farCull: what is under half a pixel past these metres; the building kit's pieces to 400 m, whole buildings to 750: a street of brownstones went over the triangles at the kit's 600 and 900)
           traffic: { freeway: 8, street: 9.5 }, trafficHd: { count: 8, radius: 40, tris: 320000, midCount: 24, midRadius: 90, midTris: 230000, parked: true } },
         nyc: { pedestrians: 16, signRange: 150, cars: 16, steam: 1, textures: 'textures', pbrSize: 2048, maxScreens: 90, gpuParticles: true },
       },

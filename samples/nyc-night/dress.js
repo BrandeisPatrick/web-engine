@@ -239,6 +239,7 @@ export async function dressNyc(game) {
   // the night, in play too (the sun 12 to 20 deg down and lower): a few stars, the sky's share of the facade light down
   // to 0.3; the city's hum by the darkness
   let atmoVer = -1;
+  const furniture = world.group.getObjectByName('street-furniture');
   const followHour = () => {
     const a = world.atmo;
     if (a.version === atmoVer) return;
@@ -250,11 +251,17 @@ export async function dressNyc(game) {
     facadeGrade.uniforms.uNycGrade.value.z = 1 - 0.7 * k;
     hum.setEnvironment({ darkness: a.darkness });
     bridges.setDarkness(a.darkness);
+    if (furniture) furniture.castShadow = a.darkness < 0.5; // (by day; at night the moon's are too faint for 200,000 triangles, and each piece has its contact shadow: street.js)
   };
+  // the far shores' blocks and the banks' stones: only from within 1.2 km of the water (inland the streets hide them)
+  const shoreline = []; world.group.traverse((o) => { if (/^(context-blocks|riprap|seawalls|pier-dressing)$/.test(o.name)) shoreline.push(o); });
+  const nearWater = ({ x, y, z }) => { if (y > 60) return true; for (const r of [150, 400, 800, 1200]) for (let a = 0; a < 6.28; a += Math.PI / 6) if (!world.isLand(x + Math.cos(a) * r, z + Math.sin(a) * r)) return true; return false; };
+  let shoreAt = null;
+  const shore = (p) => { if (shoreAt && Math.hypot(p.x - shoreAt.x, p.z - shoreAt.z) < 60 && Math.abs(p.y - shoreAt.y) < 30) return; shoreAt = { x: p.x, y: p.y, z: p.z }; const on = nearWater(p); for (const o of shoreline) o.visible = on; };
   followHour();
   let time = 0;
   return {
-    beforeRender: followHour,
+    beforeRender() { followHour(); shore(game.camera.position); },
     SQUARE, PLAZA, WEST, signs, steam, wet, ground, kit, crowns, air, roofs, walls, bridges, facadeGrade, carShadows, peds, lampPos, pinEnv,
     update(dt) {
       time += dt;
