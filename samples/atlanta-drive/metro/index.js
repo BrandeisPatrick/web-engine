@@ -46,6 +46,7 @@ export function addCorridors(map, delta, places = null, select = null, stores = 
   for (const key of ['roads', 'parks', 'trees', 'buildings', 'parking', 'water', 'signals', 'starts', 'parts', 'pads', 'exits', 'walls']) {
     if (delta[key]) map[key] = (map[key] || []).concat(delta[key]);
   }
+  if (map.uses && delta.uses) map.uses = map.uses.concat(delta.uses); // (a phone's map has none)
   map.ends = map.ends.filter(({ p }) => !delta.joins.some(([x, z]) => p[0] === x && p[1] === z));
   const near = select?.(map);
   if (near) {

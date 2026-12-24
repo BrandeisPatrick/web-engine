@@ -28,7 +28,7 @@ from lots import box, distance_to_curb, parcels
 from neighborhoods import neighborhoods
 from roadside import roadside
 from routes import CITY, Network, surface
-from works import AIRFIELD, works
+from works import AIRFIELD, ring as ring_of, works
 
 ROOT = Path(__file__).resolve().parents[2]
 # Places to start on the new streets: id, name, street, a point near it.
@@ -122,7 +122,7 @@ def grow(file, base, dest, stage=None):
         fresh[i] = not near or l.difference(unary_union(near)).length > 4
     print('Roads that are new or moved', sum(fresh), 'of the old kinds', dict(Counter(t['c'] for (l, t), f in zip(lines, fresh) if f)))
     starts = base['starts'] + stops(None, [(l, t) for l, t in lines if not t.get('b')], PLACES)
-    poly, bounds = extent(lines, starts)
+    poly, bounds = extent(lines, starts, [AIRFIELD.buffer(60)])     # (the airfield lies open, no woods round the concourses)
     # The engine lays its grids from the map's corner: a corner whole blocks of 160 m away keeps every cell where it was.
     b, old_b = bounds['bounds'], base['bounds']
     for k in ('minX', 'minZ'):
@@ -165,6 +165,7 @@ def lots(file, base, data, lines, fresh, poly, ring):
     # The airport's and the ballpark's big buildings, before the lots round them.
     data['works'], fields, big = works(file, lines, standing, lambda t: distance_to_curb(t)+3)
     data['parks'] += fields
+    data['uses'] = [dict(k='works', p=ring_of(AIRFIELD))]       # (gravel and grass; vacant land would be wooded)
     big = STRtree([b.buffer(8) for b in big])
     walls = STRtree(standing)
     apron = lambda x, z, deg, bays, span, depth, *_: box(x-math.sin(math.radians(deg))*depth/2, z+math.cos(math.radians(deg))*depth/2, bays*span, depth, deg)

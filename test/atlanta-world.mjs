@@ -24,7 +24,7 @@ const scratch = mkdtempSync(join(tmpdir(), 'atlanta-drive-'));
 const file = join(scratch, 'combined.json');
 const suites = ['world-standard', 'road-overlaps', 'buried-roads', 'world-bridges', 'deck-barriers', 'road-smoothness', 'roadside', 'freeway-lanes'];
 const terrain = join(root, 'samples/public/atlanta/map/terrain.bin.gz');
-const failed = [];
+const failed = []; let ran = 0;
 const flag = name => process.argv.find(a => a.startsWith(`--${name}=`))?.split('=')[1];
 const jobs = +flag('jobs') || Math.max(1, Math.min(3, Math.floor(freemem() / 7e9)));
 writeFileSync(file, JSON.stringify(data));
@@ -36,9 +36,10 @@ const run = suite => new Promise((done, fail) => {
   ], { cwd: root }), out = [], t = Date.now();
   for (const s of [child.stdout, child.stderr]) s.on('data', d => out.push(d));
   child.on('error', fail);
-  child.on('close', status => {
+  child.on('close', (status, signal) => {
     console.log(`\nAtlanta Drive · ${suite} (${((Date.now() - t) / 1000).toFixed(0)} s)\n${Buffer.concat(out)}`);
-    if (status !== 0) failed.push(suite);
+    if (status !== 0) failed.push(suite + (signal ? ` (killed by ${signal}: out of memory? fewer --jobs)` : ''));
+    ran++;
     done();
   });
 });
@@ -50,4 +51,4 @@ try {
   rmdirSync(scratch);
 }
 if (failed.length) throw Error('Failed on the combined city — ' + failed.join(', '));
-console.log(`\nAll ${suites.length} Atlanta Drive map suites passed.`);
+console.log(`\nAll ${ran} Atlanta Drive map suites passed.`);

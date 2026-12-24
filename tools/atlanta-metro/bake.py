@@ -119,11 +119,11 @@ def entries(roads):
     return out
 
 
-def extent(lines, points):
+def extent(lines, points, open_ground=()):
     # Fill only a ribbon around the road. Retain large unmapped areas between
     # branches as holes. They get the same perimeter trees as the outer edge.
     circles = [Point(s['p']).buffer(260) for s in points]
-    circles.append(Point(11299,-2591).buffer(510))
+    circles += [Point(11299,-2591).buffer(510), *open_ground]
     circles.extend([Point(1660,-2840).buffer(540), Point(1890,2660).buffer(620)])
     strips = [l.buffer(125,quad_segs=3) for l,_ in lines]
     ext = unary_union(circles + strips).buffer(50).buffer(-50).simplify(13)
