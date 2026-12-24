@@ -30,6 +30,9 @@ import { BRIDGE, CUT } from './standard.js';
 /** A freeway way of the map: motorway, its ramps, a trunk ramp, a one-way trunk the map calls an expressway (`ex`). */
 export const isFreeway = (r) => /^motorway/.test(r.c) || r.c === 'trunk_link' || (r.c === 'trunk' && !!r.o && !!r.ex);
 
+/** A freeway way that may go down into a cutting: the map's `up: 1` keeps one at the street's level or above it (a city's design). */
+export const canLower = (r) => isFreeway(r) && !r.up;
+
 /** [minX, minZ, maxX, maxZ] of a line's points, and whether (x, z) lies in such a box or within r of it. */
 const boxOf = (P) => { const b = [Infinity, Infinity, -Infinity, -Infinity]; for (const [x, z] of P) { if (x < b[0]) b[0] = x; if (z < b[1]) b[1] = z; if (x > b[2]) b[2] = x; if (z > b[3]) b[3] = z; } return b; };
 const inBox = (x, z, b, r) => x >= b[0] - r && x <= b[2] + r && z >= b[1] - r && z <= b[3] + r;
@@ -62,7 +65,7 @@ function subdiv(pts) {
 export function planCut(net) {
   const top = (x, z) => (net.surface ? net.surface.baseAt(x, z) : 0), g = BRIDGE.grade, D = CUT.depth;
   // the main line's own bridges stay up (also one the deck solve put on the ground, with nothing it saw under it)
-  const F = net.roads.filter((R) => !R.bridge && !R.st.minor && isFreeway(R.src) && !(R.src.b && !R.st.link));
+  const F = net.roads.filter((R) => !R.bridge && !R.st.minor && canLower(R.src) && !(R.src.b && !R.st.link));
   const inF = new Set(F), idx = new Map(), N = [];
   const node = (p) => {
     const k = net.nodeKey(p);
@@ -114,6 +117,9 @@ export function planCut(net) {
   const segDist = (x, z, a, b) => { const dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(a[0] + dx * t - x, a[1] + dz * t - z); };
   const viaduct = net.roads.filter((R) => R.src.b && !R.st.link && isFreeway(R.src)).map((R) => ({ pts: R.pts, st: R.st, box: boxOf(R.pts) }));
   const under = (q, sg) => viaduct.some((V) => inBox(q.x, q.z, V.box, V.st.hw + sg.hw) && V.pts.some((p, k) => k && segDist(q.x, q.z, V.pts[k - 1], p) < V.st.hw + sg.hw && segDist(p[0], p[1], [sg.ax, sg.az], [sg.bx, sg.bz]) < V.st.hw + sg.hw + 20));
+  // (a street the map's bridge carries over this very way near here is over it, however shallow the angle they cross at)
+  const carried = new Map();
+  for (const q of net.cutReq || []) if (q.by && q.by.b) (carried.get(q.w) || carried.set(q.w, []).get(q.w)).push(q);
   if (net.footStreets) for (const R of F) { const own = new Set(R.cn); R.cn.forEach((i, j) => {
     const q = N[i], a = R.cpts[Math.max(0, j - 1)], b = R.cpts[Math.min(R.cpts.length - 1, j + 1)], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
     // (a ramp beside a street it runs along or joins, and a main line a street joins, stays up until its cutting would
@@ -122,6 +128,7 @@ export function planCut(net) {
     net.footStreets.forEachNear(q.x, q.z, side, (sg, t, lat) => {
       if (isFreeway(sg.road.src) || under(q, sg)) return;
       const dx = sg.bx - sg.ax, dz = sg.bz - sg.az, sin = Math.abs((b[0] - a[0]) * dz - (b[1] - a[1]) * dx) / (L * (Math.hypot(dx, dz) || 1));
+      if (sin < 0.5 && Math.abs(lat) <= sg.hw && carried.get(R.src)?.some((c) => c.by === sg.road.src && Math.hypot(c.x - q.x, c.z - q.z) < c.ext * 3)) return;
       const near = !!joins.get(sg.road.src)?.some(([x, z, k]) => own.has(k) && Math.hypot(x - q.x, z - q.z) < sg.hw + 20);
       if (Math.abs(lat) > sg.hw + ((sin < 0.5 && R.st.link) || near ? side : 0)) return;
       if (sin < 0.5 || near || !through(i, sg)) q.pin = true; else { const M = Math.hypot(dx, dz) || 1; sag(q, dx / M, dz / M, sg.hw); }
@@ -810,7 +817,7 @@ export function bridgeOver(net, cut, plan) {
   const pieces = new Map(), open = (x, z) => cut.inside(x, z) && plan.below(x, z); // (not a mouth at the ground's height)
   for (const R of net.roads) {
     const r = R.src;
-    if (R.bridge || R.st.minor || R.filler || isFreeway(r) || pieces.has(r)) continue;
+    if (R.bridge || R.st.minor || R.filler || canLower(r) || pieces.has(r)) continue;
     const P = r.p, hw = R.st.hw, over = [];
     if (P.every((b, i) => !i || cut.clear(Math.min(P[i - 1][0], b[0]) - hw, Math.min(P[i - 1][1], b[1]) - hw, Math.max(P[i - 1][0], b[0]) + hw, Math.max(P[i - 1][1], b[1]) + hw))) continue; // (nowhere near it: most roads)
     const [bx0, bz0, bx1, bz1] = boxOf(P), short = plan.short.filter(([x, z]) => inBox(x, z, [bx0, bz0, bx1, bz1], hw + 4)); // (the short crossings near it)
@@ -1060,11 +1067,15 @@ export function cutMeshes(net, cut, top) {
   // line as its collider's, n out)
   const decks = net.cut === 'kit' ? (net.cutDecks = []) : null;
   for (const R of net.roads) {
-    if (!R.bridge || isFreeway(R.src) || !R.hs || !R.hg) continue;
+    if (!R.bridge || !R.hs || !R.hg) continue;
+    const free = isFreeway(R.src); // (a freeway's own deck: only where it comes down to the street's height over a cutting)
     const P = R.dpts || R.pts, hw = R.st.hw, ow = hw + bw, dk = [];
     const side = (i, w) => { const a = P[Math.max(0, i - 1)], b = P[Math.min(P.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [-(b[1] - a[1]) / l * w, (b[0] - a[0]) / l * w]; };
     for (let i = 0; i + 1 < P.length; i++) {
-      const y0 = R.hs[i], y1 = R.hs[i + 1], at = (k, w, sg) => { const [x, z] = side(k, w); return [P[k][0] + sg * x, P[k][1] + sg * z]; };
+      if (free && !(R.hs[i] - R.hg[i] < 0.25 && R.hs[i + 1] - R.hg[i + 1] < 0.25)) continue;
+      const y0 = R.hs[i], y1 = R.hs[i + 1], E = free && R.edges && R.edges.length === P.length - 1 ? R.edges[i] : null;
+      // (w off the middle line on side sg; with a merge's lane or taper there, as far past that edge)
+      const at = (k, w, sg) => { const [x, z] = side(k, E ? w - hw + sg * E[(k > i ? 3 : 0) + (sg > 0 ? 1 : 0)] : w); return [P[k][0] + sg * x, P[k][1] + sg * z]; };
       // over the cutting: [t0, t1] along the piece where the ground just past each barrier is the cutting's (whole: its
       // middle is over it); a piece that reaches over it from past the wall gets its barriers from 1 m past the wall on
       const reach = [1, -1].map((sg) => {

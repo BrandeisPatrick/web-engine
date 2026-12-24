@@ -7,7 +7,8 @@
 //     roads: [{ p: polyline, c: class, l?: lanes, o?: oneway, w?: width, n?: name, b?: bridge, ly?: layer,
 //               x?: junction vertex indices, g?: [grounded start, grounded end], sv?: service kind,
 //               bk?: [left, right] bike lanes, 1 painted, 2 a track, sw?: sidewalk each side out to the building
-//               line, tools/fit-roads.mjs walkWidths }],
+//               line, tools/fit-roads.mjs walkWidths, up? / down?: 1 a freeway way never lowered
+//               into a cutting / never raised with the viaduct it joins }],
 //     water / land / piers / parks (k: kind) / parking / plazas: [{ p: ring, hl?: holes }] (parking: a?: its aisles,
 //               polylines a row of bays lines either side of, tools/bake-map.mjs lotAisles,
 //               cars?: occupied stalls [x, z, forwardX, forwardZ] with a unit direction, open?: true for no

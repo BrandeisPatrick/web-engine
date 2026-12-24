@@ -33,7 +33,7 @@ import { clamp, signedArea, pointInPoly } from './geom.js';
 import { shapeMerges, profileAt, throughLanes, GORE_W } from './RoadMerges.js';
 import { ROAD, LINK, MIN_PAVED, MIN_PAVED_TWO_WAY, MIN_MAP_LANE, MAX_MAP_WIDTH, BRIDGE, RANK, BIKE, GROUND, CUT, VIADUCT, INTERSTATE } from './standard.js';
 import { easeProfile } from './DeckProfile.js';
-import { planCut, cutSurface, settleFloor, evenPaving, cutMeshes, bridgeOver, isFreeway, lineBoxes, deckBoxes, pastEnd } from './Cutting.js';
+import { planCut, cutSurface, settleFloor, evenPaving, cutMeshes, bridgeOver, isFreeway, canLower, lineBoxes, deckBoxes, pastEnd } from './Cutting.js';
 import { CutSurface } from './Terrain.js';
 import { HELD } from './TerrainPages.js';
 import { junctionMarks, laneUse, MARKING_STYLES } from './RoadMarkings.js';
@@ -2504,7 +2504,7 @@ export class RoadNetwork {
       // stops at its way's end (the way going on from it is a segment of its own)
       const road = (sg, tt, lat) => {
         if (Math.abs(lat) > sg.hw) return;
-        const low = this.cut && !own && isFreeway(sg.road.src);
+        const low = this.cut && !own && canLower(sg.road.src);
         if (ex && !(((street && sg.road.st.cls === 'motorway') || (low && !sg.road.pts.some((p, i, P) => (i === 0 || i === P.length - 1) && Math.hypot(p[0] - x, p[1] - z) < 15))) && pastEnd(sg, x, z) <= 0.5)) return;
         if (!goesOn(R, sg, ux, uz)) on.push(sg.road.src, this.gh(x, z) + (sg.road.st.base === 'service' ? CL.service : CL.road) + (low ? DEPTH.other : d));
       }, track = (sg, t, lat) => { if (Math.abs(lat) <= sg.hw) on.push(sg.r, this.gh(x, z) + CL.rail + d); };
@@ -2562,7 +2562,7 @@ export class RoadNetwork {
               bound(R, i, v);
               if (!probe) continue;
               // a city with cuttings lowers the freeway under a street's deck instead (standard 2.1c)
-              if (this.cut && street && isFreeway(w)) { this.cutReq.push({ w, x, z, ext: R.st.hw + 3, ux, uz }); continue; }
+              if (this.cut && street && canLower(w)) { this.cutReq.push({ w, x, z, ext: R.st.hw + 3, ux, uz, by: R.src }); continue; }
               c.all.add(w); if (v > need && v > Math.max(reach[R.dn[i]], reach[R.dn[i + 1]]) + 0.05) c.cant.add(w);
             }
             bound(R, i, need);
@@ -2603,7 +2603,7 @@ export class RoadNetwork {
       }
       for (const R of F) if (R.st.link) for (const p of [R.pts[0], R.pts[R.pts.length - 1]]) H.forEachNear(p[0], p[1], 0, (sg, t, lat) => { if (Math.abs(lat) <= sg.hw) link(R.src, sg.r); });
       const grow = (seeds, keep = new Set()) => { // the raised network: freeway ways within BRIDGE.raiseReach along it of a seed, and their ramps (not those in keep)
-        const d = new Map(), heap = [...seeds].filter((r) => !wet(r) && !keep.has(r)).map((r) => [0, r]);
+        const d = new Map(), heap = [...seeds].filter((r) => !wet(r) && !keep.has(r) && !r.down).map((r) => [0, r]);
         while (heap.length) {
           heap.sort((a, b) => b[0] - a[0]);
           const [dr, r] = heap.pop();
@@ -2611,7 +2611,7 @@ export class RoadNetwork {
           d.set(r, dr); raise.add(r);
           const len = r.p.reduce((L, p, i) => L + (i ? Math.hypot(p[0] - r.p[i - 1][0], p[1] - r.p[i - 1][1]) : 0), 0);
           // a ramp of a raised way is raised with it (a ramp on the ground would pin the deck at its gore)
-          for (const q of adj.get(r) || []) if (!d.has(q) && !keep.has(q) && (dr + len <= BRIDGE.raiseReach || /_link$/.test(q.c))) heap.push([dr + len, q]);
+          for (const q of adj.get(r) || []) if (!d.has(q) && !keep.has(q) && !q.down && (dr + len <= BRIDGE.raiseReach || /_link$/.test(q.c))) heap.push([dr + len, q]);
         }
       };
       // a city with cuttings: the main line's own bridges ride their viaduct, raised with the freeway around them so
@@ -3170,7 +3170,7 @@ export class RoadNetwork {
     }
     // a ground ramp's exit or entrance whose gore lies on this deck near its foot (a main road climbing from the node a ramp leaves):
     // the deck stays on the ground to the gore's nose, so the exit lane and the gore are on the ground with the ramp
-    // (it climbed from the node with them on it and hung over the ramp's lane)
+    // (it climbed from the node with them on it and hung over the ramp's lane); a gore past the middle is the other foot's
     if (!R.st.link) for (const g of gores || []) {
       const [x, z] = g.chain.at(g.pts[g.pts.length - 1].c); // the nose's point on the main road's line
       let best = Infinity, sn = 0;
@@ -3180,7 +3180,7 @@ export class RoadNetwork {
         if (dd < best) { best = dd; sn = pp.s[i] + l * t; }
       }
       const u = end ? L - sn : sn;
-      if (best < 1 && u < FOOT_MAX * 3) last = Math.max(last, u + 2);
+      if (best < 1 && u < FOOT_MAX * 3 && u <= L / 2 + 1) last = Math.max(last, u + 2);
     }
     return last < 0 ? 0 : Math.min(L, last + FOOT_STEP * 0.5);
   }
@@ -3283,6 +3283,7 @@ export class RoadNetwork {
   /** E: segEdges (profile) or null. R.open: barrier gaps beside a gore; R.joined: ends that meet a main road. */
   deckStructure(R, pts, pp, E = null) {
     const S = this.solid, hs = R.hs, hw = R.st.hw, hg = R.hg || hs.map(() => 0);
+    if (E) R.edges = E; // (a merge's lane and taper on it: Cutting.js lays its barriers at the ground's height by them)
     const concrete = [0.62, 0.61, 0.58], under = [0.42, 0.41, 0.4], barrier = [0.75, 0.74, 0.7];
     const depth = deckDepth(R), [bw, bh, top] = BRIDGE.barrier;
     const girders = this.viaduct && depth === BRIDGE.depth.freeway, girder = [0.56, 0.55, 0.52], wall = [0.66, 0.64, 0.6], wallFoot = [0.5, 0.48, 0.45];
@@ -3310,11 +3311,12 @@ export class RoadNetwork {
         t = t1;
       }
     };
+    const overWater = (i) => [0, 0.5, 1].some((t) => [-1, 1].some((sg) => { const [x, z] = mix(edge(i, (hw + 0.75) * sg), edge(i + 1, (hw + 0.75) * sg), t); return this.isWater(x, z); })); // (a movable bridge at the street's height)
     for (let i = 0; i < n - 1; i++) {
       // a piece on the ground (over the water's edge, beside a lower deck) has only its barriers; over a cutting none of it (Cutting.js)
       const h0 = hs[i], h1 = hs[i + 1], flat = h0 - hg[i] < 0.25 && h1 - hg[i + 1] < 0.25;
       // (on hills a deck level with the ground along its middle can stand over it at an edge)
-      if (flat && this.cut && !(this.hilly && !this.surface.cut?.inside((pts[i][0] + pts[i + 1][0]) / 2, (pts[i][1] + pts[i + 1][1]) / 2))) continue;
+      if (flat && this.cut && !(this.hilly && !this.surface.cut?.inside((pts[i][0] + pts[i + 1][0]) / 2, (pts[i][1] + pts[i + 1][1]) / 2)) && !overWater(i)) continue;
       const dx = pp.d[i][0], dz = pp.d[i][1];
       const right = [-dz, 0, dx], left = [dz, 0, -dx];
       const e = E ? E[i] : plainEdges(hw), s0 = pp.s[i], s1 = pp.s[i + 1], along = (q, j) => Math.abs((q[0] - pts[j][0]) * dx + (q[1] - pts[j][1]) * dz);
