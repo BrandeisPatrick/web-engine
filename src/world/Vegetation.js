@@ -12,7 +12,8 @@
 //          its own mixes). The last two wear a plant sheet (`leaves`: tools/blender/vegetation/plant_sheet.py):
 //          a trunk, limbs, sprays and leaves of their own per species, a hero level, and planting in place of the round
 //          shrubs and grass (VegPlants.js); their fades reach at most SHEET_REACH times the plain distances
-//   plantSheet (optional): a plant sheet for the planting alone, beside another set's trees (its own second atlas)
+//   plantSheet (optional): a plant sheet for the planting alone, beside another set's trees (its own second atlas); that
+//          set's fades and shadows are then a plant sheet's too (SHEET_REACH, the shadow from the far level)
 //   planting (optional, with a plant sheet): [[x, z, 'hedge' | 'clump' | 'tuft', scale, yaw, tile?, height?], ...] placed by the
 //          game or by Props.js (a tile of the sheet: 0 and 1 the flowering shrubs, 2 leaves only, 3 grass)
 //   leaves (optional): an image of baked branches for the atlas's leaf regions (VegTextures.js makeVegAtlas)
@@ -347,7 +348,8 @@ export function buildTreeMeshes(placements, opts = {}) {
   const skips = placements !== input; // (some are left out)
   const n = Math.min(placements.length, limit);
   const SET = SETS[species] || SETS.default, sheet = !!SET.sheet;
-  if (sheet) reach = Math.min(reach, SHEET_REACH);
+  const lean = sheet || !!opts.plantSheet; // the near levels kept near, the shadow cast by the far level alone
+  if (lean) reach = Math.min(reach, SHEET_REACH);
   const far = (f) => ({ start: f.start * reach, end: f.end * reach }), near2 = (f) => ({ start: f.start * Math.min(reach, SHEET_REACH), end: f.end * Math.min(reach, SHEET_REACH) });
   const TREE_FADE = far(TREE_F), SHRUB_FADE = far(SHRUB_F), GRASS_FADE = far(GRASS_F), HERO_FADE = far(HERO_F);
   if (!n && !shrubs.length && !(opts.planting && opts.planting.length)) return { group: null, count: 0, placements: [], update() {} };
@@ -521,10 +523,10 @@ export function buildTreeMeshes(placements, opts = {}) {
     U.uTimePrev.value = d >= 0 && d < 0.25 ? drawnTime : t;
     drawnFrame = f; drawnTime = t;
   };
-  const treeMat = createVegMaterial(atlas.texture, U, { ...TREE_FADE, wind: 1, drop: 0.1, near: heroOn ? HERO_FADE : null, castNear: sheet });
+  const treeMat = createVegMaterial(atlas.texture, U, { ...TREE_FADE, wind: 1, drop: 0.1, near: heroOn ? HERO_FADE : null, castNear: lean });
   const heroMat = heroOn ? createVegMaterial(atlas.texture, U, { ...HERO_FADE, wind: 1, drop: 0.1 }) : null; // (the same boughs dropped as treeMat's: VegModels.js crown)
   const shrubMat = sheet ? null : createVegMaterial(atlas.texture, U, { ...SHRUB_FADE, wind: 1, drop: 0.12 });
-  const grassMat = sheet ? null : createVegMaterial(atlas.texture, U, { ...GRASS_FADE, wind: 1, drop: 0 });
+  const grassMat = lean ? null : createVegMaterial(atlas.texture, U, { ...GRASS_FADE, wind: 1, drop: 0 });
   // the planting's atlas: the trees' own sheet, or a sheet given for the planting alone (plantSheet: another set's trees)
   const plantAtlas = sheet ? atlas : opts.plantSheet ? makeSheetAtlas(opts.plantSheet) : null; opts.plantSheet = null;
   const plantMats = plantAtlas ? Object.fromEntries(Object.entries(PLANT_F).map(([k, f]) => [k, createVegMaterial(plantAtlas.texture, U, { ...near2(f), wind: 1, drop: 0, tiles: true })])) : {};
@@ -567,7 +569,7 @@ export function buildTreeMeshes(placements, opts = {}) {
   const limits = treeCapacity(treeFadeEnd + margin);
   const heroLimits = heroOn ? treeCapacity(HERO_FADE.end + HERO_MARGIN) : [];
   const near = SPECIES.map((name, i) => mkNear(name, treeMat, limits[i], true));
-  const heroes = heroOn ? SPECIES.map((name, i) => mkNear(name, heroMat, heroLimits[i], !sheet, models[name].hero.geo)) : [];
+  const heroes = heroOn ? SPECIES.map((name, i) => mkNear(name, heroMat, heroLimits[i], !lean, models[name].hero.geo)) : [];
 
   // shrub / grass instance data (static per instance; partitioned like trees)
   const mkSmall = (arr, cnt) => {
@@ -585,7 +587,7 @@ export function buildTreeMeshes(placements, opts = {}) {
     for (let i = 0; i < n * 3; i += 3) add(0, P[i], P[i + 1], P[i + 2]);
   })[0] : n;
   const shrubData = nSh && !sheet ? mkSmall(SH, nSh) : null;
-  const grassData = nGr && !sheet ? mkSmall(GR, nGr) : null;
+  const grassData = nGr && !plantAtlas ? mkSmall(GR, nGr) : null;
   const shrubMesh = shrubData ? mkNear('shrub', shrubMat, smallCapacity(shrubData, SHRUB_FADE.end), true) : null;
   const grassMesh = grassData ? mkNear('grass', grassMat, smallCapacity(grassData, GRASS_FADE.end), false) : null;
 
@@ -594,7 +596,7 @@ export function buildTreeMeshes(placements, opts = {}) {
     stats.planting = list.length;
     const of = { clump: [], hedge: [], tuft: [] }; // [x, y, z, yaw, along, up, across, tile]
     if (sheet) for (let k = 0; k < nSh; k++) { const [x, y, z, yaw, sc] = SH.slice(k * 5, k * 5 + 5); if (clear(x, z)) of.clump.push([x, y, z, yaw, sc, sc * (0.85 + 0.3 * ((k * 0.618) % 1)), sc, (k * 0.382) % 1 < 0.6 ? 0 : 1]); }
-    if (sheet) for (let k = 0; k < nGr; k++) { const [x, y, z, yaw, sc] = GR.slice(k * 5, k * 5 + 5); if (k % 3 === 0 && clear(x, z)) of.tuft.push([x, y, z, yaw, sc * 0.8, sc * 0.75, sc * 0.8, 0]); }
+    for (let k = 0; k < nGr; k++) { const [x, y, z, yaw, sc] = GR.slice(k * 5, k * 5 + 5); if (k % 3 === 0 && clear(x, z)) of.tuft.push([x, y, z, yaw, sc * 0.8, sc * 0.75, sc * 0.8, 0]); }
     SH.length = GR.length = 0;
     for (const [x, z, kind, sc = 1, yaw = 0, tile = 0, h = sc, lift = 0] of list) { const y = groundAt(x, z) + lift; if (of[kind] && Number.isFinite(y)) of[kind].push([x, y - 0.03, z, yaw, kind === 'hedge' ? 1 : sc, h, sc, tile]); }
     for (const [kind, L] of Object.entries(of)) {
@@ -718,10 +720,10 @@ export function buildTreeMeshes(placements, opts = {}) {
         if (outside) deferred[nDeferred++] = i;
         else put(heroes[si], hcnt[si]++, i);
       }
-      // (a plant sheet's near trees cast through the far level alone, a draw a species in each shadow map saved: it holds
+      // (lean: near trees cast through the far level alone, a draw a species in each shadow map saved: it holds
       // every tree, those only the hero level shows behind the ones the view draws)
       const under = d2 < midMin2;
-      if (!under || sheet) {
+      if (!under || lean) {
         if (cameraSet && !outside && !under) viewCount[si]++;
         const across = ord.on ? Math.round(16 * Math.max(0, Math.abs(dx * ord.x + dz * ord.z) - HR[si] * IS[i * 4])) : 0;
         KEY[si][cnt[si]++] = ((outside || under ? 1048576 : 0) + across) * SHIFT + i;

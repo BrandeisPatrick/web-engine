@@ -55,7 +55,7 @@ vBl = vec4(aG.xz, aB.xy); vRough = rough * step(0.6, fract(bR * 13.7 + aB.y * 5.
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
 varying vec4 vBl; varying float vRough;
 ${LAWN}`).replace('#include <map_fragment>', `
-diffuseColor.rgb = mix(gLawn(vec3(0.245), vBl.xy, 1.0), vec3(0.32, 0.26, 0.13), 0.7 * vRough) * vBl.w * mix(0.6, 1.4, vBl.z);`)
+diffuseColor.rgb = mix(gLawn(vec3(0.245), vBl.xy, 1.0), vec3(0.32, 0.26, 0.13), 0.7 * vRough) * vBl.w * mix(0.55, 1.12, vBl.z);`)
         .replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0;\nvec3 normal = normalize(vNormal);\nvec3 nonPerturbedNormal = normal;');
     };
     m.customProgramCacheKey = () => 'lawn-blades-1';
