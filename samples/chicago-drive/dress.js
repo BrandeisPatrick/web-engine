@@ -9,6 +9,8 @@ import { DEFAULT_LOOKS } from '@vibe/engine/render';
 import { DEFAULT_GRADE } from '@vibe/engine';
 import { KIT_WEIGHTS } from './kit-mix.js';
 import { buildEl } from './el.js';
+import { buildGate } from './gate.js';
+import { inLoop } from './districts.js';
 
 export const MAP_URL = `${(import.meta.env && import.meta.env.BASE_URL) || '/'}chicago/map/city.json.gz`; // Node (test/world-bridges.mjs): no env
 /** MapWorld roads: the world standard's bridge rules decide the decks (section 2; the map's own edits: map-edits.json), the
@@ -39,7 +41,7 @@ export function chicagoWorld({ camera, S, params, desk, flag = (k) => params.has
     spawn: { at: { x: 81.25, z: -362.2, heading: -1.5677, name: 'West Lake Street' } },
     // the Loop: older masonry (the commercial-style blocks, terracotta) beside steel and glass, no Victorian rows;
     // shop fronts on most street-facing ground floors
-    buildings: { style: { oldProb: () => 0.5, victorianProb: () => 0.01, storeProb: { prewar: 0.85, other: 0.7, curtain: 0.6 }, kitMix: KIT_WEIGHTS } }, // (kitMix: which of the building kit's designs it wears)
+    buildings: { style: { oldProb: (x, z) => (inLoop(x, z) ? 0.5 : z > -3300 && z < -1100 && x > -900 ? 0.55 : 0.7), victorianProb: (x, z) => (inLoop(x, z) ? 0.01 : 0.08), storeProb: { prewar: 0.85, other: 0.7, curtain: 0.6 }, kitMix: KIT_WEIGHTS } }, // (kitMix: which of the building kit's designs it wears)
     // bridges by the standard; worn roads (the city kit applies wear on the desktop tier) with depth: lips at patches,
     // potholes, manhole covers and kerb inlets as geometry (WORLD_STANDARD 10; ?norelief: flat)
     roads: { ...CHI_ROADS, relief: !flag('norelief') },
@@ -47,6 +49,7 @@ export function chicagoWorld({ camera, S, params, desk, flag = (k) => params.has
     // concrete flags and tree pits, mown lawns, car parks in bays, chipped kerbs, leaves and grit in the gutters
     // (WORLD_STANDARD 7 and 10; ?noground, ?noworn, ?nolitter leave them out)
     ground: { walk: WALK, lawn: true, lots: true, worn: !flag('noworn'), litter: !flag('nolitter') },
+    vegetation: { max: desk ? 60000 : 12000 }, // the street trees and the parks' (districts.js): only those near are drawn as models
     streaming: { far: true }, // the city past the streamed tiles as a box per building (world/FarBuildings.js; ?nofar)
   };
 }
@@ -105,6 +108,7 @@ export async function dressChicago(game) {
   if (world.mat && world.mat.road) world.mat.road.color.setRGB(3.15, 3, 2.8); // a touch warm: dry asphalt, not the sky's blue
   // the traffic's paint picks up the clear sky
   if (world.traffic && world.traffic.material) world.traffic.material.envMapIntensity = 1.4;
+  if (!flag('nogate')) buildGate({ world, physics, scene });
   const near = () => el && el.update(game.camera.position.x, game.camera.position.z);
   if (el) { const c = game.start || game.player?.vc?.position; if (c) el.update(c.x, c.z); }
   return { el, update: near, beforeRender: near, info: () => (el ? `L ${el.stats.bents} bents, ${el.stats.built} of ${el.stats.cells} squares` : 'no L') };

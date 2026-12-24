@@ -3,14 +3,16 @@
   "frame": { "lat": 41.8825, "lon": -87.6297 },
   "map": "samples/public/chicago/map",
   "stages": {
-    "bake": { "box": [-800, -1100, 1500, 1750], "outer": 5000, "then": "samples/chicago-drive/tools/bake-lake-el.mjs" },
+    "bake": { "box": [-800, -1100, 1500, 1750], "area": "area.json", "then": "samples/chicago-drive/tools/bake-lake-el.mjs" },
     "edits": { "file": "map-edits.json" },
+    "design": { "module": "samples/chicago-drive/tools/design.mjs" },
     "fit": {},
     "align": {},
     "split": {}
   },
   "world": {
-    "roads": { "bridgeRules": true, "bascule": true, "rail": "steel", "wear": true },
+    "prepare": "districts.js#prepareChicago",
+    "roads": { "bridgeRules": true, "cut": { "at": [81.25, -362.2] }, "bascule": true, "rail": "steel", "wear": true },
     "verge": true,
     "streetKit": "chicago"
   },
@@ -19,5 +21,5 @@
     "shots": "tools/checks/data/chicago-shots.json",
     "gates": { "bridges": "judged", "rail": "judged", "roadside": "judged", "real-map": "counted" }
   },
-  "budget": { "views": ["chicago-drive", "chicago-drive-mobile"], "poses": ["el", "bridge", "lake"] }
+  "budget": { "views": ["chicago-drive", "chicago-drive-mobile"], "poses": ["el", "bridge", "lake", "addison", "armitage", "lakeshore", "kennedy", "fulton", "oldtown", "pilsen", "chinatown", "bronzeville"] }
 }

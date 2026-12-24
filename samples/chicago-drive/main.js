@@ -14,6 +14,7 @@
 import { startCity } from '../shared/city-game.js';
 import { cityFleet, drivable } from '../shared/fleet.js';
 import { MAP_URL, MORNING, chicagoWorld, chicagoPostFX, chicagoStart, dressChicago } from './dress.js';
+import { prepareChicago } from './districts.js';
 import { chicagoBench } from './poses.js';
 import { HUD, applyTheme } from './hud.js';
 
@@ -52,7 +53,7 @@ startCity({
   },
   engine: { far: 3600, fov: 62 },
   // ---------------------------------------------------------------- the city
-  map: { url: MAP_URL },
+  map: { url: MAP_URL, prepare: prepareChicago }, // the districts' walls and trees (districts.js)
   trimMemory: { dropPlacement: true }, // the placements' editing data is not needed on the drive (?keepcpu retains it)
   clearLoad: true, // the load's garbage, cleared before the start card
   landmarks: `${import.meta.env.BASE_URL}chicago/landmarks/`, // the fifteen hand-built buildings (samples/shared/city-landmarks.js)

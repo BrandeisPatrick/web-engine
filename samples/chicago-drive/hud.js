@@ -49,8 +49,11 @@ export class HUD {
     this.speed = new Panel({ parent: L, corner: 'br', className: 'ch-speed' }).add(new Readout({ label: 'SPEED', value: '0', unit: 'km/h' }));
     el('div', 'ch-credit', L.el, 'Map © OpenStreetMap contributors');
     this.flash = new Flash({ parent: L });
-    this._t = 1; this._street = ''; this._cross = '';
+    this._t = 1; this._street = ''; this._cross = ''; this.places = world.starts || [];
   }
+
+  /** The district (x, z) is in: the nearest of the map's named places. */
+  district(x, z) { let n = 'The Loop', d = Infinity; for (const p of this.places) { const e = Math.hypot(p.p[0] - x, p.p[1] - z); if (e < d) { d = e; n = p.name; } } return n.replace(/ at .*/, ''); }
 
   /** Per frame: the player's car, the street and cross street (game.street) and, with ?profile, the frame rate. */
   update(dt, { player, street: [street, cross], engine }) {
@@ -63,8 +66,8 @@ export class HUD {
     if (this._t < 0.25) return;
     this._t = 0;
     this.dir.textContent = DIRS[Math.round(deg / 45) % 8];
-    if (street !== this._street) { this._street = street; this.name.textContent = (street || 'The Loop').replace(/^(North|South|East|West) /, ''); }
-    if (cross !== this._cross) { this._cross = cross; this.cross.textContent = cross ? `at ${cross.replace(/^(North|South|East|West) /, '')}` : 'The Loop'; }
+    if (street !== this._street) { this._street = street; this.name.textContent = (street || this.district(c.position.x, c.position.z)).replace(/^(North|South|East|West) /, ''); }
+    if (cross !== this._cross) { this._cross = cross; this.cross.textContent = cross ? `at ${cross.replace(/^(North|South|East|West) /, '')}` : this.district(c.position.x, c.position.z); }
     if (this.fps) this.fps.textContent = `${Math.round(engine.profiler.frame.fps)} fps`;
   }
 }
