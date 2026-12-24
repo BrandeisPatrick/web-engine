@@ -14,7 +14,7 @@ export const MAP_URL = `${(import.meta.env && import.meta.env.BASE_URL) || '/'}c
 /** MapWorld roads: the world standard's bridge rules decide the decks (section 2; the map's own edits: map-edits.json), the
  *  river's bridges are movable bridges at street level (no more height over the water than over land); the railways
  *  cross the streets on steel girder decks (standard 2.1d: the tracks out of LaSalle Street Station over Harrison and Polk); worn roads. */
-export const CHI_ROADS = { bridgeRules: true, bascule: true, rail: 'steel', wear: true };
+export const CHI_ROADS = { bridgeRules: true, cut: { at: [81.25, -362.2] }, bascule: true, rail: 'steel', wear: true };
 // the sun in late October over the Loop (41.9 N): up at 7.2, down at 17.9, 36 deg at noon; 10.75 h is late morning
 export const CHICAGO_SUN = { rise: 7.2, set: 17.9, maxElevation: 36, nightDepth: 35, nightRate: 13, azimuthStart: 108, azimuthSpan: 144 };
 export const MORNING = 10.75;
