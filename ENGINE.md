@@ -1596,7 +1596,7 @@ cities have it on both tiers, each with its own mix (`samples/<city>/life.js`, t
   `life.peopleVersion` goes up when the list changes.
 - **Cost.** `WorksBatch` draws every piece of every scene in three draws a pass (standing, moving, see-through), near and far
   levels by distance; dust, steam and sparks are one or two GPU particle systems, there only while something flies.
-  The kit is 1.4 MB (phones 0.14 MB): `tools/blender/works/README.md`.
+  The kit is 1.4 MB (phones 0.16 MB): `tools/blender/works/README.md`.
 
 ### Streaming (building tiles, `src/world/TileStreamer.js`)
 `MapWorld` builds the city's building geometry per tile around the camera instead of all at load (default with a
