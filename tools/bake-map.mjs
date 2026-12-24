@@ -666,6 +666,23 @@ function coastToLand(coastWays, rc) {
 /** The land rings [{ p }] of the coast's ways (bake-frame points) over the outer square; none without a coast. */
 const bakeLand = (ways) => (ways.length ? coastToLand(ways, { minX: -OH, maxX: OH, minZ: -OH, maxZ: OH }) : [])
   .map((ring) => cleanRing(ring, 2.0, 200)).filter(Boolean).map((p) => ({ p }));
+/**
+ * The water areas `water` less those that are the sea: a tidal river or a harbour mapped as an area too (the East River)
+ * lies outside the coast's `land` rings, where the water is drawn already, and taken for a pond it would level the bank
+ * beside it. Sampled on a 24 x 24 grid over its box: 2 % of it or less on land. All of them on a map without a coast.
+ */
+export function withoutSea(water, land) {
+  if (!land.length) return water;
+  return water.filter(({ p }) => {
+    const [x0, z0, x1, z1] = bbOf(p);
+    let n = 0, on = 0;
+    for (let i = 0.5; i < 24; i++) for (let k = 0.5; k < 24; k++) {
+      const x = x0 + ((x1 - x0) * i) / 24, z = z0 + ((z1 - z0) * k) / 24;
+      if (pip(x, z, p)) { n++; if (land.some((L) => pip(x, z, L.p))) on++; }
+    }
+    return !n || on > 0.02 * n;
+  });
+}
 function snapPiece(pts, rc) { // make sure first/last point lie exactly on the rect boundary
   const snap = ([x, z]) => {
     const d = [Math.abs(x - rc.minX), Math.abs(rc.maxX - x), Math.abs(z - rc.minZ), Math.abs(rc.maxZ - z)];
@@ -1297,6 +1314,7 @@ async function addArea(opts) {
     if (!d.land.length) throw new Error(`no coast came back for the outer square of ${OUTER} m: nothing written. A city whose land another step makes (Chicago's lake: samples/chicago-drive/tools/bake-lake-el.mjs) is added to with its "land" emptied, then that step runs again`);
     console.log(`  coast: the outer square ${d.outer} -> ${OUTER} m, ${was} -> ${d.land.length} land rings`);
   }
+  t.water = withoutSea(t.water, d.land);
   const s = stitch(t.roads, d.roads, old, 'c'), r = stitch(t.rail, d.rail, old, 'k');
   t.roads = s.keep; t.rail = r.keep;
   const own = structuredClone(d.buildings), fit = { roads: t.roads, buildings: [...t.buildings, ...own] }, f = fitRoads(fit);
@@ -1348,6 +1366,7 @@ export async function bakeMap(opts = {}) {
     ...newLists(),
   };
   bakeFeatures(elements, X, out);
+  out.water = withoutSea(out.water, out.land);
 
   const fit = fitRoads(out); // the world standard: car-park lanes out, roads narrowed to fit between buildings
   console.log(`  standard: ${fit.carPark} car-park lanes and ${fit.inside + fit.blocked} ways inside or between buildings dropped, ${fit.trimmed} trimmed at a wall, ${fit.narrowed + fit.shoulders} narrowed, ${fit.raised} buildings over streets raised, ${fit.walks} sidewalks out to the building line`);

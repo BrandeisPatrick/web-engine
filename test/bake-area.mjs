@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { bakeMap, outline, chartedEnds } from '../tools/bake-map.mjs';
+import { bakeMap, outline, chartedEnds, withoutSea } from '../tools/bake-map.mjs';
 
 let failures = 0;
 const check = (name, ok, detail = '') => { if (!ok) failures++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`); };
@@ -65,6 +65,10 @@ try {
   check('outline of a square: one ring, its area, counter-clockwise', sq.length === 1 && Math.abs(-area(sq[0]) - 10000) < 50 && area(sq[0]) < 0, `${sq.length} ring(s), area ${area(sq[0]).toFixed(0)}`);
   const two = outline([{ ring: [[0, 0], [100, 0], [100, 100], [0, 100]] }, { line: [[90, 50], [300, 50]], r: 10 }, { line: [[600, 0]], r: 50 }]);
   check('outline of a square joined to a corridor, and a circle apart: two rings', two.length === 2 && two.some((r) => Math.abs(-area(r) - Math.PI * 2500) < 120), `${two.length} rings, areas ${two.map((r) => (-area(r)).toFixed(0)).join(', ')}`);
+
+  // ---- withoutSea(): a river mapped as an area outside the coast is the sea; a pond, and any water on a map without a coast, stay
+  const shoreland = [{ p: [[0, 0], [100, 0], [100, 100], [0, 100]] }], river = { p: [[101, 0], [160, 0], [160, 100], [101, 100]] }, pond = { p: [[20, 20], [40, 20], [40, 40], [20, 40]] };
+  check('withoutSea: the river off the coast out, the pond stays; without a coast both stay', withoutSea([river, pond], shoreland).length === 1 && withoutSea([river, pond], shoreland)[0] === pond && withoutSea([river, pond], []).length === 2);
 
   // ---- a box bake (v1), then the same with --area (v2)
   await quiet(() => bakeMap({ ...base, out: F('core.json') }));
