@@ -298,8 +298,8 @@ export function planStreetLife(data, { seed = 1, mix = {}, spacing = 150, plots 
         for (const kind of weighted(openKinds, mix, (k) => hash(seed, 33, gi, t, k))) {
           const [W, L] = OPEN[kind];
           let ok = other(kind, x, z);
-          for (let a = -1; a <= 1.01 && ok; a += 0.5) for (let b = -1; b <= 1.01; b += 0.5) {
-            const px = x + ux * a * L / 2 - uz * b * W / 2, pz = z + uz * a * L / 2 + ux * b * W / 2;
+          for (let a = -1; a <= 1.01 && ok; a += 0.25) for (let b = -1; b <= 1.01; b += 0.25) { // (and a metre round it)
+            const px = x + ux * a * (L / 2 + 1) - uz * b * (W / 2 + 1), pz = z + uz * a * (L / 2 + 1) + ux * b * (W / 2 + 1);
             if (!pointInPoly(px, pz, g.p, g.hl) || inBuilding(px, pz) || onRoad(px, pz, 2) || wet(px, pz) || (kind !== 'pigeons' && T.at(px, pz).some((v) => Math.hypot(v[0] - px, v[1] - pz) < 2.4))) { ok = false; break; }
           }
           if (!ok) continue;
