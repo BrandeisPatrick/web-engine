@@ -69,7 +69,7 @@ export class StreetLife {
     this.t = 0; this._scan = 0; this.cam = new THREE.Vector3(1e9, 0, 0); this.car = null; this.darkness = 0;
     this.fx = null;
     if (renderer && !phone && GpuParticleSystem.isSupported(renderer)) {
-      const light = world.atmo ? { lit: true, sun: world.atmo } : {};
+      const light = world.atmo ? { lit: true, litAmbient: 0.4, sun: world.atmo } : {};
       this.fx = [new GpuParticleSystem(renderer, { max: 4096, stagingPerFrame: 512, blending: 'normal', name: 'life-puffs', ...light }), new GpuParticleSystem(renderer, { max: 8192, stagingPerFrame: 2048, blending: 'additive', streak: 0.03, name: 'life-sparks' })];
       for (const f of this.fx) { f.mesh.visible = false; this.group.add(f.mesh); }
       this._fxT = [0, 0];
