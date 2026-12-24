@@ -13,7 +13,8 @@ import { compareWithOsm } from './map-vs-osm.mjs';
 const suite = (file, { shim = false } = {}) => ({ name, file: map }) => {
   const r = spawnSync(process.execPath, [...(shim ? ['--import', './test/helpers/dom-shim.mjs'] : []), `test/${file}`, `--city=${name}`, `--map=${map}`], { cwd: repoRoot, encoding: 'utf8' });
   const lines = `${r.stdout}\n${r.stderr}`.split('\n').filter((l) => /^(PASS|FAIL|SEEN) /.test(l));
-  if (r.status && !lines.some((l) => l.startsWith('FAIL'))) lines.push(`FAIL  ${file} exited ${r.status}: ${(r.stderr || '').trim().split('\n').slice(-1)[0]}`);
+  // (a suite killed for lack of memory has no status and no lines: it judged nothing, so it fails)
+  if ((r.status !== 0 || !lines.length) && !lines.some((l) => l.startsWith('FAIL'))) lines.push(`FAIL  ${file} ${r.signal ? `was killed (${r.signal})` : `exited ${r.status}`}: ${(r.stderr || '').trim().split('\n').slice(-1)[0]}`);
   return lines;
 };
 const count = (label, list, show) => [`${list.length ? 'SEEN' : 'PASS'}  ${label} ${String(list.length).padStart(4)}  ${list.slice(0, 4).map(show).join('; ')}`];
