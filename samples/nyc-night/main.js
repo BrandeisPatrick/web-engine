@@ -90,7 +90,7 @@ startCity({
         engine: { maxPixelRatio: 1.25, adaptiveResolution: true },
         shadows: { cascades: 1, kernel: 'fast', singleMapSize: 1024 },
         lights: { clustered: false },
-        world: { heightReach: 4, windowShadows: false, looseShadows: false, farCull: { rails: 800, structures: 1500, edges: 1000, lenses: 500, decals: 260 }, streamRadius: 450, streamSpawn: 400, traffic: { freeway: 4, street: 4.8 }, trafficHd: { count: 0, midCount: 8, midRadius: 30, parked: true } },
+        world: { heightReach: 4, buildingLod: 240, windowShadows: false, looseShadows: false, farCull: { rails: 800, structures: 1500, edges: 1000, lenses: 500, decals: 260 }, streamRadius: 450, streamSpawn: 400, traffic: { freeway: 4, street: 4.8 }, trafficHd: { count: 0, midCount: 8, midRadius: 30, parked: true } },
         nyc: { pedestrians: 6, signRange: 0, cars: 0, steam: 0.45, textures: 'textures-512', pbrSize: 512, maxScreens: 60, gpuParticles: false },
       },
     },
