@@ -25,6 +25,11 @@ const POOL = [
   // the core's edge (x 500) cuts Brook Street 0.3 m short of its junction with Short Street, in the circle
   { ...way([[300, 120], [400, 120], [500.3, 120], [600, 120], [700, 120]], { highway: 'residential', name: 'Brook Street' }), nodes: [9001, 9002, 9003, 9004, 9005] },
   { ...way([[500.3, 60], [500.3, 120]], { highway: 'residential', name: 'Short Street' }), nodes: [9006, 9003] },
+  // Gap Street's junction stands 1.2 m inside the core's edge: the core's bake drops the piece from there to the edge
+  { ...way([[300, 60], [498.8, 60]], { highway: 'tertiary', name: 'Gap Street' }), nodes: [9007, 9008] },
+  { ...way([[498.8, 60], [640, 60]], { highway: 'tertiary', name: 'Gap Street' }), nodes: [9008, 9009] },
+  // 320 m under a park: longer than the bake keeps, unless area.json's `covered` names it
+  { ...way([[505, -60], [640, -60], [825, -60]], { highway: 'motorway', name: 'Shore Drive', tunnel: 'yes', layer: '-1' }), nodes: [9010, 9011, 9012] },
   way(box(-200, -200, 10), { building: 'yes' }), way(box(200, 250, 12), { building: 'yes' }),
   way(box(650, 100, 10), { building: 'yes' }), // in the circle, with a cafe in it
   way(box(30, -1200, 8), { building: 'yes' }), // in the corridor
@@ -83,6 +88,12 @@ try {
   check('parts and starts written; ground land', full.parts.map((p) => p.name).join() === 'Core,Highway,East' && full.parts[1].ref === 'X 1' && full.starts[0].name === 'North' && full.ground === 'land');
   check('chartedEnds of the written map gives its ends again', JSON.stringify(chartedEnds(full)) === JSON.stringify(full.ends));
 
+  check('a covered road longer than COVERED_RUN is left out', !full.roads.some((r) => r.n === 'Shore Drive'));
+  fs.writeFileSync(F('covered.json'), JSON.stringify({ ...read('area.json'), covered: ['Shore Drive'] }));
+  await quiet(() => bakeMap({ ...base, area: F('covered.json'), out: F('kept.json') }));
+  const shore = read('kept.json').roads.filter((r) => r.n === 'Shore Drive');
+  check('area.json `covered`: a road named there is kept whole, on the ground, marked under something', shore.length === 1 && shore[0].u === 1 && !shore[0].b && shore[0].p[0][0] === 505 && shore[0].p.at(-1)[0] === 825, JSON.stringify(shore));
+
   // ---- facilities (F1)
   const cafe = full.buildings.find((b) => b.f);
   check('facilities: the cafe goes to its building, the bench and the bus stop are points, no names on points', cafe && cafe.f.join() === 'cafe' && full.pois.length === 2 && full.pois.some((p) => p[2] === 'bench') && full.pois.some((p) => p[2] === 'bus_stop') && full.pois.every((p) => p.length === 3), JSON.stringify(full.pois));
@@ -101,6 +112,8 @@ try {
   check('--add: Main Street goes on from the old cut point exactly', goes && [goes.p[0], goes.p.at(-1)].some((p) => p[0] === cut[0] && p[1] === cut[1]), `cut ${cut}, new ${goes && [goes.p[0], goes.p.at(-1)]}`);
   const cb = add.roads[bi], nb = add.roads.slice(core.roads.length).find((r) => r.n === 'Brook Street'), onJ = (p) => p[0] === 500.3 && p[1] === 120;
   check('--add: a way cut 0.3 m short of a junction now ends on it, the new piece starts there, both mark it', bi >= 0 && cb.p.length === core.roads[bi].p.length && onJ(cb.p.at(-1)) && (cb.x || []).includes(cb.p.length - 1) && nb && onJ(nb.p[0]) && (nb.x || []).every((k) => onJ(nb.p[k])) && (nb.x || []).includes(0), JSON.stringify([cb && cb.p.at(-1), cb && cb.x, nb && nb.p, nb && nb.x]));
+  const gap = add.roads.filter((r) => r.n === 'Gap Street');
+  check('--add: a street the map ends 1.2 m inside its edge goes on from that end', gap.length === 2 && JSON.stringify(gap[1].p[0]) === '[498.8,60]' && gap[1].p.at(-1)[0] === 640, JSON.stringify(gap.map((r) => r.p)));
   const mw = add.roads.slice(core.roads.length).filter((r) => r.c === 'motorway');
   check('--add: the motorway goes on from the core\'s edge to the corridor\'s end', mw.length === 1 && mw[0].p.some((p) => p[1] === -500) && Math.abs(Math.min(...mw[0].p.map((p) => p[1])) + 1560) < 1);
   check('--add: no end where the map\'s cut ways go on; the same ends as the fresh bake', !add.ends.some((q) => Math.hypot(q.p[0] - 500, q.p[1]) < 1.5 || Math.hypot(q.p[0], q.p[1] + 500) < 1.5) && add.ends.length === full.ends.length, `${add.ends.length} ends`);
