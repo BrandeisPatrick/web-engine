@@ -2,6 +2,7 @@
 // what it cannot read; and an area added to a map with a coast (tools/bake-map.mjs --add) bakes that coast again over
 // its larger outer square, the map's own roads and buildings as they were.
 import fs from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
 import { gzipSync } from 'node:zlib';
@@ -36,6 +37,8 @@ try {
   check('nwr, relations by a member way, a node, a union with nothing twice', (await ask(`(nwr["building"](${all});way["building"](${all});node["natural"="tree"](${all}););out body geom;`)).length === 4);
   let refused = 0; for (const q of [`(way["highway"](around:50,10,20););out body geom;`, `way["highway"](${b});out count;`]) await ask(q).catch(() => refused++);
   check('a query it cannot read is refused, not answered with nothing', refused === 2);
+  const cli = spawnSync(process.execPath, [new URL('../tools/osm-local.mjs', import.meta.url).pathname, `--out=${F('answer.json')}`], { input: `(way["highway"](${b}););out body geom;`, env: { ...process.env, OSM_EXTRACT: F('x.ndjson.gz') } });
+  check('the same from the command line', cli.status === 0 && JSON.parse(fs.readFileSync(F('answer.json'), 'utf8')).elements.length === 2, String(cli.stderr).slice(0, 200));
 
   process.env.OSM_EXTRACT = F('x.ndjson.gz');
   const base = { lat: LAT, lon: LON, cache: F('cache') };

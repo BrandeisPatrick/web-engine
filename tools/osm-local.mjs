@@ -4,9 +4,12 @@
 // the filters ["k"], ["k"="v"], ["k"!="v"], ["k"~"re"], ["k"!~"re"]; anything else throws. As Overpass, a way answers
 // when a point of it is in the box or a segment crosses it, a relation when a member way does.
 //   export async function localOverpass(file, query) -> { elements }
-import { createReadStream } from 'node:fs';
+// From the command line (a city's own tool, which imports no toolchain): the query on stdin, the answer in a file:
+//   OSM_EXTRACT=<file.ndjson.gz> node tools/osm-local.mjs --out=<answer.json> < <query>
+import { createReadStream, readFileSync, writeFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 import { createGunzip } from 'node:zlib';
+import { isMain } from './cli.mjs';
 
 const CELL = 0.01; // degrees: the index's squares
 let loaded = null;
@@ -61,4 +64,10 @@ export async function localOverpass(file, query) {
   }).trim();
   if (rest) throw new Error(`osm-local: cannot read "${rest.slice(0, 160)}"`);
   return { elements: [...hit].sort((p, q) => p.i - q.i).map((o) => o.e), of: all.length };
+}
+
+if (isMain(import.meta.url)) {
+  const out = (process.argv.find((a) => a.startsWith('--out=')) || '').slice(6), file = process.env.OSM_EXTRACT;
+  if (!out || !file) { console.error('usage: OSM_EXTRACT=<file.ndjson.gz> node tools/osm-local.mjs --out=<answer.json> < <query>'); process.exit(1); }
+  writeFileSync(out, JSON.stringify(await localOverpass(file, readFileSync(0, 'utf8'))));
 }
