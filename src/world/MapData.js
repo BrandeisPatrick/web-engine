@@ -72,6 +72,7 @@ export function prepareMapData(data, spawnOpts = {}) {
   for (const k of MAP_KEYS) if (!Array.isArray(data[k])) data[k] = [];
   mergeShortSplits(data.roads);
   fitSideBySide(data.roads);
+  fitCanopies(data.buildings);
   let b = data.bounds;
   if (!b || ![b.minX, b.maxX, b.minZ, b.maxZ].every(Number.isFinite)) {
     b = { minX: Infinity, maxX: -Infinity, minZ: Infinity, maxZ: -Infinity };
@@ -105,6 +106,21 @@ export function prepareMapData(data, spawnOpts = {}) {
     parts: Array.isArray(data.parts) ? data.parts : [], ends: Array.isArray(data.ends) ? data.ends : [], starts: Array.isArray(data.starts) ? data.starts : [],
     ground: data.ground || (data.land.length ? 'water' : 'land'),
   };
+}
+
+/**
+ * The heights of the map's open roofs (`roof`, `carport`) it gives none for: the bake's stand-in is a slab 1 m thick 2 to
+ * 3.3 m up. A filling station's canopy (70 m2 and more, 6 m across) is 0.7 m thick with a truck's clearance under it; a small
+ * one 0.25 m at 2.4 to 3 m. Their posts: Buildings.js.
+ */
+export function fitCanopies(buildings) {
+  for (const b of buildings) {
+    if (!b || !/^(roof|carport)$/.test(b.t || '') || !(b.mh > 0) || !(b.h <= 4.3) || Math.abs(b.h - b.mh - 1) > 0.06 || !Array.isArray(b.p) || b.p.length < 3) continue;
+    const area = Math.abs(signedArea(b.p)), half = b.p.reduce((n, p, i) => n + Math.hypot(p[0] - b.p[(i + 1) % b.p.length][0], p[1] - b.p[(i + 1) % b.p.length][1]), 0) / 2;
+    if (b.t === 'roof' && area >= 70 && (half - Math.sqrt(Math.max(0, half * half - 4 * area))) / 2 >= 6) // (as wide as a rectangle of this outline and area)
+      { b.mh = 4.6; b.h = 5.3; }
+    else { b.mh = Math.min(3, Math.max(2.4, b.mh)); b.h = b.mh + 0.25; }
+  }
 }
 
 /** True when segment a-b crosses the box [x0, x1] x [z0, z1] (Liang-Barsky). */

@@ -688,7 +688,7 @@ async function boot(game, tag) {
       const St = world.streamer; if (!St) return;
       const t = world.time;
       let idle = 0;
-      for (let k = 0; k < 800 && idle < 3; k++) {
+      for (let k = 0; k < 2400 && idle < 3; k++) { // (a jump across the city on a slow machine: 1,000 and more)
         holdTraffic(() => world.update(0.016, camera.position));
         await new Promise((r) => setTimeout(r, 25));
         idle = St.stats.pending || St.stats.building || world.landmarks?.pending ? 0 : idle + 1; // (and the landmarks loaded by distance)

@@ -26,6 +26,8 @@ const NYC_HILLS = ['--city=nyc', `--terrain=${here('../samples/public/nyc/map/te
 const SUITES = [
   { file: 'car-sim.mjs' },
   { file: 'world-build.mjs', shim: true },
+  // open roofs (filling stations, carports): their heights and posts
+  { file: 'canopies.mjs', shim: true },
   { file: 'world-lights.mjs', shim: true },
   ...eachCity('world-bridges.mjs'),
   // rail crossings (standard 2.1d): no gap in a track over a road, a cutting or water; rail decks at their clear height

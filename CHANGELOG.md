@@ -15,6 +15,8 @@
     the water, and map edits gain `viaduct`, `width` and `pier`.
   - Not built: the river tunnels, and a number of interchange ramps in Chicago, Miami and New York (each city's
     `map-edits.json` says which and why).
+- Open roofs (filling stations, carports, shelters: 1,074 in the four cities) stand on posts, a filling station's canopy with a
+  truck's clearance, where they hung 2 m up in the air (`fitCanopies`, `canopyPosts`).
 - A large streamed city holds less memory, drawn the same: Atlanta 668 to 596 MB at the skyline view. What is built and not in
   view yet goes to the GPU 1 MB a frame (`render/GeometryUploads.js`, `MapWorld` with `trimMemory`) in place of waiting on the
   heap for its first draw, which also spreads the upload a turn of the camera used to make in one frame; the packed collision
