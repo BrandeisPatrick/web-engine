@@ -1099,6 +1099,7 @@ export class TrafficSim {
     const G = this.groundAt, h = L.hy, n = h.length, bridge = L.bridge;
     if (!G) { h.fill(0); return; }
     const e = L.conn ? null : L.edge, ref = e && (bridge || e.onDeck) && e.hs ? e : null;
+    const back = ref && Math.hypot(L.x[0] - e.pts[0][0], L.z[0] - e.pts[0][1]) > Math.hypot(L.x[0] - e.pts.at(-1)[0], L.z[0] - e.pts.at(-1)[1]);
     let prev = L.conn ? laneY(this.lanes[L.src], this.lanes[L.src].len) : NaN;
     for (let k = 0, p = 0; k < n; k++) {
       const s = n > 1 ? Math.min(L.len, k / L.hk) : 0;
@@ -1106,7 +1107,7 @@ export class TrafficSim {
       // the height a vehicle at the previous sample would query (Traffic.js before the bake: getGroundHeight(x, z, y)
       // on bridges, (x, z, y - 1.5) on ground lanes so decks overhead are ignored)
       let yRef;
-      if (ref) yRef = edgeRefHeight(ref, P2.x, P2.z);
+      if (ref) yRef = edgeRefHeight(ref, P2.x, P2.z, back ? 1 - s / L.len : s / L.len);
       else if (prev === prev) yRef = bridge ? prev : prev - 1.5;
       else yRef = bridge ? undefined : -1e4; // first sample: highest surface on bridges, bare ground otherwise
       let y = G(P2.x, P2.z, yRef);
@@ -1817,15 +1818,22 @@ export function unpackRoads({ rows, flat }) {
   });
 }
 
-/** Height of a bridge edge's own deck profile (e.hs along e.pts) at the point of the centreline nearest (x, z). */
-function edgeRefHeight(e, x, z) {
+/**
+ * Height of a bridge edge's own deck profile (e.hs along e.pts) at the point of the centreline nearest (x, z). `at`: how
+ * far along the edge that is, 0 to 1, give or take a fifth: a loop ramp passes under its own beginning, on another level.
+ */
+export function edgeRefHeight(e, x, z, at) {
   const P = e.pts, H = e.hs;
-  let best = Infinity, h = H[0];
+  let best = Infinity, h = H[0], len = 0, s = 0;
+  for (let i = 0; i < P.length - 1; i++) len += Math.hypot(P[i + 1][0] - P[i][0], P[i + 1][1] - P[i][1]);
+  const reach = Math.max(40, len * 0.2);
   for (let i = 0; i < P.length - 1; i++) {
-    const ax = P[i][0], az = P[i][1], dx = P[i + 1][0] - ax, dz = P[i + 1][1] - az, L2 = dx * dx + dz * dz;
+    const ax = P[i][0], az = P[i][1], dx = P[i + 1][0] - ax, dz = P[i + 1][1] - az, L2 = dx * dx + dz * dz, L1 = Math.sqrt(L2);
     let t = L2 > 1e-9 ? ((x - ax) * dx + (z - az) * dz) / L2 : 0;
     t = t < 0 ? 0 : t > 1 ? 1 : t;
-    const qx = ax + dx * t - x, qz = az + dz * t - z, d2 = qx * qx + qz * qz;
+    const qx = ax + dx * t - x, qz = az + dz * t - z, d2 = qx * qx + qz * qz, far = Math.abs(s + L1 * t - at * len);
+    s += L1;
+    if (far > reach) continue;
     if (d2 < best) { best = d2; h = H[i] + (H[i + 1] - H[i]) * t; }
   }
   return h;

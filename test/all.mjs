@@ -208,6 +208,7 @@ const SUITES = [
   // how every drivable car brakes, turns and pulls, and how the traffic stops (targets: test/fixtures/drive-targets.json)
   { file: 'drive-targets.mjs' },
   { file: 'traffic-brakes.mjs' },
+  { file: 'ramp-heights.mjs' },
   // the asset catalogue (tools/catalog-assets.mjs): every samples/public file covered, entries resolvable, credits
   // complete, catalog.json and docs/ASSETS.md current
   { file: 'asset-catalog.mjs' },
