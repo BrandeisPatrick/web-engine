@@ -5,6 +5,7 @@
 // screens have the shell's help line on the pause card instead; the kit's GameShell asks for landscape).
 import { UILayer, Panel, Gauge, Readout, Flash, HelpOverlay, setTheme, injectStyle, UIDom } from '@vibe/engine/ui';
 import { cityMinimap } from '../shared/city-minimap.js';
+import { districtAt, DISTRICT_NAME } from './districts.js';
 
 export const ACCENT = '#ff3d8b';
 // the corner map in the dashboard's neon: night-blue water, violet-black land, pink casings, cyan trunk roads
@@ -52,7 +53,7 @@ export class HUD {
     if (touch) document.body.classList.add('mi-touch');
     const { el } = UIDom;
     this.title = el('div', 'mi-title', layer.el);
-    this.title.innerHTML = 'NEON COAST<small>MIAMI BEACH · DUSK RUN</small>';
+    this.title.innerHTML = 'NEON COAST<small>MIAMI · DUSK RUN</small>';
     // corner map (bottom-left; on phones top-left so the thumbs keep the bottom corners), the street name under it
     const data = world.getMinimapData();
     if (duneRoad) { // the Dune Road on the map too, as a secondary road
@@ -78,7 +79,7 @@ export class HUD {
     this.clock.children[1].textContent = 'MIAMI';
     this.flash = new Flash({ parent: layer });
     this.help = new HelpOverlay({
-      parent: layer, title: 'NEON COAST <b>·</b> CONTROLS', subtitle: 'Miami Beach at dusk',
+      parent: layer, title: 'NEON COAST <b>·</b> CONTROLS', subtitle: 'Miami at dusk',
       rows: [['W / ↑', 'Throttle'], ['S / ↓', 'Brake, reverse when stopped'], ['A D / ← →', 'Steer'], ['Space', 'Handbrake'], ['B', 'Look back'],
         ['R', 'Back on the road'], ['M', 'Map'], ['N', 'Mute'], ['H', 'This card'], ['F3', 'Profiler']],
       footnote: 'Gamepad: RT / LT throttle and brake (analog), left stick steer, B handbrake, X reset, ↓ look back. Rumble on impacts. Knock the cones, bins and café chairs around; the beach has a ramp.',
@@ -111,7 +112,7 @@ export class HUD {
     if (this._streetT <= 0) {
       this._streetT = 0.4;
       const s = streetName || '';
-      if (s !== this._lastStreet) { this._lastStreet = s; this.street.innerHTML = s ? `${s}<small>MIAMI BEACH</small>` : '&nbsp;'; }
+      if (s !== this._lastStreet) { this._lastStreet = s; this.street.innerHTML = s ? `${s}<small>${DISTRICT_NAME[districtAt(p.x + world.offset.x, p.z + world.offset.z)]}</small>` : '&nbsp;'; }
     }
   }
 }

@@ -73,7 +73,7 @@ function aimViews(aim) {
 /** Take the shots; resolves [{ file, car }] (car: the place used, bake frame). */
 export async function streetShots(pageId, shots, prefix, { query = '', quality = 'desktop', size = [1280, 800], wait = 3000, close: closeViews = false, aim = false, traffic = false } = {}) {
   fs.mkdirSync(path.dirname(path.resolve(prefix)), { recursive: true });
-  const { page, errors, close } = await openPage(pageId, `autostart=1&quality=${quality}&nostream=1${traffic ? '' : '&notraffic'}${query}`, { size });
+  const { page, errors, close } = await openPage(pageId, `autostart=1&quality=${quality}${traffic ? '' : '&notraffic'}${query}`, { size });
   const out = [];
   try {
     await page.addStyleTag({ content: 'body *{visibility:hidden} canvas{visibility:visible}' }); // the 3D view only
@@ -114,9 +114,15 @@ export async function streetShots(pageId, shots, prefix, { query = '', quality =
         return at;
       }, sh);
       if (!car) { console.log(`shot ${sh.name}: no street with shop fronts`); continue; }
+      // streamed as in play, and waited for: with ?nostream a large map runs out of real windows (Buildings.js maxWindows
+      // is for the whole map then) and its buildings show flat
+      const frames = () => page.evaluate(() => new Promise((r) => { let n = 3; const f = () => (n-- ? requestAnimationFrame(f) : r()); f(); }));
+      await frames(); // (the camera follows the car)
+      await page.evaluate(() => { const { engine, settle } = window.__sample; engine.stop(); return settle().then(() => { const { rig } = window.__sample.game; rig.enabled = true; rig.snap(); engine.start(); }); }); // (no frames meanwhile: without a GPU each one costs seconds; the bench's settle holds the camera)
+      await frames(); // (what came in compiles its shaders on the first of them)
       await page.waitForTimeout(wait);
       const file = `${prefix}-${sh.name}.png`;
-      await page.screenshot({ path: file });
+      await page.screenshot({ path: file, timeout: 120000 });
       out.push({ file, car });
       console.log(`shot ${sh.name}  car ${JSON.stringify(car)}  ${file}`);
       for (const [view, v] of Object.entries(closeViews ? CLOSE : {})) {
