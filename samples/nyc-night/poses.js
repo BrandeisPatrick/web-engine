@@ -86,9 +86,10 @@ export function nycBench(game) {
       const A = XTOWN, rx = -A.dz, rz = A.dx, off = A.hw + Math.min(1.6, (A.sw || 2) * 0.55);
       // step along the street until nothing stands in the first 8 m of the view (no mailbox in the foreground)
       let back = 0;
-      for (let k = 0; k < 12; k++) {
+      for (let k = 0; k < 16; k++) {
         let hit = false;
         for (let t = 0.5; t < 8 && !hit; t += 1) hit = stands(A.x + rx * off + A.dx * (t - back), A.z + rz * off + A.dz * (t - back), 0.9, 0.3);
+        if (trees.some((T) => { const dx = T.x - A.x - rx * off + A.dx * back, dz = T.z - A.z - rz * off + A.dz * back, a = dx * A.dx + dz * A.dz; return a > 0 && a < 20 && Math.abs(dx * rx + dz * rz) < 3; })) hit = true; // nor a street tree's crown before the canyon
         if (!hit) break; back -= 4;
       }
       const ox = A.dx * -back, oz = A.dz * -back, gy = world.getGroundHeight(A.x + ox, A.z + oz);

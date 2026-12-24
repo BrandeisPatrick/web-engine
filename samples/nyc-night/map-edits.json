@@ -186,6 +186,12 @@
         ["width",5,"secondary 1489,-3178>1537,-3167","residential -1220,852>-1333,698"]]
     },
     {
+      "says": "West 42nd Street has three lanes between 11th and 12th Avenue on the map, four and five along the rest",
+      "builds": "four",
+      "why": "its red bus lanes run the whole street (a street of four lanes or more has them), as they do in Midtown",
+      "steps": [["lanes",4,"primary -1169,-579>-1067,-522","primary -1067,-522>-1046,-510"]]
+    },
+    {
       "says": "four streets meet their next piece 0.2 to 1 m off its end",
       "builds": "one node",
       "why": "the pieces were trimmed or stitched each on its own; traffic needs the shared point",
