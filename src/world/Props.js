@@ -710,6 +710,8 @@ export class Props {
           // and off every other way's driving lanes (where two ways meet with no junction between them)
           let cross = false;
           for (const e of [-2.2, 0, 2.2]) this.net.segHash.forEachNear(px + dx * e, pz + dz * e, 1, (sg, t, lat) => { const Q = sg.road; if (Q && Q !== R && !sg.zone && Math.abs(lat) < sg.hw - (Q.st.parkW || 0) + 1) cross = true; });
+          // nor half over the kerb of one that runs nearer to it than its own (a narrower way going on beside this one's end)
+          this.net.segHash.forEachNear(px, pz, 1, (sg, t, lat) => { const Q = sg.road, l = Math.abs(lat); if (Q && Q !== R && !sg.zone && Q.st.parkW > 0 && t > 0 && t < 1 && l < off - 0.05 && l <= sg.hw && l > sg.hw - 0.8) cross = true; });
           if (cross) continue;
           if (this.raster && this.raster.any(px, pz, 1.2, RBIT.SERVICE | RBIT.BUILDING | RBIT.WATER)) continue;
           if (this.grid.near(px, pz, 2.5)) continue;
