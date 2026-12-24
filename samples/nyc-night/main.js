@@ -81,7 +81,8 @@ startCity({
         // cutoff: each point light ends, faded, where it stops showing (ClusteredLights): 0.45 ms a frame on square and
         // sidewalk for <= 0.012 / 255 mean (0.01 would save 0.1 ms more and take a soft far highlight off the pavement)
         lights: { clustered: true, clusteredRange: 200, cutoff: 0.0025 },
-        world: { farCull: { rails: 1200, lenses: 700, decals: 450 }, streamRadius: 900, streamSpawn: 600, // (farCull: what is under half a pixel past these metres)
+        world: { windowShadows: false, // (the frames' and air conditioners' own shadows: 1.6 M triangles in a street of brownstones, a line or two of pixels at night)
+          farCull: { rails: 1200, lenses: 700, decals: 450 }, streamRadius: 900, streamSpawn: 600, // (farCull: what is under half a pixel past these metres)
           traffic: { freeway: 8, street: 9.5 }, trafficHd: { count: 8, radius: 40, tris: 320000, midCount: 24, midRadius: 90, midTris: 230000, parked: true } },
         nyc: { pedestrians: 16, signRange: 150, cars: 16, steam: 1, textures: 'textures', pbrSize: 2048, maxScreens: 90, gpuParticles: true },
       },
