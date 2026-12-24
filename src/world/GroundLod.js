@@ -28,16 +28,20 @@ import { drapePolygon } from './Terrain.js';
 import { DRAW_LATE } from './drawOrder.js';
 import { ringBounds } from './geom.js';
 import { outsideCut, tiles } from './Cutting.js';
-import { applyPatches } from '../render/MaterialPatches.js';
 
-/** The ground past the coast is not drawn (aSea, absent on the material's other meshes: 0, drawn). */
-const seaPatch = {
-  key: 'ground-sea',
-  vertexPars: 'attribute float aSea; varying float vSea;',
-  vertexBegin: 'vSea = aSea;',
-  fragmentPars: 'varying float vSea;',
-  fragmentDiscard: 'if (vSea > 0.0) discard;',
-};
+/** The ground past the coast is not drawn (aSea, absent on the material's other meshes: 0, drawn). Over the material's own patches. */
+function endAtSea(material) {
+  if (material.userData.endAtSea) return;
+  material.userData.endAtSea = true;
+  const prev = material.onBeforeCompile, key = material.customProgramCacheKey;
+  material.onBeforeCompile = (sh, r) => {
+    prev.call(material, sh, r);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aSea; varying float vSea;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSea = aSea;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vSea;').replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (vSea > 0.0) discard;');
+  };
+  material.customProgramCacheKey = () => `${key.call(material)}|sea`;
+  material.needsUpdate = true;
+}
 
 const N = PAGE, V = N + 1;           // cells and points along a node
 const X = V + 2;                     // points worked out along it: one more on each side
@@ -78,7 +82,7 @@ export class GroundLod {
     if (coast && coast.length) {
       this.coast = coast.map((ring) => ({ ring, b: ringBounds(ring) }));
       g.setAttribute('aSea', new THREE.BufferAttribute(this._sea = new Int8Array(VERTS), 1, true));
-      applyPatches(material, [seaPatch]);
+      endAtSea(material);
     }
     this._whole = nodeIndex(null);
     g.setIndex(new THREE.BufferAttribute(this._ix = this._whole.slice(), 1));
