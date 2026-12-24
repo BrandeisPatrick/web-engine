@@ -13,11 +13,11 @@
 //   await ab(off, on, w, h)              the held view drawn after off() and after on(): how many pixels differ
 //                                        ({ differ, max, box }); the two pictures kept for `//abshot <file.png>`
 // Lines of their own in a command: `//shot <file.png> [width height]` saves the picture after it, `//heap` adds the heap
-// after a collection. The view between pictures is small (counts depend on its shape, 2268 x 1473, not on its size).
+// after a collection, as the budget counts it (typed arrays too), and the download. The view between pictures is small (counts depend on its shape, 2268 x 1473, not on its size).
 // A change to a source file reloads the page and loses these helpers: serve another checkout, or start it again.
 import fs from 'node:fs';
 import path from 'node:path';
-import { openPage, parseArgs } from './lib.mjs';
+import { openPage, pageTotals, parseArgs } from './lib.mjs';
 
 const a = parseArgs(), [city, dir] = a._;
 if (!dir) { console.error('usage: node tools/checks/live-page.mjs <city> <folder> [--query=...] [--quality=desktop|mobile]'); process.exit(2); }
@@ -132,7 +132,11 @@ for (let n = 1; !fs.existsSync(at('quit.js')); ) {
       await page.evaluate(() => window.gpu(false));
       await page.setViewportSize(SMALL);
     }
-    if (/^\/\/heap/m.test(src)) { await cdp.send('HeapProfiler.collectGarbage'); out += `  heap ${Math.round((await cdp.send('Runtime.getHeapUsage')).usedSize / 1048576)} MB`; }
+    if (/^\/\/heap/m.test(src)) { // what the budget counts (perf.mjs pageTotals: typed arrays too, not only the script's objects)
+      await cdp.send('HeapProfiler.collectGarbage');
+      const h = await cdp.send('Runtime.getHeapUsage'), { heapMB, assetMB } = await page.evaluate(pageTotals);
+      out += `  heap ${Math.round(heapMB)} MB as budgeted (objects ${Math.round(h.usedSize / 1048576)} MB, the rest typed arrays), ${assetMB.toFixed(1)} MB downloaded`;
+    }
   } catch (e) { out = `error: ${String(e).slice(0, 800)}`; }
   fs.writeFileSync(at(`${n}.part`), `${out}\n[${((Date.now() - t) / 1000).toFixed(0)} s]${errors.length ? ` page errors: ${errors.slice(0, 3).join(' | ').slice(0, 500)}` : ''}\n`);
   fs.renameSync(at(`${n}.part`), at(`${n}.out`)); n++;
