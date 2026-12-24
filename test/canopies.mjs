@@ -4,6 +4,7 @@
 import fs from 'node:fs';
 import { fitCanopies } from '../src/world/MapData.js';
 import { BuildingBuilder } from '../src/world/Buildings.js';
+import { bareGround } from '../src/world/BareGround.js';
 import { pointInPoly, mulberry32 } from '../src/world/geom.js';
 
 let failures = 0;
@@ -31,6 +32,8 @@ for (const [name, b, most] of [['the canopy', list[0], 8], ['the shelter', list[
 }
 check('a station canopy stands on its deck', Math.min(...under({ ...list[0], mh: 10.6, h: 11.3, up: 6 }).map((v) => v[1])) === 6);
 check('another raised building has none', !under({ p: box(0, 0, 20, 10), h: 12, mh: 5, t: 'bridge' }).length);
+const paved = bareGround({ grid: { x0: -40, z0: -40, nx: 40, nz: 40, C: 4 }, bounds: { minX: -40, minZ: -40, maxX: 120, maxZ: 120 }, mapped: true, uses: [], covers: [], rails: [], outline: null, within: null, raster: null, bits: {}, aprons: [list[0].p] }).data;
+check('concrete under a filling station, grass away from it', paved[11 * 40 + 12] === 255 && paved[25 * 40 + 30] === 0);
 for (const city of ['atlanta', 'chicago', 'miami', 'nyc']) {
   const d = JSON.parse(fs.readFileSync(new URL(`../samples/public/${city}/map/city.json`, import.meta.url), 'utf8')), R = d.buildings.filter((b) => b && /^(roof|carport)$/.test(b.t || '') && b.mh > 0);
   fitCanopies(d.buildings);

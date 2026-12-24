@@ -79,7 +79,7 @@ function clumps(x, z, s) {
  * urban weight), and `plant` the trees of its open ground: [[x, z, park kind]].
  * @param {any} use  Verge.js landUse's (from another thread: the raster's plain copy)
  */
-export function bareGround({ grid: { x0, z0, nx, nz, C }, bounds: b, mapped, uses, covers, rails, outline, within, raster, bits }) {
+export function bareGround({ grid: { x0, z0, nx, nz, C }, bounds: b, mapped, uses, aprons = [], covers, rails, outline, within, raster, bits }) {
   const kinds = Object.keys(LAND), VA = LAND.vacant, r = raster && !raster.row ? Object.assign(Object.create(PagedRaster.prototype), raster) : raster; // (a copy from another thread)
   const data = new Uint8Array(nx * nz), grav = new Uint8Array(nx * nz), rough = new Uint8Array(nx * nz), own = new Uint8Array(nx * nz);
   const use = new Uint8Array(nx * nz), plant = [], rnd = mulberry32(911);
@@ -124,6 +124,7 @@ export function bareGround({ grid: { x0, z0, nx, nz, C }, bounds: b, mapped, use
       if (!covered(p[0], p[1])) plant.push(p);
     }
   }
+  for (const p of aprons) for (const a of [data, own]) fillCells(a, nx, nz, x0, z0, C, [p], 255);
   releaseArray(use);
   return { data, grav, rough, own, plant };
 }

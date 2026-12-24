@@ -102,6 +102,12 @@ export function islandMeshes(islands, S) {
 /** The layers of the map that cover the ground whatever its land use. */
 const COVER = ['parks', 'parking', 'plazas', 'water'];
 
+/** Ring p, 5 m or so further out from its middle: the paving round a filling station's canopy. */
+function apron(p) {
+  const x = p.reduce((a, q) => a + q[0], 0) / p.length, z = p.reduce((a, q) => a + q[1], 0) / p.length;
+  return p.map(([a, b]) => { const k = 1 + 5 / Math.max(1, Math.hypot(a - x, b - z)); return [x + (a - x) * k, z + (b - z) * k]; });
+}
+
 /**
  * What bareGround reads of a world, over grid { x0, z0, nx, nz, C } (C: m a cell). `within` (a map of several outlines):
  * a function, so that map's ground is not a worker's, nor one over a raster that is not paged.
@@ -111,6 +117,7 @@ function landUse(world, grid) {
   const outline = d.uses && d.charted ? world.charted : null, one = !!outline && outline.outerCount === 1;
   return {
     grid, bounds: { ...world.bounds }, mapped: !!d.uses,
+    aprons: (d.buildings || []).filter((b) => b && b.pump).map((b) => apron(b.p)), // under a filling station's canopy and round it: concrete
     uses: (d.uses || []).filter((u) => u.p && kinds.includes(u.k)).map((u) => ({ kind: kinds.indexOf(u.k), rings: rings(u) })),
     covers: COVER.flatMap((L) => (d[L] || []).filter((o) => o && o.p && o.p.length > 2).map(rings)),
     rails: (d.rail || []).map((t) => t.p).filter(Boolean),

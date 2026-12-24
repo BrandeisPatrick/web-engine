@@ -118,7 +118,7 @@ export function fitCanopies(buildings) {
     if (!b || !/^(roof|carport)$/.test(b.t || '') || !(b.mh > 0) || !(b.h <= 4.3) || Math.abs(b.h - b.mh - 1) > 0.06 || !Array.isArray(b.p) || b.p.length < 3) continue;
     const area = Math.abs(signedArea(b.p)), half = b.p.reduce((n, p, i) => n + Math.hypot(p[0] - b.p[(i + 1) % b.p.length][0], p[1] - b.p[(i + 1) % b.p.length][1]), 0) / 2;
     if (b.t === 'roof' && area >= 70 && (half - Math.sqrt(Math.max(0, half * half - 4 * area))) / 2 >= 6) // (as wide as a rectangle of this outline and area)
-      { b.mh = 4.6; b.h = 5.3; }
+      { b.mh = 4.6; b.h = 5.3; b.pump = true; } // (pump: its forecourt is paved, Verge.js)
     else { b.mh = Math.min(3, Math.max(2.4, b.mh)); b.h = b.mh + 0.25; }
   }
 }
