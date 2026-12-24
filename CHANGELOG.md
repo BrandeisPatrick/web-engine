@@ -21,6 +21,56 @@
   boxes lie on a grid of 1/1024 m, 13 bytes a box in place of 25.
 - Eye adaptation no longer sticks on a dark frame: a pixel that is not a number is left out of the metering, and never
   stays in the adapted value (`ExposurePass`).
+- The desktop tier draws what shows, not whole tiles (ENGINE.md "Drawing only what shows"). Submitted by the bench
+  views, before and after, in thousands of triangles / draw calls (counted in headless Chrome; shadow: thousands of
+  triangles, where the view redrew a shadow map in both runs). Draw calls rise in five views, by up to 52:
+
+  | View | View pass before | after | Shadow before | after |
+  |---|---|---|---|---|
+  | Atlanta downtown | 2145 / 296 | 478 / 138 | 218 | 95 |
+  | Atlanta merge | 2016 / 289 | 1114 / 253 | 523 | 249 |
+  | Atlanta skyline | 1820 / 260 | 1113 / 201 | 267 | 121 |
+  | Chicago el | 1457 / 238 | 244 / 135 | 35 | 24 |
+  | Chicago bridge | 1397 / 219 | 285 / 146 | 56 | 31 |
+  | Chicago lake | 1291 / 185 | 311 / 138 | 178 | 128 |
+  | New York avenue | 1785 / 187 | 348 / 169 | | |
+  | New York square | 1877 / 208 | 545 / 217 | 436 | 217 |
+  | New York sidewalk | 1741 / 191 | 420 / 186 | | |
+  | Miami chase | 2558 / 277 | 1056 / 298 | | |
+  | Miami strip | 2712 / 281 | 826 / 262 | | |
+  | Miami beach | 1501 / 194 | 773 / 246 | | |
+  | Miami car | 2404 / 262 | 1093 / 292 | | |
+  | Miami biscayne | 2146 / 253 | 1336 / 249 | | |
+  | Miami brickell | 2020 / 262 | 532 / 180 | | |
+  | Miami wynwood | 2352 / 250 | 955 / 142 | | |
+  | Miami havana | 2584 / 301 | 1014 / 161 | | |
+  | Miami causeway | 1494 / 261 | 847 / 280 | | |
+  | Miami i95 | 2220 / 276 | 920 / 215 | | |
+  | Miami midbeach | 1521 / 271 | 467 / 135 | | |
+  | Miami dolphin | 2115 / 257 | 1150 / 233 | | |
+
+  Three heavier Miami streets, not bench views, at noon, one frame with its shadows and post passes: (-8000, 1413) 4670 / 587
+  to 907 / 295, (-6266, -2290) 3700 / 397 to 967 / 279, (-5106, 300) 3770 / 443 to 1262 / 328. The before counts may hold a
+  refresh of the far shadow map; with every shadow map drawn anew in one frame the new ones are at most 1831 / 407.
+
+  Heap: Atlanta 620 to 617 MB (still over the 600 MB budget), Chicago 241 to 239, New York 342 to 332, Miami 645 to 513
+  (that one together with the packed collision boxes of the entry on Miami's load).
+  - It costs main-thread time. Making the lists takes 3.4 to 3.6 ms a frame in Atlanta on the test machine (a cloud
+    machine without a GPU), above the 1 ms aimed at. A whole frame's script time, without the GPU's draws, median (p95):
+    Atlanta downtown 11.4 (31.4) to 13.6 (31.1) ms, merge 15.6 (28.7) to 17.2 (29.0), skyline 19.5 (30.0) to 18.9 (26.8);
+    Chicago 6.2-8.0 to 8.5-11.4; New York 11.8-15.3 to 15.2-17.6; Miami 9.6-16.3 to 11.5-17.2.
+  - Occlusion runs in every city, and works in a street: a finer test, two walls that share a corner hide together, and the
+    test is asked for parts of tiles, single windows, facade pieces, lamps and trees, not only for whole meshes. The wrong
+    wall that kept it off in Chicago is fixed: a party wall that is not drawn, a tower's open lobby and an open parking
+    deck counted as solid (Buildings.js).
+  - New: `render/InstanceSheet.js`, `render/InstanceField.js`, `render/PartDraw.js`, `world/WindowSheet.js`, `MapWorld.inSight`.
+    `BuildingKit` keeps its pieces in a texture and draws by lists; a change of level no longer sends 3 to 7 MB over frames.
+  - The pictures are the old ones but for wind, clouds, glints and a few hairline cracks that let hidden walls through (at
+    most 86 of 834,624 pixels clearly different in Atlanta and Chicago with the clock stopped); on the phone tier in Chicago, to the byte.
+  - For new pieces: a window unit's new attribute must also go into `WindowSheet.js`; a wall drawn with a hole needs no
+    occluder there (Buildings.js); a game's static group goes through `world.inSight`.
+  - Not measured: the frame time on a Mac. Each frame sends a few small list textures before it is drawn; the freeway
+    walls (WallKit) stay out of it, whose changing lists once cost a 43 to 66 ms frame. Run `played-frame --highway`.
 - Maps can grow far past what the Overpass servers and a phone allow. The map tools read a downloaded OpenStreetMap extract
   (`tools/osm-extract.py`, `OSM_EXTRACT=<file>`), `bake-map --add` bakes the coast again over a larger outer square, and a
   city bakes in a minute. With `map.area` a phone downloads and builds only the regions round the car, and a drive on

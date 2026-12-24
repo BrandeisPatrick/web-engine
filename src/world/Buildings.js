@@ -1815,7 +1815,6 @@ export class BuildingBuilder {
         const street = isOuter && !b.lod && f.L > 3 && this.facesStreet(f);
         const seg = { f, street, ya, yb, isOuter, y0: yBot };
         if (isOuter) segInfo.push(seg);
-        if (isOuter && B.occ) B.occ.push(a[0], a[1], e[0], e[1], base + yBot, base + Math.min(ya, yb)); // occluder: the whole wall
         if (H) {
           // a party wall: no wall where a neighbour stands against it (all of it when the neighbour is as high)
           if (isOuter && !street && mh < 0.5) {
@@ -1827,6 +1826,9 @@ export class BuildingBuilder {
           f.wall.sk = this.skyAt(f, H);
         }
         const y0 = seg.y0;
+        // occluder (OcclusionCuller): the wall as far as it is drawn at both levels: not a party wall or the part of it a
+        // neighbour stands against, not over a tower's recessed lobby, not an open parking deck
+        if (isOuter && B.occ && !(deck && f.L >= 4 && (nearM || dressed[i]))) B.occ.push(a[0], a[1], e[0], e[1], base + Math.max(mass ? y0 : yBot, lobby), base + Math.min(ya, yb));
         const storeLayer = st.store && street && mh < 0.5 ? FACADE.STOREFRONT : -1;
         f.wallLo = storeLayer >= 0 ? { ...f.wall, ao: aoStore } : f.wall;
         const nb = f.L >= 0.6 * st.bayW ? Math.max(1, Math.round(f.L / st.bayW)) : f.L / st.bayW;

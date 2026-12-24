@@ -122,18 +122,18 @@ function splitSource(geo, o) {
  * with it (it rejects; a slow machine has two minutes). Null: no worker is up, or not a geometry to split; chunkMesh does
  * it all then.
  * @param {THREE.Mesh} mesh
- * @param {{ cell?: number, bands?: any, minTris?: number, restCell?: number, triClass?: Uint8Array }} o  chunkGeometry's
+ * @param {{ cell?: number, bands?: any, minTris?: number, restCell?: number, triClass?: Uint8Array, parts?: number }} o  chunkGeometry's
  * @param {ReturnType<typeof import('../core/WorkerPool.js').workerPool>} pool
  * @returns {Promise<any> | null}
  */
-export function splitAhead(mesh, { cell, bands, minTris, restCell, triClass }, pool) {
+export function splitAhead(mesh, { cell, bands, minTris, restCell, triClass, parts }, pool) {
   const src = pool && pool.ready && canBatch(mesh) ? splitSource(mesh.geometry, { triClass }) : null;
   if (!src) return null;
   const own = new Set();
   const give = (a) => { if (a.byteLength < a.buffer.byteLength) a = a.slice(); own.add(a.buffer); return a; }; // (a part of a shared buffer: a copy)
   for (const k in src.attributes) src.attributes[k].array = give(src.attributes[k].array);
   if (src.index) src.index = give(src.index);
-  return pool.run({ job: 'split', src, o: { cell, bands, minTris, restCell } }, [...own], 120000);
+  return pool.run({ job: 'split', src, o: { cell, bands, minTris, restCell, parts } }, [...own], 120000);
 }
 
 /**
@@ -275,14 +275,16 @@ const ALL = 0x7fffffff;
  * camera is within it of the tile's bounds, in every pass (a shadow pass judges by the view's camera, not the light's).
  * tileProxy(i): an object whose `visible` shows or hides tile i, for render/Culling.js ChunkCuller. occlusion: an
  * OcclusionCuller (render/Culling.js) that skips the view's tiles hidden behind its walls, as it skipped tile meshes.
+ * With chunkMesh's `parts` (m) each pass draws, of a tile in it, the stretches of its triangles whose squares of that
+ * size are in the frustum and not hidden (a mesh that is not moved).
  */
 export class TileBatch extends CulledBatchedMesh {
   /**
-   * @param {{ attributes: Record<string, any>, index: any, tiles: any[] }} split  tileSplit.splitTiles', world-space (its arrays become the batch's)
+   * @param {{ attributes: Record<string, any>, index: any, tiles: any[], parts?: any }} split  tileSplit.splitTiles', world-space (its arrays become the batch's)
    * @param {THREE.BufferGeometry} source  what was split: its attributes' kinds
    * @param {THREE.Material} material
    */
-  constructor({ attributes, index, tiles }, source, material) {
+  constructor({ attributes, index, tiles, parts = null }, source, material) {
     super(tiles.length, attributes.position.length / 3, index.length, material);
     this.isTileBatch = true;
     this.frustumCulled = false;
@@ -315,6 +317,12 @@ export class TileBatch extends CulledBatchedMesh {
     this.geometry.boundingBox = box; this.geometry.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
     this.geometry.userData.ownArrays = true; // finished: a world's trimMemory (render/Memory.js) hands its arrays back after the upload
     this._shadow = false; this._view = null;
+    this.parts = parts;
+    if (parts) {
+      const { of } = parts, E = parts.eights = new Float32Array(Math.floor(of.length / 64) * 6); // eight parts' box each, whichever tiles they are of (asked only within one)
+      for (let g = 0; g < E.length / 6; g++) for (let c = 0; c < 3; c++) { let a = Infinity, b = -Infinity; for (let q = g * 8; q < g * 8 + 8; q++) { a = Math.min(a, of[q * 8 + c]); b = Math.max(b, of[q * 8 + 3 + c]); } E[g * 6 + c] = a; E[g * 6 + 3 + c] = b; }
+      parts.box = new Float32Array(n * 6); this.boxes.forEach((b, i) => parts.box.set([b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z], i * 6)); }
+    this._hid = new Uint8Array(n);
     /** @type {import('../render/Culling.js').OcclusionCuller|null} */
     this.occlusion = null;
     this._arrange = (ids, n, cam) => this._order(ids, n, cam);
@@ -341,7 +349,18 @@ export class TileBatch extends CulledBatchedMesh {
   _order(ids, n, cam) {
     if (!this._shadow) {
       const occ = this.occlusion;
-      if (occ && this.perObjectFrustumCulled && this.material.depthTest) { let m = 0; for (let k = 0; k < n; k++) if (!occ.hiddenBox(cam, _b.copy(this.boxes[ids[k]]).applyMatrix4(this.matrixWorld))) ids[m++] = ids[k]; n = m; }
+      if (occ && this.perObjectFrustumCulled && this.material.depthTest) {
+        const E = this.matrixWorld.elements, still = E[0] === 1 && E[5] === 1 && E[10] === 1, h = occ.margin, seen = this._hid, on = occ.ready(cam);
+        let m = 0;
+        for (let k = 0; k < n; k++) {
+          const id = ids[k], { min: a, max: b } = this.boxes[id];
+          if (on && still) {
+            if (occ.asks(seen, id)) { if (occ.hides(a.x + E[12] - h, a.y + E[13] - h, a.z + E[14] - h, b.x + E[12] + h, b.y + E[13] + h, b.z + E[14] + h)) { seen[id] = 0; continue; } seen[id] = 1; }
+          } else if (occ.hiddenBox(cam, _b.copy(this.boxes[id]).applyMatrix4(this.matrixWorld))) continue;
+          ids[m++] = id;
+        }
+        n = m;
+      }
       const K = this._key, C = this._centre;
       _pv.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
       for (let k = 0; k < n; k++) { const id = ids[k]; K[id] = _c.set(C[id * 3], C[id * 3 + 1], C[id * 3 + 2], 1).applyMatrix4(this.matrixWorld).applyMatrix4(_pv).z; }
@@ -356,7 +375,7 @@ export class TileBatch extends CulledBatchedMesh {
       const c = far !== Infinity && this.boxes[id].distanceToPoint(_eye) > far ? cs1[id] : ALL;
       if (cap[id] !== c) { cap[id] = c; this._geoVer++; }
     }
-    return n;
+    return this.parts ? this._stretches(ids, n, cam, this._shadow ? null : this.occlusion) : n;
   }
 }
 

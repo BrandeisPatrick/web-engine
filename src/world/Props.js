@@ -56,6 +56,7 @@ import { dressStreets, crossingZones, pieceColliders, pieceBoxes, streetLook } f
 import { arterialPoles, hang, homeKerbs, arterialKerbs, utilityMarks, joinSpans, looseEnds, trunkGrid, wireSpans } from './Neighbourhood.js';
 import { LevelClock } from '../render/LODGroup.js';
 import { CulledBatchedMesh } from '../render/CulledBatch.js';
+import { Pose } from '../render/Culling.js';
 
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _p = new THREE.Vector3(), _e = new THREE.Euler();
 const _q2 = new THREE.Quaternion(), _n = new THREE.Vector3();
@@ -185,6 +186,68 @@ function lensReach(P, bulbs) {
   N.onBeforeRender = bulbs.onBeforeRender; // the kit's far lenses (farLenses)
   P._lensAt = new Int32Array(bulbs.count).fill(-1); bulbs.visible = false;
   return true;
+}
+
+/**
+ * The view's lenses alone in the drawn copy (OcclusionCuller.lists): a head's in the frustum and not hidden behind the
+ * buildings, by the camera's pose; the copy goes to the GPU when other heads are in sight.
+ */
+function lensesInSight(P, occlusion) {
+  const B = P.bulbs;
+  if (!B || !B.instanceColor) return null;
+  if (!P.lensNear) { P.lensReach = Infinity; lensReach(P, B); P.group.add(P.lensNear); }
+  const M = B.instanceMatrix.array, units = [], junctions = []; // a head's lenses, a pedestrian's one: round which, the first, how many; a junction's: x, y, z, radius, past its last unit
+  for (const s of P.signals) {
+    const u0 = units.length;
+    for (const h of s.heads) units.push(h.idx[1], h.idx[0], 3);
+    for (const p of s.peds) units.push(p.idx, p.idx, 1);
+    const box = new THREE.Box3(), ball = new THREE.Sphere();
+    for (let u = u0; u < units.length; u += 3) box.expandByPoint(_p.set(M[units[u] * 16 + 12], M[units[u] * 16 + 13], M[units[u] * 16 + 14]));
+    if (units.length > u0) { box.getBoundingSphere(ball); junctions.push(ball.center.x, ball.center.y, ball.center.z, ball.radius, units.length); }
+  }
+  const U = Int32Array.from(units), J = Float64Array.from(junctions), N = P.lensNear, planes = new Float64Array(24), pose = new Pose(), near2 = P.lensReach ** 2, at = P._lensAt;
+  const seen = new Uint8Array(units.length / 3);
+  let list = new Int32Array(B.count), was = new Int32Array(B.count), drawn = -1;
+  P.lensView = {
+    prepare(renderer, camera) {
+      if (pose.same(camera)) return;
+      pose.set(camera, planes);
+      const E = camera.matrixWorld.elements, occ = occlusion.ready(camera) ? occlusion : null;
+      let n = 0;
+      for (let u = 0, j = 0, end = 0; u < U.length; u += 3) {
+        if (u === end) { // the next junction, all of it beside the view: on to the one after
+          end = J[j + 4];
+          const r = J[j + 3] + 1 + 0.004 * Math.hypot(J[j] - E[12], J[j + 2] - E[14]);
+          let on = true;
+          for (let p = 0; p < 24 && on; p += 4) on = planes[p] * J[j] + planes[p + 1] * J[j + 1] + planes[p + 2] * J[j + 2] + planes[p + 3] >= -r;
+          j += 5;
+          if (!on) { u = end - 3; continue; }
+        }
+        const o = U[u] * 16, x = M[o + 12], y = M[o + 13], z = M[o + 14], d2 = (x - E[12]) ** 2 + (z - E[14]) ** 2;
+        if (d2 > near2) continue;
+        const r = 1 + 0.004 * Math.sqrt(d2); // (a far disc is drawn at least two pixels across: farLenses)
+        let on = true;
+        for (let p = 0; p < 24 && on; p += 4) on = planes[p] * x + planes[p + 1] * y + planes[p + 2] * z + planes[p + 3] >= -r;
+        if (!on) continue;
+        if (occ && occ.asks(seen, u / 3)) { if (occ.hidesSphere(x, y, z, r)) { seen[u / 3] = 0; continue; } seen[u / 3] = 1; }
+        for (let i = U[u + 1], e = i + U[u + 2]; i < e; i++) list[n++] = i;
+      }
+      let same = n === drawn;
+      for (let k = 0; k < n && same; k++) same = list[k] === was[k];
+      if (same) return;
+      for (let k = 0; k < drawn; k++) at[was[k]] = -1;
+      const C = B.instanceColor.array, m = N.instanceMatrix.array, c = N.instanceColor.array;
+      for (let k = 0; k < n; k++) {
+        const i = list[k];
+        at[i] = k;
+        for (let e = 0; e < 16; e++) m[k * 16 + e] = M[i * 16 + e];
+        for (let e = 0; e < 3; e++) c[k * 3 + e] = C[i * 3 + e];
+      }
+      [list, was] = [was, list]; N.count = drawn = n;
+      for (const [a, w] of [[N.instanceMatrix, 16], [N.instanceColor, 3]]) { a.clearUpdateRanges(); a.addUpdateRange(0, Math.max(1, n) * w); a.needsUpdate = true; }
+    },
+  };
+  return P.lensView;
 }
 
 /** A kit piece's draw distance: its type's (CULL x reach), less where its second-largest size falls under 1.5 px; a sign post and a mast arm go as far as what they carry. */
@@ -604,6 +667,9 @@ export class Props {
     if (dirty && this.bulbs.instanceColor) this.bulbs.instanceColor.needsUpdate = true;
     if (dirty && this.lensNear) this.lensNear.instanceColor.needsUpdate = true;
   }
+
+  /** With an occlusion culler (MapWorld): what is hidden behind the buildings left out of the view. */
+  occlude(occlusion) { const L = lensesInSight(this, occlusion); if (L) occlusion.lists.add(L); }
 
   /** Lens i's colour, in the drawn copy too while it is near (lensReach). */
   _lens(i, c) {
@@ -1423,7 +1489,7 @@ export class Props {
       }
     }
     const N = this.lensNear;
-    if (N) { // the lenses within lensReach into the drawn copy
+    if (N && !this.lensView) { // the lenses within lensReach into the drawn copy
       const B = this.bulbs, M = B.instanceMatrix.array, C = B.instanceColor.array, at = this._lensAt, r2 = this.lensReach ** 2;
       let k = 0;
       for (let i = 0; i < B.count; i++) {

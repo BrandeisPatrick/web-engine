@@ -38,10 +38,9 @@ startCity({
         shadows: { cascades: 2, kernel: 'pcf', farInterval: 4 },
         postfx: { ssr: { scale: 0.4, steps: 20, maxRoughness: 0.45, maxDistance: 100, thickness: 0.6, jitter: false, denoise: 4, interval: 2 }, volumetric: false, ao: { samples: 16, maxPixels: 1e6 } },
         lights: { clustered: false }, // daylight: no lamps to light
-        // occlusion off: under the L (pose el, 40 m on, turned 0.6 rad left) it hid a detail cell's near walls that show a few pixels; cause not found yet
         world: { streamRadius: 580, streamSpawn: 480, traffic: { freeway: 3.5, street: 2.2 }, buildingLod: 340, buildingTile: 400, heightReach: 3, buildingCell: 320, // 400 m tiles, 320 m cells of near detail, that detail to 340 m, whole buildings to 580 m and boxes past it: the heap
           farCull: { rails: 1000, structures: 1400, edges: 1600, lenses: 700, decals: 350 }, // what is under half a pixel past these (m)
-          trafficHd: { count: 8, radius: 40, tris: 320000, midCount: 24, midRadius: 90, midTris: 230000, parked: true }, occlusion: false },
+          trafficHd: { count: 8, radius: 40, tris: 320000, midCount: 24, midRadius: 90, midTris: 230000, parked: true } },
       },
       mobile: {
         engine: { maxPixelRatio: 1.25, adaptiveResolution: true },

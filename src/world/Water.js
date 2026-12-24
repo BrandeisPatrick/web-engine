@@ -729,6 +729,7 @@ if ( wHorizon > 0.0 ) {
  * segment count doubles), radial steps ~6.5 % / 3.3 % of the radius to 420 m, then 20 % to 30 km. No micro
  * triangles at the centre, roughly uniform screen-space density near the camera. ~19k vertices.
  */
+const SECTORS = 24;
 function makeDiskGeometry() {
   const zones = [{ r1: 10, n: 48, k: 0.065, min: 0.45 }, { r1: 80, n: 96, k: 0.065, min: 0 }, { r1: 420, n: 192, k: 0.033, min: 0 }, { r1: 30000, n: 192, k: 0.2, min: 0 }];
   const rings = []; // {r, n}
@@ -748,17 +749,33 @@ function makeDiskGeometry() {
     if (R.n === 1) { pos.push(0, 0, 0); continue; }
     for (let s = 0; s < R.n; s++) { const a = (s / R.n) * Math.PI * 2; pos.push(Math.cos(a) * R.r, 0, Math.sin(a) * R.r); }
   }
-  for (let i = 1; i < rings.length; i++) {
+  // the triangles by sectors, each from the middle out, so a pass can draw the parts of the surface in it
+  // (render/PartDraw.js): a sector's rings to 20, 120, 420, 2000 m and beyond a part each, 2.5 m of waves in its box
+  const sectors = Array.from({ length: SECTORS }, () => ({ idx: [], cuts: [] })), bands = [20, 120, 420, 2000, Infinity];
+  const to = (s, n) => sectors[Math.floor((s / n) * SECTORS)].idx;
+  for (let i = 1, band = 0; i < rings.length; i++) {
     const A = rings[i - 1], B = rings[i], a0 = start[i - 1], b0 = start[i];
-    if (A.n === 1) { for (let s = 0; s < B.n; s++) idx.push(a0, b0 + ((s + 1) % B.n), b0 + s); continue; }
-    if (B.n === A.n) {
-      for (let s = 0; s < A.n; s++) { const s1 = (s + 1) % A.n; idx.push(a0 + s, a0 + s1, b0 + s1, a0 + s, b0 + s1, b0 + s); }
+    if (A.n === 1) for (let s = 0; s < B.n; s++) to(s, B.n).push(a0, b0 + ((s + 1) % B.n), b0 + s);
+    else if (B.n === A.n) {
+      for (let s = 0; s < A.n; s++) { const s1 = (s + 1) % A.n; to(s, A.n).push(a0 + s, a0 + s1, b0 + s1, a0 + s, b0 + s1, b0 + s); }
     } else { // B.n = 2 A.n: transition strip
       for (let s = 0; s < A.n; s++) {
         const s1 = (s + 1) % A.n, c = b0 + 2 * s, m = b0 + 2 * s + 1, d = b0 + ((2 * s + 2) % B.n);
-        idx.push(a0 + s, m, c, a0 + s, a0 + s1, m, a0 + s1, d, m);
+        to(s, A.n).push(a0 + s, m, c, a0 + s, a0 + s1, m, a0 + s1, d, m);
       }
     }
+    if (i === rings.length - 1 || B.r > bands[band]) { for (const q of sectors) q.cuts.push(q.idx.length); band++; }
+  }
+  const parts = [];
+  for (const q of sectors) {
+    let a = 0;
+    for (const e of q.cuts) {
+      let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+      for (let k = a; k < e; k++) { const x = pos[3 * q.idx[k]], z = pos[3 * q.idx[k] + 2]; x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
+      if (e > a) parts.push(x0, -2.5, z0, x1, 2.5, z1, idx.length + a, e - a);
+      a = e;
+    }
+    for (const v of q.idx) idx.push(v);
   }
   const nor = new Float32Array(pos.length);
   for (let i = 1; i < nor.length; i += 3) nor[i] = 1;
@@ -767,7 +784,7 @@ function makeDiskGeometry() {
   g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
   g.setIndex(pos.length / 3 > 65535 ? new THREE.Uint32BufferAttribute(idx, 1) : new THREE.Uint16BufferAttribute(idx, 1));
   g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 30000);
-  return g;
+  return { geometry: g, parts: new Float32Array(parts) };
 }
 
 /** The bay surface: camera-following polar grid with the water material. */
@@ -779,7 +796,8 @@ export class Water {
     this.mesh = null;
   }
   build() {
-    const mesh = new THREE.Mesh(makeDiskGeometry(), this.material);
+    const { geometry, parts } = makeDiskGeometry(), mesh = new THREE.Mesh(geometry, this.material);
+    mesh.drawParts = parts;
     mesh.name = 'bay';
     mesh.frustumCulled = false;
     mesh.receiveShadow = true;
