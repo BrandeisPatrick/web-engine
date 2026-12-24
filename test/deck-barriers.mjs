@@ -28,7 +28,7 @@ import { FLEET_CARS, carSpec } from '../samples/shared/fleet.js';
 import { mapCities } from './helpers/cities.mjs';
 import { hills } from '../tools/checks/hills.mjs';
 
-const ROADS = { atlanta: { cut: ATL_ROADS.cut }, chicago: { bridgeRules: CHI_ROADS.bridgeRules, bascule: CHI_ROADS.bascule }, nyc: { bridgeRules: true }, miami: { bridgeRules: true } };
+const ROADS = { atlanta: { cut: ATL_ROADS.cut }, chicago: { bridgeRules: CHI_ROADS.bridgeRules, cut: CHI_ROADS.cut, bascule: CHI_ROADS.bascule }, nyc: { bridgeRules: true }, miami: { bridgeRules: true } };
 const PREP = { atlanta: prepareAtlanta };
 // where a scripted drive left a deck before (bake frame + world offset, as the drive tools print): Lake Shore Drive
 // beside the Randolph exit's gore (its deck now climbs past the gore's nose: the first metre of drop), the causeway

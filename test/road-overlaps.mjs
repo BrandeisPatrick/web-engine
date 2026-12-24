@@ -15,7 +15,7 @@ import { CHI_ROADS } from '../samples/chicago-drive/dress.js';
 
 const CITIES = { // each with its game's bridge options (standard section 2): the decks' heights decide what lies under what
   atlanta: { prepare: prepareAtlanta, roads: { cut: ATL_ROADS.cut } },
-  chicago: { roads: { bridgeRules: CHI_ROADS.bridgeRules, bascule: CHI_ROADS.bascule } },
+  chicago: { roads: { bridgeRules: CHI_ROADS.bridgeRules, cut: CHI_ROADS.cut, bascule: CHI_ROADS.bascule } },
   nyc: { roads: { bridgeRules: true } },
   miami: { roads: { bridgeRules: true } },
 };

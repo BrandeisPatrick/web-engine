@@ -39,7 +39,7 @@ const json = (p) => JSON.parse(fs.readFileSync(`${repoRoot}/${p}`, 'utf8'));
 /** Each city's options as its game page gives them (the ones a headless build can use). */
 const CITIES = {
   atlanta: { prepare: prepareAtlanta, roads: ATL_ROADS, verge: true, ground: { walk: 'atlanta', lawn: true, lots: true }, edges: () => ({ designed: json('samples/atlanta-drive/edges.json').ends }) },
-  chicago: { roads: { bridgeRules: CHI_ROADS.bridgeRules, bascule: CHI_ROADS.bascule, rail: CHI_ROADS.rail } },
+  chicago: { roads: { bridgeRules: CHI_ROADS.bridgeRules, cut: CHI_ROADS.cut, bascule: CHI_ROADS.bascule, rail: CHI_ROADS.rail } },
   nyc: { roads: { bridgeRules: true } },
   miami: { roads: { bridgeRules: true } },
 };
