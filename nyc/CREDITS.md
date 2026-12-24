@@ -7,7 +7,8 @@ and tower crowns (groundfloors.js, windowkit.js, crowns.js). Every sign, brand a
 ## Map data
 | File | Source | Licence | Bytes |
 |---|---|---|---|
-| `map/city.json` | © OpenStreetMap contributors, baked by `tools/bake-map.mjs --lat 40.7565 --lon -73.9865 --size 1500 --outer 4000 --bridge-ext 0,0` from the Overpass API (2026-11-11) | ODbL 1.0 (<https://www.openstreetmap.org/copyright>) | 648,777 |
+| `map/city.json` | © OpenStreetMap contributors, baked by `tools/bake-map.mjs --lat 40.7565 --lon -73.9865 --size 1500 --outer 4000 --bridge-ext 0,0` from the Overpass API (2026-11-11; on 2026-12-06 West 41st Street under the bus terminal (`u: 1`) was added and one ramp's lanes restored, from the bake's own road step (`bakeRoads`) on the Overpass roads of the same box fetched that day) | ODbL 1.0 (<https://www.openstreetmap.org/copyright>) | 647,961 |
+| `map/terrain.bin.gz` (the height of the ground under the map and what stands round it: a 20 m grid, 40 m beyond, in decimetres above the sea) | Terrain Tiles (Mapzen / Tilezen, on the AWS Open Data registry), <https://registry.opendata.aws/terrain-tiles/>; over New York they carry the U.S. Geological Survey's 3D Elevation Program (3DEP). Read, smoothed, graded along the streets and packed by `tools/city-terrain.mjs` | Public domain (USGS); attribution asked for: "Elevation data courtesy of the U.S. Geological Survey" | 9,291 |
 
 ## Characters (walker and pedestrians)
 | File | Author | Licence | Source | Bytes |
@@ -56,23 +57,11 @@ stays procedural there). Each set: `diff.jpg`, `nor_gl.jpg`, `rough.jpg`, `ao.jp
 | asphalt_a | asphalt_02 | Rob Tuytel | | 2,420,918 | 457,970 |
 | asphalt_b | clean_asphalt | Dimitrios Savva | | 1,027,682 | 202,273 |
 | sidewalk | concrete_pavement | Charlotte Baglioni | | 1,343,954 | 304,118 |
-| wood_siding (facade layer) | brown_planks_05 | Rob Tuytel | 1 m | 343,670 | 83,794 |
-| roof_slate (facade layer) | roof_slates_02 | Rob Tuytel | 3 m | 676,254 | 202,717 |
-| rock (shore rip-rap, rock banks, slopes; `diff`, `nor_gl` only) | rock_boulder_dry | Dimitrios Savva, Rico Cilliers | 1.8 m | 285,361 | 80,721 |
-| dry_grass (natural ground, 2 m detail; `diff`, `nor_gl` only) | withered_grass | Charlotte Baglioni | 2 m | 650,966 | 136,540 |
-| grass_aerial (natural ground, 15 m; `diff` only) | aerial_grass_rock | Rob Tuytel | 15 m | 151,817 | 38,640 |
-| terrain_aerial (natural ground, 90 m and 733 m; `diff` only) | rocky_terrain_02 | Amal Kumar | 90 m | 125,250 | 31,930 |
-| seawall (seawall and pier faces; `diff`, `nor_gl` only) | concrete_wall_008 | Dario Barresi, Charlotte Baglioni | 2.71 m | 107,419 | 20,770 |
 
-The last seven rows were added in the asset detail pass (2026-11-28): the two facade roles the buildings had no set for,
-and the five ground / shore sets `world/Shore.js` (`shoreTextures`) reads, which were never shipped (the ground, rock
-banks and seawalls drew a one-colour noise stand-in). Downloaded at 1K from `https://api.polyhaven.com/files/<id>`
-(generic User-Agent, MD5 checked), re-encoded with Pillow (LANCZOS): 1K quality 68, normals 78, rough / AO 68; 512
-quality 70, normals 80, rough / AO 62. The ground sets ship only the maps the shore shader reads.
-Replaced in the buildings pass (no longer shipped then): red_bricks_04, brick_wall_08, concrete_wall_004,
-granite_tile_03 (whitewashed_brick moved from brick_painted to stucco_b); concrete_wall_008 is back as the seawall set.
-Totals: 1K sets 16.7 MB, 512 sets 3.8 MB, map 0.65 MB, people 3.5 MB, HDRI panoramas 0.4 MB.
-The desktop tier downloads about 24.3 MB, the mobile tier about 9.5 MB (bench/budgets.json: perf.mjs assets).
+Replaced in the buildings pass (no longer shipped): red_bricks_04, brick_wall_08, concrete_wall_004, concrete_wall_008,
+granite_tile_03 (whitewashed_brick moved from brick_painted to stucco_b).
+Totals: 1K sets 14.3 MB, 512 sets 3.2 MB, map 0.65 MB, people 3.5 MB, HDRI panoramas 0.4 MB.
+The desktop tier downloads about 21.9 MB, the mobile tier about 8.9 MB (bench/budgets.json: perf.mjs assets).
 
 ## Street kit (Poly Haven CC0 1.0 models), `street/`
 Baked by `samples/nyc-night/tools/bake-street.mjs` from the 1k glTF downloads (`https://api.polyhaven.com/files/<id>`,

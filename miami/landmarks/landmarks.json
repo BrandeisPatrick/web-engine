@@ -1,0 +1,397 @@
+{
+ "about": "Hand-built landmarks of the Miami map (tools/blender/landmarks/landmarks.py). Frame: the bake frame of map/city.json (x east, z south), metres, y up; a model is placed at its origin on the ground with no rotation and stands in for every map record with the name in replaces, and for every record inside the ring of its site; site.solid are its colliders.",
+ "ground": "y = 0 is the ground at the origin; walls run on to y = -2, or to the landmark's skirt",
+ "switch": {
+  "mid": 400,
+  "far": 1200,
+  "about": "metres from the origin where the mid and the far level take over: what their thin members were sized for"
+ },
+ "tiles": {
+  "balconies": {
+   "diff": "tile_balconies_diff.jpg",
+   "nor": "tile_balconies_nor.jpg",
+   "arm": "tile_balconies_arm.jpg",
+   "lit": "tile_balconies_lit.png"
+  },
+  "glazing": {
+   "diff": "tile_glazing_diff.jpg",
+   "nor": "tile_glazing_nor.jpg",
+   "arm": "tile_glazing_arm.jpg",
+   "lit": "tile_glazing_lit.png"
+  },
+  "stucco": {
+   "diff": "tile_stucco_diff.jpg",
+   "nor": "tile_stucco_nor.jpg",
+   "arm": "tile_stucco_arm.jpg",
+   "lit": "tile_stucco_lit.png"
+  },
+  "plain": {
+   "diff": "tile_plain_diff.jpg",
+   "nor": "tile_plain_nor.jpg",
+   "arm": "tile_plain_arm.jpg",
+   "lit": "tile_plain_lit.png"
+  }
+ },
+ "landmarks": {
+  "tower-tiered-crown": {
+   "file": "tower-tiered-crown.glb",
+   "nodes": {
+    "near": "tower-tiered-crown",
+    "mid": "tower-tiered-crown.mid",
+    "far": "tower-tiered-crown.far"
+   },
+   "origin": [
+    147.6,
+    1199.5
+   ],
+   "origin_is": "centre of the footprint's bounding box",
+   "height": 151.2,
+   "replaces": {
+    "name": "Portofino Tower",
+    "records": 1
+   },
+   "footprint_radius": 34.7,
+   "triangles": {
+    "near": 5241,
+    "mid": 603,
+    "far": 293
+   },
+   "bytes": 87736
+  },
+  "tower-oval-glass": {
+   "file": "tower-oval-glass.glb",
+   "nodes": {
+    "near": "tower-oval-glass",
+    "mid": "tower-oval-glass.mid",
+    "far": "tower-oval-glass.far"
+   },
+   "origin": [
+    365.0,
+    1296.9
+   ],
+   "origin_is": "centre of the footprint's bounding box",
+   "height": 149.1,
+   "replaces": {
+    "name": "Continuum on South Beach I",
+    "records": 1
+   },
+   "footprint_radius": 31.1,
+   "triangles": {
+    "near": 5217,
+    "mid": 484,
+    "far": 284
+   },
+   "bytes": 77792
+  },
+  "tower-curved-glass": {
+   "file": "tower-curved-glass.glb",
+   "nodes": {
+    "near": "tower-curved-glass",
+    "mid": "tower-curved-glass.mid",
+    "far": "tower-curved-glass.far"
+   },
+   "origin": [
+    -458.5,
+    523.0
+   ],
+   "origin_is": "centre of the footprint's bounding box",
+   "height": 129.0,
+   "replaces": {
+    "name": "ICON at South Beach",
+    "records": 1
+   },
+   "footprint_radius": 40.7,
+   "triangles": {
+    "near": 2217,
+    "mid": 201,
+    "far": 133
+   },
+   "bytes": 40600
+  },
+  "slab-trio": {
+   "file": "slab-trio.glb",
+   "nodes": {
+    "near": "slab-trio",
+    "mid": "slab-trio.mid",
+    "far": "slab-trio.far"
+   },
+   "origin": [
+    -817.7,
+    -954.6
+   ],
+   "origin_is": "centre of the bounding box of the four parts",
+   "height": 103.4,
+   "replaces": {
+    "name": "Flamingo Point",
+    "records": 4
+   },
+   "footprint_radius": 147.0,
+   "triangles": {
+    "near": 5597,
+    "mid": 989,
+    "far": 275
+   },
+   "bytes": 96220
+  },
+  "tower-deco-hall": {
+   "file": "tower-deco-hall.glb",
+   "nodes": {
+    "near": "tower-deco-hall",
+    "mid": "tower-deco-hall.mid",
+    "far": "tower-deco-hall.far"
+   },
+   "origin": [
+    386.6,
+    -459.1
+   ],
+   "origin_is": "centre of the footprint's bounding box",
+   "height": 42.9,
+   "replaces": {
+    "name": "Old City Hall",
+    "records": 1
+   },
+   "footprint_radius": 27.5,
+   "triangles": {
+    "near": 3376,
+    "mid": 172,
+    "far": 172
+   },
+   "bytes": 54444
+  },
+  "low-deco-fin": {
+   "file": "low-deco-fin.glb",
+   "nodes": {
+    "near": "low-deco-fin",
+    "mid": "low-deco-fin.mid",
+    "far": "low-deco-fin.far"
+   },
+   "origin": [
+    546.1,
+    -163.6
+   ],
+   "origin_is": "centre of the footprint's bounding box",
+   "height": 21.0,
+   "replaces": {
+    "name": "Hotel Breakwater South Beach",
+    "records": 1
+   },
+   "footprint_radius": 22.1,
+   "triangles": {
+    "near": 1374,
+    "mid": 372,
+    "far": 166
+   },
+   "bytes": 34316
+  },
+  "tower-sail": {
+   "file": "tower-sail.glb",
+   "nodes": {
+    "near": "tower-sail",
+    "mid": "tower-sail.mid",
+    "far": "tower-sail.far"
+   },
+   "origin": [
+    368.4,
+    1181.8
+   ],
+   "origin_is": "centre of the footprint's bounding box",
+   "height": 130.0,
+   "replaces": {
+    "name": "Continuum at South Beach II",
+    "records": 1
+   },
+   "footprint_radius": 24.5,
+   "triangles": {
+    "near": 2444,
+    "mid": 210,
+    "far": 114
+   },
+   "bytes": 45592
+  },
+  "tower-steps": {
+   "file": "tower-steps.glb",
+   "nodes": {
+    "near": "tower-steps",
+    "mid": "tower-steps.mid",
+    "far": "tower-steps.far"
+   },
+   "origin": [
+    -394.0,
+    630.0
+   ],
+   "origin_is": "centre of the footprint's bounding box",
+   "height": 127.0,
+   "replaces": {
+    "name": "Murano Grande at Portofino",
+    "records": 1
+   },
+   "footprint_radius": 47.3,
+   "triangles": {
+    "near": 6205,
+    "mid": 703,
+    "far": 133
+   },
+   "bytes": 97604
+  },
+  "tower-disc": {
+   "file": "tower-disc.glb",
+   "nodes": {
+    "near": "tower-disc",
+    "mid": "tower-disc.mid",
+    "far": "tower-disc.far"
+   },
+   "origin": [
+    -109.2,
+    1107.0
+   ],
+   "origin_is": "centre of the footprint's bounding box",
+   "height": 119.4,
+   "replaces": {
+    "name": "Murano",
+    "records": 1
+   },
+   "footprint_radius": 40.6,
+   "triangles": {
+    "near": 4278,
+    "mid": 500,
+    "far": 111
+   },
+   "bytes": 68516
+  },
+  "tower-gateway": {
+   "file": "tower-gateway.glb",
+   "nodes": {
+    "near": "tower-gateway",
+    "mid": "tower-gateway.mid",
+    "far": "tower-gateway.far"
+   },
+   "origin": [
+    -663.6,
+    -690.2
+   ],
+   "origin_is": "centre of the footprint's bounding box",
+   "height": 116.2,
+   "replaces": {
+    "name": "The Waverly",
+    "records": 1
+   },
+   "footprint_radius": 68.6,
+   "triangles": {
+    "near": 1332,
+    "mid": 284,
+    "far": 140
+   },
+   "bytes": 31820
+  },
+  "tower-coral": {
+   "file": "tower-coral.glb",
+   "nodes": {
+    "near": "tower-coral",
+    "mid": "tower-coral.mid",
+    "far": "tower-coral.far"
+   },
+   "origin": [
+    -170.8,
+    958.5
+   ],
+   "origin_is": "centre of the footprint's bounding box",
+   "height": 105.1,
+   "replaces": {
+    "name": "The Yacht Club",
+    "records": 1
+   },
+   "footprint_radius": 34.2,
+   "triangles": {
+    "near": 808,
+    "mid": 96,
+    "far": 44
+   },
+   "bytes": 23024
+  },
+  "low-deco-trio": {
+   "file": "low-deco-trio.glb",
+   "nodes": {
+    "near": "low-deco-trio",
+    "mid": "low-deco-trio.mid",
+    "far": "low-deco-trio.far"
+   },
+   "origin": [
+    623.5,
+    -588.6
+   ],
+   "origin_is": "centre of the footprint's bounding box",
+   "height": 18.4,
+   "replaces": {
+    "name": "The Carlyle",
+    "records": 1
+   },
+   "footprint_radius": 22.6,
+   "triangles": {
+    "near": 1615,
+    "mid": 285,
+    "far": 197
+   },
+   "bytes": 38264
+  },
+  "low-deco-tee": {
+   "file": "low-deco-tee.glb",
+   "nodes": {
+    "near": "low-deco-tee",
+    "mid": "low-deco-tee.mid",
+    "far": "low-deco-tee.far"
+   },
+   "origin": [
+    491.9,
+    114.7
+   ],
+   "origin_is": "centre of the footprint's bounding box",
+   "height": 16.1,
+   "replaces": {
+    "name": "The Colony Hotel",
+    "records": 1
+   },
+   "footprint_radius": 20.7,
+   "triangles": {
+    "near": 936,
+    "mid": 80,
+    "far": 62
+   },
+   "bytes": 23944
+  },
+  "low-villa": {
+   "file": "low-villa.glb",
+   "nodes": {
+    "near": "low-villa",
+    "mid": "low-villa.mid",
+    "far": "low-villa.far"
+   },
+   "origin": [
+    588.2,
+    -392.2
+   ],
+   "origin_is": "centre of the footprint's bounding box",
+   "height": 17.4,
+   "replaces": {
+    "name": "The Villa Casa Casuarina",
+    "records": 1
+   },
+   "footprint_radius": 19.8,
+   "triangles": {
+    "near": 1906,
+    "mid": 298,
+    "far": 142
+   },
+   "bytes": 38416
+  }
+ },
+ "phone": {
+  "file": "phone.glb",
+  "bytes": 161740,
+  "about": "every landmark's mid and far level by node name: what a phone loads in place of the files above"
+ },
+ "night": {
+  "frac": 0.8,
+  "gain": 0.6,
+  "about": "tiles.<t>.lit: R window glass, G a number per window, B the light (< 0.5 warm, to 0.9 cool, 1 always on in the vertex colour); the game lights them by the city's night factor"
+ }
+}

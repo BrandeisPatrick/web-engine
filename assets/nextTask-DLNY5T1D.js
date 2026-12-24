@@ -1,0 +1,1 @@
+const n=[];let t=null;const i=()=>new Promise(e=>{if(typeof setImmediate=="function"){setImmediate(e);return}if(typeof MessageChannel>"u"){setTimeout(e,0);return}if(!t){const s=new MessageChannel;s.port1.onmessage=()=>n.shift()(),t=s.port2}n.push(e),t.postMessage(0)});export{i as n};

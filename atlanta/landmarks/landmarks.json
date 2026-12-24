@@ -1,0 +1,6574 @@
+{
+ "about": "Hand-built landmarks of the Atlanta map (tools/blender/landmarks/landmarks.py). Frame: the bake frame of map/city.json (x east, z south), metres, y up; a model is placed at its origin on the ground with no rotation and stands in for every map record with the name in replaces, and for every record inside the ring of its site; site.solid are its colliders.",
+ "ground": "y = 0 is the ground at the origin; walls run on to y = -2, or to the landmark's skirt",
+ "switch": {
+  "mid": 400,
+  "far": 1200,
+  "about": "metres from the origin where the mid and the far level take over: what their thin members were sized for"
+ },
+ "tiles": {
+  "curtain": {
+   "diff": "tile_curtain_diff.jpg",
+   "nor": "tile_curtain_nor.jpg",
+   "arm": "tile_curtain_arm.jpg"
+  },
+  "stone": {
+   "diff": "tile_stone_diff.jpg",
+   "nor": "tile_stone_nor.jpg",
+   "arm": "tile_stone_arm.jpg"
+  },
+  "ribbed": {
+   "diff": "tile_ribbed_diff.jpg",
+   "nor": "tile_ribbed_nor.jpg",
+   "arm": "tile_ribbed_arm.jpg"
+  },
+  "brick": {
+   "diff": "tile_brick_diff.jpg",
+   "nor": "tile_brick_nor.jpg",
+   "arm": "tile_brick_arm.jpg"
+  },
+  "plain": {
+   "diff": "tile_plain_diff.jpg",
+   "nor": "tile_plain_nor.jpg",
+   "arm": "tile_plain_arm.jpg",
+   "lit": "tile_plain_lit.png"
+  },
+  "bond": {
+   "diff": "tile_bond_diff.jpg",
+   "nor": "tile_bond_nor.jpg",
+   "arm": "tile_bond_arm.jpg"
+  },
+  "shops": {
+   "diff": "tile_shops_diff.jpg",
+   "nor": "tile_shops_nor.jpg",
+   "arm": "tile_shops_arm.jpg",
+   "lit": "tile_shops_lit.png"
+  },
+  "piers": {
+   "diff": "tile_piers_diff.jpg",
+   "nor": "tile_piers_nor.jpg",
+   "arm": "tile_piers_arm.jpg"
+  },
+  "punched": {
+   "diff": "tile_punched_diff.jpg",
+   "nor": "tile_punched_nor.jpg",
+   "arm": "tile_punched_arm.jpg"
+  },
+  "mirror": {
+   "diff": "tile_mirror_diff.jpg",
+   "nor": "tile_mirror_nor.jpg",
+   "arm": "tile_mirror_arm.jpg"
+  },
+  "limestone": {
+   "diff": "tile_limestone_diff.jpg",
+   "nor": "tile_limestone_nor.jpg",
+   "arm": "tile_limestone_arm.jpg"
+  },
+  "gold": {
+   "diff": "tile_gold_diff.jpg",
+   "nor": "tile_gold_nor.jpg",
+   "arm": "tile_gold_arm.jpg"
+  },
+  "panel": {
+   "diff": "tile_panel_diff.jpg",
+   "nor": "tile_panel_nor.jpg",
+   "arm": "tile_panel_arm.jpg"
+  },
+  "cushion": {
+   "diff": "tile_cushion_diff.jpg",
+   "nor": "tile_cushion_nor.jpg",
+   "arm": "tile_cushion_arm.jpg"
+  },
+  "stripes": {
+   "diff": "tile_stripes_diff.jpg",
+   "nor": "tile_stripes_nor.jpg",
+   "arm": "tile_stripes_arm.jpg"
+  },
+  "enamel": {
+   "diff": "tile_enamel_diff.jpg",
+   "nor": "tile_enamel_nor.jpg",
+   "arm": "tile_enamel_arm.jpg"
+  },
+  "bands": {
+   "diff": "tile_bands_diff.jpg",
+   "nor": "tile_bands_nor.jpg",
+   "arm": "tile_bands_arm.jpg"
+  }
+ },
+ "landmarks": {
+  "tower-spire": {
+   "file": "tower-spire.glb",
+   "nodes": {
+    "near": "tower-spire",
+    "mid": "tower-spire.mid",
+    "far": "tower-spire.far"
+   },
+   "origin": [
+    403.2,
+    -1142.2
+   ],
+   "origin_is": "centre of the footprint's bounding box",
+   "height": 312,
+   "replaces": {
+    "name": "Bank of America Plaza",
+    "records": 1
+   },
+   "footprint_radius": 27,
+   "triangles": {
+    "near": 3286,
+    "mid": 924,
+    "far": 146
+   },
+   "bytes": 93244,
+   "clusters": {
+    "file": "tower-spire.clod.glb",
+    "levels": 4,
+    "clusters": 50,
+    "triangles": {
+     "finest": 3286,
+     "all": 6133,
+     "roots": 404
+    },
+    "rootError": 10.408,
+    "bytes": 104720,
+    "ms": 131
+   }
+  },
+  "tower-stepped": {
+   "file": "tower-stepped.glb",
+   "nodes": {
+    "near": "tower-stepped",
+    "mid": "tower-stepped.mid",
+    "far": "tower-stepped.far"
+   },
+   "origin": [
+    364.9,
+    -233.6
+   ],
+   "origin_is": "centre of the bounding box of the parts over 100 m (the shaft)",
+   "height": 275,
+   "replaces": {
+    "name": "Truist Plaza Building",
+    "records": 104
+   },
+   "footprint_radius": 41.3,
+   "triangles": {
+    "near": 5954,
+    "mid": 954,
+    "far": 208
+   },
+   "bytes": 154732,
+   "clusters": {
+    "file": "tower-stepped.clod.glb",
+    "levels": 8,
+    "clusters": 98,
+    "triangles": {
+     "finest": 5954,
+     "all": 12079,
+     "roots": 143
+    },
+    "rootError": 53.603,
+    "bytes": 206772,
+    "ms": 228
+   }
+  },
+  "tower-twin": {
+   "file": "tower-twin.glb",
+   "nodes": {
+    "near": "tower-twin",
+    "mid": "tower-twin.mid",
+    "far": "tower-twin.far"
+   },
+   "origin": [
+    348,
+    177.8
+   ],
+   "origin_is": "centre of the bounding box of the parts over 200 m",
+   "height": 234.7,
+   "replaces": {
+    "name": "191 Peachtree Tower",
+    "records": 7
+   },
+   "footprint_radius": 67.9,
+   "triangles": {
+    "near": 4603,
+    "mid": 910,
+    "far": 178,
+    "detail": 22197
+   },
+   "bytes": 427020,
+   "entrance": [
+    284.5,
+    177.4
+   ],
+   "detail": "tower-twin.detail",
+   "clusters": {
+    "file": "tower-twin.clod.glb",
+    "levels": 5,
+    "clusters": 77,
+    "triangles": {
+     "finest": 4603,
+     "all": 9269,
+     "roots": 800
+    },
+    "rootError": 35.144,
+    "bytes": 135936,
+    "ms": 121
+   },
+   "dense": {
+    "file": "tower-twin-dense.clod.glb",
+    "levels": 6,
+    "clusters": 320,
+    "triangles": {
+     "finest": 22197,
+     "all": 39968,
+     "roots": 6461
+    },
+    "rootError": 30.288,
+    "bytes": 519988,
+    "ms": 489
+   }
+  },
+  "tower-cylinder": {
+   "file": "tower-cylinder.glb",
+   "nodes": {
+    "near": "tower-cylinder",
+    "mid": "tower-cylinder.mid",
+    "far": "tower-cylinder.far"
+   },
+   "origin": [
+    176.8,
+    131
+   ],
+   "origin_is": "centre of the round tower (fitted to its outline, the lift tube left out)",
+   "height": 269,
+   "replaces": {
+    "name": "The Westin Peachtree Plaza, Atlanta",
+    "records": 2
+   },
+   "footprint_radius": 85.4,
+   "triangles": {
+    "near": 3852,
+    "mid": 792,
+    "far": 234
+   },
+   "bytes": 86424,
+   "entrance": [
+    262,
+    129.5
+   ],
+   "clusters": {
+    "file": "tower-cylinder.clod.glb",
+    "levels": 5,
+    "clusters": 66,
+    "triangles": {
+     "finest": 3852,
+     "all": 7619,
+     "roots": 260
+    },
+    "rootError": 61.157,
+    "bytes": 113684,
+    "ms": 74
+   }
+  },
+  "capitol": {
+   "file": "capitol.glb",
+   "nodes": {
+    "near": "capitol",
+    "mid": "capitol.mid",
+    "far": "capitol.far"
+   },
+   "origin": [
+    218.6,
+    1285.9
+   ],
+   "origin_is": "centre of the dome (the map's dome part)",
+   "height": 83,
+   "replaces": {
+    "name": "The Georgia State Capitol",
+    "records": 2
+   },
+   "footprint_radius": 57.6,
+   "triangles": {
+    "near": 8808,
+    "mid": 1472,
+    "far": 272
+   },
+   "bytes": 180392,
+   "clusters": {
+    "file": "capitol.clod.glb",
+    "levels": 7,
+    "clusters": 144,
+    "triangles": {
+     "finest": 8808,
+     "all": 17802,
+     "roots": 306
+    },
+    "rootError": 11.749,
+    "bytes": 282660,
+    "ms": 167
+   },
+   "dense": {
+    "file": "capitol-dense.clod.glb",
+    "tessellate": 1,
+    "levels": 8,
+    "clusters": 563,
+    "triangles": {
+     "finest": 35232,
+     "all": 70665,
+     "roots": 756
+    },
+    "rootError": 13.141,
+    "bytes": 581172,
+    "ms": 649
+   }
+  },
+  "stadium": {
+   "file": "stadium.glb",
+   "nodes": {
+    "near": "stadium",
+    "mid": "stadium.mid",
+    "far": "stadium.far"
+   },
+   "origin": [
+    -958,
+    577.1
+   ],
+   "origin_is": "centre of the footprint's bounding box",
+   "height": 93,
+   "replaces": {
+    "name": "Mercedes-Benz Stadium",
+    "records": 1
+   },
+   "footprint_radius": 160.8,
+   "triangles": {
+    "near": 2736,
+    "mid": 784,
+    "far": 290
+   },
+   "bytes": 77792,
+   "clusters": {
+    "file": "stadium.clod.glb",
+    "levels": 4,
+    "clusters": 41,
+    "triangles": {
+     "finest": 2736,
+     "all": 4982,
+     "roots": 343
+    },
+    "rootError": 76,
+    "bytes": 82600,
+    "ms": 44
+   }
+  },
+  "tower-copper": {
+   "file": "tower-copper.glb",
+   "nodes": {
+    "near": "tower-copper",
+    "mid": "tower-copper.mid",
+    "far": "tower-copper.far"
+   },
+   "origin": [
+    289.8,
+    -2947.7
+   ],
+   "origin_is": "centre of the footprint's bounding box",
+   "height": 250,
+   "replaces": {
+    "name": "One Atlantic Center",
+    "records": 3
+   },
+   "footprint_radius": 28.7,
+   "triangles": {
+    "near": 4020,
+    "mid": 740,
+    "far": 110,
+    "detail": 7772
+   },
+   "bytes": 197732,
+   "skirt": -6,
+   "detail": "tower-copper.detail",
+   "clusters": {
+    "file": "tower-copper.clod.glb",
+    "levels": 4,
+    "clusters": 61,
+    "triangles": {
+     "finest": 4020,
+     "all": 7600,
+     "roots": 569
+    },
+    "rootError": 56.638,
+    "bytes": 126064,
+    "ms": 66
+   },
+   "dense": {
+    "file": "tower-copper-dense.clod.glb",
+    "levels": 6,
+    "clusters": 127,
+    "triangles": {
+     "finest": 7772,
+     "all": 15522,
+     "roots": 434
+    },
+    "rootError": 21.346,
+    "bytes": 213788,
+    "ms": 139
+   }
+  },
+  "theatre": {
+   "file": "theatre.glb",
+   "nodes": {
+    "near": "theatre",
+    "mid": "theatre.mid",
+    "far": "theatre.far"
+   },
+   "origin": [
+    456.1,
+    -1338.5
+   ],
+   "origin_is": "centre of the bounding box of its parts",
+   "height": 36,
+   "replaces": {
+    "name": "Fox Theatre",
+    "records": 10
+   },
+   "footprint_radius": 58.5,
+   "triangles": {
+    "near": 3546,
+    "mid": 1199,
+    "far": 288,
+    "detail": 7583
+   },
+   "bytes": 180912,
+   "skirt": -6,
+   "detail": "theatre.detail",
+   "clusters": {
+    "file": "theatre.clod.glb",
+    "levels": 6,
+    "clusters": 57,
+    "triangles": {
+     "finest": 3546,
+     "all": 6983,
+     "roots": 135
+    },
+    "rootError": 25.283,
+    "bytes": 89688,
+    "ms": 60
+   },
+   "dense": {
+    "file": "theatre-dense.clod.glb",
+    "levels": 7,
+    "clusters": 121,
+    "triangles": {
+     "finest": 7583,
+     "all": 15038,
+     "roots": 180
+    },
+    "rootError": 22.997,
+    "bytes": 179296,
+    "ms": 133
+   }
+  },
+  "wheel": {
+   "file": "wheel.glb",
+   "nodes": {
+    "near": "wheel",
+    "mid": "wheel.mid",
+    "far": "wheel.far"
+   },
+   "origin": [
+    -125.1,
+    196.9
+   ],
+   "origin_is": "under the hub",
+   "height": 61,
+   "replaces": {
+    "name": "SkyView Atlanta",
+    "records": 1
+   },
+   "footprint_radius": 21.4,
+   "triangles": {
+    "near": 2924,
+    "mid": 974,
+    "far": 298,
+    "detail": 6306
+   },
+   "bytes": 140632,
+   "site": {
+    "ring": [
+     [
+      -111.1,
+      190.6
+     ],
+     [
+      -129.5,
+      211.6
+     ],
+     [
+      -139.1,
+      203.2
+     ],
+     [
+      -120.7,
+      182.2
+     ]
+    ],
+    "solid": [
+     {
+      "p": [
+       [
+        -111.1,
+        190.6
+       ],
+       [
+        -129.5,
+        211.6
+       ],
+       [
+        -139.1,
+        203.2
+       ],
+       [
+        -120.7,
+        182.2
+       ]
+      ],
+      "h": 3.8
+     }
+    ]
+   },
+   "skirt": -6,
+   "detail": "wheel.detail",
+   "clusters": {
+    "file": "wheel.clod.glb",
+    "thin": 4,
+    "levels": 6,
+    "clusters": 47,
+    "triangles": {
+     "finest": 2924,
+     "all": 5623,
+     "roots": 86
+    },
+    "rootError": 4.346,
+    "bytes": 67004,
+    "ms": 46
+   },
+   "dense": {
+    "file": "wheel-dense.clod.glb",
+    "thin": 4,
+    "levels": 5,
+    "clusters": 98,
+    "triangles": {
+     "finest": 6306,
+     "all": 11730,
+     "roots": 364
+    },
+    "rootError": 18.135,
+    "bytes": 119836,
+    "ms": 96
+   }
+  },
+  "tower-squares": {
+   "file": "tower-squares.glb",
+   "nodes": {
+    "near": "tower-squares",
+    "mid": "tower-squares.mid",
+    "far": "tower-squares.far"
+   },
+   "origin": [
+    1760,
+    -9720
+   ],
+   "origin_is": "the middle of the tower, placed by the map's compression of the suburbs",
+   "height": 168.6,
+   "replaces": {
+    "name": [],
+    "records": 0
+   },
+   "footprint_radius": 71,
+   "triangles": {
+    "near": 2516,
+    "mid": 1284,
+    "far": 296,
+    "detail": 5134
+   },
+   "bytes": 117688,
+   "site": {
+    "ring": [
+     [
+      1760,
+      -9770
+     ],
+     [
+      1810,
+      -9720
+     ],
+     [
+      1760,
+      -9670
+     ],
+     [
+      1710,
+      -9720
+     ]
+    ],
+    "solid": [
+     {
+      "p": [
+       [
+        1760,
+        -9755.3
+       ],
+       [
+        1795.3,
+        -9720
+       ],
+       [
+        1760,
+        -9684.7
+       ],
+       [
+        1724.7,
+        -9720
+       ]
+      ],
+      "h": 168.6
+     },
+     {
+      "p": [
+       [
+        1805,
+        -9740.5
+       ],
+       [
+        1831,
+        -9740.5
+       ],
+       [
+        1831,
+        -9696.5
+       ],
+       [
+        1805,
+        -9696.5
+       ]
+      ],
+      "h": 10.7
+     }
+    ]
+   },
+   "skirt": -6,
+   "detail": "tower-squares.detail",
+   "clusters": {
+    "file": "tower-squares.clod.glb",
+    "thin": 2.5,
+    "levels": 6,
+    "clusters": 43,
+    "triangles": {
+     "finest": 2516,
+     "all": 4900,
+     "roots": 98
+    },
+    "rootError": 81.481,
+    "bytes": 59700,
+    "ms": 40
+   },
+   "dense": {
+    "file": "tower-squares-dense.clod.glb",
+    "thin": 2.5,
+    "levels": 8,
+    "clusters": 87,
+    "triangles": {
+     "finest": 5134,
+     "all": 10268,
+     "roots": 136
+    },
+    "rootError": 70.967,
+    "bytes": 113036,
+    "ms": 99
+   }
+  },
+  "tower-arches": {
+   "file": "tower-arches.glb",
+   "nodes": {
+    "near": "tower-arches",
+    "mid": "tower-arches.mid",
+    "far": "tower-arches.far"
+   },
+   "origin": [
+    1876,
+    -9717
+   ],
+   "origin_is": "the middle of the tower, placed by the map's compression of the suburbs",
+   "height": 173.7,
+   "replaces": {
+    "name": [],
+    "records": 0
+   },
+   "footprint_radius": 32.5,
+   "triangles": {
+    "near": 2554,
+    "mid": 1258,
+    "far": 206,
+    "detail": 5394
+   },
+   "bytes": 117600,
+   "site": {
+    "ring": [
+     [
+      1876,
+      -9767
+     ],
+     [
+      1926,
+      -9717
+     ],
+     [
+      1876,
+      -9667
+     ],
+     [
+      1826,
+      -9717
+     ]
+    ],
+    "solid": [
+     {
+      "p": [
+       [
+        1876,
+        -9752.3
+       ],
+       [
+        1911.3,
+        -9717
+       ],
+       [
+        1876,
+        -9681.7
+       ],
+       [
+        1840.7,
+        -9717
+       ]
+      ],
+      "h": 173.7
+     }
+    ]
+   },
+   "skirt": -6,
+   "detail": "tower-arches.detail",
+   "clusters": {
+    "file": "tower-arches.clod.glb",
+    "thin": 2.5,
+    "levels": 6,
+    "clusters": 41,
+    "triangles": {
+     "finest": 2554,
+     "all": 5013,
+     "roots": 107
+    },
+    "rootError": 79.34,
+    "bytes": 60588,
+    "ms": 45
+   },
+   "dense": {
+    "file": "tower-arches-dense.clod.glb",
+    "thin": 2.5,
+    "levels": 5,
+    "clusters": 88,
+    "triangles": {
+     "finest": 5394,
+     "all": 10335,
+     "roots": 782
+    },
+    "rootError": 71.11,
+    "bytes": 108060,
+    "ms": 88
+   }
+  },
+  "wedge": {
+   "file": "wedge.glb",
+   "nodes": {
+    "near": "wedge",
+    "mid": "wedge.mid",
+    "far": "wedge.far"
+   },
+   "origin": [
+    146.4,
+    524.8
+   ],
+   "origin_is": "centre of the footprint's bounding box",
+   "height": 50,
+   "replaces": {
+    "name": "FlatironCity",
+    "records": 1
+   },
+   "footprint_radius": 20.9,
+   "triangles": {
+    "near": 1395,
+    "mid": 498,
+    "far": 103,
+    "detail": 5135
+   },
+   "bytes": 119196,
+   "skirt": -6,
+   "detail": "wedge.detail",
+   "clusters": {
+    "file": "wedge.clod.glb",
+    "levels": 5,
+    "clusters": 23,
+    "triangles": {
+     "finest": 1395,
+     "all": 2697,
+     "roots": 86
+    },
+    "rootError": 2.643,
+    "bytes": 46684,
+    "ms": 22
+   },
+   "dense": {
+    "file": "wedge-dense.clod.glb",
+    "levels": 5,
+    "clusters": 87,
+    "triangles": {
+     "finest": 5135,
+     "all": 10388,
+     "roots": 766
+    },
+    "rootError": 17.529,
+    "bytes": 128552,
+    "ms": 91
+   }
+  },
+  "museum": {
+   "file": "museum.glb",
+   "nodes": {
+    "near": "museum",
+    "mid": "museum.mid",
+    "far": "museum.far"
+   },
+   "origin": [
+    431,
+    -3248
+   ],
+   "origin_is": "between the building of 1983 and the pavilions of 2005",
+   "height": 22.6,
+   "replaces": {
+    "name": [
+     "High Museum of Art",
+     "Hill Auditorium",
+     "Wieland Pavilion",
+     "Anne Cox Chambers Wing"
+    ],
+    "records": 8
+   },
+   "footprint_radius": 75.5,
+   "triangles": {
+    "near": 1840,
+    "mid": 706,
+    "far": 252,
+    "detail": 4550
+   },
+   "bytes": 130928,
+   "skirt": -6,
+   "detail": "museum.detail",
+   "clusters": {
+    "file": "museum.clod.glb",
+    "levels": 5,
+    "clusters": 31,
+    "triangles": {
+     "finest": 1840,
+     "all": 3603,
+     "roots": 167
+    },
+    "rootError": 24.098,
+    "bytes": 59336,
+    "ms": 30
+   },
+   "dense": {
+    "file": "museum-dense.clod.glb",
+    "levels": 6,
+    "clusters": 76,
+    "triangles": {
+     "finest": 4550,
+     "all": 9296,
+     "roots": 352
+    },
+    "rootError": 11.924,
+    "bytes": 119024,
+    "ms": 81
+   }
+  },
+  "warehouse": {
+   "file": "warehouse.glb",
+   "nodes": {
+    "near": "warehouse",
+    "mid": "warehouse.mid",
+    "far": "warehouse.far"
+   },
+   "origin": [
+    2309.6,
+    -1390.4
+   ],
+   "origin_is": "centre of the tower on the avenue",
+   "height": 81,
+   "replaces": {
+    "name": "Ponce City Market",
+    "records": 1
+   },
+   "footprint_radius": 164.3,
+   "triangles": {
+    "near": 4690,
+    "mid": 702,
+    "far": 298,
+    "detail": 9404
+   },
+   "bytes": 250564,
+   "site": {
+    "ring": [
+     [
+      2194.3,
+      -1306.9
+     ],
+     [
+      2230.1,
+      -1304.4
+     ],
+     [
+      2233.9,
+      -1358.4
+     ],
+     [
+      2308.3,
+      -1353.1
+     ],
+     [
+      2299.5,
+      -1230.6
+     ],
+     [
+      2360.6,
+      -1226.3
+     ],
+     [
+      2361.4,
+      -1237.9
+     ],
+     [
+      2370.8,
+      -1237.2
+     ],
+     [
+      2377.4,
+      -1329
+     ],
+     [
+      2367.4,
+      -1329.8
+     ],
+     [
+      2371.8,
+      -1391.5
+     ],
+     [
+      2318.5,
+      -1395.3
+     ],
+     [
+      2301.6,
+      -1396.6
+     ],
+     [
+      2201.2,
+      -1403.8
+     ]
+    ],
+    "solid": [
+     {
+      "p": [
+       [
+        2194.3,
+        -1306.9
+       ],
+       [
+        2230.1,
+        -1304.4
+       ],
+       [
+        2233.9,
+        -1358.4
+       ],
+       [
+        2308.3,
+        -1353.1
+       ],
+       [
+        2299.5,
+        -1230.6
+       ],
+       [
+        2360.6,
+        -1226.3
+       ],
+       [
+        2361.4,
+        -1237.9
+       ],
+       [
+        2370.8,
+        -1237.2
+       ],
+       [
+        2377.4,
+        -1329
+       ],
+       [
+        2367.4,
+        -1329.8
+       ],
+       [
+        2371.8,
+        -1391.5
+       ],
+       [
+        2318.5,
+        -1395.3
+       ],
+       [
+        2301.6,
+        -1396.6
+       ],
+       [
+        2201.2,
+        -1403.8
+       ]
+      ],
+      "h": 39.4
+     },
+     {
+      "p": [
+       [
+        2301.8,
+        -1400.2
+       ],
+       [
+        2300.4,
+        -1381.9
+       ],
+       [
+        2317.3,
+        -1380.6
+       ],
+       [
+        2318.8,
+        -1399
+       ]
+      ],
+      "h": 69
+     }
+    ]
+   },
+   "skirt": -6,
+   "entrance": [
+    2308,
+    -1404
+   ],
+   "detail": "warehouse.detail",
+   "clusters": {
+    "file": "warehouse.clod.glb",
+    "levels": 5,
+    "clusters": 74,
+    "triangles": {
+     "finest": 4690,
+     "all": 9083,
+     "roots": 294
+    },
+    "rootError": 59.121,
+    "bytes": 127544,
+    "ms": 78
+   },
+   "dense": {
+    "file": "warehouse-dense.clod.glb",
+    "levels": 7,
+    "clusters": 154,
+    "triangles": {
+     "finest": 9404,
+     "all": 18967,
+     "roots": 533
+    },
+    "rootError": 93.225,
+    "bytes": 238448,
+    "ms": 165
+   }
+  },
+  "warehouse-yard": {
+   "file": "warehouse-yard.glb",
+   "nodes": {
+    "near": "warehouse-yard",
+    "mid": "warehouse-yard.mid",
+    "far": "warehouse-yard.far"
+   },
+   "origin": [
+    2330,
+    -1350
+   ],
+   "origin_is": "between the warehouse's wings and the trail",
+   "height": 54,
+   "replaces": {
+    "name": [],
+    "records": 0
+   },
+   "footprint_radius": 130.7,
+   "triangles": {
+    "near": 2470,
+    "mid": 556,
+    "far": 96,
+    "detail": 13142
+   },
+   "bytes": 204640,
+   "site": {
+    "ring": [
+     [
+      2190,
+      -1412
+     ],
+     [
+      2404,
+      -1412
+     ],
+     [
+      2420,
+      -1236
+     ],
+     [
+      2190,
+      -1262
+     ]
+    ],
+    "solid": [
+     {
+      "p": [
+       [
+        2241,
+        -1303.2
+       ],
+       [
+        2243.1,
+        -1330.3
+       ],
+       [
+        2292.5,
+        -1326.5
+       ],
+       [
+        2290.4,
+        -1299.3
+       ]
+      ],
+      "h": 3.4
+     },
+     {
+      "p": [
+       [
+        2410.9,
+        -1342.8
+       ],
+       [
+        2410.4,
+        -1345.1
+       ],
+       [
+        2416.2,
+        -1346.4
+       ],
+       [
+        2416.7,
+        -1344
+       ]
+      ],
+      "h": 0.64
+     },
+     {
+      "p": [
+       [
+        2410.4,
+        -1345.1
+       ],
+       [
+        2409.8,
+        -1347.5
+       ],
+       [
+        2415.7,
+        -1348.7
+       ],
+       [
+        2416.2,
+        -1346.4
+       ]
+      ],
+      "h": 0.7
+     },
+     {
+      "p": [
+       [
+        2409.8,
+        -1347.5
+       ],
+       [
+        2409.3,
+        -1349.8
+       ],
+       [
+        2415.2,
+        -1351.1
+       ],
+       [
+        2415.7,
+        -1348.7
+       ]
+      ],
+      "h": 0.9
+     },
+     {
+      "p": [
+       [
+        2409.3,
+        -1349.8
+       ],
+       [
+        2408.8,
+        -1352.2
+       ],
+       [
+        2414.7,
+        -1353.5
+       ],
+       [
+        2415.2,
+        -1351.1
+       ]
+      ],
+      "h": 1.17
+     },
+     {
+      "p": [
+       [
+        2408.8,
+        -1352.2
+       ],
+       [
+        2408.3,
+        -1354.5
+       ],
+       [
+        2414.2,
+        -1355.8
+       ],
+       [
+        2414.7,
+        -1353.5
+       ]
+      ],
+      "h": 1.46
+     },
+     {
+      "p": [
+       [
+        2408.3,
+        -1354.5
+       ],
+       [
+        2407.8,
+        -1356.9
+       ],
+       [
+        2413.7,
+        -1358.2
+       ],
+       [
+        2414.2,
+        -1355.8
+       ]
+      ],
+      "h": 1.76
+     },
+     {
+      "p": [
+       [
+        2407.8,
+        -1356.9
+       ],
+       [
+        2407.3,
+        -1359.2
+       ],
+       [
+        2413.2,
+        -1360.5
+       ],
+       [
+        2413.7,
+        -1358.2
+       ]
+      ],
+      "h": 2.08
+     },
+     {
+      "p": [
+       [
+        2407.3,
+        -1359.2
+       ],
+       [
+        2406.8,
+        -1361.6
+       ],
+       [
+        2412.6,
+        -1362.9
+       ],
+       [
+        2413.2,
+        -1360.5
+       ]
+      ],
+      "h": 2.42
+     },
+     {
+      "p": [
+       [
+        2406.8,
+        -1361.6
+       ],
+       [
+        2406.3,
+        -1363.9
+       ],
+       [
+        2412.1,
+        -1365.2
+       ],
+       [
+        2412.6,
+        -1362.9
+       ]
+      ],
+      "h": 2.76
+     },
+     {
+      "p": [
+       [
+        2406.3,
+        -1363.9
+       ],
+       [
+        2405.8,
+        -1366.3
+       ],
+       [
+        2411.6,
+        -1367.6
+       ],
+       [
+        2412.1,
+        -1365.2
+       ]
+      ],
+      "h": 3.11
+     },
+     {
+      "p": [
+       [
+        2405.8,
+        -1366.3
+       ],
+       [
+        2405.2,
+        -1368.7
+       ],
+       [
+        2411.1,
+        -1369.9
+       ],
+       [
+        2411.6,
+        -1367.6
+       ]
+      ],
+      "h": 3.47
+     },
+     {
+      "p": [
+       [
+        2405.2,
+        -1368.7
+       ],
+       [
+        2404.7,
+        -1371
+       ],
+       [
+        2410.6,
+        -1372.3
+       ],
+       [
+        2411.1,
+        -1369.9
+       ]
+      ],
+      "h": 3.83
+     },
+     {
+      "p": [
+       [
+        2404.7,
+        -1371
+       ],
+       [
+        2404.2,
+        -1373.4
+       ],
+       [
+        2410.1,
+        -1374.6
+       ],
+       [
+        2410.6,
+        -1372.3
+       ]
+      ],
+      "h": 4.2
+     },
+     {
+      "p": [
+       [
+        2404.2,
+        -1373.4
+       ],
+       [
+        2403.7,
+        -1375.7
+       ],
+       [
+        2409.6,
+        -1377
+       ],
+       [
+        2410.1,
+        -1374.6
+       ]
+      ],
+      "h": 4.57
+     },
+     {
+      "p": [
+       [
+        2403.7,
+        -1375.7
+       ],
+       [
+        2403.2,
+        -1378.1
+       ],
+       [
+        2409.1,
+        -1379.3
+       ],
+       [
+        2409.6,
+        -1377
+       ]
+      ],
+      "h": 4.93
+     },
+     {
+      "p": [
+       [
+        2403.2,
+        -1378.1
+       ],
+       [
+        2402.7,
+        -1380.4
+       ],
+       [
+        2408.5,
+        -1381.7
+       ],
+       [
+        2409.1,
+        -1379.3
+       ]
+      ],
+      "h": 5.3
+     },
+     {
+      "p": [
+       [
+        2402.7,
+        -1380.4
+       ],
+       [
+        2402.2,
+        -1382.8
+       ],
+       [
+        2408,
+        -1384.1
+       ],
+       [
+        2408.5,
+        -1381.7
+       ]
+      ],
+      "h": 5.65
+     },
+     {
+      "p": [
+       [
+        2402.2,
+        -1382.8
+       ],
+       [
+        2401.7,
+        -1385.1
+       ],
+       [
+        2407.5,
+        -1386.4
+       ],
+       [
+        2408,
+        -1384.1
+       ]
+      ],
+      "h": 6.01
+     },
+     {
+      "p": [
+       [
+        2401.7,
+        -1385.1
+       ],
+       [
+        2401.1,
+        -1387.5
+       ],
+       [
+        2407,
+        -1388.8
+       ],
+       [
+        2407.5,
+        -1386.4
+       ]
+      ],
+      "h": 6.35
+     },
+     {
+      "p": [
+       [
+        2401.1,
+        -1387.5
+       ],
+       [
+        2400.6,
+        -1389.8
+       ],
+       [
+        2406.5,
+        -1391.1
+       ],
+       [
+        2407,
+        -1388.8
+       ]
+      ],
+      "h": 6.68
+     },
+     {
+      "p": [
+       [
+        2400.6,
+        -1389.8
+       ],
+       [
+        2400.1,
+        -1392.2
+       ],
+       [
+        2406,
+        -1393.5
+       ],
+       [
+        2406.5,
+        -1391.1
+       ]
+      ],
+      "h": 7
+     },
+     {
+      "p": [
+       [
+        2400.1,
+        -1392.2
+       ],
+       [
+        2399.6,
+        -1394.5
+       ],
+       [
+        2405.5,
+        -1395.8
+       ],
+       [
+        2406,
+        -1393.5
+       ]
+      ],
+      "h": 7.31
+     },
+     {
+      "p": [
+       [
+        2399.6,
+        -1394.5
+       ],
+       [
+        2399.1,
+        -1396.9
+       ],
+       [
+        2405,
+        -1398.2
+       ],
+       [
+        2405.5,
+        -1395.8
+       ]
+      ],
+      "h": 7.6
+     },
+     {
+      "p": [
+       [
+        2399.1,
+        -1396.9
+       ],
+       [
+        2398.6,
+        -1399.3
+       ],
+       [
+        2404.5,
+        -1400.5
+       ],
+       [
+        2405,
+        -1398.2
+       ]
+      ],
+      "h": 7.87
+     },
+     {
+      "p": [
+       [
+        2398.6,
+        -1399.3
+       ],
+       [
+        2398.1,
+        -1401.6
+       ],
+       [
+        2403.9,
+        -1402.9
+       ],
+       [
+        2404.5,
+        -1400.5
+       ]
+      ],
+      "h": 8.11
+     },
+     {
+      "p": [
+       [
+        2398.1,
+        -1401.6
+       ],
+       [
+        2397.6,
+        -1404
+       ],
+       [
+        2403.4,
+        -1405.2
+       ],
+       [
+        2403.9,
+        -1402.9
+       ]
+      ],
+      "h": 8.34
+     },
+     {
+      "p": [
+       [
+        2388.7,
+        -1480.7
+       ],
+       [
+        2389.1,
+        -1477.8
+       ],
+       [
+        2383.2,
+        -1476.9
+       ],
+       [
+        2382.7,
+        -1479.9
+       ]
+      ],
+      "h": 5.43
+     },
+     {
+      "p": [
+       [
+        2389.1,
+        -1477.8
+       ],
+       [
+        2389.5,
+        -1474.9
+       ],
+       [
+        2383.6,
+        -1474
+       ],
+       [
+        2383.2,
+        -1476.9
+       ]
+      ],
+      "h": 5.41
+     },
+     {
+      "p": [
+       [
+        2389.5,
+        -1474.9
+       ],
+       [
+        2390,
+        -1472
+       ],
+       [
+        2384,
+        -1471.1
+       ],
+       [
+        2383.6,
+        -1474
+       ]
+      ],
+      "h": 5.47
+     },
+     {
+      "p": [
+       [
+        2390,
+        -1472
+       ],
+       [
+        2390.4,
+        -1469.1
+       ],
+       [
+        2384.5,
+        -1468.2
+       ],
+       [
+        2384,
+        -1471.1
+       ]
+      ],
+      "h": 5.66
+     },
+     {
+      "p": [
+       [
+        2390.4,
+        -1469.1
+       ],
+       [
+        2390.8,
+        -1466.1
+       ],
+       [
+        2384.9,
+        -1465.3
+       ],
+       [
+        2384.5,
+        -1468.2
+       ]
+      ],
+      "h": 5.9
+     },
+     {
+      "p": [
+       [
+        2390.8,
+        -1466.1
+       ],
+       [
+        2391.3,
+        -1463.4
+       ],
+       [
+        2385.4,
+        -1462.2
+       ],
+       [
+        2384.9,
+        -1465.3
+       ]
+      ],
+      "h": 6.16
+     },
+     {
+      "p": [
+       [
+        2391.3,
+        -1463.4
+       ],
+       [
+        2391.9,
+        -1460.5
+       ],
+       [
+        2386,
+        -1459.3
+       ],
+       [
+        2385.4,
+        -1462.2
+       ]
+      ],
+      "h": 6.43
+     },
+     {
+      "p": [
+       [
+        2391.9,
+        -1460.5
+       ],
+       [
+        2392.5,
+        -1457.6
+       ],
+       [
+        2386.6,
+        -1456.4
+       ],
+       [
+        2386,
+        -1459.3
+       ]
+      ],
+      "h": 6.7
+     },
+     {
+      "p": [
+       [
+        2392.5,
+        -1457.6
+       ],
+       [
+        2393.1,
+        -1454.7
+       ],
+       [
+        2387.2,
+        -1453.5
+       ],
+       [
+        2386.6,
+        -1456.4
+       ]
+      ],
+      "h": 6.97
+     },
+     {
+      "p": [
+       [
+        2393.1,
+        -1454.7
+       ],
+       [
+        2393.7,
+        -1451.9
+       ],
+       [
+        2387.8,
+        -1450.6
+       ],
+       [
+        2387.2,
+        -1453.5
+       ]
+      ],
+      "h": 7.24
+     },
+     {
+      "p": [
+       [
+        2393.7,
+        -1451.9
+       ],
+       [
+        2394.3,
+        -1449
+       ],
+       [
+        2388.5,
+        -1447.7
+       ],
+       [
+        2387.8,
+        -1450.6
+       ]
+      ],
+      "h": 7.5
+     },
+     {
+      "p": [
+       [
+        2394.3,
+        -1449
+       ],
+       [
+        2394.9,
+        -1446.1
+       ],
+       [
+        2389.1,
+        -1444.9
+       ],
+       [
+        2388.5,
+        -1447.7
+       ]
+      ],
+      "h": 7.75
+     },
+     {
+      "p": [
+       [
+        2394.9,
+        -1446.1
+       ],
+       [
+        2395.5,
+        -1443.2
+       ],
+       [
+        2389.7,
+        -1442
+       ],
+       [
+        2389.1,
+        -1444.9
+       ]
+      ],
+      "h": 7.98
+     },
+     {
+      "p": [
+       [
+        2395.5,
+        -1443.2
+       ],
+       [
+        2396.1,
+        -1440.3
+       ],
+       [
+        2390.3,
+        -1439.1
+       ],
+       [
+        2389.7,
+        -1442
+       ]
+      ],
+      "h": 8.19
+     },
+     {
+      "p": [
+       [
+        2396.1,
+        -1440.3
+       ],
+       [
+        2396.7,
+        -1437.4
+       ],
+       [
+        2390.9,
+        -1436.2
+       ],
+       [
+        2390.3,
+        -1439.1
+       ]
+      ],
+      "h": 8.37
+     },
+     {
+      "p": [
+       [
+        2397.6,
+        -1404
+       ],
+       [
+        2403.4,
+        -1405.2
+       ],
+       [
+        2396.7,
+        -1437.4
+       ],
+       [
+        2390.9,
+        -1436.2
+       ]
+      ],
+      "h": 8.45,
+      "from": 8
+     },
+     {
+      "p": [
+       [
+        2396.8,
+        -1408.5
+       ],
+       [
+        2397.4,
+        -1408.5
+       ],
+       [
+        2397.4,
+        -1407.9
+       ],
+       [
+        2396.8,
+        -1407.9
+       ]
+      ],
+      "h": 8
+     },
+     {
+      "p": [
+       [
+        2401.9,
+        -1409.5
+       ],
+       [
+        2402.5,
+        -1409.5
+       ],
+       [
+        2402.5,
+        -1408.9
+       ],
+       [
+        2401.9,
+        -1408.9
+       ]
+      ],
+      "h": 8
+     },
+     {
+      "p": [
+       [
+        2391.8,
+        -1432.4
+       ],
+       [
+        2392.4,
+        -1432.4
+       ],
+       [
+        2392.4,
+        -1431.8
+       ],
+       [
+        2391.8,
+        -1431.8
+       ]
+      ],
+      "h": 8
+     },
+     {
+      "p": [
+       [
+        2396.9,
+        -1433.4
+       ],
+       [
+        2397.5,
+        -1433.4
+       ],
+       [
+        2397.5,
+        -1432.8
+       ],
+       [
+        2396.9,
+        -1432.8
+       ]
+      ],
+      "h": 8
+     },
+     {
+      "p": [
+       [
+        2396.2,
+        -1311.3
+       ],
+       [
+        2397.3,
+        -1306.2
+       ],
+       [
+        2400,
+        -1306.8
+       ],
+       [
+        2398.9,
+        -1311.9
+       ]
+      ],
+      "h": 1.41
+     },
+     {
+      "p": [
+       [
+        2402,
+        -1283.6
+       ],
+       [
+        2403.1,
+        -1278.5
+       ],
+       [
+        2405.8,
+        -1279.1
+       ],
+       [
+        2404.8,
+        -1284.2
+       ]
+      ],
+      "h": 1.7
+     },
+     {
+      "p": [
+       [
+        2407.1,
+        -1259.4
+       ],
+       [
+        2408.2,
+        -1254.4
+       ],
+       [
+        2410.9,
+        -1254.9
+       ],
+       [
+        2409.9,
+        -1260
+       ]
+      ],
+      "h": 2.4
+     },
+     {
+      "p": [
+       [
+        2392.6,
+        -1341.8
+       ],
+       [
+        2396,
+        -1341.6
+       ],
+       [
+        2396,
+        -1338.4
+       ],
+       [
+        2392.6,
+        -1338.6
+       ]
+      ],
+      "h": 3.6
+     }
+    ]
+   },
+   "skirt": -6,
+   "lazy": 260,
+   "entrance": [
+    2308,
+    -1404
+   ],
+   "detail": "warehouse-yard.detail",
+   "clusters": {
+    "file": "warehouse-yard.clod.glb",
+    "levels": 6,
+    "clusters": 41,
+    "triangles": {
+     "finest": 2470,
+     "all": 4802,
+     "roots": 73
+    },
+    "rootError": 6.607,
+    "bytes": 58464,
+    "ms": 39
+   },
+   "dense": {
+    "file": "warehouse-yard-dense.clod.glb",
+    "levels": 8,
+    "clusters": 209,
+    "triangles": {
+     "finest": 13142,
+     "all": 25508,
+     "roots": 94
+    },
+    "rootError": 6.105,
+    "bytes": 257956,
+    "ms": 221
+   }
+  },
+  "marquee-row": {
+   "file": "marquee-row.glb",
+   "nodes": {
+    "near": "marquee-row",
+    "mid": "marquee-row.mid",
+    "far": "marquee-row.far"
+   },
+   "origin": [
+    3464,
+    -1420
+   ],
+   "origin_is": "on the picture house's middle line, in the block",
+   "height": 15.5,
+   "replaces": {
+    "name": "Plaza Theatre",
+    "records": 1
+   },
+   "footprint_radius": 43.8,
+   "triangles": {
+    "near": 530,
+    "mid": 128,
+    "far": 76,
+    "detail": 3070
+   },
+   "bytes": 57848,
+   "site": {
+    "ring": [
+     [
+      3430,
+      -1441
+     ],
+     [
+      3508,
+      -1441
+     ],
+     [
+      3508,
+      -1386
+     ],
+     [
+      3430,
+      -1386
+     ]
+    ],
+    "solid": [
+     {
+      "p": [
+       [
+        3432.6,
+        -1433.2
+       ],
+       [
+        3505.7,
+        -1433.2
+       ],
+       [
+        3505.7,
+        -1389
+       ],
+       [
+        3432.6,
+        -1389
+       ]
+      ],
+      "h": 5.6
+     }
+    ]
+   },
+   "skirt": -6,
+   "lazy": 260,
+   "entrance": [
+    3464,
+    -1440
+   ],
+   "detail": "marquee-row.detail",
+   "clusters": {
+    "file": "marquee-row.clod.glb",
+    "levels": 4,
+    "clusters": 11,
+    "triangles": {
+     "finest": 530,
+     "all": 993,
+     "roots": 66
+    },
+    "rootError": 6.484,
+    "bytes": 19448,
+    "ms": 9
+   },
+   "dense": {
+    "file": "marquee-row-dense.clod.glb",
+    "levels": 6,
+    "clusters": 48,
+    "triangles": {
+     "finest": 3070,
+     "all": 6033,
+     "roots": 94
+    },
+    "rootError": 3.374,
+    "bytes": 70764,
+    "ms": 52
+   }
+  },
+  "virginia-highland": {
+   "file": "virginia-highland.glb",
+   "nodes": {
+    "near": "virginia-highland",
+    "mid": "virginia-highland.mid",
+    "far": "virginia-highland.far"
+   },
+   "origin": [
+    3338,
+    -2472
+   ],
+   "origin_is": "a point on the middle of the street; its zero is the ground at `entrance`",
+   "height": 12.58,
+   "replaces": {
+    "name": [],
+    "records": 0
+   },
+   "footprint_radius": 127.8,
+   "triangles": {
+    "near": 3287,
+    "mid": 686,
+    "far": 368,
+    "detail": 13557
+   },
+   "bytes": 270016,
+   "site": {
+    "ring": [
+     [
+      3286,
+      -2553
+     ],
+     [
+      3337,
+      -2553
+     ],
+     [
+      3338,
+      -2568.5
+     ],
+     [
+      3376,
+      -2568.5
+     ],
+     [
+      3376,
+      -2550
+     ],
+     [
+      3341,
+      -2548
+     ],
+     [
+      3342,
+      -2515
+     ],
+     [
+      3362,
+      -2524
+     ],
+     [
+      3399,
+      -2519
+     ],
+     [
+      3400,
+      -2499.5
+     ],
+     [
+      3380,
+      -2498.5
+     ],
+     [
+      3381,
+      -2479
+     ],
+     [
+      3368,
+      -2471.5
+     ],
+     [
+      3354,
+      -2469.5
+     ],
+     [
+      3341,
+      -2446
+     ],
+     [
+      3352,
+      -2430
+     ],
+     [
+      3362,
+      -2417
+     ],
+     [
+      3384,
+      -2420
+     ],
+     [
+      3429,
+      -2413
+     ],
+     [
+      3428,
+      -2394.5
+     ],
+     [
+      3412,
+      -2396
+     ],
+     [
+      3403,
+      -2380
+     ],
+     [
+      3402,
+      -2364
+     ],
+     [
+      3380,
+      -2360.5
+     ],
+     [
+      3361,
+      -2345.5
+     ],
+     [
+      3333,
+      -2342.5
+     ],
+     [
+      3284,
+      -2384
+     ],
+     [
+      3300,
+      -2410
+     ],
+     [
+      3308,
+      -2420
+     ],
+     [
+      3288,
+      -2427
+     ],
+     [
+      3287,
+      -2453
+     ],
+     [
+      3300,
+      -2480
+     ],
+     [
+      3289,
+      -2519
+     ],
+     [
+      3288,
+      -2532
+     ],
+     [
+      3297,
+      -2537
+     ]
+    ],
+    "solid": [
+     {
+      "p": [
+       [
+        3314.2,
+        -2548.1
+       ],
+       [
+        3315.2,
+        -2538.7
+       ],
+       [
+        3299.9,
+        -2538.9
+       ],
+       [
+        3298.9,
+        -2548.2
+       ]
+      ],
+      "h": 3.96
+     },
+     {
+      "p": [
+       [
+        3290.3,
+        -2530.9
+       ],
+       [
+        3290.4,
+        -2520.8
+       ],
+       [
+        3319.7,
+        -2520.7
+       ],
+       [
+        3317.7,
+        -2530.9
+       ]
+      ],
+      "h": 6.87
+     },
+     {
+      "p": [
+       [
+        3319.7,
+        -2520.7
+       ],
+       [
+        3321.3,
+        -2514.2
+       ],
+       [
+        3299.7,
+        -2513.7
+       ],
+       [
+        3298.1,
+        -2520.8
+       ]
+      ],
+      "h": 3.69
+     },
+     {
+      "p": [
+       [
+        3299.7,
+        -2513.7
+       ],
+       [
+        3301.8,
+        -2505.7
+       ],
+       [
+        3322.9,
+        -2505.9
+       ],
+       [
+        3321.3,
+        -2514.2
+       ]
+      ],
+      "h": 3.99
+     },
+     {
+      "p": [
+       [
+        3322.9,
+        -2505.9
+       ],
+       [
+        3325.6,
+        -2490.1
+       ],
+       [
+        3302.5,
+        -2490.2
+       ],
+       [
+        3302.8,
+        -2505.7
+       ]
+      ],
+      "h": 7.58
+     },
+     {
+      "p": [
+       [
+        3325.6,
+        -2490.1
+       ],
+       [
+        3328.6,
+        -2474.4
+       ],
+       [
+        3304.9,
+        -2477.4
+       ],
+       [
+        3302.5,
+        -2490.2
+       ]
+      ],
+      "h": 5.07
+     },
+     {
+      "p": [
+       [
+        3304.9,
+        -2477.4
+       ],
+       [
+        3306.5,
+        -2470.3
+       ],
+       [
+        3316.9,
+        -2466
+       ],
+       [
+        3331.5,
+        -2459.9
+       ],
+       [
+        3328.6,
+        -2474.4
+       ]
+      ],
+      "h": 5.35
+     },
+     {
+      "p": [
+       [
+        3333.6,
+        -2451.1
+       ],
+       [
+        3331.5,
+        -2459.9
+       ],
+       [
+        3316.9,
+        -2466
+       ],
+       [
+        3317.6,
+        -2459.2
+       ]
+      ],
+      "h": 5.57
+     },
+     {
+      "p": [
+       [
+        3335.2,
+        -2442.4
+       ],
+       [
+        3333.6,
+        -2451.1
+       ],
+       [
+        3317.6,
+        -2459.2
+       ],
+       [
+        3318.2,
+        -2451.8
+       ]
+      ],
+      "h": 5.69
+     },
+     {
+      "p": [
+       [
+        3327.6,
+        -2432.9
+       ],
+       [
+        3335.2,
+        -2442.4
+       ],
+       [
+        3318.2,
+        -2451.8
+       ],
+       [
+        3315.7,
+        -2451.6
+       ],
+       [
+        3316.7,
+        -2441.4
+       ],
+       [
+        3319.6,
+        -2441.7
+       ],
+       [
+        3325.1,
+        -2442.2
+       ]
+      ],
+      "h": 6.95
+     },
+     {
+      "p": [
+       [
+        3320.3,
+        -2431.5
+       ],
+       [
+        3327.6,
+        -2432.9
+       ],
+       [
+        3325.1,
+        -2442.2
+       ],
+       [
+        3319.6,
+        -2441.7
+       ]
+      ],
+      "h": 6.05
+     },
+     {
+      "p": [
+       [
+        3311.4,
+        -2430.7
+       ],
+       [
+        3320.3,
+        -2431.5
+       ],
+       [
+        3319.6,
+        -2441.7
+       ],
+       [
+        3316.7,
+        -2441.4
+       ],
+       [
+        3315.7,
+        -2451.6
+       ],
+       [
+        3309.6,
+        -2451.2
+       ]
+      ],
+      "h": 5.85
+     },
+     {
+      "p": [
+       [
+        3302.2,
+        -2450.6
+       ],
+       [
+        3309.6,
+        -2451.2
+       ],
+       [
+        3311.4,
+        -2430.7
+       ],
+       [
+        3304.2,
+        -2430
+       ]
+      ],
+      "h": 5.42
+     },
+     {
+      "p": [
+       [
+        3297.3,
+        -2429.3
+       ],
+       [
+        3304.2,
+        -2430
+       ],
+       [
+        3302.2,
+        -2450.6
+       ],
+       [
+        3295.8,
+        -2449.8
+       ]
+      ],
+      "h": 5.25
+     },
+     {
+      "p": [
+       [
+        3289.3,
+        -2449.4
+       ],
+       [
+        3290.8,
+        -2428.7
+       ],
+       [
+        3297.3,
+        -2429.3
+       ],
+       [
+        3295.8,
+        -2449.8
+       ]
+      ],
+      "h": 5.45
+     },
+     {
+      "p": [
+       [
+        3345.1,
+        -2512.4
+       ],
+       [
+        3347.1,
+        -2501
+       ],
+       [
+        3373.3,
+        -2501.4
+       ],
+       [
+        3397.2,
+        -2501.7
+       ],
+       [
+        3394.3,
+        -2517.7
+       ],
+       [
+        3367.7,
+        -2517.6
+       ],
+       [
+        3363,
+        -2512.8
+       ]
+      ],
+      "h": 4.22
+     },
+     {
+      "p": [
+       [
+        3347.1,
+        -2501
+       ],
+       [
+        3349.3,
+        -2491
+       ],
+       [
+        3375.1,
+        -2491
+       ],
+       [
+        3373.3,
+        -2501.4
+       ]
+      ],
+      "h": 5.2
+     },
+     {
+      "p": [
+       [
+        3349.3,
+        -2491
+       ],
+       [
+        3350.6,
+        -2484.3
+       ],
+       [
+        3376.4,
+        -2484.5
+       ],
+       [
+        3375.1,
+        -2491
+       ]
+      ],
+      "h": 4.48
+     },
+     {
+      "p": [
+       [
+        3350.6,
+        -2484.3
+       ],
+       [
+        3351.2,
+        -2481.1
+       ],
+       [
+        3376.9,
+        -2481.4
+       ],
+       [
+        3376.4,
+        -2484.5
+       ]
+      ],
+      "h": 4.4
+     },
+     {
+      "p": [
+       [
+        3351.2,
+        -2481.1
+       ],
+       [
+        3351.8,
+        -2476.6
+       ],
+       [
+        3366,
+        -2476.8
+       ],
+       [
+        3377.5,
+        -2478.6
+       ],
+       [
+        3376.9,
+        -2481.4
+       ]
+      ],
+      "h": 5.1
+     },
+     {
+      "p": [
+       [
+        3351.8,
+        -2476.6
+       ],
+       [
+        3352.9,
+        -2471.3
+       ],
+       [
+        3366,
+        -2473.7
+       ],
+       [
+        3366,
+        -2476.8
+       ]
+      ],
+      "h": 5.23
+     },
+     {
+      "p": [
+       [
+        3286.8,
+        -2385.8
+       ],
+       [
+        3308.9,
+        -2370.4
+       ],
+       [
+        3315.6,
+        -2380
+       ],
+       [
+        3324.3,
+        -2391.5
+       ],
+       [
+        3313.5,
+        -2398.6
+       ],
+       [
+        3306.4,
+        -2389.9
+       ],
+       [
+        3295.5,
+        -2398
+       ]
+      ],
+      "h": 7.64
+     },
+     {
+      "p": [
+       [
+        3324.3,
+        -2391.5
+       ],
+       [
+        3335.4,
+        -2383.1
+       ],
+       [
+        3326.7,
+        -2371.6
+       ],
+       [
+        3315.6,
+        -2380
+       ]
+      ],
+      "h": 10.07
+     },
+     {
+      "p": [
+       [
+        3335.4,
+        -2383.1
+       ],
+       [
+        3343.8,
+        -2376.3
+       ],
+       [
+        3331.2,
+        -2364.9
+       ],
+       [
+        3324.9,
+        -2370.8
+       ],
+       [
+        3326.7,
+        -2371.6
+       ]
+      ],
+      "h": 7.34
+     },
+     {
+      "p": [
+       [
+        3333,
+        -2362.6
+       ],
+       [
+        3337.4,
+        -2354.5
+       ],
+       [
+        3352.2,
+        -2362.5
+       ],
+       [
+        3347.9,
+        -2370.6
+       ]
+      ],
+      "h": 8.31
+     },
+     {
+      "p": [
+       [
+        3333.3,
+        -2352.8
+       ],
+       [
+        3334.8,
+        -2344.2
+       ],
+       [
+        3358.1,
+        -2348.7
+       ],
+       [
+        3356.6,
+        -2355.8
+       ],
+       [
+        3354,
+        -2356.4
+       ]
+      ],
+      "h": 11.66
+     },
+     {
+      "p": [
+       [
+        3383.8,
+        -2417.5
+       ],
+       [
+        3387.6,
+        -2404
+       ],
+       [
+        3389.6,
+        -2398.1
+       ],
+       [
+        3394.8,
+        -2399.8
+       ],
+       [
+        3409.3,
+        -2405.5
+       ],
+       [
+        3405.1,
+        -2418.6
+       ]
+      ],
+      "h": 8.71
+     },
+     {
+      "p": [
+       [
+        3367.8,
+        -2397.4
+       ],
+       [
+        3387.6,
+        -2404
+       ],
+       [
+        3389.6,
+        -2398.1
+       ],
+       [
+        3394.8,
+        -2399.8
+       ],
+       [
+        3396.6,
+        -2394.5
+       ],
+       [
+        3394.2,
+        -2393.7
+       ],
+       [
+        3396.8,
+        -2385.9
+       ],
+       [
+        3387.5,
+        -2382.8
+       ],
+       [
+        3383.3,
+        -2395.6
+       ],
+       [
+        3369.9,
+        -2391.2
+       ]
+      ],
+      "h": 8.79
+     },
+     {
+      "p": [
+       [
+        3415,
+        -2412.3
+       ],
+       [
+        3427.8,
+        -2410.7
+       ],
+       [
+        3426.6,
+        -2401
+       ],
+       [
+        3424.5,
+        -2401.3
+       ],
+       [
+        3423.9,
+        -2396.6
+       ],
+       [
+        3413.2,
+        -2398
+       ]
+      ],
+      "h": 12.58
+     },
+     {
+      "p": [
+       [
+        3396.7,
+        -2379.9
+       ],
+       [
+        3400.8,
+        -2366.8
+       ],
+       [
+        3387.4,
+        -2362.5
+       ],
+       [
+        3384.3,
+        -2363.1
+       ],
+       [
+        3381,
+        -2373.6
+       ],
+       [
+        3383.1,
+        -2375.6
+       ]
+      ],
+      "h": 11.71
+     },
+     {
+      "p": [
+       [
+        3340.7,
+        -2566.8
+       ],
+       [
+        3340.7,
+        -2561.1
+       ],
+       [
+        3344.1,
+        -2561.1
+       ],
+       [
+        3344.1,
+        -2553
+       ],
+       [
+        3370.4,
+        -2553
+       ],
+       [
+        3370.4,
+        -2566.9
+       ]
+      ],
+      "h": 6.4
+     }
+    ]
+   },
+   "skirt": -5.66,
+   "lazy": 420,
+   "entrance": [
+    3338,
+    -2472
+   ],
+   "signs": [
+    [
+     -23.211,
+     2.97,
+     -71.41,
+     0.994,
+     -0.106,
+     5.96,
+     0.6,
+     "front",
+     "petal-twine"
+    ],
+    [
+     -31.45,
+     2.145,
+     -76.162,
+     0.007,
+     -1,
+     8.5,
+     1.771,
+     "wall",
+     "fizzwell"
+    ],
+    [
+     -19.212,
+     2.98,
+     -53.817,
+     0.981,
+     -0.192,
+     5.96,
+     0.6,
+     "front",
+     "thimbleberry"
+    ],
+    [
+     -17.413,
+     3,
+     -45.472,
+     0.971,
+     -0.239,
+     5.814,
+     0.6,
+     "front",
+     "porchlight"
+    ],
+    [
+     -16.146,
+     3.565,
+     -42.439,
+     -0.239,
+     -0.971,
+     0.74,
+     0.84,
+     "flag",
+     "porchlight"
+    ],
+    [
+     -15.812,
+     3.1,
+     -38.067,
+     0.982,
+     -0.189,
+     5.96,
+     0.6,
+     "front",
+     "glazeworks"
+    ],
+    [
+     -12.986,
+     3.17,
+     -22.065,
+     0.986,
+     -0.168,
+     5.96,
+     0.6,
+     "front",
+     "night-heron"
+    ],
+    [
+     -11.83,
+     3.855,
+     -18.299,
+     -0.168,
+     -0.986,
+     0.74,
+     0.84,
+     "flag",
+     "night-heron"
+    ],
+    [
+     -14.336,
+     3.29,
+     -29.965,
+     0.986,
+     -0.168,
+     5.96,
+     0.6,
+     "front",
+     "twice-told"
+    ],
+    [
+     -10.062,
+     3.78,
+     -6.342,
+     0.982,
+     -0.188,
+     5.96,
+     0.6,
+     "front",
+     "folio-fern"
+    ],
+    [
+     -11.562,
+     3.78,
+     -14.192,
+     0.982,
+     -0.188,
+     5.96,
+     0.6,
+     "front",
+     "flour-finch"
+    ],
+    [
+     -7.264,
+     4.14,
+     7.821,
+     0.981,
+     -0.196,
+     5.96,
+     0.6,
+     "front",
+     "sharp-lines"
+    ],
+    [
+     -5.936,
+     4.825,
+     11.885,
+     -0.196,
+     -0.981,
+     0.74,
+     0.84,
+     "flag",
+     "sharp-lines"
+    ],
+    [
+     -8.714,
+     4.26,
+     0.571,
+     0.981,
+     -0.196,
+     5.216,
+     0.6,
+     "front",
+     "barrel-bottle"
+    ],
+    [
+     -5.362,
+     4.78,
+     16.479,
+     0.973,
+     -0.232,
+     5.96,
+     0.6,
+     "front",
+     "fernwhistle"
+    ],
+    [
+     -3.511,
+     4.9,
+     25.234,
+     0.984,
+     -0.181,
+     5.96,
+     0.6,
+     "front",
+     "calico-jay"
+    ],
+    [
+     -6.53,
+     5.31,
+     34.406,
+     0.781,
+     0.625,
+     5.96,
+     0.6,
+     "front",
+     "copperpot"
+    ],
+    [
+     -14.033,
+     5.06,
+     39.888,
+     0.188,
+     0.982,
+     5.96,
+     0.6,
+     "front",
+     "dogear-alley"
+    ],
+    [
+     -23.977,
+     4.856,
+     41.155,
+     0.09,
+     0.996,
+     4.372,
+     0.592,
+     "front",
+     "sweetgum"
+    ],
+    [
+     -19.527,
+     4.84,
+     40.755,
+     0.09,
+     0.996,
+     2.804,
+     0.561,
+     "front",
+     "velvet-comb"
+    ],
+    [
+     -30.191,
+     4.63,
+     41.74,
+     0.097,
+     0.995,
+     5.96,
+     0.6,
+     "front",
+     "paper-moth"
+    ],
+    [
+     -37.241,
+     4.34,
+     42.44,
+     0.101,
+     0.995,
+     5.96,
+     0.6,
+     "front",
+     "pecan-pine"
+    ],
+    [
+     -47.962,
+     3.485,
+     32.951,
+     -0.997,
+     0.072,
+     8.5,
+     1.771,
+     "wall",
+     "muscadine"
+    ],
+    [
+     -43.942,
+     4.36,
+     43.09,
+     0.092,
+     0.996,
+     5.648,
+     0.6,
+     "front",
+     "basilio"
+    ],
+    [
+     -47.046,
+     4.925,
+     43.883,
+     0.996,
+     -0.092,
+     0.74,
+     0.84,
+     "flag",
+     "basilio"
+    ],
+    [
+     7.724,
+     3.21,
+     -36.322,
+     -0.985,
+     0.173,
+     5.96,
+     0.6,
+     "front",
+     "idle-oar"
+    ],
+    [
+     8.724,
+     3.187,
+     -30.622,
+     -0.985,
+     0.173,
+     2.444,
+     0.554,
+     "front",
+     "collard-co"
+    ],
+    [
+     10.112,
+     3.61,
+     -23.981,
+     -0.977,
+     0.215,
+     5.96,
+     0.6,
+     "front",
+     "brass-possum"
+    ],
+    [
+     8.54,
+     4.175,
+     -28.774,
+     0.215,
+     0.977,
+     0.74,
+     0.84,
+     "flag",
+     "brass-possum"
+    ],
+    [
+     11.862,
+     3.79,
+     -15.633,
+     -0.982,
+     0.19,
+     5.945,
+     0.6,
+     "front",
+     "glow-nails"
+    ],
+    [
+     12.812,
+     3.766,
+     -10.683,
+     -0.983,
+     0.184,
+     2.376,
+     0.552,
+     "front",
+     "crumbwell"
+    ],
+    [
+     13.411,
+     4.079,
+     -6.838,
+     -0.991,
+     0.132,
+     3.66,
+     0.578,
+     "front",
+     "hopvine"
+    ],
+    [
+     12.623,
+     4.775,
+     -8.922,
+     0.132,
+     0.991,
+     0.74,
+     0.84,
+     "flag",
+     "hopvine"
+    ],
+    [
+     14.262,
+     4.638,
+     -1.932,
+     -0.979,
+     0.203,
+     4.533,
+     0.595,
+     "front",
+     "last-groove"
+    ],
+    [
+     -19.051,
+     5.88,
+     76.875,
+     0.549,
+     -0.836,
+     5.96,
+     0.6,
+     "front",
+     "smoky-hollow"
+    ],
+    [
+     -28.12,
+     5.88,
+     77.693,
+     -0.775,
+     -0.632,
+     5.96,
+     0.6,
+     "front",
+     "smoky-hollow"
+    ],
+    [
+     -5.321,
+     6.08,
+     86.728,
+     0.603,
+     -0.797,
+     5.96,
+     0.6,
+     "front",
+     "ironmonger"
+    ],
+    [
+     -10.871,
+     6.08,
+     82.528,
+     0.603,
+     -0.797,
+     5.96,
+     0.6,
+     "front",
+     "daybreak"
+    ],
+    [
+     1.657,
+     6.45,
+     92.23,
+     0.629,
+     -0.777,
+     5.96,
+     0.6,
+     "front",
+     "skillet-house"
+    ],
+    [
+     6.097,
+     7.015,
+     95.175,
+     -0.777,
+     -0.629,
+     0.74,
+     0.84,
+     "flag",
+     "skillet-house"
+    ],
+    [
+     12.129,
+     7.12,
+     105.408,
+     0.883,
+     -0.469,
+     5.96,
+     0.6,
+     "front",
+     "spoke-spur"
+    ],
+    [
+     19.438,
+     7.45,
+     119.731,
+     0.978,
+     -0.207,
+     5.96,
+     0.6,
+     "front",
+     "muscadine"
+    ],
+    [
+     47.613,
+     7.32,
+     61.274,
+     -0.963,
+     0.271,
+     5.96,
+     0.6,
+     "front",
+     "oakroast"
+    ],
+    [
+     62.663,
+     7.32,
+     53.539,
+     -0.052,
+     -0.999,
+     5.96,
+     0.6,
+     "front",
+     "oakroast"
+    ],
+    [
+     53.799,
+     7.32,
+     53.997,
+     -0.052,
+     -0.999,
+     5.96,
+     0.6,
+     "front",
+     "lucero"
+    ],
+    [
+     47.581,
+     7.299,
+     54.318,
+     -0.052,
+     -0.999,
+     2.697,
+     0.559,
+     "front",
+     "sagebrook"
+    ],
+    [
+     47.314,
+     7.88,
+     82.828,
+     -0.95,
+     0.312,
+     5.96,
+     0.6,
+     "front",
+     "hickory-pit"
+    ],
+    [
+     39.672,
+     7.88,
+     71.215,
+     -0.316,
+     -0.949,
+     5.96,
+     0.6,
+     "front",
+     "hickory-pit"
+    ],
+    [
+     85.249,
+     8.39,
+     60.64,
+     0.124,
+     -0.992,
+     5.96,
+     0.6,
+     "front",
+     "scoop-street"
+    ],
+    [
+     78.849,
+     8.371,
+     59.84,
+     0.124,
+     -0.992,
+     2.825,
+     0.561,
+     "front",
+     "slow-kettle"
+    ],
+    [
+     44.564,
+     8,
+     103.677,
+     -0.954,
+     0.3,
+     5.96,
+     0.6,
+     "front",
+     "hem-hollow"
+    ]
+   ],
+   "detail": "virginia-highland.detail",
+   "clusters": {
+    "file": "virginia-highland.clod.glb",
+    "levels": 5,
+    "clusters": 56,
+    "triangles": {
+     "finest": 3287,
+     "all": 6367,
+     "roots": 208
+    },
+    "rootError": 13.756,
+    "bytes": 76124,
+    "ms": 64
+   },
+   "dense": {
+    "file": "virginia-highland-dense.clod.glb",
+    "levels": 7,
+    "clusters": 223,
+    "triangles": {
+     "finest": 13557,
+     "all": 27358,
+     "roots": 928
+    },
+    "rootError": 17.835,
+    "bytes": 278932,
+    "ms": 246
+   }
+  },
+  "little-five-points": {
+   "file": "little-five-points.glb",
+   "nodes": {
+    "near": "little-five-points",
+    "mid": "little-five-points.mid",
+    "far": "little-five-points.far"
+   },
+   "origin": [
+    3790,
+    -484
+   ],
+   "origin_is": "a point on the middle of the street; its zero is the ground at `entrance`",
+   "height": 15.92,
+   "replaces": {
+    "name": [],
+    "records": 0
+   },
+   "footprint_radius": 178,
+   "triangles": {
+    "near": 3258,
+    "mid": 772,
+    "far": 428,
+    "detail": 11862
+   },
+   "bytes": 249516,
+   "site": {
+    "ring": [
+     [
+      3636,
+      -349
+     ],
+     [
+      3669,
+      -303
+     ],
+     [
+      3688,
+      -316
+     ],
+     [
+      3691,
+      -326
+     ],
+     [
+      3699,
+      -343
+     ],
+     [
+      3706,
+      -354
+     ],
+     [
+      3719,
+      -369
+     ],
+     [
+      3736,
+      -384
+     ],
+     [
+      3753,
+      -400
+     ],
+     [
+      3757,
+      -421
+     ],
+     [
+      3766,
+      -440
+     ],
+     [
+      3777.5,
+      -454.5
+     ],
+     [
+      3785.5,
+      -457.8
+     ],
+     [
+      3803.3,
+      -457.6
+     ],
+     [
+      3803.5,
+      -469
+     ],
+     [
+      3785,
+      -474.5
+     ],
+     [
+      3792,
+      -480
+     ],
+     [
+      3812,
+      -494
+     ],
+     [
+      3814,
+      -535
+     ],
+     [
+      3820,
+      -553
+     ],
+     [
+      3815,
+      -567
+     ],
+     [
+      3810,
+      -568
+     ],
+     [
+      3794,
+      -552.5
+     ],
+     [
+      3785,
+      -555
+     ],
+     [
+      3777,
+      -549
+     ],
+     [
+      3763,
+      -543
+     ],
+     [
+      3735,
+      -518
+     ],
+     [
+      3722,
+      -497
+     ],
+     [
+      3707,
+      -467
+     ],
+     [
+      3718,
+      -454
+     ],
+     [
+      3704,
+      -454
+     ],
+     [
+      3689,
+      -443
+     ],
+     [
+      3697,
+      -430
+     ],
+     [
+      3650,
+      -380
+     ]
+    ],
+    "solid": [
+     {
+      "p": [
+       [
+        3639.3,
+        -348.6
+       ],
+       [
+        3670.5,
+        -306
+       ],
+       [
+        3685.7,
+        -317.2
+       ],
+       [
+        3681.6,
+        -322.8
+       ],
+       [
+        3659.7,
+        -352.6
+       ],
+       [
+        3652.3,
+        -347.1
+       ],
+       [
+        3646.3,
+        -355
+       ]
+      ],
+      "h": 9.33
+     },
+     {
+      "p": [
+       [
+        3646.3,
+        -355
+       ],
+       [
+        3652.3,
+        -347.1
+       ],
+       [
+        3659.7,
+        -352.6
+       ],
+       [
+        3652.9,
+        -360.6
+       ]
+      ],
+      "h": 5.15
+     },
+     {
+      "p": [
+       [
+        3652.6,
+        -364.9
+       ],
+       [
+        3659.6,
+        -371.7
+       ],
+       [
+        3671.7,
+        -345.9
+       ],
+       [
+        3668.1,
+        -343.2
+       ]
+      ],
+      "h": 5.96
+     },
+     {
+      "p": [
+       [
+        3671.7,
+        -345.9
+       ],
+       [
+        3687.4,
+        -327.2
+       ],
+       [
+        3686.9,
+        -334.4
+       ],
+       [
+        3697.3,
+        -343.4
+       ],
+       [
+        3672.9,
+        -371.8
+       ],
+       [
+        3669.5,
+        -369
+       ],
+       [
+        3663.8,
+        -375.6
+       ],
+       [
+        3659.6,
+        -371.7
+       ]
+      ],
+      "h": 7.04
+     },
+     {
+      "p": [
+       [
+        3663.8,
+        -375.6
+       ],
+       [
+        3667.1,
+        -378.6
+       ],
+       [
+        3672.9,
+        -371.8
+       ],
+       [
+        3669.5,
+        -369
+       ]
+      ],
+      "h": 5.95
+     },
+     {
+      "p": [
+       [
+        3677.1,
+        -385.1
+       ],
+       [
+        3702.7,
+        -357.3
+       ],
+       [
+        3716.4,
+        -369.9
+       ],
+       [
+        3690.8,
+        -397.7
+       ]
+      ],
+      "h": 7.17
+     },
+     {
+      "p": [
+       [
+        3708.5,
+        -414.1
+       ],
+       [
+        3716.4,
+        -421.3
+       ],
+       [
+        3741.9,
+        -393.4
+       ],
+       [
+        3734,
+        -386.2
+       ]
+      ],
+      "h": 8.37
+     },
+     {
+      "p": [
+       [
+        3716.4,
+        -421.3
+       ],
+       [
+        3724.4,
+        -428.9
+       ],
+       [
+        3742.2,
+        -409.8
+       ],
+       [
+        3750.1,
+        -400.7
+       ],
+       [
+        3741.9,
+        -393.4
+       ]
+      ],
+      "h": 8.06
+     },
+     {
+      "p": [
+       [
+        3731.8,
+        -435.8
+       ],
+       [
+        3724.4,
+        -428.9
+       ],
+       [
+        3742.2,
+        -409.8
+       ],
+       [
+        3749.6,
+        -416.7
+       ]
+      ],
+      "h": 8.62
+     },
+     {
+      "p": [
+       [
+        3731.8,
+        -435.8
+       ],
+       [
+        3735.9,
+        -439.8
+       ],
+       [
+        3747.6,
+        -426.8
+       ],
+       [
+        3753.6,
+        -420.2
+       ],
+       [
+        3749.6,
+        -416.7
+       ]
+      ],
+      "h": 8.38
+     },
+     {
+      "p": [
+       [
+        3735.9,
+        -439.8
+       ],
+       [
+        3744.2,
+        -448.1
+       ],
+       [
+        3754.5,
+        -436.7
+       ],
+       [
+        3756.3,
+        -434.8
+       ],
+       [
+        3747.6,
+        -426.8
+       ]
+      ],
+      "h": 12.04
+     },
+     {
+      "p": [
+       [
+        3747.3,
+        -450.7
+       ],
+       [
+        3757.5,
+        -439.2
+       ],
+       [
+        3762.5,
+        -443.9
+       ],
+       [
+        3752.1,
+        -455.2
+       ],
+       [
+        3744.2,
+        -448.1
+       ]
+      ],
+      "h": 9.18
+     },
+     {
+      "p": [
+       [
+        3762.5,
+        -443.9
+       ],
+       [
+        3766.9,
+        -447.9
+       ],
+       [
+        3756.5,
+        -459.2
+       ],
+       [
+        3752.1,
+        -455.2
+       ]
+      ],
+      "h": 9.57
+     },
+     {
+      "p": [
+       [
+        3756.5,
+        -459.2
+       ],
+       [
+        3761.5,
+        -464.3
+       ],
+       [
+        3771.4,
+        -452.8
+       ],
+       [
+        3766.9,
+        -447.9
+       ]
+      ],
+      "h": 9.52
+     },
+     {
+      "p": [
+       [
+        3761.5,
+        -464.3
+       ],
+       [
+        3766,
+        -468.6
+       ],
+       [
+        3771.2,
+        -472
+       ],
+       [
+        3777.3,
+        -473.3
+       ],
+       [
+        3777.2,
+        -467.4
+       ],
+       [
+        3776.9,
+        -455.1
+       ],
+       [
+        3771.4,
+        -452.8
+       ]
+      ],
+      "h": 10.84
+     },
+     {
+      "p": [
+       [
+        3777.3,
+        -473.3
+       ],
+       [
+        3783.6,
+        -473.4
+       ],
+       [
+        3783.5,
+        -467.2
+       ],
+       [
+        3777.2,
+        -467.4
+       ]
+      ],
+      "h": 10.24
+     },
+     {
+      "p": [
+       [
+        3787.5,
+        -468.7
+       ],
+       [
+        3802.4,
+        -467.9
+       ],
+       [
+        3802.3,
+        -458.5
+       ],
+       [
+        3786.6,
+        -458.8
+       ]
+      ],
+      "h": 10.98
+     },
+     {
+      "p": [
+       [
+        3697.2,
+        -431.7
+       ],
+       [
+        3687.9,
+        -441.5
+       ],
+       [
+        3691.3,
+        -444.8
+       ],
+       [
+        3700.6,
+        -435
+       ]
+      ],
+      "h": 7.32
+     },
+     {
+      "p": [
+       [
+        3706.6,
+        -440.7
+       ],
+       [
+        3700.6,
+        -435
+       ],
+       [
+        3694.1,
+        -441.9
+       ],
+       [
+        3700.1,
+        -447.6
+       ]
+      ],
+      "h": 7.97
+     },
+     {
+      "p": [
+       [
+        3711.3,
+        -445.1
+       ],
+       [
+        3706.6,
+        -440.7
+       ],
+       [
+        3700.1,
+        -447.6
+       ],
+       [
+        3704.8,
+        -452
+       ]
+      ],
+      "h": 7.85
+     },
+     {
+      "p": [
+       [
+        3727.4,
+        -459.9
+       ],
+       [
+        3722.2,
+        -455.1
+       ],
+       [
+        3719.2,
+        -454.9
+       ],
+       [
+        3709.4,
+        -466.1
+       ],
+       [
+        3715.6,
+        -472.2
+       ]
+      ],
+      "h": 9.02
+     },
+     {
+      "p": [
+       [
+        3744.1,
+        -474.2
+       ],
+       [
+        3727.4,
+        -459.9
+       ],
+       [
+        3715.6,
+        -472.2
+       ],
+       [
+        3731.8,
+        -487.4
+       ]
+      ],
+      "h": 9.9
+     },
+     {
+      "p": [
+       [
+        3747.6,
+        -477.4
+       ],
+       [
+        3744.1,
+        -474.2
+       ],
+       [
+        3731.8,
+        -487.4
+       ],
+       [
+        3724.2,
+        -495.4
+       ],
+       [
+        3728.2,
+        -499
+       ]
+      ],
+      "h": 9.61
+     },
+     {
+      "p": [
+       [
+        3751.2,
+        -480.6
+       ],
+       [
+        3747.6,
+        -477.4
+       ],
+       [
+        3728.2,
+        -499
+       ],
+       [
+        3731.3,
+        -502.3
+       ]
+      ],
+      "h": 10.01
+     },
+     {
+      "p": [
+       [
+        3754.7,
+        -483.9
+       ],
+       [
+        3751.2,
+        -480.6
+       ],
+       [
+        3731.3,
+        -502.3
+       ],
+       [
+        3734.9,
+        -505.6
+       ]
+      ],
+      "h": 9.59
+     },
+     {
+      "p": [
+       [
+        3761.9,
+        -490.4
+       ],
+       [
+        3754.7,
+        -483.9
+       ],
+       [
+        3734.9,
+        -505.6
+       ],
+       [
+        3731.5,
+        -509.3
+       ],
+       [
+        3737.8,
+        -515
+       ],
+       [
+        3738.2,
+        -514.5
+       ]
+      ],
+      "h": 10.42
+     },
+     {
+      "p": [
+       [
+        3765.6,
+        -494.2
+       ],
+       [
+        3761.9,
+        -490.4
+       ],
+       [
+        3738.2,
+        -514.5
+       ],
+       [
+        3737.8,
+        -515
+       ],
+       [
+        3736.6,
+        -516.1
+       ],
+       [
+        3741.4,
+        -520.2
+       ]
+      ],
+      "h": 10.13
+     },
+     {
+      "p": [
+       [
+        3771.9,
+        -499.6
+       ],
+       [
+        3765.6,
+        -494.2
+       ],
+       [
+        3741.4,
+        -520.2
+       ],
+       [
+        3752.6,
+        -531.4
+       ],
+       [
+        3769.6,
+        -513.5
+       ],
+       [
+        3767,
+        -511.1
+       ],
+       [
+        3764.5,
+        -508.2
+       ]
+      ],
+      "h": 11.04
+     },
+     {
+      "p": [
+       [
+        3774.9,
+        -502.2
+       ],
+       [
+        3771.9,
+        -499.6
+       ],
+       [
+        3764.5,
+        -508.2
+       ],
+       [
+        3767,
+        -511.1
+       ]
+      ],
+      "h": 10.46
+     },
+     {
+      "p": [
+       [
+        3777.8,
+        -504.9
+       ],
+       [
+        3774.9,
+        -502.2
+       ],
+       [
+        3767,
+        -511.1
+       ],
+       [
+        3769.6,
+        -513.5
+       ]
+      ],
+      "h": 10.79
+     },
+     {
+      "p": [
+       [
+        3777.2,
+        -520.4
+       ],
+       [
+        3760.3,
+        -538.6
+       ],
+       [
+        3752.6,
+        -531.4
+       ],
+       [
+        3769.6,
+        -513.5
+       ],
+       [
+        3777.8,
+        -504.9
+       ],
+       [
+        3781.9,
+        -509.2
+       ],
+       [
+        3774,
+        -517.4
+       ]
+      ],
+      "h": 11.26
+     },
+     {
+      "p": [
+       [
+        3785,
+        -512
+       ],
+       [
+        3781.9,
+        -509.2
+       ],
+       [
+        3774,
+        -517.4
+       ],
+       [
+        3777.2,
+        -520.4
+       ]
+      ],
+      "h": 10.89
+     },
+     {
+      "p": [
+       [
+        3791.5,
+        -518
+       ],
+       [
+        3785,
+        -512
+       ],
+       [
+        3777.2,
+        -520.4
+       ],
+       [
+        3760.3,
+        -538.6
+       ],
+       [
+        3763.3,
+        -541.3
+       ],
+       [
+        3773.6,
+        -530.2
+       ],
+       [
+        3777.1,
+        -533.5
+       ]
+      ],
+      "h": 12.05
+     },
+     {
+      "p": [
+       [
+        3794.2,
+        -520.5
+       ],
+       [
+        3791.5,
+        -518
+       ],
+       [
+        3777.1,
+        -533.5
+       ],
+       [
+        3779.8,
+        -536
+       ]
+      ],
+      "h": 11.16
+     },
+     {
+      "p": [
+       [
+        3797.1,
+        -523.4
+       ],
+       [
+        3794.2,
+        -520.5
+       ],
+       [
+        3779.8,
+        -536
+       ],
+       [
+        3782.8,
+        -538.7
+       ]
+      ],
+      "h": 11.57
+     },
+     {
+      "p": [
+       [
+        3799.8,
+        -526
+       ],
+       [
+        3797.1,
+        -523.4
+       ],
+       [
+        3782.8,
+        -538.7
+       ],
+       [
+        3785.5,
+        -541.3
+       ]
+      ],
+      "h": 11.48
+     },
+     {
+      "p": [
+       [
+        3804.5,
+        -530.5
+       ],
+       [
+        3799.8,
+        -526
+       ],
+       [
+        3785.5,
+        -541.3
+       ],
+       [
+        3778.8,
+        -547.9
+       ],
+       [
+        3784.2,
+        -552.9
+       ],
+       [
+        3793.3,
+        -544
+       ]
+      ],
+      "h": 12.29
+     },
+     {
+      "p": [
+       [
+        3807.9,
+        -533.4
+       ],
+       [
+        3804.5,
+        -530.5
+       ],
+       [
+        3793.3,
+        -544
+       ],
+       [
+        3796.3,
+        -546.3
+       ]
+      ],
+      "h": 11.91
+     },
+     {
+      "p": [
+       [
+        3811.2,
+        -536.9
+       ],
+       [
+        3807.9,
+        -533.4
+       ],
+       [
+        3796.3,
+        -546.3
+       ],
+       [
+        3799.4,
+        -548.6
+       ]
+      ],
+      "h": 12.21
+     },
+     {
+      "p": [
+       [
+        3811.5,
+        -566.9
+       ],
+       [
+        3813.6,
+        -561
+       ],
+       [
+        3799.4,
+        -548.6
+       ],
+       [
+        3795.5,
+        -551.9
+       ]
+      ],
+      "h": 12.77
+     },
+     {
+      "p": [
+       [
+        3814.8,
+        -542
+       ],
+       [
+        3811.2,
+        -536.9
+       ],
+       [
+        3799.4,
+        -548.6
+       ],
+       [
+        3813.6,
+        -561
+       ],
+       [
+        3817.9,
+        -553.8
+       ]
+      ],
+      "h": 15.92
+     }
+    ]
+   },
+   "skirt": -3.44,
+   "lazy": 420,
+   "entrance": [
+    3634,
+    -366
+   ],
+   "signs": [
+    [
+     -140.458,
+     4.16,
+     126.131,
+     -0.647,
+     -0.763,
+     5.96,
+     0.6,
+     "front",
+     "twice-told"
+    ],
+    [
+     -133.963,
+     4.67,
+     115.635,
+     -0.697,
+     -0.717,
+     5.96,
+     0.6,
+     "front",
+     "copperpot"
+    ],
+    [
+     -128.361,
+     4.73,
+     110.284,
+     -0.68,
+     -0.733,
+     4.851,
+     0.6,
+     "front",
+     "night-heron"
+    ],
+    [
+     -126.678,
+     5.415,
+     108.032,
+     -0.733,
+     0.68,
+     0.74,
+     0.84,
+     "flag",
+     "night-heron"
+    ],
+    [
+     -124.611,
+     4.828,
+     106.833,
+     -0.673,
+     -0.74,
+     3.58,
+     0.576,
+     "front",
+     "fernwhistle"
+    ],
+    [
+     -101.797,
+     5.78,
+     88.566,
+     -0.677,
+     -0.736,
+     5.96,
+     0.6,
+     "front",
+     "paper-moth"
+    ],
+    [
+     -106.868,
+     5.66,
+     93.23,
+     -0.677,
+     -0.736,
+     5.96,
+     0.6,
+     "front",
+     "last-groove"
+    ],
+    [
+     -111.182,
+     5.772,
+     97.198,
+     -0.677,
+     -0.736,
+     3.953,
+     0.584,
+     "front",
+     "oakroast"
+    ],
+    [
+     -75.982,
+     6.66,
+     64.749,
+     -0.674,
+     -0.739,
+     5.402,
+     0.6,
+     "front",
+     "idle-oar"
+    ],
+    [
+     -79.932,
+     6.768,
+     68.349,
+     -0.674,
+     -0.739,
+     3.527,
+     0.575,
+     "front",
+     "petal-twine"
+    ],
+    [
+     -68.013,
+     7.07,
+     57.268,
+     -0.689,
+     -0.725,
+     5.605,
+     0.6,
+     "front",
+     "calico-jay"
+    ],
+    [
+     -72.013,
+     7.059,
+     61.068,
+     -0.689,
+     -0.725,
+     3.669,
+     0.578,
+     "front",
+     "dogear-alley"
+    ],
+    [
+     -60.436,
+     7.31,
+     50.162,
+     -0.682,
+     -0.731,
+     5.066,
+     0.6,
+     "front",
+     "velvet-comb"
+    ],
+    [
+     -64.136,
+     7.295,
+     53.612,
+     -0.682,
+     -0.731,
+     3.291,
+     0.571,
+     "front",
+     "flour-finch"
+    ],
+    [
+     -56.213,
+     7.59,
+     46.136,
+     -0.698,
+     -0.716,
+     4.848,
+     0.6,
+     "front",
+     "folio-fern"
+    ],
+    [
+     -54.587,
+     8.155,
+     43.844,
+     -0.716,
+     0.698,
+     0.74,
+     0.84,
+     "flag",
+     "folio-fern"
+    ],
+    [
+     -47.939,
+     7.95,
+     37.911,
+     -0.707,
+     -0.707,
+     4.989,
+     0.6,
+     "front",
+     "barrel-bottle"
+    ],
+    [
+     -52.089,
+     7.95,
+     42.061,
+     -0.707,
+     -0.707,
+     4.989,
+     0.6,
+     "front",
+     "thimbleberry"
+    ],
+    [
+     -41.91,
+     8.29,
+     32.283,
+     -0.668,
+     -0.744,
+     5.96,
+     0.6,
+     "front",
+     "sweetgum"
+    ],
+    [
+     -35.761,
+     8.36,
+     26.733,
+     -0.673,
+     -0.74,
+     5.066,
+     0.6,
+     "front",
+     "hem-hollow"
+    ],
+    [
+     -31.064,
+     8.73,
+     22.187,
+     -0.714,
+     -0.7,
+     5.96,
+     0.6,
+     "front",
+     "spoke-spur"
+    ],
+    [
+     -15.769,
+     9.35,
+     11.262,
+     -0.208,
+     -0.978,
+     5.357,
+     0.6,
+     "front",
+     "brass-possum"
+    ],
+    [
+     -9.551,
+     9.55,
+     10.56,
+     -0.016,
+     -1,
+     5.421,
+     0.6,
+     "front",
+     "sidewalk-slice"
+    ],
+    [
+     8.026,
+     10.19,
+     15.775,
+     0.054,
+     -0.999,
+     5.96,
+     0.6,
+     "front",
+     "crumbwell"
+    ],
+    [
+     0.576,
+     10.19,
+     15.375,
+     0.054,
+     -0.999,
+     5.272,
+     0.6,
+     "front",
+     "glow-nails"
+    ],
+    [
+     -97.459,
+     5.905,
+     47.408,
+     -0.725,
+     0.688,
+     4.656,
+     0.97,
+     "wall",
+     "fizzwell"
+    ],
+    [
+     -91.037,
+     6.601,
+     50.715,
+     0.696,
+     0.718,
+     3.858,
+     0.582,
+     "front",
+     "ironmonger"
+    ],
+    [
+     -86.338,
+     6.98,
+     46.215,
+     0.689,
+     0.725,
+     5.96,
+     0.6,
+     "front",
+     "pecan-pine"
+    ],
+    [
+     -80.988,
+     7.16,
+     41.166,
+     0.683,
+     0.73,
+     5.558,
+     0.6,
+     "front",
+     "porchlight"
+    ],
+    [
+     -65.14,
+     7.83,
+     26.567,
+     0.671,
+     0.742,
+     5.96,
+     0.6,
+     "front",
+     "scoop-street"
+    ],
+    [
+     -59.758,
+     8.51,
+     21.818,
+     0.653,
+     0.757,
+     5.96,
+     0.6,
+     "front",
+     "collard-co"
+    ],
+    [
+     -54.191,
+     8.39,
+     17.018,
+     0.653,
+     0.757,
+     5.96,
+     0.6,
+     "front",
+     "sharp-lines"
+    ],
+    [
+     -48.625,
+     8.51,
+     12.218,
+     0.653,
+     0.757,
+     5.96,
+     0.6,
+     "front",
+     "skillet-house"
+    ],
+    [
+     -44.09,
+     8.69,
+     8.267,
+     0.663,
+     0.749,
+     3.795,
+     0.581,
+     "front",
+     "dimewise"
+    ],
+    [
+     -40.539,
+     8.812,
+     5.066,
+     0.676,
+     0.737,
+     4.004,
+     0.585,
+     "front",
+     "glazeworks"
+    ],
+    [
+     -36.989,
+     8.891,
+     1.816,
+     0.675,
+     0.738,
+     3.862,
+     0.582,
+     "front",
+     "fernwhistle"
+    ],
+    [
+     -33.123,
+     9.13,
+     -1.723,
+     0.676,
+     0.737,
+     4.86,
+     0.6,
+     "front",
+     "daybreak"
+    ],
+    [
+     -29.523,
+     9.114,
+     -5.023,
+     0.676,
+     0.737,
+     3.147,
+     0.568,
+     "front",
+     "gearhaus"
+    ],
+    [
+     -26.186,
+     9.217,
+     -8.287,
+     0.716,
+     0.698,
+     4.424,
+     0.593,
+     "front",
+     "hopvine"
+    ],
+    [
+     -27.604,
+     9.905,
+     -6.107,
+     0.698,
+     -0.716,
+     0.74,
+     0.84,
+     "flag",
+     "hopvine"
+    ],
+    [
+     -21.192,
+     9.65,
+     -12.831,
+     0.644,
+     0.765,
+     5.96,
+     0.6,
+     "front",
+     "lucero"
+    ],
+    [
+     -16.54,
+     9.634,
+     -16.833,
+     0.669,
+     0.743,
+     3.156,
+     0.568,
+     "front",
+     "pressline"
+    ],
+    [
+     -13.59,
+     9.883,
+     -19.483,
+     0.668,
+     0.745,
+     3.015,
+     0.565,
+     "front",
+     "slow-kettle"
+    ],
+    [
+     -10.084,
+     10.07,
+     -22.989,
+     0.732,
+     0.682,
+     5.134,
+     0.6,
+     "front",
+     "sagebrook"
+    ],
+    [
+     -6.49,
+     10.185,
+     -26.583,
+     0.67,
+     0.742,
+     3.297,
+     0.571,
+     "front",
+     "glow-nails"
+    ],
+    [
+     -3.029,
+     10.456,
+     -29.747,
+     0.678,
+     0.735,
+     4.319,
+     0.591,
+     "front",
+     "hickory-pit"
+    ],
+    [
+     0.221,
+     10.32,
+     -32.747,
+     0.678,
+     0.735,
+     2.767,
+     0.56,
+     "front",
+     "barrel-bottle"
+    ],
+    [
+     2.911,
+     10.43,
+     -35.234,
+     0.679,
+     0.734,
+     2.8,
+     0.561,
+     "front",
+     "treadwell"
+    ],
+    [
+     5.713,
+     10.664,
+     -37.885,
+     0.695,
+     0.719,
+     3.151,
+     0.568,
+     "front",
+     "featherstone"
+    ],
+    [
+     8.512,
+     10.651,
+     -40.585,
+     0.694,
+     0.72,
+     2.868,
+     0.562,
+     "front",
+     "petal-twine"
+    ],
+    [
+     -1.242,
+     10.635,
+     -64.459,
+     0.699,
+     -0.715,
+     5.52,
+     1.15,
+     "wall",
+     "longleaf"
+    ],
+    [
+     12.212,
+     11,
+     -44.135,
+     0.692,
+     0.722,
+     5.627,
+     0.6,
+     "front",
+     "dogear-alley"
+    ],
+    [
+     16.258,
+     11.108,
+     -47.832,
+     0.649,
+     0.761,
+     3.589,
+     0.577,
+     "front",
+     "basilio"
+    ],
+    [
+     19.615,
+     11.212,
+     -51.038,
+     0.728,
+     0.686,
+     3.93,
+     0.583,
+     "front",
+     "paper-moth"
+    ],
+    [
+     27.498,
+     11.592,
+     -70.649,
+     0.859,
+     -0.513,
+     0.991,
+     0.525,
+     "front",
+     "night-heron"
+    ],
+    [
+     25.827,
+     11.62,
+     -73.446,
+     0.859,
+     -0.513,
+     3.764,
+     0.58,
+     "front",
+     "copperpot"
+    ],
+    [
+     23.074,
+     11.63,
+     -55.348,
+     0.817,
+     0.577,
+     5.363,
+     0.6,
+     "front",
+     "night-heron"
+    ],
+    [
+     -147.581,
+     7.805,
+     131.783,
+     -0.675,
+     -0.738,
+     1.5,
+     5.65,
+     "tall",
+     "moonvine"
+    ],
+    [
+     -145.686,
+     4.13,
+     128.929,
+     0.2,
+     -0.98,
+     3.1,
+     1.06,
+     "front",
+     "moonvine-bill"
+    ],
+    [
+     -149.076,
+     4.13,
+     130.148,
+     -0.675,
+     -0.738,
+     4.3,
+     1.06,
+     "front",
+     "moonvine"
+    ],
+    [
+     -150.593,
+     4.13,
+     133.415,
+     -0.994,
+     0.112,
+     3.1,
+     1.06,
+     "front",
+     "moonvine-bill"
+    ]
+   ],
+   "detail": "little-five-points.detail",
+   "clusters": {
+    "file": "little-five-points.clod.glb",
+    "levels": 6,
+    "clusters": 55,
+    "triangles": {
+     "finest": 3258,
+     "all": 6412,
+     "roots": 104
+    },
+    "rootError": 15.359,
+    "bytes": 75860,
+    "ms": 55
+   },
+   "dense": {
+    "file": "little-five-points-dense.clod.glb",
+    "levels": 8,
+    "clusters": 200,
+    "triangles": {
+     "finest": 11848,
+     "all": 24024,
+     "roots": 550
+    },
+    "rootError": 15.359,
+    "bytes": 250040,
+    "ms": 218
+   }
+  },
+  "inman-park": {
+   "file": "inman-park.glb",
+   "nodes": {
+    "near": "inman-park",
+    "mid": "inman-park.mid",
+    "far": "inman-park.far"
+   },
+   "origin": [
+    3262,
+    435.2
+   ],
+   "origin_is": "a point on the middle of the street; its zero is the ground at `entrance`",
+   "height": 9.23,
+   "replaces": {
+    "name": [],
+    "records": 0
+   },
+   "footprint_radius": 105.2,
+   "triangles": {
+    "near": 1879,
+    "mid": 378,
+    "far": 187,
+    "detail": 7407
+   },
+   "bytes": 158332,
+   "site": {
+    "ring": [
+     [
+      3209,
+      379
+     ],
+     [
+      3217,
+      376
+     ],
+     [
+      3224,
+      389
+     ],
+     [
+      3237,
+      380
+     ],
+     [
+      3253,
+      373
+     ],
+     [
+      3265,
+      391
+     ],
+     [
+      3278,
+      383
+     ],
+     [
+      3278.5,
+      364.5
+     ],
+     [
+      3298.5,
+      352
+     ],
+     [
+      3315,
+      353
+     ],
+     [
+      3320.5,
+      345.5
+     ],
+     [
+      3342,
+      351
+     ],
+     [
+      3333,
+      366
+     ],
+     [
+      3327,
+      371
+     ],
+     [
+      3319.5,
+      377
+     ],
+     [
+      3320,
+      389
+     ],
+     [
+      3291,
+      407
+     ],
+     [
+      3281,
+      412
+     ],
+     [
+      3264.5,
+      421
+     ],
+     [
+      3248,
+      431
+     ],
+     [
+      3230.8,
+      421.5
+     ],
+     [
+      3219.6,
+      400
+     ],
+     [
+      3214.5,
+      394.5
+     ],
+     [
+      3203.5,
+      404.6
+     ],
+     [
+      3214.5,
+      423.5
+     ],
+     [
+      3225,
+      440
+     ],
+     [
+      3222,
+      462
+     ],
+     [
+      3225,
+      485
+     ],
+     [
+      3207,
+      492
+     ],
+     [
+      3199.5,
+      482
+     ],
+     [
+      3194,
+      484
+     ],
+     [
+      3160.5,
+      493
+     ],
+     [
+      3156.5,
+      478
+     ],
+     [
+      3190,
+      469
+     ],
+     [
+      3200,
+      468
+     ],
+     [
+      3205,
+      440
+     ],
+     [
+      3203,
+      430
+     ],
+     [
+      3187,
+      431
+     ],
+     [
+      3183.5,
+      418.5
+     ],
+     [
+      3191.5,
+      416.5
+     ],
+     [
+      3189,
+      409
+     ]
+    ],
+    "solid": [
+     {
+      "p": [
+       [
+        3261.4,
+        392.9
+       ],
+       [
+        3269.5,
+        408.8
+       ],
+       [
+        3264,
+        411.6
+       ],
+       [
+        3260.5,
+        404.7
+       ],
+       [
+        3231.4,
+        419.6
+       ],
+       [
+        3221.9,
+        400.9
+       ],
+       [
+        3233,
+        395.2
+       ],
+       [
+        3236.3,
+        401.6
+       ],
+       [
+        3247,
+        396.1
+       ],
+       [
+        3239.6,
+        381.4
+       ],
+       [
+        3252.3,
+        374.9
+       ]
+      ],
+      "h": 6.4
+     },
+     {
+      "p": [
+       [
+        3241.1,
+        417.5
+       ],
+       [
+        3254.8,
+        408.9
+       ],
+       [
+        3260.5,
+        418
+       ],
+       [
+        3246.7,
+        426.6
+       ]
+      ],
+      "h": 4.93
+     },
+     {
+      "p": [
+       [
+        3220.7,
+        391.2
+       ],
+       [
+        3217,
+        392.9
+       ],
+       [
+        3211.1,
+        379.5
+       ],
+       [
+        3216.6,
+        377.2
+       ],
+       [
+        3222.4,
+        390.5
+       ]
+      ],
+      "h": 3
+     },
+     {
+      "p": [
+       [
+        3269,
+        389.8
+       ],
+       [
+        3277.8,
+        384.2
+       ],
+       [
+        3290.4,
+        404.5
+       ],
+       [
+        3281.6,
+        410
+       ]
+      ],
+      "h": 6.24
+     },
+     {
+      "p": [
+       [
+        3317.6,
+        388.5
+       ],
+       [
+        3300.6,
+        399.4
+       ],
+       [
+        3279.8,
+        364.7
+       ],
+       [
+        3298.4,
+        353.4
+       ],
+       [
+        3318.7,
+        387.6
+       ]
+      ],
+      "h": 9.23
+     },
+     {
+      "p": [
+       [
+        3319.7,
+        372.8
+       ],
+       [
+        3314.9,
+        375.3
+       ],
+       [
+        3310.1,
+        366
+       ],
+       [
+        3320.5,
+        360.7
+       ],
+       [
+        3325.3,
+        369.9
+       ]
+      ],
+      "h": 5.24
+     },
+     {
+      "p": [
+       [
+        3332.1,
+        363.3
+       ],
+       [
+        3318.9,
+        355.9
+       ],
+       [
+        3316.6,
+        352.5
+       ],
+       [
+        3321,
+        347
+       ],
+       [
+        3340,
+        352
+       ]
+      ],
+      "h": 5.23
+     },
+     {
+      "p": [
+       [
+        3207.6,
+        490.2
+       ],
+       [
+        3201.5,
+        475.8
+       ],
+       [
+        3218.4,
+        469.3
+       ],
+       [
+        3223.9,
+        483.9
+       ]
+      ],
+      "h": 3.79
+     },
+     {
+      "p": [
+       [
+        3187.6,
+        429.5
+       ],
+       [
+        3184.7,
+        419.3
+       ],
+       [
+        3192.3,
+        417.8
+       ],
+       [
+        3193.1,
+        413.4
+       ],
+       [
+        3190.6,
+        409.6
+       ],
+       [
+        3201.5,
+        405.9
+       ],
+       [
+        3213.3,
+        423.3
+       ],
+       [
+        3206.3,
+        424.7
+       ],
+       [
+        3207.3,
+        427.1
+       ],
+       [
+        3202.8,
+        428.4
+       ],
+       [
+        3201.7,
+        425
+       ]
+      ],
+      "h": 3.87
+     },
+     {
+      "p": [
+       [
+        3189.7,
+        470.6
+       ],
+       [
+        3157.7,
+        478.9
+       ],
+       [
+        3161.1,
+        491.8
+       ],
+       [
+        3193.1,
+        483.4
+       ]
+      ],
+      "h": 5
+     }
+    ]
+   },
+   "skirt": -6.08,
+   "lazy": 420,
+   "entrance": [
+    3262,
+    435.2
+   ],
+   "signs": [
+    [
+     -20.63,
+     4.81,
+     -50.085,
+     -0.893,
+     0.45,
+     5.96,
+     0.6,
+     "front",
+     "porchlight"
+    ],
+    [
+     -16.93,
+     4.81,
+     -42.735,
+     -0.893,
+     0.45,
+     5.96,
+     0.6,
+     "front",
+     "folio-fern"
+    ],
+    [
+     -37.805,
+     4.81,
+     -29.534,
+     -0.892,
+     0.453,
+     5.96,
+     0.6,
+     "front",
+     "daybreak"
+    ],
+    [
+     -33.055,
+     4.81,
+     -20.184,
+     -0.892,
+     0.453,
+     5.96,
+     0.6,
+     "front",
+     "sweetgum"
+    ],
+    [
+     -24.56,
+     4.81,
+     -18.552,
+     0.457,
+     0.889,
+     5.96,
+     0.6,
+     "front",
+     "paper-moth"
+    ],
+    [
+     -10.01,
+     4.81,
+     -26.027,
+     0.457,
+     0.889,
+     5.96,
+     0.6,
+     "front",
+     "flour-finch"
+    ],
+    [
+     -0.705,
+     4.792,
+     -28.734,
+     -0.892,
+     0.452,
+     2.988,
+     0.565,
+     "front",
+     "porchlight"
+    ],
+    [
+     1.045,
+     4.792,
+     -25.284,
+     -0.892,
+     0.452,
+     2.988,
+     0.565,
+     "front",
+     "folio-fern"
+    ],
+    [
+     3.175,
+     4.779,
+     -24.097,
+     0.454,
+     0.891,
+     1.664,
+     0.538,
+     "front",
+     "daybreak"
+    ],
+    [
+     5.925,
+     4.79,
+     -25.497,
+     0.454,
+     0.891,
+     2.747,
+     0.56,
+     "front",
+     "sweetgum"
+    ],
+    [
+     -8.352,
+     4.12,
+     -12.824,
+     0.529,
+     0.849,
+     5.96,
+     0.6,
+     "front",
+     "basilio"
+    ],
+    [
+     -18.177,
+     4.12,
+     -13.103,
+     -0.852,
+     0.524,
+     5.96,
+     0.6,
+     "front",
+     "basilio"
+    ],
+    [
+     -48.032,
+     2.41,
+     -48.964,
+     -0.915,
+     0.403,
+     5.96,
+     0.6,
+     "front",
+     "fernwhistle"
+    ],
+    [
+     24.048,
+     4.85,
+     -27.874,
+     0.53,
+     0.848,
+     5.96,
+     0.6,
+     "front",
+     "hem-hollow"
+    ],
+    [
+     28.19,
+     7.265,
+     -53.144,
+     -0.858,
+     0.514,
+     8.5,
+     1.771,
+     "wall",
+     "fizzwell"
+    ],
+    [
+     41.795,
+     4.72,
+     -37.742,
+     0.54,
+     0.842,
+     5.96,
+     0.6,
+     "front",
+     "hopvine"
+    ],
+    [
+     39.005,
+     5.405,
+     -35.353,
+     0.842,
+     -0.54,
+     0.74,
+     0.84,
+     "flag",
+     "hopvine"
+    ],
+    [
+     48.088,
+     4.84,
+     -41.776,
+     0.54,
+     0.842,
+     5.96,
+     0.6,
+     "front",
+     "last-groove"
+    ],
+    [
+     53.441,
+     4.836,
+     -45.209,
+     0.54,
+     0.842,
+     4.364,
+     0.592,
+     "front",
+     "twice-told"
+    ],
+    [
+     55.342,
+     4.648,
+     -61.07,
+     0.462,
+     0.887,
+     4.532,
+     0.595,
+     "front",
+     "crumbwell"
+    ],
+    [
+     72.989,
+     4.24,
+     -75.876,
+     0.82,
+     0.573,
+     5.96,
+     0.6,
+     "front",
+     "copperpot"
+    ],
+    [
+     76.939,
+     4.103,
+     -81.526,
+     0.82,
+     0.573,
+     3.08,
+     0.566,
+     "front",
+     "petal-twine"
+    ],
+    [
+     -47.857,
+     2.6,
+     35.641,
+     -0.359,
+     -0.933,
+     5.96,
+     0.6,
+     "front",
+     "ironmonger"
+    ],
+    [
+     -56.307,
+     2.6,
+     38.891,
+     -0.359,
+     -0.933,
+     5.96,
+     0.6,
+     "front",
+     "scoop-street"
+    ],
+    [
+     -54.911,
+     2.739,
+     -8.84,
+     0.923,
+     -0.385,
+     0.648,
+     0.518,
+     "front",
+     "brass-possum"
+    ],
+    [
+     -55.411,
+     2.734,
+     -10.04,
+     0.923,
+     -0.385,
+     0.192,
+     0.509,
+     "front",
+     "muscadine"
+    ],
+    [
+     -87.133,
+     1.67,
+     38.782,
+     -0.251,
+     -0.968,
+     6.4,
+     0.72,
+     "front",
+     "collard-co"
+    ]
+   ],
+   "detail": "inman-park.detail",
+   "clusters": {
+    "file": "inman-park.clod.glb",
+    "levels": 5,
+    "clusters": 32,
+    "triangles": {
+     "finest": 1879,
+     "all": 3638,
+     "roots": 117
+    },
+    "rootError": 5.63,
+    "bytes": 47860,
+    "ms": 32
+   },
+   "dense": {
+    "file": "inman-park-dense.clod.glb",
+    "levels": 7,
+    "clusters": 132,
+    "triangles": {
+     "finest": 7407,
+     "all": 15328,
+     "roots": 396
+    },
+    "rootError": 16.713,
+    "bytes": 161896,
+    "ms": 137
+   }
+  }
+ },
+ "night": {
+  "frac": 0.8,
+  "gain": 0.6,
+  "about": "tiles.<t>.lit: R window glass, G a number per window, B the light (< 0.5 warm, to 0.9 cool, 1 always on in the vertex colour); the game lights them by the city's night factor"
+ }
+}
