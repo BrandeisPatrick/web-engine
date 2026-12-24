@@ -66,7 +66,7 @@ alone draws the phone's graphics over the whole map. To measure it:
 
 ## Map and scale
 
-The combined playable outline covers about 251.9 km², from x -9,591 to 12,008 and z -13,108
+The combined playable outline covers about 254.0 km², from x -9,591 to 12,008 and z -13,108
 to 10,550. The extension adds 1,740 km of road centerlines, counting each divided
 carriageway separately. It was made in two steps. `bake.py` laid the main roads and the
 first neighborhoods out to I-285 (902 km, 130.9 km²). `grow.py` then filled the gaps between
@@ -75,7 +75,7 @@ ballpark district, Dunwoody and North Springs, Norcross and Lilburn, Panola Road
 Park and Riverdale, the airport and Fulton Industrial. Every road and building of the first
 step stays where it was, except the lots a new street runs over and the last 260 m of I-20
 before I-285 in the west. All 153 joins match existing street endpoints. The build
-uses 47,941 mapped plot records from the extension. At the outer scale a house
+uses 47,881 mapped plot records from the extension. At the outer scale a house
 can land on the pavement. On selected Druid Hills streets the bake looks for
 space to set these homes back on the same side. Existing lots stay in place
 when the game fills gaps with additional homes, shops and apartment buildings.
@@ -370,21 +370,21 @@ and [Emory's description of its early campus](https://magazine.emory.edu/issues/
 The campus uses pale marble courses, arched openings and red tile roofs. These
 are original interpretations. No photos from those sources ship with the game.
 
-The bake places 59,107 supplemental lots alongside the projected street
+The bake places 59,132 supplemental lots alongside the projected street
 network, respecting mapped buildings, parks, water, railways, sidewalks,
 entrances and the Stone Mountain outcrop. At load time the district and sign
-checks, the roadside stores and the wider suburban lots leave 57,538 of those lots. The use of each building follows the street
+checks, the roadside stores and the wider suburban lots leave 57,558 of those lots. The use of each building follows the street
 class and nearby mapped uses. These added buildings have no real addresses.
 The desktop and phone versions use the same positions.
 
-The second placement pass adds 19,599 houses, offices, apartments and shops along
-major roads and behind the first row, for 77,137 extra buildings in play
+The second placement pass adds 19,592 houses, offices, apartments and shops along
+major roads and behind the first row, for 77,150 extra buildings in play
 once the roadside stores have cleared their sites.
 It uses the game's merge profiles to keep lots out of exit tapers. Only
 walls that survive the landmark and sign checks can receive shop windows.
-The street kit supplies 1,619 shopfronts. The cars outside use the same
+The street kit supplies 1,617 shopfronts. The cars outside use the same
 vehicle models as curbside parking. Low shrubs behind the guardrails use
-the existing park vegetation. The compressed map extension is two files, the roads with the first lots (`metro.json.gz`, 694,718 bytes) and the other lots (`lots.json.gz`, 416,471 bytes). Both store their long lists by column. A phone reads neither: the build cuts them into one file of all roads and squares of lots 1,024 m wide (`samples/atlanta-drive/tools/regions.mjs`), and it fetches the squares its area touches.
+the existing park vegetation. The compressed map extension is two files, the roads with the first lots (`metro.json.gz`, 694,563 bytes) and the other lots (`lots.json.gz`, 416,672 bytes). Both store their long lists by column. A phone reads neither: the build cuts them into one file of all roads and squares of lots 1,024 m wide (`samples/atlanta-drive/tools/regions.mjs`), and it fetches the squares its area touches.
 Past 5.2 km from the center only I-85 north, GA 400 and US 78 get buildings along
 the shoulder. The other freeways run between trees.
 
