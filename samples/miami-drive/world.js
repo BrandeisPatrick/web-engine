@@ -21,6 +21,7 @@ import EDGES from './edges.json';
 import { buildDuneRoad, DUSK_FILL } from './dune-road.js';
 import { PALM_FADE_FS, PALM_DITHER_FS } from './palm.js';
 import { OLD, inOld, dressBuilding, causewayPalms } from './districts.js';
+import { KIT_WEIGHTS } from './kit-mix.js';
 
 const BASE = import.meta.env.BASE_URL;
 export const MIAMI_MAP_URL = `${BASE}miami/map/city.json.gz`;
@@ -129,7 +130,7 @@ export function miamiWorldOptions({ q, plugins, camera, flag = () => false }) {
     spawn: { at: { x: 550.4, z: -9.6, heading: -0.1948, name: 'Ocean Drive' } },
     // South Beach's buildings are buildings.js's (their own crowns, lobbies, roof plant; kit 'miami': its pieces from the
     // building kit, on the desktop); every other district's are the engine's, with its massing and the kit (desktop)
-    buildings: { style: { oldProb: () => 0, victorianProb: () => 0, namedRe: /^$/, kit: 'miami' } },
+    buildings: { style: { oldProb: () => 0, victorianProb: () => 0, namedRe: /^$/, kit: 'miami', kitMix: KIT_WEIGHTS } }, // (kitMix: kit-mix.js)
     props: {
       seed: 305,
       streets: {

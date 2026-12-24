@@ -253,7 +253,7 @@ export const kitModules = (m, w) => (m.kind === 'run' ? Math.max(1, Math.round(w
  * the bay's windows.
  */
 export function kitFrontage(use, door, h, o = {}) {
-  if (use === 'shop') {
+  if (use === 'shop' && !o.alley) {
     const F = SHOP[o.shop] || SHOP.aluminium, last = ['display-bay'];
     if (o.trade === 'closed') return ['roller-shutter', ...last];
     if (o.entry) return [F.turn && h < 0.5 ? `${F.door}~m` : F.door, F.bay, ...last];
@@ -264,6 +264,7 @@ export function kitFrontage(use, door, h, o = {}) {
   const spare = ['double-door-canopy', 'single-door-canopy', 'shop-bay-door'];
   if (door) return use === 'industrial' ? ['loading-dock', 'garage-door'] : use === 'garage' ? ['garage-door'] : [...kitOrder(mixList(KIT_MIX.door[use], o.age || 'new'), h, o.city), ...spare];
   const base = o.foot ? [o.foot] : []; // the building's own ground floor (KIT_MIX.base), broken by a service bay here and there
+  if (o.alley) return door ? [] : h < 0.14 ? ['service-door'] : h < 0.24 ? ['base-service'] : []; // a side wall down an alley: its back doors and its plant
   if (o.side) return ['side-door', 'service-door', ...base];
   if (use === 'industrial') return [...(h < 0.3 ? ['garage-door'] : h < 0.48 ? ['win-industrial-door'] : h < 0.6 ? ['base-service'] : []), ...base];
   if (base.length) return h < 0.06 ? ['base-service', ...base] : base;
