@@ -22,10 +22,12 @@ cities, fireworks over the water at night in Chicago and Miami. `?nolife` leaves
 | lanes closed (works, double-parked vans) | 27 | 21 | 49 | 126 |
 | streets shut (race, parade) | 3 | 1 | 7 | 12 |
 
-| Cost, desktop: bench view with and without street life | Draws | Triangles |
+| Cost: a bench view with and without street life | Draws | Triangles |
 |---|---|---|
 | New York: avenue, square, sidewalk | +4, +6, +4 | +12,000, +12,000, +2,000 |
-| Atlanta: downtown, merge, skyline | +3, +5, +4 | +3,000, +1,400, +5,400 |
+| Atlanta: downtown, merge, skyline | +3, +5, +4 | +3,200, +1,400, +5,400 |
+| Chicago: el, bridge, lake (with the people of the scenes) | +5, +3, +4 | +14,300, +1,500, +2,300 |
+| Chicago on the phone tier: el, bridge, lake | +3, +1, +1 | +5,400, +300, +300 |
 
 - Beside a building site the scenes near the camera hold 50,000 to 90,000 triangles, before shadow passes.
 - Download: 1.44 MB on the desktop, 0.16 MB on phones.
@@ -39,7 +41,7 @@ lorry, and that the traffic without these options steps as before.
 people kit once `claude/detail-people` is merged (`with-people-lane-closure.jpg` is from a trial merge: only `CHANGELOG.md`
 conflicted). Without that branch the scenes stand empty.
 
-**Not measured.** Any frame time, the extra heap, and the bench views of Chicago and Miami. Nobody has watched the scenes move in a
+**Not measured.** Any frame time, the extra heap, and Miami's bench views. Nobody has watched the scenes move in a
 live window or listened to the ten new sounds; the motion was checked in stills and by the tests.
 
 **Known and left**
