@@ -232,7 +232,7 @@ changed in each.
 | `npm run bench` | Measures frame times per pose ([design notes, "Measurement protocol"](docs/DESIGN-NOTES.md#measurement-protocol)) |
 | `npm run map:check -- <city>` | Every map gate that needs no browser, for one city or any `city.json` ([docs/MAP_GUIDE.md](docs/MAP_GUIDE.md)) |
 | `npm run perf` | Computes the performance score and compares it with the committed baseline; `bench/LOOP.md` is the runbook for an unattended optimisation loop |
-| `npm run deploy` | Replaces the Pages site with the demo build. The separate `atlanta-full/` directory must be preserved for the public Atlanta links to work. |
+| `npm run deploy` | Replaces the Pages site with the demo build. The separate `atlanta-full/` (the public Atlanta links) and `four-cities/` stay as they are; `node tools/deploy-pages.mjs --dry` lists what would change |
 | `npm run pack:check` | Lists the package tarball |
 
 Installed as a git submodule listed in a game's `workspaces`, the engine resolves as `@vibe/engine`

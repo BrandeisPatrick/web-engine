@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+- `npm run deploy` leaves the folders published on their own (`atlanta-full/`, the public Atlanta game, and `four-cities/`)
+  as they are: it deleted them before. `node tools/deploy-pages.mjs --dry` lists what a deploy would change.
 - The generated buildings differ far more. The building kit grew from 96 to 148 pieces, modelled in Blender (`tools/blender/buildings/`:
   `window_styles.py`, `shopfronts.py`, `trim_styles.py`): 14 more windows (hooded, eared, arched in stone, georgian,
   three-part, steel sash, french doors), 16 shop fronts, entrances and sidewalk pieces (timber, steel, deco and arched
