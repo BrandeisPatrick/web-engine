@@ -39,7 +39,7 @@ startCity({
         postfx: { ssr: { scale: 0.4, steps: 20, maxRoughness: 0.45, maxDistance: 100, thickness: 0.6, jitter: false, denoise: 4, interval: 2 }, volumetric: false, ao: { samples: 16, maxPixels: 1e6 } },
         lights: { clustered: false }, // daylight: no lamps to light
         // occlusion off: under the L (pose el, 40 m on, turned 0.6 rad left) it hid a detail cell's near walls that show a few pixels; cause not found yet
-        world: { streamRadius: 900, streamSpawn: 600, traffic: { freeway: 3.5, street: 2.2 }, buildingTile: 400, heightReach: 4, // 400 m tiles: what lies outside the view and the shadow map is left out in smaller pieces
+        world: { streamRadius: 900, streamSpawn: 600, traffic: { freeway: 3.5, street: 2.2 }, buildingTile: 400, heightReach: 4, buildingCell: 320, // 400 m tiles and 320 m cells of near detail whatever the map's size (cells an eighth of this map wide were built only with the car near their middle)
           farCull: { rails: 1000, structures: 1400, edges: 1600, lenses: 700, decals: 350 }, // what is under half a pixel past these (m)
           trafficHd: { count: 8, radius: 40, tris: 320000, midCount: 24, midRadius: 90, midTris: 230000, parked: true }, occlusion: false },
       },
@@ -47,7 +47,10 @@ startCity({
         engine: { maxPixelRatio: 1.25, adaptiveResolution: true },
         shadows: { cascades: 1, kernel: 'fast', singleMapSize: 1024, single: 60 }, // 60 m and the parked cars below in Props' batch: the el view near 1.25 M triangles (ceiling 1.3 M)
         lights: { clustered: false },
-        world: { streamRadius: 450, streamSpawn: 400, traffic: { freeway: 2, street: 1.2 }, trafficHd: { count: 0, midCount: 4, midRadius: 30, parked: false } },
+        world: { streamRadius: 450, streamSpawn: 400, traffic: { freeway: 2, street: 1.2 },
+          // 400 m building tiles, 350 m detail cells, no shadow from window units; what is under a pixel past these (m) left out
+          buildingTile: 400, heightReach: 4, windowShadows: false, looseShadows: false, buildingCell: 350, farCull: { rails: 600, structures: 900, edges: 1000, lenses: 400, decals: 220 },
+          trafficHd: { count: 0, midCount: 4, midRadius: 30, parked: false } },
       },
     },
   },
