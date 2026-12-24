@@ -239,7 +239,8 @@ export async function dressNyc(game) {
   // the night, in play too (the sun 12 to 20 deg down and lower): a few stars, the sky's share of the facade light down
   // to 0.3; the city's hum by the darkness
   let atmoVer = -1;
-  const furniture = world.group.getObjectByName('street-furniture');
+  const furniture = world.group.getObjectByName('street-furniture'), crownsOf = [];
+  world.group.traverse((o) => { if (/^veg-/.test(o.name) && o.castShadow) crownsOf.push(o); });
   world.group.traverse((o) => { if (o.name === 'sidewalks') o.castShadow = false; }); // (15 cm high)
   const followHour = () => {
     const a = world.atmo;
@@ -252,7 +253,9 @@ export async function dressNyc(game) {
     facadeGrade.uniforms.uNycGrade.value.z = 1 - 0.7 * k;
     hum.setEnvironment({ darkness: a.darkness });
     bridges.setDarkness(a.darkness);
-    if (furniture) furniture.castShadow = a.darkness < 0.5; // (by day; at night the moon's are too faint for 200,000 triangles, and each piece has its contact shadow: street.js)
+// by day; at night only the moon casts them, too faint for 700,000 triangles in a tree-lined street (each piece of
+    // furniture has its contact shadow: street.js)
+    for (const o of furniture ? [furniture, ...crownsOf] : crownsOf) o.castShadow = a.darkness < 0.5;
   };
   // the far shores' blocks and the banks' stones: only from within 1.2 km of the water (inland the streets hide them)
   const shoreline = []; world.group.traverse((o) => { if (/^(context-blocks|riprap|seawalls|pier-dressing)$/.test(o.name)) shoreline.push(o); });
