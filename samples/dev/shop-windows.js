@@ -30,7 +30,7 @@ for (let i = 0, x = 0; i < 16; i++) {
   x += w + (i % 4 === 3 ? 6 : 0);
 }
 scene.add(...B.build(mats));
-const cell = B.cells.find((c) => c.kit && c.kit.n), plan = cell.kit, K = new BuildingKit({ kit, uniforms: mats.uniforms }), signs = new Signs({ ...S, kit: K, range: 260 });
+const cell = B.cells.find((c) => c.kit && c.kit.n), plan = cell.kit, K = new BuildingKit({ kit, renderer, uniforms: mats.uniforms }), signs = new Signs({ ...S, kit: K, range: 260 });
 scene.add(K.group, signs.group);
 const box = (x0, x1, y0, y1, z0, z1, color) => {
   const m = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0), new THREE.MeshStandardMaterial({ color, roughness: 0.92 }));

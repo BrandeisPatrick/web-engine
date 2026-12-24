@@ -7,6 +7,11 @@
 //   await at('pose')                     a bench view, streamed in and counted: { calls, tris, kit, built ... }
 //   info()                               the same counts of the view as it is;   await frames(n)   n drawn frames
 //   __sample.game                        the city's game (world, player, postfx, ...)
+//   census(n)                            one frame's draws and triangles per pass and system, the n largest first
+//   await gpu(on)                        false (how the page starts): the GPU's draw calls are left out, so counting costs
+//                                        the main thread's time only; true (for a shot): drawn, the shadow maps made anew
+//   await ab(off, on, w, h)              the held view drawn after off() and after on(): how many pixels differ
+//                                        ({ differ, max, box }); the two pictures kept for `//abshot <file.png>`
 // Lines of their own in a command: `//shot <file.png> [width height]` saves the picture after it, `//heap` adds the heap
 // after a collection. The view between pictures is small (counts depend on its shape, 2268 x 1473, not on its size).
 // A change to a source file reloads the page and loses these helpers: serve another checkout, or start it again.
@@ -41,6 +46,74 @@ await page.evaluate(() => {
     for (const T of S ? S.tiles : []) if (T.level > 0) { const k = T.parent ? 'detail' : (T.layer && T.layer.name) || 'tile'; built[k] = (built[k] || 0) + 1; }
     return { camera: [c.x + w.offset.x, c.y, c.z + w.offset.z].map(Math.round), calls: R.calls, tris: R.triangles, kit: w.buildingKit && w.buildingKit.counts, built, pending: S ? S.stats.pending : 0 };
   };
+  // what a frame sends the GPU, left out while only counted (three counts the draws itself)
+  const R = E.renderer, gl = R.getContext(), md = gl.getExtension('WEBGL_multi_draw'), own = [];
+  for (const [o, names] of [[gl, ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced']], [md, ['multiDrawElementsWEBGL', 'multiDrawArraysWEBGL', 'multiDrawElementsInstancedWEBGL', 'multiDrawArraysInstancedWEBGL']]]) if (o) for (const k of names) own.push([o, k, o[k]]);
+  const none = () => {};
+  let drawn = true;
+  window.gpu = (on) => {
+    if (on === drawn) return;
+    drawn = on;
+    for (const [o, k, f] of own) o[k] = on ? f : none;
+    const A = G.world.atmo;
+    if (!on) return;
+    if (A.shadowCache) A.shadowCache.invalidate('shot'); // (what was left out is in no map)
+    for (const l of A.cascadeLights) l.shadow.needsUpdate = true;
+  };
+  const C = { on: null, shadow: 0 }, scene = E.scene;
+  const nameOf = (o) => { const p = []; for (let x = o; x && x !== scene; x = x.parent) if (x.name) p.unshift(x.name); return (p.join('/') || o.type).replace(/:[\w~.-]+\.\d+$/, '').replace(/[-_]?\d+/g, '#').slice(0, 60); };
+  const sm = R.shadowMap, smr = sm.render, rbd = R.renderBufferDirect;
+  R.renderBufferDirect = function (cam, sc, g, m, o, gr) {
+    if (!C.on) return rbd.call(this, cam, sc, g, m, o, gr);
+    const ri = R.info.render, c0 = ri.calls, t0 = ri.triangles;
+    rbd.call(this, cam, sc, g, m, o, gr);
+    if (ri.calls === c0) return;
+    const k = `${C.shadow ? 'shadow' : sc === scene ? 'view' : 'post'}|${nameOf(o)}`, e = C.on[k] || (C.on[k] = [0, 0, 0]);
+    e[0] += ri.calls - c0; e[1] += ri.triangles - t0; e[2] += o.isBatchedMesh ? o._multiDrawCount : 1;
+  };
+  sm.render = function (...a) { C.shadow++; try { return smr.apply(this, a); } finally { C.shadow--; } };
+  window.census = (n = 14) => {
+    C.on = {}; H.render();
+    const e = C.on, tot = {}; C.on = null;
+    for (const [k, v] of Object.entries(e)) { const t = tot[k.split('|')[0]] ||= [0, 0, 0]; for (let i = 0; i < 3; i++) t[i] += v[i]; }
+    return { tot, top: Object.entries(e).sort((a, b) => b[1][1] - a[1][1]).slice(0, n).map(([k, v]) => `${k} ${v[0]} draws (${v[2]}) ${(v[1] / 1000).toFixed(1)}k`) };
+  };
+  const shotOf = (w, h) => {
+    const b = new Uint8Array(w * h * 4);
+    H.render(); H.render(); // (the second with every map and buffer of this state)
+    R.setRenderTarget(null); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, b);
+    return b;
+  };
+  window.ab = async (off, on, w = 1134, h = 736) => {
+    const was = drawn; H.freeze(); H.resize(w, h); gpu(true);
+    await off(); if (G.world.atmo.shadowCache) G.world.atmo.shadowCache.invalidate('shot');
+    const a = shotOf(w, h), again = shotOf(w, h);
+    await on(); if (G.world.atmo.shadowCache) G.world.atmo.shadowCache.invalidate('shot');
+    const b = shotOf(w, h), box = [w, h, 0, 0];
+    let differ = 0, max = 0, noise = 0;
+    for (let i = 0; i < a.length; i += 4) {
+      const d = Math.max(Math.abs(a[i] - b[i]), Math.abs(a[i + 1] - b[i + 1]), Math.abs(a[i + 2] - b[i + 2]));
+      if (a[i] !== again[i] || a[i + 1] !== again[i + 1] || a[i + 2] !== again[i + 2]) noise++;
+      if (!d) continue;
+      const x = (i / 4) % w, y = h - 1 - Math.floor(i / 4 / w);
+      differ++; if (d > max) max = d;
+      box[0] = Math.min(box[0], x); box[1] = Math.min(box[1], y); box[2] = Math.max(box[2], x); box[3] = Math.max(box[3], y);
+    }
+    window.abPair = { a, b, w, h };
+    gpu(was);
+    return { differ, max, noise, of: w * h, ...(differ && { box }) };
+  };
+  window.abPicture = () => { // the two one over the other, then where they differ
+    const { a, b, w, h } = window.abPair, c = Object.assign(document.createElement('canvas'), { width: w, height: 3 * h }), x = c.getContext('2d'), I = x.createImageData(w, 3 * h);
+    for (let y = 0; y < h; y++) for (let i = 0; i < w; i++) {
+      const s = 4 * ((h - 1 - y) * w + i);
+      for (let q = 0; q < 3; q++) { I.data[4 * (y * w + i) + q] = a[s + q]; I.data[4 * ((y + h) * w + i) + q] = b[s + q]; I.data[4 * ((y + 2 * h) * w + i) + q] = Math.min(255, 12 * Math.abs(a[s + q] - b[s + q])); }
+      for (let k = 0; k < 3; k++) I.data[4 * ((y + k * h) * w + i) + 3] = 255;
+    }
+    x.putImageData(I, 0, 0);
+    return c.toDataURL('image/png').split(',')[1];
+  };
+  gpu(false);
   window.at = async (id) => { H.pose(id); await H.settle(); return { pose: id, ...window.info() }; };
 });
 fs.writeFileSync(at('ready'), `${((Date.now() - t0) / 1000).toFixed(0)} s\n`);
@@ -51,10 +124,12 @@ for (let n = 1; !fs.existsSync(at('quit.js')); ) {
   let out;
   try {
     out = JSON.stringify(await page.evaluate(`(async () => { ${src}\n })()`));
+    for (const m of src.matchAll(/^\/\/abshot (\S+)/gm)) fs.writeFileSync(m[1], Buffer.from(await page.evaluate('abPicture()'), 'base64'));
     for (const m of src.matchAll(/^\/\/shot (\S+)(?: (\d+) (\d+))?/gm)) {
       await page.setViewportSize({ width: +(m[2] || 1280), height: +(m[3] || 720) });
-      await page.evaluate(() => { const H = window.__sample; if (H.frozen) { H.render(); H.render(); return null; } return window.frames(4); });
+      await page.evaluate(() => { const H = window.__sample; window.gpu(true); if (H.frozen) { H.render(); H.render(); return null; } return window.frames(4); });
       await page.screenshot({ path: m[1], timeout: 180000 });
+      await page.evaluate(() => window.gpu(false));
       await page.setViewportSize(SMALL);
     }
     if (/^\/\/heap/m.test(src)) { await cdp.send('HeapProfiler.collectGarbage'); out += `  heap ${Math.round((await cdp.send('Runtime.getHeapUsage')).usedSize / 1048576)} MB`; }

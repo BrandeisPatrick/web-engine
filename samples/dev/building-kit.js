@@ -45,7 +45,7 @@ const B = new BuildingBuilder({ minX: -20, maxX: 900, minZ: -60, maxZ: 60 }, {
 });
 blocks.forEach((b, i) => B.add({ ...b }, rand(4000 + i)));
 for (const m of B.build(mats)) scene.add(m);
-const BK = kit && new BuildingKit({ kit, uniforms: mats.facade.userData.uniforms });
+const BK = kit && new BuildingKit({ kit, renderer, uniforms: mats.facade.userData.uniforms });
 if (BK) { scene.add(BK.group); B.cells.forEach((c, k) => BK.add(k, c.kit, c.lod)); }
 
 // ------------------------------------------------------------------ the ground

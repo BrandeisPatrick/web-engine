@@ -83,6 +83,8 @@ import { nextTask } from '../core/nextTask.js';
 import { workerPool } from '../core/WorkerPool.js';
 import { SceneCopy } from '../render/SceneCopy.js';
 import { OcclusionCuller, ChunkCuller } from '../render/Culling.js';
+import { CulledBatchedMesh } from '../render/CulledBatch.js';
+import { WindowSheet } from './WindowSheet.js';
 import { createMemoryTrim, releaseStaticGeometry } from '../render/Memory.js';
 import { Waterfront, createGroundMaterial } from './Shore.js';
 import { chunkMesh, replaceWithChunks, localizeMeshOrigin, shellRanges, splitAhead } from './MeshChunker.js';
@@ -325,6 +327,7 @@ export class MapWorld {
     this.streamOpts = streamingOptions(o);
     if (this.streamOpts && this.streamOpts.sector > 0) this.colliders.page(this.streamOpts.sector, true); // every sector live until the first update's focus
     this.streamer = null;
+    this.windows = null; // WindowSheet.js (streaming)
     this.roadLayer = null;          // the streamer's 'roads' layer (_buildRoads); roadLoad: its tiles built at load
     this._camera = null;            // the camera the world is drawn with (system()): the road surface's reach
     this.occlusion = o.occlusion && this.streamOpts ? new OcclusionCuller(typeof o.occlusion === 'object' ? o.occlusion : {}) : null;
@@ -448,7 +451,9 @@ export class MapWorld {
 
     P(0.55, 'Buildings');
     const BO = o.buildings || {};
-    if (BO.kit && ((BO.style || {}).massing || (BO.style || {}).kit === 'upper')) { this.buildingKit = new BuildingKit({ kit: BO.kit, uniforms: this.mat.facade.userData.uniforms }); this.group.add(this.buildingKit.group); }
+    if (BO.kit && ((BO.style || {}).massing || (BO.style || {}).kit === 'upper')) { this.buildingKit = new BuildingKit({ kit: BO.kit, uniforms: this.mat.facade.userData.uniforms, renderer: this.renderer, occlusion: this.occlusion }); this.group.add(this.buildingKit.group); }
+    // the streamed cells' window units as one mesh of those in sight
+    if (this.streamOpts && this.renderer) { this.windows = new WindowSheet({ renderer: this.renderer, occlusion: this.occlusion }); this.group.add(this.windows.group); }
     await this._buildBuildings(P);
     await nextTask();
 
@@ -1427,6 +1432,7 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
         if (!e) return;
         if (!L) { disposeStreamed(e.near); return; }
         this._localizeBuildings(e.near);
+        if (this.windows) this.windows.take(c, e.near, L.lod);
         L.lod.addLevel(e.near, 0); c.near = e.near; c.lod = L; shadowTile(this.atmo, c);
         this._kitPlan(c, e.kit, L.lod); // keyed by the detail tile: a cell shared by two district tiles has a plan from each
         this._trimTile?.(e.near);
@@ -1449,6 +1455,7 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
   _detailDispose(c) {
     if (!c.near) return;
     if (this.buildingKit) this.buildingKit.remove(c);
+    if (this.windows) this.windows.remove(c);
     const L = c.lod, lv = L.lod.levels, i = lv.findIndex((l) => l.object === c.near);
     if (i >= 0) lv.splice(i, 1);
     L.lod.remove(c.near);
@@ -1601,7 +1608,7 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
     // the camera: past DETAIL_FAR x reach a kerb face (0.17 m) is two thirds of a pixel or less (a phone at 1280x720, the
     // desktop at 2268x1473)
     for (const m of this.group.children) if (m.isTileBatch && (m.name === 'sidewalks+structures' || m.name === 'sidewalks' || m.name === 'freeway-beds')) m.detailFar = DETAIL_FAR * (o.reach || 1);
-    if (this.occlusion) this.group.traverse((m) => { if (m.isTileBatch) m.occlusion = this.occlusion; }); // their tiles behind walls skipped, as tile meshes were
+    if (this.occlusion) this.group.traverse((m) => { if (m.isTileBatch || m instanceof CulledBatchedMesh) m.occlusion = this.occlusion; }); // their tiles and pieces behind walls skipped, as meshes of their own are
     // farCull (a phone's map): the railings', the sidewalks' and structures' tiles and the edge's meshes hidden past these
     // distances (m), where they are thinner than a pixel or behind the haze ({ rails, structures, edges, decals })
     const F = o.farCull;
@@ -1680,7 +1687,7 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
       if (!c || (!batch && m.geometry.boundingSphere && m.geometry.boundingSphere.radius < c)) continue; // already tile-sized
       // the merged arrays handed back at once (Atlanta's phone: about 0.1 GB), but a full build's buildings (pooled buffers)
       const compact = C.structureRest && (m.name === 'sidewalks' || m.name === 'sidewalks+structures');
-      out.push({ mesh: m, how: { bands: ring(c), minTris: compact ? 220 : 64, restCell: compact ? C.structureRest : 0, release: m.name !== 'buildings', batch } });
+      out.push({ mesh: m, how: { bands: ring(c), minTris: compact ? 220 : 64, restCell: compact ? C.structureRest : 0, release: m.name !== 'buildings', batch, parts: batch && this.occlusion ? 64 : 0 } });
     }
     return out;
   }
@@ -1765,6 +1772,7 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
     if (this.edges) this.edges.update(this.atmo.darkness);
     if (this.farBuildings) this.farBuildings.update(this.atmo.windowGlow);
     if (this.walls) this.walls.update(dt, cameraPos, this.atmo.darkness);
+    if (this.windows) this.windows.update(dt);
     if (this.farCuller && this.atmo.camera) this.farCuller.update(this.atmo.camera);
     if (this.buildingKit && cameraPos) this.buildingKit.update(dt, cameraPos, this.atmo.darkness, this.atmo.windowGlow);
     for (const pl of this.plugins) {

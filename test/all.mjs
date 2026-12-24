@@ -116,6 +116,7 @@ const SUITES = [
   { file: 'memory.mjs' },
   // render/CulledBatch.js: the same draws as three's BatchedMesh in every pass, a draw list uploaded only when it changed;
   // MeshChunker's TileBatch: the same draws, order and detail as separate tile meshes
+  { file: 'occlusion.mjs' },
   { file: 'culled-batch.mjs' },
   // the load's worker jobs (core/WorkerPool.js, world/load.worker.js) on real threads against the page's own path, and its
   // shortcuts (bounds, hash questions, kept road parts, claims, a traffic worker still building) against the plain way

@@ -5,7 +5,8 @@
 //   splitTiles(src, o)   -> all tiles one after another in one set of arrays, laid out as a TileBatch draws them, or null
 //   gather(array, itemSize, ids, n)   the items `ids` of an array, in an array of its kind
 // src: { attributes: { name: { array, itemSize } }, index: array | null, triClass: Uint8Array | null };
-// o: MeshChunker.chunkGeometry's cell, bands, cellAt (a function: not to a worker), minTris, restCell.
+// o: MeshChunker.chunkGeometry's cell, bands, cellAt (a function: not to a worker), minTris, restCell; splitTiles also
+// parts (m): each tile's triangles in squares of that size, one after another, so a view can draw some of a tile.
 import { pointBounds, releaseArray } from '../core/arrays.js';
 
 const REST = -1; // the key of the tile that takes the sparse ones
@@ -70,6 +71,46 @@ export function sortTiles({ attributes, index: I, triClass: cls }, o = {}) {
   return { keys, start, order, nCls, perCls };
 }
 
+const PART = 8;
+/**
+ * Each tile's triangles of a class (`S`: sortTiles') sorted by the `size` m square their middle is in, the order in a
+ * square kept. @returns {{ of: Float32Array, at: Int32Array }} tile j's parts are at[j] .. at[j + 1] of `of`, 8 numbers
+ *   each: its box (x0, y0, z0, x1, y1, z1), its first index in the tile, its indices
+ */
+function sortParts({ keys, start, order, nCls, perCls }, { attributes, index: I }, size) {
+  const P = attributes.position.array, at = new Int32Array(keys.length + 1);
+  let of = new Float32Array(PART * 4 * keys.length), n = 0;
+  for (let j = 0; j < keys.length; j++) {
+    for (let c = 0, t0 = start[j]; c < nCls; c++) {
+      const t1 = t0 + perCls[j * nCls + c], squares = new Map();
+      for (let q = t0; q < t1; q++) {
+        const t = order[q] * 3, a = (I ? I[t] : t) * 3, b = (I ? I[t + 1] : t + 1) * 3, d = (I ? I[t + 2] : t + 2) * 3;
+        const x = Math.floor((P[a] + P[b] + P[d]) / (3 * size)), z = Math.floor((P[a + 2] + P[b + 2] + P[d + 2]) / (3 * size)), key = (x + 1048576) * 2097152 + z + 1048576;
+        let s = squares.get(key);
+        if (!s) squares.set(key, s = { x, z, t: [] });
+        s.t.push(order[q]);
+      }
+      let w = t0;
+      for (const s of [...squares.values()].sort((a, b) => a.x - b.x || (a.x & 1 ? b.z - a.z : a.z - b.z))) { // (neighbours one after another)
+        if ((n + 1) * PART > of.length) { const g = new Float32Array(2 * of.length); g.set(of); releaseArray(of); of = g; }
+        let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
+        const i0 = w;
+        for (const tri of s.t) {
+          order[w++] = tri;
+          for (let e = 0; e < 3; e++) {
+            const v = (I ? I[tri * 3 + e] : tri * 3 + e) * 3, x = P[v], y = P[v + 1], z = P[v + 2];
+            if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if (z < z0) z0 = z; if (z > z1) z1 = z;
+          }
+        }
+        of.set([x0, y0, z0, x1, y1, z1, (i0 - start[j]) * 3, (w - i0) * 3], PART * n++);
+      }
+      t0 = t1;
+    }
+    at[j + 1] = n;
+  }
+  return { of: of.slice(0, PART * n), at };
+}
+
 /** Tile key as chunkGeometry names it. */
 export const tileName = (key) => (key === REST ? 'rest' : String(key));
 
@@ -90,6 +131,7 @@ export function splitTiles(src, o = {}) {
   const S = sortTiles(src, o);
   if (!S) return null;
   const { keys, start, order } = S, I = src.index, nV = src.attributes.position.array.length / 3;
+  const parts = o.parts > 0 ? sortParts(S, src, o.parts) : null;
   const remap = new Int32Array(nV), stamp = new Int32Array(nV).fill(-1);
   // the vertices each tile uses, counted first: the arrays are made once, at their size
   const at = new Int32Array(keys.length + 1);
@@ -111,7 +153,7 @@ export function splitTiles(src, o = {}) {
   releaseArray(from);
   const P = attributes.position, plain = P instanceof Float32Array;
   return {
-    attributes, index,
+    attributes, index, parts,
     tiles: keys.map((k, j) => ({ v0: at[j], nv: at[j + 1] - at[j], i0: start[j] * 3, ni: (start[j + 1] - start[j]) * 3, key: tileName(k), bounds: plain ? pointBounds(P.subarray(at[j] * 3, at[j + 1] * 3)) : null, classStarts: classStarts(S, src.triClass, j) })),
   };
 }

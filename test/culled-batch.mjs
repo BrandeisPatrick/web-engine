@@ -272,3 +272,40 @@ for (const wide of [false, true]) {
   g.dispose();
 }
 console.log('building ranges: all visible triangles retained in 180 view and shadow passes');
+
+// A TileBatch with parts (chunkMesh `parts`): every triangle the view or a shadow camera can see is drawn once, the
+// stretches lie in their tiles, a short gap is drawn, and far fewer triangles go out than with whole tiles.
+{
+  const g = merged(), P = g.attributes.position.array, b = chunkMesh(new THREE.Mesh(g, mat), { cell: 400, batch: true, parts: 64 });
+  const P1 = b.geometry.attributes.position.array, I = b.geometry.index.array, tris = I.length / 3;
+  assert.equal(tris, P.length / 9, 'every triangle kept'); assert.ok(b.parts.of.length / 8 > b.instanceCount * 2);
+  b.updateMatrixWorld(); b.detailFar = 160; b.occlusion = occ;
+  let drawn = 0, seen = 0, whole = 0;
+  const pv2 = new THREE.Matrix4(), f2 = new THREE.Frustum(), tri = new THREE.Box3(), q = new THREE.Vector3();
+  for (let step = 0; step < 40; step++) {
+    view.position.set((rnd() - 0.5) * 1200, 2 + rnd() * 20, (rnd() - 0.5) * 1200); view.lookAt((rnd() - 0.5) * 1200, 0, (rnd() - 0.5) * 1200); view.updateMatrixWorld();
+    fakeRenderer.info.render.frame++;
+    for (const cam of [view, sun]) {
+      if (cam === view) b.onBeforeRender(null, scene, cam, b.geometry, mat); else b.onBeforeShadow(null, b, view, sun, b.geometry, mat);
+      const on = new Uint8Array(tris), bpe = I.BYTES_PER_ELEMENT, ids = b._indirectTexture.image.data;
+      for (let k = 0; k < b._multiDrawCount; k++) {
+        const inf = b._geometryInfo[ids[k]], s0 = b._multiDrawStarts[k] / bpe, n = b._multiDrawCounts[k];
+        assert.ok(s0 >= inf.start && s0 + n <= inf.start + inf.count && n % 3 === 0);
+        for (let t = s0 / 3; t < (s0 + n) / 3; t++) { assert.ok(!on[t], 'drawn once'); on[t] = 1; drawn++; }
+      }
+      f2.setFromProjectionMatrix(pv2.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); eye.setFromMatrixPosition(view.matrixWorld); occ.ready(view);
+      for (let id = 0; id < b.instanceCount; id++) {
+        const inf = b._geometryInfo[id], cs = b._cs1[id], far = b.boxes[id].distanceToPoint(eye) > 160;
+        if (f2.intersectsBox(b.boxes[id])) whole += (far && cs >= 0 ? cs : inf.count) / 3;
+        for (let t = inf.start / 3; t < (inf.start + inf.count) / 3; t++) {
+          if (on[t] || (far && cs >= 0 && t * 3 - inf.start >= cs)) continue;
+          tri.makeEmpty(); for (let c = 0; c < 3; c++) tri.expandByPoint(q.fromArray(P1, 3 * I[t * 3 + c]));
+          if (f2.intersectsBox(tri) && !(cam === view && occ.hides(tri.min.x, tri.min.y, tri.min.z, tri.max.x, tri.max.y, tri.max.z))) assert.fail(`step ${step}: a triangle in sight is not drawn`);
+        }
+      }
+      seen++;
+    }
+  }
+  assert.ok(drawn < whole * 0.75, `${drawn} drawn, ${whole} in the tiles in view`);
+  console.log(`culled-batch: parts ok (${b.parts.of.length / 8} parts of ${b.instanceCount} tiles, ${seen} passes, ${Math.round(100 * drawn / whole)} % of the triangles of the tiles in view)`);
+}

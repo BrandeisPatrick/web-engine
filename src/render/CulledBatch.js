@@ -68,9 +68,11 @@ export class CulledBatchedMesh extends THREE.BatchedMesh {
     this._settled = false;
     this._on = new Int32Array(0); this._vis = this._on; this._onN = 0; this._onVer = 0; this._geoVer = 0;
     /** For a subclass: (ids, n, camera) => n reorders (or drops) a pass's draws in place; _cap[id] caps an instance's index count (bump _geoVer on a change). */
-    this._arrange = null; /** @type {Int32Array|null} */ this._cap = null;
+    this._arrange = null; /** Set by _arrange: a pass's draws as stretches of instances' indices, in place of (ids, n): { ids, starts, counts }. */ this._runs = null; /** @type {Int32Array|null} */ this._cap = null;
     /** @type {Map<THREE.Camera|null, { tex: THREE.DataTexture, starts: Int32Array, counts: Int32Array, n: number, onVer: number, geoVer: number }>} */
     this._lists = new Map();
+    /** An OcclusionCuller (render/Culling.js): the view leaves out the instances hidden behind its walls (a batch that is only moved, not turned or scaled). @type {import('./Culling.js').OcclusionCuller|null} */
+    this.occlusion = null;
     this._ownIndirect = this._indirectTexture;
   }
 
@@ -211,6 +213,7 @@ export class CulledBatchedMesh extends THREE.BatchedMesh {
         // the frustum in the batch's frame, and each instance's world sphere as three computes it (matrix x geometry sphere)
         _m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(this.matrixWorld);
         _frustum.setFromProjectionMatrix(_m, camera.coordinateSystem, camera.reversedDepth);
+        const occ = !this._arrange && this.occlusion && this.material.depthTest && this.occlusion.ready(camera) ? this.occlusion : null, W = this.matrixWorld.elements, wx = W[12], wy = W[13], wz = W[14];
         const P = _frustum.planes, S = this._sph, stale = this._stale, info = this._instanceInfo;
         for (let k = 0; k < onN; k++) {
           const id = on[k], o = id * 4;
@@ -223,24 +226,26 @@ export class CulledBatchedMesh extends THREE.BatchedMesh {
           const x = S[o], y = S[o + 1], z = S[o + 2], r = -S[o + 3];
           let inside = true;
           for (let p = 0; p < 6; p++) { const pl = P[p], nn = pl.normal; if (nn.x * x + nn.y * y + nn.z * z + pl.constant < r) { inside = false; break; } }
-          if (inside) vis[n++] = id;
+          if (inside && !(occ && occ.hidesSphere(x + wx, y + wy, z + wz, 0.1 - r))) vis[n++] = id;
         }
       } else { vis.set(on.subarray(0, onN)); n = onN; }
       if (this._arrange) n = this._arrange(vis, n, camera);
+      const drawn = this._runs ? this._runs.ids : vis;
       if (n !== L.n) changed = true;
       this._fit(L, n);
       const ids = L.tex.image.data;
-      for (let k = 0; k < n; k++) if (ids[k] !== vis[k]) { ids[k] = vis[k]; changed = true; }
+      for (let k = 0; k < n; k++) if (ids[k] !== drawn[k]) { ids[k] = drawn[k]; changed = true; }
     } else if (L.onVer !== this._onVer) {
       this._fit(L, onN);
       L.tex.image.data.set(on.subarray(0, onN)); n = onN; changed = true;
     } else n = L.n;
     L.onVer = this._onVer;
     if (changed) L.tex.needsUpdate = true;
-    if (changed || L.geoVer !== this._geoVer) {
-      if (L.starts.length < n) { const room = Math.min(this._maxInstanceCount, Math.max(256, 2 ** Math.ceil(Math.log2(n)))); L.starts = new Int32Array(room); L.counts = new Int32Array(room); }
-      const ids = L.tex.image.data, index = geometry.getIndex(), bpe = index === null ? 1 : index.array.BYTES_PER_ELEMENT, info = this._instanceInfo, G = this._geometryInfo, cap = this._cap;
-      for (let k = 0; k < n; k++) { const id = ids[k], g = G[info[id].geometryIndex]; L.starts[k] = g.start * bpe; L.counts[k] = cap && cap[id] < g.count ? cap[id] : g.count; }
+    if (changed || L.geoVer !== this._geoVer || this._runs) {
+      if (L.starts.length < n) { const room = Math.min(this._runs ? Infinity : this._maxInstanceCount, Math.max(256, 2 ** Math.ceil(Math.log2(n)))); L.starts = new Int32Array(room); L.counts = new Int32Array(room); }
+      const ids = L.tex.image.data, index = geometry.getIndex(), bpe = index === null ? 1 : index.array.BYTES_PER_ELEMENT, info = this._instanceInfo, G = this._geometryInfo, cap = this._cap, runs = this._runs;
+      if (runs) for (let k = 0; k < n; k++) { L.starts[k] = runs.starts[k] * bpe; L.counts[k] = runs.counts[k]; }
+      else for (let k = 0; k < n; k++) { const id = ids[k], g = G[info[id].geometryIndex]; L.starts[k] = g.start * bpe; L.counts[k] = cap && cap[id] < g.count ? cap[id] : g.count; }
       L.geoVer = this._geoVer;
     }
     L.n = n;

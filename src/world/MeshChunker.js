@@ -24,6 +24,7 @@ import * as THREE from 'three';
 import { releaseArray } from '../render/Memory.js';
 import { computeBounds, setBounds } from '../render/Bounds.js';
 import { classStarts, gather, sortTiles, splitTiles, tileName } from './tileSplit.js';
+import { viewPlanes, boxInPlanes } from '../render/Culling.js';
 import { CulledBatchedMesh } from '../render/CulledBatch.js';
 
 /**
@@ -126,14 +127,14 @@ function splitSource(geo, o) {
  * @param {ReturnType<typeof import('../core/WorkerPool.js').workerPool>} pool
  * @returns {Promise<any> | null}
  */
-export function splitAhead(mesh, { cell, bands, minTris, restCell, triClass }, pool) {
+export function splitAhead(mesh, { cell, bands, minTris, restCell, triClass, parts }, pool) {
   const src = pool && pool.ready && canBatch(mesh) ? splitSource(mesh.geometry, { triClass }) : null;
   if (!src) return null;
   const own = new Set();
   const give = (a) => { if (a.byteLength < a.buffer.byteLength) a = a.slice(); own.add(a.buffer); return a; }; // (a part of a shared buffer: a copy)
   for (const k in src.attributes) src.attributes[k].array = give(src.attributes[k].array);
   if (src.index) src.index = give(src.index);
-  return pool.run({ job: 'split', src, o: { cell, bands, minTris, restCell } }, [...own], 120000);
+  return pool.run({ job: 'split', src, o: { cell, bands, minTris, restCell, parts } }, [...own], 120000);
 }
 
 /**
@@ -266,7 +267,7 @@ export function shellRanges(mesh, size) {
   reset();
   return mesh;
 }
-const ALL = 0x7fffffff;
+const ALL = 0x7fffffff, GAP = 3 * 40;
 /**
  * A tiled static mesh as one multi-draw (chunkMesh's batch). Per pass it draws the tiles in the camera's frustum: the
  * view's near to far, as three.js orders separate opaque meshes (the clip-space depth of the tile's bounding-sphere
@@ -275,6 +276,8 @@ const ALL = 0x7fffffff;
  * camera is within it of the tile's bounds, in every pass (a shadow pass judges by the view's camera, not the light's).
  * tileProxy(i): an object whose `visible` shows or hides tile i, for render/Culling.js ChunkCuller. occlusion: an
  * OcclusionCuller (render/Culling.js) that skips the view's tiles hidden behind its walls, as it skipped tile meshes.
+ * With chunkMesh's `parts` (m) each pass draws, of a tile in it, the stretches of its triangles whose squares of that
+ * size are in the frustum and not hidden (a mesh that is not moved).
  */
 export class TileBatch extends CulledBatchedMesh {
   /**
@@ -282,7 +285,7 @@ export class TileBatch extends CulledBatchedMesh {
    * @param {THREE.BufferGeometry} source  what was split: its attributes' kinds
    * @param {THREE.Material} material
    */
-  constructor({ attributes, index, tiles }, source, material) {
+  constructor({ attributes, index, tiles, parts = null }, source, material) {
     super(tiles.length, attributes.position.length / 3, index.length, material);
     this.isTileBatch = true;
     this.frustumCulled = false;
@@ -315,6 +318,8 @@ export class TileBatch extends CulledBatchedMesh {
     this.geometry.boundingBox = box; this.geometry.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
     this.geometry.userData.ownArrays = true; // finished: a world's trimMemory (render/Memory.js) hands its arrays back after the upload
     this._shadow = false; this._view = null;
+    /** @type {{ of: Float32Array, at: Int32Array }|null} */
+    this.parts = parts;
     /** @type {import('../render/Culling.js').OcclusionCuller|null} */
     this.occlusion = null;
     this._arrange = (ids, n, cam) => this._order(ids, n, cam);
@@ -356,7 +361,31 @@ export class TileBatch extends CulledBatchedMesh {
       const c = far !== Infinity && this.boxes[id].distanceToPoint(_eye) > far ? cs1[id] : ALL;
       if (cap[id] !== c) { cap[id] = c; this._geoVer++; }
     }
-    return n;
+    const M = this.matrixWorld.elements;
+    if (this.parts && !(M[0] === 1 && M[5] === 1 && M[10] === 1 && M[12] === 0 && M[13] === 0 && M[14] === 0)) this.parts = this._runs = null; // (moved: whole tiles)
+    return this.parts ? this._stretches(ids, n, cam) : n;
+  }
+
+  /** The stretches of each tile's triangles to draw (CulledBatch's _runs), from its parts: those in the frustum, in the view not hidden. */
+  _stretches(ids, n, cam) {
+    const { of, at } = this.parts, P = viewPlanes(cam), info = this._geometryInfo, cap = this._cap, occ = !this._shadow && this.occlusion && this.material.depthTest && this.occlusion.ready(cam) ? this.occlusion : null;
+    const R = this._runs || (this._runs = { ids: new Int32Array(256), starts: new Int32Array(256), counts: new Int32Array(256) });
+    let m = 0;
+    for (let k = 0; k < n; k++) {
+      const id = ids[k], i0 = info[id].start, last = cap[id];
+      let from = -1, to = -1;
+      for (let q = at[id], e = at[id + 1]; q <= e; q++) {
+        const o = q * 8;
+        if (q < e && (of[o + 6] >= last || !boxInPlanes(P, of, o) || (occ && occ.hides(of[o], of[o + 1] - 0.1, of[o + 2], of[o + 3], of[o + 4] + 0.1, of[o + 5])))) continue;
+        if (q < e && from >= 0 && of[o + 6] - to < GAP) { to = of[o + 6] + of[o + 7]; continue; } // (a short gap is drawn: a draw costs more)
+        if (from >= 0) {
+          if (m === R.ids.length) for (const a of ['ids', 'starts', 'counts']) { const b = new Int32Array(2 * m); b.set(R[a]); R[a] = b; }
+          R.ids[m] = id; R.starts[m] = i0 + from; R.counts[m++] = to - from;
+        }
+        if (q < e) { from = of[o + 6]; to = from + of[o + 7]; }
+      }
+    }
+    return m;
   }
 }
 

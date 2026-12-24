@@ -185,7 +185,7 @@ export function miamiBuildingsPlugin(o = {}) {
       // the kit's own shared uniforms (Miami's facade shaders hide nothing for it: what it replaces is left out of the
       // near version, so a tile's plan is drawn, at any distance, while the tile shows its near version)
       if (P.kitOn) {
-        P.kit = new BuildingKit({ kit: world._buildingOpts().kit, uniforms: { uKitEye: { value: new THREE.Vector3(1e9, 0, 0) }, uKitMid: { value: 0 }, uKitUnit: { value: 0 }, ...(world.micro && world.micro.uniforms) } });
+        P.kit = new BuildingKit({ kit: world._buildingOpts().kit, renderer: world.renderer, occlusion: world.occlusion, uniforms: { uKitEye: { value: new THREE.Vector3(1e9, 0, 0) }, uKitMid: { value: 0 }, uKitUnit: { value: 0 }, ...(world.micro && world.micro.uniforms) } });
         for (const m of P.kit.group.children) if (/^building-kit:mia-eyebrow/.test(m.name)) m.castShadow = true; // the eyebrows' shade on the wall at every level, as Miami's own slabs
         P.group.add(P.kit.group);
       }

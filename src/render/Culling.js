@@ -38,6 +38,24 @@ export function visiblePrefix(camera, object, spheres, count, radius = 0, matric
   return count;
 }
 
+const _vm = new THREE.Matrix4(), _vf = new THREE.Frustum(), _pl = new Float64Array(24);
+/** The six planes of a camera's frustum as numbers (nx, ny, nz, constant). */
+export function viewPlanes(camera, out = _pl) {
+  _vf.setFromProjectionMatrix(_vm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem, camera.reversedDepth);
+  for (let i = 0; i < 6; i++) { const p = _vf.planes[i]; out[i * 4] = p.normal.x; out[i * 4 + 1] = p.normal.y; out[i * 4 + 2] = p.normal.z; out[i * 4 + 3] = p.constant; }
+  return out;
+}
+/** 0: the box R[o..o+5] is outside the planes; 1: it crosses some; 2: it is inside all of them. */
+export function boxInPlanes(P, R, o) {
+  let all = 2;
+  for (let i = 0; i < 24; i += 4) {
+    const a = P[i], b = P[i + 1], c = P[i + 2], w = P[i + 3];
+    if (a * (a > 0 ? R[o + 3] : R[o]) + b * (b > 0 ? R[o + 4] : R[o + 1]) + c * (c > 0 ? R[o + 5] : R[o + 2]) + w < 0) return 0;
+    if (all === 2 && a * (a > 0 ? R[o] : R[o + 3]) + b * (b > 0 ? R[o + 1] : R[o + 4]) + c * (c > 0 ? R[o + 2] : R[o + 5]) + w < 0) all = 1;
+  }
+  return all;
+}
+
 export class ChunkCuller {
   /**
    * @param {object} [o]
@@ -133,44 +151,58 @@ export class ChunkCuller {
 }
 const _cp = new THREE.Vector3(), _box = new THREE.Box3();
 
-// OcclusionCuller: the main camera's draws of objects fully hidden behind registered occluders are skipped. The
+// OcclusionCuller: the main camera's draws of what is fully hidden behind registered occluders are skipped. The
 // occluders are vertical wall rectangles (a building builder records each outer wall it emits: mesh.userData.occluders,
-// 6 floats per wall x0, z0, x1, z1, y0, y1 in the mesh's geometry space, facing (z1 - z0, x0 - x1)). Every frame, on the
-// first draw of the camera, the walls of the visible occluder meshes facing the camera are rasterised on the CPU into a
-// coarse tile grid (`cols` tiles across) that keeps, per tile, the farthest depth of the nearest wall covering the whole
-// tile; then each drawn object's bounds (geometry box, or the bounding sphere's box for instanced / skinned / batched
-// meshes) are tested: hidden when every tile its screen rectangle touches holds a wall nearer than its nearest point.
-// It uses this frame's camera (jitter included), so an object that comes into view is drawn in the same frame, and it
-// only ever skips what the depth test would have rejected: the picture is unchanged. Shadow and other passes are
-// untouched (only draws with `camera` and a scene skip), so a hidden object still casts its shadow.
-// Valid while every registered wall is drawn opaque whenever its mesh is visible (anything drawn instead of the mesh
-// must cover the same walls: MapWorld's building tiles, whose LOD levels both hold every wall), and meshes are only
-// translated. Objects with frustumCulled = false or a material without depthTest are never skipped.
+// 6 floats per wall x0, z0, x1, z1, y0, y1 in the mesh's geometry space, facing (z1 - z0, x0 - x1)). Once per camera
+// pose the walls of the visible occluder meshes facing the camera are rasterised on the CPU into a coarse tile grid
+// (`cols` tiles across) that keeps, per tile, the farthest depth of the nearest cover of the whole tile: one wall, or two
+// that meet in the tile at a corner they share. A box or a sphere is hidden when every tile its screen rectangle
+// touches holds a cover nearer than its nearest point.
+// The grid is made from the pose the frame is drawn from (TAA's jitter left out: it moves a wall and what is behind it
+// alike), so an object that comes into view is drawn in the same frame, and it only ever skips what the depth test would
+// have rejected: the picture is unchanged. Shadow and other passes are untouched (only draws with `camera` and a scene
+// skip), so a hidden object still casts its shadow.
+// Valid while every registered wall is drawn opaque, no deeper than `recess` behind its face (a window's pane, a
+// doorway), whenever its mesh is visible (anything drawn instead of the mesh must cover the same walls: MapWorld's
+// building tiles, whose LOD levels both hold every wall), and meshes are only translated. Objects with
+// frustumCulled = false or a material without depthTest are never skipped.
 //
 //   const occ = new OcclusionCuller();  occ.attach(renderer, camera);  occ.add(mesh) / occ.remove(mesh)
-//   occ.stats -> { occluders, walls, tested, hidden, ms }   (this frame; ms: main-thread time, build and tests)
+//   occ.stats -> { occluders, walls, tested, hidden, ms, builds }   (this pose; ms: main-thread time, build and tests)
 //   occ.hiddenBox(camera, box)  a world box hidden in this render (a batch's own pieces: world/MeshChunker.js TileBatch)
+//   if (occ.ready(camera)) ... occ.hides(x0, y0, z0, x1, y1, z1), occ.hidesSphere(x, y, z, r)   (the same for many
+//                       pieces at once, world space, without the margin; before the render too: a system that writes its
+//                       lists in update() asks with the camera where it will be drawn from)
 //   occ.enabled = false (A/B)
+const NB = 96;
+const BLOCK = 8; // tiles across a block of the coarse level (its farthest cover)
 export class OcclusionCuller {
   /**
    * @param {object} [o]
-   * @param {number} [o.cols=192]     tiles across the screen (rows follow the aspect)
+   * @param {number} [o.cols=256]     tiles across the screen (rows follow the aspect)
    * @param {number} [o.range=1500]  walls farther than this (m) are not rasterised
-   * @param {number} [o.margin=0.5]  added to every tested box (m): vertex animation within three's own bounds slack
+   * @param {number} [o.margin=0.5]  added to every tested object (m): vertex animation within three's own bounds slack
+   * @param {number} [o.recess=1]    how far behind its face (m) a wall may be open: what is deeper is hidden
    */
   constructor(o = {}) {
-    this.cols = o.cols ?? 192;
+    this.cols = o.cols ?? 256;
     this.range = o.range ?? 1500;
     this.margin = o.margin ?? 0.5;
+    this.recess = o.recess ?? 1;
     this.enabled = true;
     this.camera = null;
     this.meshes = new Set();
-    this.stats = { occluders: 0, walls: 0, tested: 0, hidden: 0, ms: 0 };
+    this.stats = { occluders: 0, walls: 0, tested: 0, hidden: 0, ms: 0, builds: 0 };
     this._renderer = null; this._orig = null; this._frame = -1;
     this._rows = 0; this._occ = new Float32Array(0);
+    // a tile's half covers: the corner (its key) where a wall that covers the tile's left (right) part ends, and its depth
+    this._lk = new Int32Array(0); this._ld = this._occ; this._rk = this._lk; this._rd = this._occ;
+    this._far = this._occ; this._bw = 0; // the blocks' farthest cover
+    this._V = new Float64Array(16); this._P = new Float64Array(16); this._near = 0; this._stale = true; this._on = []; this._seen = -2;
     this._memo = new Map();
-    this._world = new WeakMap(); // mesh -> { t: [x, y, z] of matrixWorld, w: world walls }
-    this._poly = new Float32Array(24); this._tmp = new Float32Array(24);
+    this._world = new WeakMap(); // mesh -> { t: [x, y, z] of matrixWorld, w: world walls, k: their corners' keys }
+    this._poly = new Float32Array(24); this._tmp = new Float32Array(24); this._ends = new Float64Array(8);
+    this._near2 = Array.from({ length: NB }, () => ({ n: 0, c: [], i: [] })); // a build's walls by distance: whose (_worldWalls), which
   }
   attach(renderer, camera) {
     this.detach();
@@ -186,41 +218,67 @@ export class OcclusionCuller {
     if (this._renderer) this._renderer.renderBufferDirect = this._orig;
     this._renderer = null; this._orig = null;
   }
-  add(mesh) { if (mesh.userData.occluders) this.meshes.add(mesh); }
-  remove(mesh) { this.meshes.delete(mesh); this._world.delete(mesh); }
+  add(mesh) { if (mesh.userData.occluders) { this.meshes.add(mesh); this._stale = true; } }
+  remove(mesh) { if (this.meshes.delete(mesh)) this._stale = true; this._world.delete(mesh); }
 
   /** Whether a world-space box is hidden behind the occluders for the camera's draws in this render (false for another camera). */
   hiddenBox(cam, box) {
-    if (!this._renderer || !this.enabled || cam !== this.camera || !cam.isPerspectiveCamera) return false;
-    this._frameOf(cam);
-    const t0 = performance.now(), h = this._testBox(cam, _box.copy(box).expandByScalar(this.margin));
+    if (!this._renderer || !this.ready(cam)) return false;
+    const t0 = performance.now(), m = this.margin, a = box.min, b = box.max, h = this.hides(a.x - m, a.y - m, a.z - m, b.x + m, b.y + m, b.z + m);
     this.stats.ms += performance.now() - t0;
     return h;
   }
 
-  _frameOf(cam) { const f = this._renderer.info.render.frame; if (f !== this._frame) { this._frame = f; this._build(cam); } }
+  /** The grid made for `cam` as it stands (its matrixWorldInverse up to date): hides() and hidesSphere() answer for it. */
+  ready(cam) {
+    if (!this.enabled || cam !== this.camera || !cam.isPerspectiveCamera) return false;
+    if (this._moved(cam)) this._build(cam);
+    return true;
+  }
+
+  // another pose or lens than the grid's (but for a jitter of the projection), or other occluders
+  _moved(cam) {
+    if (this._stale || cam.near !== this._near) return true;
+    const V = cam.matrixWorldInverse.elements, P = cam.projectionMatrix.elements, v = this._V, p = this._P;
+    for (let i = 0; i < 16; i++) if (V[i] !== v[i]) return true;
+    if (P[0] !== p[0] || P[5] !== p[5] || Math.abs(P[8] - p[8]) > 0.01 || Math.abs(P[9] - p[9]) > 0.01) return true;
+    // the occluders drawn: a tile hidden or shown since (looked at once a render)
+    const f = this._renderer ? this._renderer.info.render.frame : -1;
+    if (f === this._seen) return false;
+    this._seen = f;
+    let k = 0;
+    for (const m of this.meshes) if (visibleChain(m) !== this._on[k++]) return true;
+    return false;
+  }
 
   _hidden(cam, obj) {
-    this._frameOf(cam);
+    const f = this._renderer.info.render.frame;
+    if (f !== this._frame) { this._frame = f; this._memo.clear(); if (this._moved(cam)) this._build(cam); }
     let h = this._memo.get(obj);
-    if (h === undefined) { const t0 = performance.now(); h = this._test(cam, obj); this._memo.set(obj, h); this.stats.ms += performance.now() - t0; }
+    if (h === undefined) { const t0 = performance.now(); h = this._test(obj); this._memo.set(obj, h); this.stats.ms += performance.now() - t0; }
     return h;
   }
 
   _build(cam) {
-    const t0 = performance.now(), V = cam.matrixWorldInverse.elements, P = cam.projectionMatrix.elements, M = cam.matrixWorld.elements;
+    const t0 = performance.now(), V = this._V, P = this._P, M = cam.matrixWorld.elements;
+    V.set(cam.matrixWorldInverse.elements); P.set(cam.projectionMatrix.elements); this._near = cam.near; this._stale = false;
     const cols = this.cols, rows = Math.max(1, Math.round(cols * P[0] / P[5])), n = cols * rows;
-    if (this._occ.length !== n) this._occ = new Float32Array(n);
-    const occ = this._occ.fill(Infinity), cx = M[12], cz = M[14], r2 = this.range * this.range;
-    const k2 = (P[0] * cols * 0.5) ** 2; // tiles per metre at 1 m depth, squared
+    if (this._occ.length !== n) {
+      this._occ = new Float32Array(n); this._ld = new Float32Array(n); this._rd = new Float32Array(n); this._lk = new Int32Array(n); this._rk = new Int32Array(n);
+      this._bw = Math.ceil(cols / BLOCK); this._far = new Float32Array(this._bw * Math.ceil(rows / BLOCK));
+    }
+    this._occ.fill(Infinity); this._lk.fill(0); this._rk.fill(0);
+    const cx = M[12], cz = M[14], r2 = this.range * this.range, k2 = (P[0] * cols * 0.5) ** 2; // tiles per metre at 1 m depth, squared
     this._rows = rows; this._memo.clear();
-    let walls = 0, meshes = 0;
-    _fr.setFromProjectionMatrix(_pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
+    let walls = 0, meshes = 0, q = 0;
+    _fr.setFromProjectionMatrix(_pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse), cam.coordinateSystem, cam.reversedDepth);
+    const Lp = _fr.planes[1].normal, Rp = _fr.planes[0].normal, lw = -_fr.planes[1].constant, rw = -_fr.planes[0].constant;
     for (const mesh of this.meshes) {
-      if (!visibleChain(mesh)) continue;
+      const on = this._on[q++] = visibleChain(mesh);
+      if (!on) continue;
       const bb = boundsOf(mesh); // a tile wholly outside the view: none of its walls covers a tile
       if (bb && !_fr.intersectsBox(_box.copy(bb).applyMatrix4(mesh.matrixWorld))) continue;
-      const w = this._worldWalls(mesh);
+      const c = this._worldWalls(mesh), w = c.w;
       meshes++;
       for (let i = 0; i < w.length; i += 6) {
         const x0 = w[i], z0 = w[i + 1], x1 = w[i + 2], z1 = w[i + 3], y0 = w[i + 4], y1 = w[i + 5];
@@ -228,19 +286,35 @@ export class OcclusionCuller {
         if ((cx - x0) * nx + (cz - z0) * nz <= 0) continue; // seen from behind (inside the building): no cover
         const ex = Math.max(Math.min(cx, Math.max(x0, x1)), Math.min(x0, x1)) - cx, ez = Math.max(Math.min(cz, Math.max(z0, z1)), Math.min(z0, z1)) - cz;
         const d2 = ex * ex + ez * ez, m = Math.min(nx * nx + nz * nz, (y1 - y0) * (y1 - y0)) * k2;
-        if (d2 > r2 || m < d2) continue; // too far, or its shorter side spans under about a tile: skipped (culls less, safe)
-        walls++;
-        this._wall(V, P, cam, cols, rows, occ, w, i); // the wall by index: doubles passed as arguments are boxed (garbage)
+        if (d2 > r2 || m < 4 * d2) continue; // too far, or its shorter side spans under about two tiles: skipped (culls less, safe)
+        const la = Lp.x * x0 + Lp.z * z0, lb = Lp.x * x1 + Lp.z * z1, ra = Rp.x * x0 + Rp.z * z0, rb = Rp.x * x1 + Rp.z * z1;
+        if ((la > lb ? la : lb) + (Lp.y > 0 ? Lp.y * y1 : Lp.y * y0) < lw || (ra > rb ? ra : rb) + (Rp.y > 0 ? Rp.y * y1 : Rp.y * y0) < rw) continue; // beside the view
+        // near to far, by eighths of an octave: most far walls then stand behind what is covered already
+        const b = Math.min(NB - 1, Math.max(0, (Math.log2(d2 + 1) * 4) | 0)), L = this._near2[b];
+        let n = L.n; if (n === L.c.length) L.c.push(null), L.i.push(0);
+        L.c[n] = c; L.i[n] = i; L.n = n + 1;
       }
     }
+    for (const L of this._near2) { for (let k = 0; k < L.n; k++) { if (this._wall(cam, L.c[k], L.i[k])) walls++; L.c[k] = null; } L.n = 0; }
+    this._on.length = q;
+    // the coarse level: a block's farthest cover (Infinity: some tile of it is open)
+    const occ = this._occ, far = this._far, bw = this._bw;
+    for (let y = 0, b = 0; y < rows; y += BLOCK) for (let x = 0; x < cols; x += BLOCK, b++) {
+      let f = 0;
+      for (let ty = y, ye = Math.min(rows, y + BLOCK), xe = Math.min(cols, x + BLOCK); ty < ye && f < Infinity; ty++) for (let o = ty * cols + x, e = ty * cols + xe; o < e; o++) if (occ[o] > f) f = occ[o];
+      far[b] = f;
+    }
+    this._bw = bw;
     const s = this.stats;
-    s.occluders = meshes; s.walls = walls; s.tested = 0; s.hidden = 0; s.ms = performance.now() - t0;
+    s.occluders = meshes; s.walls = walls; s.tested = 0; s.hidden = 0; s.builds++; s.ms = performance.now() - t0;
   }
 
   // one wall: clip to the near plane, then per tile row the x range the polygon covers over the whole row, and per
-  // tile the farthest depth of the wall's plane over the tile (1 / depth is affine on the screen: its minimum is at a
-  // corner)
-  _wall(V, P, cam, cols, rows, occ, w, i0) {
+  // tile the farthest depth, over the tile, of the wall's plane `recess` behind its face (1 / depth is affine on the
+  // screen: its minimum is at a corner). Where an upright end of the wall crosses the row within one tile, that tile is
+  // half covered, up to the corner's line: the wall that goes on from the same corner covers the rest of it.
+  _wall(cam, c, i0) {
+    const V = this._V, P = this._P, cols = this.cols, rows = this._rows, occ = this._occ, w = c.w;
     const x0 = w[i0], z0 = w[i0 + 1], x1 = w[i0 + 2], z1 = w[i0 + 3], y0 = w[i0 + 4], y1 = w[i0 + 5], nx = z1 - z0, nz = x0 - x1;
     const p = this._poly;
     let k = 0;
@@ -249,7 +323,7 @@ export class OcclusionCuller {
       p[k++] = V[0] * x + V[4] * y + V[8] * z + V[12]; p[k++] = V[1] * x + V[5] * y + V[9] * z + V[13]; p[k++] = V[2] * x + V[6] * y + V[10] * z + V[14];
     }
     const m = clipNear(p, 4, this._tmp, cam);
-    if (m < 3) return;
+    if (m < 3) return false;
     const q = this._tmp; // clipped polygon (view space) -> tile coordinates in place
     let minY = Infinity, maxY = -Infinity, minX = Infinity, maxX = -Infinity;
     for (let i = 0; i < m; i++) {
@@ -259,13 +333,31 @@ export class OcclusionCuller {
       if (Y < minY) minY = Y; if (Y > maxY) maxY = Y; if (X < minX) minX = X; if (X > maxX) maxX = X;
     }
     const r0 = Math.max(0, Math.ceil(minY)), r1 = Math.min(rows, Math.floor(maxY));
-    if (r1 <= r0 || maxX - minX < 1 || maxX <= 0 || minX >= cols) return; // covers no whole tile
+    if (r1 <= r0 || maxX <= 0 || minX >= cols) return false; // covers no whole tile
+    { // nothing new where nearer walls cover all of it
+      let d = Infinity; for (let i = 2; i < 12; i += 3) if (-p[i] < d) d = -p[i];
+      let open = d < this._near;
+      const xa = minX > 0 ? Math.floor(minX) : 0, xb = maxX < cols ? Math.floor(maxX) : cols - 1;
+      for (let ty = r0; ty < r1 && !open; ty++) for (let o = ty * cols + xa, e = ty * cols + xb; o <= e; o++) if (occ[o] > d) { open = true; break; }
+      if (!open) return false;
+    }
     // the wall's plane in view space: n . X = c (c < 0 for a wall facing the camera); 1 / depth = (n . d) / c along the
     // ray d = ((ndcX + P8) / P0, (ndcY + P9) / P5, -1), written as a X + b Y + e in tile coordinates
     const wx = V[0] * nx + V[8] * nz, wy = V[1] * nx + V[9] * nz, wz = V[2] * nx + V[10] * nz;
-    const cc = wx * p[0] + wy * p[1] + wz * p[2];
-    if (cc >= 0) return;
+    let cc = wx * p[0] + wy * p[1] + wz * p[2];
+    if (cc >= 0) return false;
+    cc -= this.recess * Math.sqrt(nx * nx + nz * nz);
     const a = (2 * wx) / (cols * P[0] * cc), b = (2 * wy) / (rows * P[5] * cc), e = (wx * (P[8] - 1) / P[0] + wy * (P[9] - 1) / P[5] - wz) / cc;
+    // its two upright ends on the screen: x at the bottom, y, slope; which one is the wall's right
+    const E = this._ends;
+    for (let s = 0; s < 2; s++) {
+      const lo = s ? 3 : 0, hi = s ? 6 : 9, zl = p[lo + 2], zh = p[hi + 2];
+      if (-zl < this._near || -zh < this._near) { E[s * 4 + 1] = Infinity; E[s * 4 + 2] = -Infinity; continue; }
+      const Xl = ((P[0] * p[lo] + P[8] * zl + P[12]) / -zl * 0.5 + 0.5) * cols, Yl = ((P[5] * p[lo + 1] + P[9] * zl + P[13]) / -zl * 0.5 + 0.5) * rows;
+      const Xh = ((P[0] * p[hi] + P[8] * zh + P[12]) / -zh * 0.5 + 0.5) * cols, Yh = ((P[5] * p[hi + 1] + P[9] * zh + P[13]) / -zh * 0.5 + 0.5) * rows;
+      E[s * 4] = Xl; E[s * 4 + 1] = Yl; E[s * 4 + 2] = Yh; E[s * 4 + 3] = (Xh - Xl) / (Yh - Yl);
+    }
+    const K = c.k, k0 = K[i0 / 3], k1 = K[i0 / 3 + 1]; // (seen from its front a wall runs from right to left: p0 is its right end)
     for (let ty = r0; ty < r1; ty++) {
       let l0 = -Infinity, rr0 = Infinity;
       for (let s = 0; s < 2; s++) { // the polygon's x span at the row's bottom and top edges; covered = their overlap
@@ -279,42 +371,83 @@ export class OcclusionCuller {
         }
         if (lo > l0) l0 = lo; if (hi < rr0) rr0 = hi;
       }
+      if (!(rr0 > 0) || !(l0 < cols)) continue;
       const c0 = Math.max(0, Math.ceil(l0)), c1 = Math.min(cols, Math.floor(rr0));
-      const yb = b > 0 ? ty : ty + 1;
-      for (let tx = c0; tx < c1; tx++) {
-        const inv = a * (a > 0 ? tx : tx + 1) + b * yb + e;
+      const yb = b * (b > 0 ? ty : ty + 1) + e;
+      for (let tx = c0, o = ty * cols + c0; tx < c1; tx++, o++) {
+        const inv = a * (a > 0 ? tx : tx + 1) + yb;
         if (inv <= 0) continue;
-        const d = 1 / inv, o = ty * cols + tx;
+        const d = 1 / inv;
         if (d < occ[o]) occ[o] = d;
       }
+      for (let s = 0; s < 2; s++) { // the tile each end's line crosses this row in
+        const Yl = E[s * 4 + 1], Yh = E[s * 4 + 2];
+        if (!(Yl <= ty && Yh >= ty + 1)) continue;
+        const xa = E[s * 4] + (ty - Yl) * E[s * 4 + 3], xb = xa + E[s * 4 + 3], tx = Math.floor(Math.min(xa, xb));
+        if (tx < 0 || tx >= cols || Math.max(xa, xb) > tx + 1) continue;
+        const right = xa + xb > l0 + rr0; // the wall's right end: the tile's left part is covered, from its left edge on
+        if (right ? l0 > tx : rr0 < tx + 1) continue;
+        const inv = a * (a > 0 ? tx : tx + 1) + yb;
+        if (inv <= 0) continue;
+        const d = 1 / inv, o = ty * cols + tx, key = s ? k1 : k0;
+        const mk = right ? this._lk : this._rk, md = right ? this._ld : this._rd, ok = right ? this._rk : this._lk, od = right ? this._rd : this._ld;
+        if (!mk[o] || d < md[o]) { mk[o] = key; md[o] = d; }
+        if (ok[o] === key) { const f = d > od[o] ? d : od[o]; if (f < occ[o]) occ[o] = f; }
+      }
     }
+    return true;
   }
 
-  _test(cam, obj) {
+  _test(obj) {
     if (!obj.frustumCulled || !(obj.isMesh || obj.isLine || obj.isPoints)) return false;
     const mat = obj.material;
     if (Array.isArray(mat)) { for (const x of mat) if (!x.depthTest) return false; } else if (!mat || !mat.depthTest) return false;
     const box = boundsOf(obj);
     if (!box) return false;
-    return this._testBox(cam, _box.copy(box).expandByScalar(this.margin).applyMatrix4(obj.matrixWorld));
+    const { min: a, max: b } = _box.copy(box).expandByScalar(this.margin).applyMatrix4(obj.matrixWorld);
+    return this.hides(a.x, a.y, a.z, b.x, b.y, b.z);
   }
 
-  /** b: a world box (margin added): hidden when every grid tile its screen rectangle touches has a wall nearer than it. */
-  _testBox(cam, b) {
+  /** A world box (no margin added) hidden from the grid's pose (ready()): every tile its screen rectangle touches has a cover nearer than it. */
+  hides(ax, ay, az, bx, by, bz) {
     this.stats.tested++;
-    const V = cam.matrixWorldInverse.elements, P = cam.projectionMatrix.elements, cols = this.cols, rows = this._rows, occ = this._occ;
+    const V = this._V, P = this._P, cols = this.cols, rows = this._rows, near = this._near;
     let minD = Infinity, x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
     for (let c = 0; c < 8; c++) {
-      const x = c & 1 ? b.max.x : b.min.x, y = c & 2 ? b.max.y : b.min.y, z = c & 4 ? b.max.z : b.min.z;
-      const vx = V[0] * x + V[4] * y + V[8] * z + V[12], vy = V[1] * x + V[5] * y + V[9] * z + V[13], vz = V[2] * x + V[6] * y + V[10] * z + V[14];
-      if (-vz < cam.near) return false; // reaches the near plane
+      const x = c & 1 ? bx : ax, y = c & 2 ? by : ay, z = c & 4 ? bz : az;
+      const vz = V[2] * x + V[6] * y + V[10] * z + V[14];
+      if (-vz < near) return false; // reaches the near plane
       if (-vz < minD) minD = -vz;
-      const iw = -1 / vz, X = ((P[0] * vx + P[8] * vz + P[12]) * iw * 0.5 + 0.5) * cols, Y = ((P[5] * vy + P[9] * vz + P[13]) * iw * 0.5 + 0.5) * rows;
+      const vx = V[0] * x + V[4] * y + V[8] * z + V[12], vy = V[1] * x + V[5] * y + V[9] * z + V[13];
+      const iw = -0.5 / vz, X = ((P[0] * vx + P[8] * vz + P[12]) * iw + 0.5) * cols, Y = ((P[5] * vy + P[9] * vz + P[13]) * iw + 0.5) * rows;
       if (X < x0) x0 = X; if (X > x1) x1 = X; if (Y < y0) y0 = Y; if (Y > y1) y1 = Y;
     }
-    const tx0 = Math.max(0, Math.floor(x0)), tx1 = Math.min(cols - 1, Math.floor(x1)), ty0 = Math.max(0, Math.floor(y0)), ty1 = Math.min(rows - 1, Math.floor(y1));
+    return this._covered(x0, x1, y0, y1, minD);
+  }
+
+  /** The same for a world sphere. */
+  hidesSphere(x, y, z, r) {
+    this.stats.tested++;
+    const V = this._V, P = this._P, cols = this.cols, rows = this._rows;
+    const d = -(V[2] * x + V[6] * y + V[10] * z + V[14]), dn = d - r, df = d + r;
+    if (dn < this._near) return false;
+    const vx = V[0] * x + V[4] * y + V[8] * z + V[12], vy = V[1] * x + V[5] * y + V[9] * z + V[13];
+    const xl = vx - r, xh = vx + r, yl = vy - r, yh = vy + r, w = 0.5 * cols, h = 0.5 * rows; // (the box round it in view space)
+    return this._covered((P[0] * xl / (xl < 0 ? dn : df) - P[8] + 1) * w, (P[0] * xh / (xh > 0 ? dn : df) - P[8] + 1) * w,
+      (P[5] * yl / (yl < 0 ? dn : df) - P[9] + 1) * h, (P[5] * yh / (yh > 0 ? dn : df) - P[9] + 1) * h, dn);
+  }
+
+  // every tile the rectangle (tile coordinates) touches holds a cover nearer than minD: whole blocks first
+  _covered(x0, x1, y0, y1, minD) {
+    const cols = this.cols, rows = this._rows, occ = this._occ, far = this._far, bw = this._bw;
+    const tx0 = x0 > 0 ? Math.floor(x0) : 0, tx1 = x1 < cols ? Math.floor(x1) : cols - 1, ty0 = y0 > 0 ? Math.floor(y0) : 0, ty1 = y1 < rows ? Math.floor(y1) : rows - 1;
     if (tx1 < tx0 || ty1 < ty0) return false;
-    for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0, o = ty * cols + tx0; tx <= tx1; tx++, o++) if (!(occ[o] < minD)) return false;
+    if (!(occ[ty0 * cols + tx0] < minD && occ[ty1 * cols + tx1] < minD)) return false;
+    for (let by = ty0 >> 3, be = ty1 >> 3; by <= be; by++) for (let bx = tx0 >> 3, bz = tx1 >> 3; bx <= bz; bx++) {
+      if (far[by * bw + bx] < minD) continue;
+      const xe = Math.min(tx1, bx * BLOCK + BLOCK - 1), ye = Math.min(ty1, by * BLOCK + BLOCK - 1);
+      for (let ty = Math.max(ty0, by * BLOCK); ty <= ye; ty++) for (let o = ty * cols + Math.max(tx0, bx * BLOCK), e = ty * cols + xe; o <= e; o++) if (!(occ[o] < minD)) return false;
+    }
     this.stats.hidden++;
     return true;
   }
@@ -322,16 +455,20 @@ export class OcclusionCuller {
   _worldWalls(mesh) {
     const e = mesh.matrixWorld.elements;
     let c = this._world.get(mesh);
-    if (c && c.t[0] === e[12] && c.t[1] === e[13] && c.t[2] === e[14]) return c.w;
-    const src = mesh.userData.occluders, lo = (mesh.geometry && mesh.geometry.userData.localOrigin) || ZERO3, w = new Float32Array(src.length);
-    for (let i = 0; i < src.length; i += 6) { // translation only (see the header)
+    if (c && c.t[0] === e[12] && c.t[1] === e[13] && c.t[2] === e[14]) return c;
+    const src = mesh.userData.occluders, lo = (mesh.geometry && mesh.geometry.userData.localOrigin) || ZERO3, n = src.length, w = new Float32Array(n), k = new Int32Array(n / 3);
+    for (let i = 0; i < n; i += 6) { // translation only (see the header)
       w[i] = src[i] - lo[0] + e[12]; w[i + 1] = src[i + 1] - lo[2] + e[14]; w[i + 2] = src[i + 2] - lo[0] + e[12]; w[i + 3] = src[i + 3] - lo[2] + e[14];
       w[i + 4] = src[i + 4] - lo[1] + e[13]; w[i + 5] = src[i + 5] - lo[1] + e[13];
+      k[i / 3] = corner(src[i], src[i + 1]); k[i / 3 + 1] = corner(src[i + 2], src[i + 3]); // (the ring's own numbers: the same for both walls)
     }
-    this._world.set(mesh, c = { t: [e[12], e[13], e[14]], w });
-    return w;
+    this._world.set(mesh, c = { t: [e[12], e[13], e[14]], w, k });
+    return c;
   }
 }
+// a corner's key: its position's bits mixed into a number that is not 0
+const _cf = new Float32Array(2), _ci = new Int32Array(_cf.buffer);
+function corner(x, z) { _cf[0] = x; _cf[1] = z; let h = Math.imul(_ci[0], 73856093) ^ Math.imul(_ci[1], 19349663); h ^= h >>> 15; return Math.imul(h, 0x2c1b3c6d) || 1; }
 const ZERO3 = [0, 0, 0];
 function visibleChain(o) { for (let p = o; p; p = p.parent) if (!p.visible) return false; return true; }
 function boundsOf(obj) {
