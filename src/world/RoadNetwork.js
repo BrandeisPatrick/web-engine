@@ -3170,7 +3170,7 @@ export class RoadNetwork {
     }
     // a ground ramp's exit or entrance whose gore lies on this deck near its foot (a main road climbing from the node a ramp leaves):
     // the deck stays on the ground to the gore's nose, so the exit lane and the gore are on the ground with the ramp
-    // (it climbed from the node with them on it and hung over the ramp's lane); a gore past the middle is the other foot's
+    // (it climbed from the node with them on it and hung over the ramp's lane)
     if (!R.st.link) for (const g of gores || []) {
       const [x, z] = g.chain.at(g.pts[g.pts.length - 1].c); // the nose's point on the main road's line
       let best = Infinity, sn = 0;
@@ -3180,7 +3180,7 @@ export class RoadNetwork {
         if (dd < best) { best = dd; sn = pp.s[i] + l * t; }
       }
       const u = end ? L - sn : sn;
-      if (best < 1 && u < FOOT_MAX * 3 && u <= L / 2 + 1) last = Math.max(last, u + 2);
+      if (best < 1 && u < FOOT_MAX * 3) last = Math.max(last, u + 2);
     }
     return last < 0 ? 0 : Math.min(L, last + FOOT_STEP * 0.5);
   }
