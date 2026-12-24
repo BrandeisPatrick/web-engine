@@ -10,6 +10,7 @@
   "properties": {
     "about": { "$ref": "#/definitions/text" },
     "parts": { "type": "array", "items": { "$ref": "#/definitions/part" }, "minItems": 1 },
+    "covered": { "type": "array", "items": { "type": "string" }, "description": "names of roads whose covered stretches are baked however long, on the ground" },
     "starts": { "type": "array", "items": { "$ref": "#/definitions/start" } }
   },
   "definitions": {

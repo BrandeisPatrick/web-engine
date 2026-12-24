@@ -666,6 +666,85 @@ function coastToLand(coastWays, rc) {
 /** The land rings [{ p }] of the coast's ways (bake-frame points) over the outer square; none without a coast. */
 const bakeLand = (ways) => (ways.length ? coastToLand(ways, { minX: -OH, maxX: OH, minZ: -OH, maxZ: OH }) : [])
   .map((ring) => cleanRing(ring, 2.0, 200)).filter(Boolean).map((p) => ({ p }));
+/**
+ * The water areas `water` less those that are the sea: a tidal river or a harbour mapped as an area too (the East River)
+ * lies outside the coast's `land` rings, where the water is drawn already, and taken for a pond it would level the bank
+ * beside it. Sampled on a 24 x 24 grid over its box: 2 % of it or less on land. All of them on a map without a coast.
+ */
+export function withoutSea(water, land) {
+  if (!land.length) return water;
+  return water.filter(({ p }) => {
+    const [x0, z0, x1, z1] = bbOf(p);
+    let n = 0, on = 0;
+    for (let i = 0.5; i < 24; i++) for (let k = 0.5; k < 24; k++) {
+      const x = x0 + ((x1 - x0) * i) / 24, z = z0 + ((z1 - z0) * k) / 24;
+      if (pip(x, z, p)) { n++; if (land.some((L) => pip(x, z, L.p))) on++; }
+    }
+    return !n || on > 0.02 * n;
+  });
+}
+/**
+ * The parks `parks` that run out over the sea cut at the coast (a shore park is mapped with the water off it: Hudson River
+ * Park, two thirds river, would be a lawn on it): where more than 5 % of one lies outside every ring of `coast` and `piers`, what is
+ * left on them, a park per piece of 200 m2 or more. The rest as they are; all of them on a map without a coast.
+ */
+export function onLand(parks, coast, piers = []) {
+  if (!coast.length) return parks;
+  const land = coast.concat(piers);
+  const boxes = land.map((L) => bbOf(L.p));
+  return parks.flatMap((q) => {
+    const [x0, z0, x1, z1] = bbOf(q.p), near = land.filter((L, i) => boxes[i][0] <= x1 && boxes[i][2] >= x0 && boxes[i][1] <= z1 && boxes[i][3] >= z0);
+    const shore = near.some((L) => L.p.some((p, i) => { const r = L.p[(i + 1) % L.p.length]; return Math.min(p[0], r[0]) <= x1 && Math.max(p[0], r[0]) >= x0 && Math.min(p[1], r[1]) <= z1 && Math.max(p[1], r[1]) >= z0; }));
+    if (!shore) return near.some((L) => pip(q.p[0][0], q.p[0][1], L.p)) ? [q] : [];
+    let n = 0, off = 0;
+    for (let i = 0.5; i < 40; i++) for (let k = 0.5; k < 40; k++) {
+      const x = x0 + ((x1 - x0) * i) / 40, z = z0 + ((z1 - z0) * k) / 40;
+      if (pip(x, z, q.p)) { n++; if (!near.some((L) => pip(x, z, L.p))) off++; }
+    }
+    if (off <= 0.05 * n) return [q];
+    return near.flatMap((L) => ringsMeet(q.p, L.p)).map((r) => cleanRing(r, 0.5, 200)).filter(Boolean).map((p) => ({ ...q, p }));
+  });
+}
+/** The rings of what simple rings A and B both cover: the pieces of each boundary inside the other, joined end to end. */
+function ringsMeet(A, B) {
+  // (A a centimetre aside: a park's edge along the coast shares its points, and edges that lie on each other cross nowhere)
+  const ccw = (r) => (r.reduce((s, p, i) => { const q = r[(i + 1) % r.length]; return s + p[0] * q[1] - q[0] * p[1]; }, 0) < 0 ? [...r].reverse() : r);
+  const a = ccw(A).map(([x, z]) => [x + 0.0113, z + 0.0071]), b = ccw(B), cuts = [a.map(() => []), b.map(() => [])];
+  let crossed = 0;
+  for (let i = 0; i < a.length; i++) {
+    const p = a[i], q = a[(i + 1) % a.length], rx = q[0] - p[0], rz = q[1] - p[1];
+    for (let j = 0; j < b.length; j++) {
+      const c = b[j], d = b[(j + 1) % b.length];
+      if (Math.max(c[0], d[0]) < Math.min(p[0], q[0]) || Math.min(c[0], d[0]) > Math.max(p[0], q[0]) || Math.max(c[1], d[1]) < Math.min(p[1], q[1]) || Math.min(c[1], d[1]) > Math.max(p[1], q[1])) continue;
+      const sx = d[0] - c[0], sz = d[1] - c[1], den = rx * sz - rz * sx; if (Math.abs(den) < 1e-12) continue;
+      const t = ((c[0] - p[0]) * sz - (c[1] - p[1]) * sx) / den, u = ((c[0] - p[0]) * rz - (c[1] - p[1]) * rx) / den;
+      if (t <= 0 || t >= 1 || u <= 0 || u >= 1) continue;
+      const x = { id: crossed++, p: [p[0] + rx * t, p[1] + rz * t] };
+      cuts[0][i].push([t, x]); cuts[1][j].push([u, x]);
+    }
+  }
+  if (!crossed) return pip(a[0][0], a[0][1], b) ? [a] : pip(b[0][0], b[0][1], a) ? [b] : [];
+  // each boundary as its runs from one crossing to the next; those inside the other ring stay, keyed by where they begin
+  const from = new Map();
+  for (const [r, cut, other] of [[a, cuts[0], b], [b, cuts[1], a]]) {
+    const all = r.flatMap((p, i) => [{ p }, ...cut[i].sort((m, n) => m[0] - n[0]).map(([, x]) => x)]), s = all.findIndex((q) => q.id !== undefined);
+    let run = null;
+    for (let k = 0; k <= all.length; k++) {
+      const q = all[(s + k) % all.length];
+      if (run) run.push(q);
+      if (q.id === undefined) continue;
+      if (run) { const m = [(run[0].p[0] + run[1].p[0]) / 2, (run[0].p[1] + run[1].p[1]) / 2]; if (pip(m[0], m[1], other)) from.set(run[0].id, run); }
+      run = [q];
+    }
+  }
+  const out = [];
+  while (from.size) {
+    const first = from.keys().next().value, ring = [];
+    for (let id = first; from.has(id);) { const run = from.get(id); from.delete(id); ring.push(...run.slice(0, -1).map((q) => q.p)); id = run.at(-1).id; }
+    if (ring.length > 2) out.push(ring);
+  }
+  return out;
+}
 function snapPiece(pts, rc) { // make sure first/last point lie exactly on the rect boundary
   const snap = ([x, z]) => {
     const d = [Math.abs(x - rc.minX), Math.abs(rc.maxX - x), Math.abs(z - rc.minZ), Math.abs(rc.maxZ - z)];
@@ -1297,6 +1376,7 @@ async function addArea(opts) {
     if (!d.land.length) throw new Error(`no coast came back for the outer square of ${OUTER} m: nothing written. A city whose land another step makes (Chicago's lake: samples/chicago-drive/tools/bake-lake-el.mjs) is added to with its "land" emptied, then that step runs again`);
     console.log(`  coast: the outer square ${d.outer} -> ${OUTER} m, ${was} -> ${d.land.length} land rings`);
   }
+  t.water = withoutSea(t.water, d.land); t.parks = onLand(t.parks, d.land, t.piers);
   const s = stitch(t.roads, d.roads, old, 'c'), r = stitch(t.rail, d.rail, old, 'k');
   t.roads = s.keep; t.rail = r.keep;
   const own = structuredClone(d.buildings), fit = { roads: t.roads, buildings: [...t.buildings, ...own] }, f = fitRoads(fit);
@@ -1348,6 +1428,7 @@ export async function bakeMap(opts = {}) {
     ...newLists(),
   };
   bakeFeatures(elements, X, out);
+  out.water = withoutSea(out.water, out.land); out.parks = onLand(out.parks, out.land, out.piers);
 
   const fit = fitRoads(out); // the world standard: car-park lanes out, roads narrowed to fit between buildings
   console.log(`  standard: ${fit.carPark} car-park lanes and ${fit.inside + fit.blocked} ways inside or between buildings dropped, ${fit.trimmed} trimmed at a wall, ${fit.narrowed + fit.shoulders} narrowed, ${fit.raised} buildings over streets raised, ${fit.walks} sidewalks out to the building line`);

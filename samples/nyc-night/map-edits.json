@@ -5,19 +5,282 @@
       "says": "West 38th and West 39th Street cross the Lincoln Tunnel Expressway on short bridges over its open cut",
       "builds": "both streets on the ground, as the game has always drawn them; the expressway stays on the ground",
       "why": "the city is built on flat ground with no cutting here (rule 2.1c is Atlanta's), and rule 2.1b would lift the expressway onto a viaduct at the map's edge",
-      "steps": [["ground", "residential -735,33>-714,45", "residential -728,-57>-750,-69"]]
+      "steps": [["ground","residential -735,33>-714,45","residential -728,-57>-750,-69"]]
     },
     {
       "says": "the Park Avenue Viaduct's ramp climbs from East 40th Street on a fill and bridges East 41st Street, the one-storey shop at 90 East 42nd Street and East 42nd Street, carrying Park Avenue round Grand Central Terminal; the ground falls toward the terminal, which gives the climb its room",
       "builds": "Park Avenue's centre lanes on the ground from East 40th Street to East 41st Street, where they end at a junction; north of it the plaza and the shop at street level, as in the city; no deck",
       "why": "on flat ground the deck has to rise 6.2 m (a street's clear height and the deck's depth) in the 58 m from East 40th Street to the edge of East 41st Street: 11.7 % at least to round its foot and its top within rule 1.12, at the 12 % ceiling and past rule 2.1b's 10 %; with no terminal on the map it only led to the map's edge just past East 42nd Street",
-      "steps": [["extend", "primary 696,575>749,479", "primary 671,619>696,575"], ["ground", "primary 671,619>749,479"], ["end", "primary 671,619>749,479", "residential 622,515>750,587"], ["drop", "primary 750,474>749,479"]]
+      "steps": [["extend","primary 696,575>749,479","primary 671,619>696,575"],
+        ["ground","primary 671,619>749,479"],
+        ["end","primary 671,619>749,479","residential 622,515>750,587"],
+        ["drop","primary 750,474>749,479"]]
     },
     {
       "says": "the viaduct's west leg comes in at the map's north-east edge, runs round the west side of the terminal and leaves again at the east edge",
       "builds": "not built",
       "why": "both its ends are at the map's edge and no road reaches it; with no terminal on the map there is nothing under it to bridge, and on the ground it would be a street through an empty lot",
-      "steps": [["drop", "primary 750,364>726,451", "primary 726,451>750,465"]]
+      "steps": [["drop","primary 750,364>726,451","primary 726,451>750,465"]]
+    },
+    {
+      "says": "the Lincoln, Holland, Brooklyn–Battery and Queens–Midtown Tunnels leave Manhattan under the rivers from their plazas",
+      "builds": "no tunnels: the plazas' ramps and the Holland Tunnel rotary are not built; the streets round them stay; at the Lincoln Tunnel's south portal the two carriageways of its expressway meet, so a car turns back there",
+      "why": "the game has one street level and no river tunnels, so every ramp of a plaza would end at a wall",
+      "steps": [["drop","motorway_link -1021,-300>-1012,-254","motorway_link -934,-261>-975,-243","motorway_link -950,-209>-987,-200","motorway -881,-163>-950,-209","motorway -950,-209>-1071,-264","motorway_link -975,-243>-1012,-254","motorway_link -1035,-258>-1071,-264","motorway_link -1012,-254>-1035,-258","motorway_link -1044,-322>-1021,-300","motorway_link -892,-71>-750,-46","motorway_link -892,-71>-819,-38","motorway -865,-118>-766,-48","motorway_link -865,-118>-750,-54"],
+        ["drop","motorway -1086,478>-1083,472","motorway -883,164>-963,207","motorway -990,235>-1022,318","motorway -957,216>-894,183","motorway -1008,328>-957,216","motorway -1022,318>-1090,468","motorway -1083,472>-1008,328","motorway -963,207>-990,235","motorway -1090,468>-1093,474","motorway -894,183>-798,145","motorway -830,135>-883,164","motorway -750,68>-830,135","motorway -798,145>-750,91","motorway_link -876,142>-990,235","motorway_link -1013,339>-1013,322","motorway_link -963,207>-1020,325","motorway_link -1013,322>-957,216","motorway_link -1020,325>-1031,329","motorway_link -856,143>-876,142","motorway_link -828,148>-802,126","motorway_link -834,154>-828,148","motorway -750,91>-726,55","motorway_link 1282,1361>1525,987","motorway_link 1480,890>1414,860","motorway_link 1528,917>1488,895","motorway_link 1488,895>1480,890","motorway_link 1531,919>1528,917","motorway_link 1525,987>1531,919"],
+        ["drop","motorway_link -1815,3977>-1853,3995","motorway_link -1807,3644>-1773,3611","motorway -1709,3871>-1800,3896","motorway_link -1813,3930>-1812,3960","motorway -1813,3930>-1797,3962","motorway_link -1771,3873>-1830,3843","motorway -1800,3896>-1813,3930","motorway_link -1812,3960>-1815,3977","motorway_link -1680,3591>-1731,3562","motorway -1731,3562>-1726,3505","motorway_link -1773,3628>-1737,3573","motorway_link -1699,3617>-1731,3562","motorway_link -1773,3611>-1731,3562","motorway_link -1649,3571>-1680,3591","motorway_link -1654,3642>-1699,3617","motorway -1794,3688>-1690,3841","motorway_link -1760,3992>-1720,4010","motorway_link -1775,3972>-1738,3972","motorway_link -1709,3871>-1771,3873","motorway_link -1775,3972>-1682,3862","motorway_link -1720,3952>-1693,3939","motorway_link -1797,3962>-1760,3992","motorway -1797,3962>-1775,3972","motorway_link -1738,3972>-1720,3952","motorway -1690,3841>-1709,3871"],
+        ["drop","motorway_link -2439,5369>-2405,5515","motorway_link -2408,5476>-2429,5458","motorway -2387,5644>-2379,5618","motorway_link -2405,5515>-2405,5626","motorway -2379,5618>-2367,5571","motorway -2408,5637>-2413,5655","motorway_link -2397,5488>-2434,5473","motorway_link -2379,5618>-2316,5500","motorway_link -2409,5530>-2405,5626","motorway_link -2441,5499>-2409,5530","motorway_link -2402,5504>-2388,5606","motorway_link -2439,5491>-2402,5504","motorway -2408,5706>-2399,5677","motorway -2417,5671>-2425,5700","motorway_link -2388,5606>-2408,5637","motorway -2367,5571>-2397,5488","motorway -2399,5677>-2387,5644","motorway_link -2397,5488>-2408,5476","motorway -2405,5626>-2408,5637","motorway -2413,5655>-2417,5671"],
+        ["drop","motorway_link 912,1073>864,1088","motorway_link 864,1088>853,1104","motorway_link 853,1104>819,1165","motorway_link 890,1036>866,1011","motorway_link 899,1039>899,1024","motorway_link 903,1049>899,1039","motorway_link 900,1042>899,1039","motorway_link 903,1049>890,1036","motorway_link 921,1066>890,1036","motorway_link 1027,1193>1063,1193","motorway_link 1083,1133>1078,1143","motorway 1128,1172>1087,1156","motorway_link 1078,1143>1072,1161","motorway_link 988,1103>921,1066","motorway_link 1045,1141>1027,1133","motorway_link 1050,1134>1033,1119","motorway_link 1050,1134>1015,1119","motorway_link 926,1059>900,1042","motorway_link 900,1042>929,1044","motorway_link 1063,1193>1101,1206","motorway 1055,1180>1183,1204","motorway 1087,1156>1064,1143","motorway_link 984,1111>912,1073","motorway_link 1011,1126>984,1111","motorway_link 1015,1119>988,1103","motorway_link 1072,1161>1123,1210","motorway_link 992,1096>933,1064","motorway_link 1019,1112>992,1096","motorway_link 925,1060>903,1049","motorway_link 1101,1206>1122,1215","motorway_link 1035,1178>1101,1206","motorway 1064,1143>1050,1134","motorway_link 1027,1133>1011,1126","motorway_link 995,1165>1035,1178","motorway_link 1033,1119>1019,1112","motorway 1128,1176>1085,1161","motorway 1122,1215>1186,1208","motorway 995,1165>1036,1173","motorway 1085,1161>1062,1149","motorway 1062,1149>1045,1141","motorway_link 1045,1141>1015,1119","motorway_link 975,1160>995,1165","motorway_link 933,1064>925,1060","motorway_link 933,1064>926,1059","motorway 1036,1173>1055,1180"],
+        ["snap","motorway -714,26>-736,-42",[-742,-31]]]
+    },
+    {
+      "says": "the Port Authority Bus Terminal's ramps run on to the Lincoln Tunnel on viaducts",
+      "builds": "the ramp west from the terminal comes down to Dyer Avenue's end of West 41st Street over a longer run; its branch to West 40th Street is not built",
+      "why": "the decks fell 12 to 18 % to the portal",
+      "steps": [["drop","service -914,-200>-931,-212"],
+        ["extend","service -914,-200>-932,-209","service -932,-209>-981,-234"],
+        ["extend","service -914,-200>-981,-234","service -981,-234>-1035,-258"],
+        ["extend","service -797,-122>-750,-133","service -750,-141>-797,-122"]]
+    },
+    {
+      "says": "the FDR Drive's two carriageways run one above the other under Sutton Place and under Carl Schurz Park, and on a deck between East 61st and East 63rd Street",
+      "builds": "side by side on the ground, two lanes each way there, the northbound one moved up to 8 m toward the river; its ramps at East 61st to East 63rd Street are left out but the one to East 63rd Street",
+      "why": "one street level: two carriageways on one spot of ground are no road (rule 1.7), and between the ramps' crossings the deck would climb 25 %",
+      "steps": [["drop","motorway_link 2435,-415>2485,-431","motorway_link 2457,-492>2491,-461","motorway_link 2432,-401>2406,-365","motorway_link 2406,-365>2386,-316","motorway_link 2448,-419>2432,-401","motorway_link 2470,-439>2448,-419","motorway_link 2384,-334>2389,-350","motorway_link 2510,-451>2557,-489"],
+        ["ground","motorway 2386,-316>2307,-172","motorway 2411,-361>2386,-316","motorway 2477,-435>2432,-389","motorway 2501,-456>2477,-435"],
+        ["drop","motorway 2312,-170>2371,-280","motorway 2371,-280>2403,-334","motorway 2403,-334>2557,-489"],
+        ["shape","motorway 2104,133>2312,-170",[[2103.8,132.7],[2111.7,123.8],[2119.6,114.9],[2127.6,106],[2135.5,97.1],[2143.3,88.1],[2150.8,78.9],[2158.4,69.6],[2165.8,60.3],[2173,50.8],[2180.3,41.4],[2187.2,31.6],[2194,21.8],[2200.7,12],[2207,1.9],[2213.4,-8.1],[2220,-18.1],[2226.6,-28],[2233.2,-37.9],[2239.9,-47.8],[2246.3,-57.9],[2252.7,-68],[2258.9,-78.1],[2265.2,-88.2],[2271.5,-98.4],[2277.8,-108.5],[2284.1,-118.6],[2290.3,-128.7],[2296.6,-138.9],[2302.9,-149],[2309.1,-159.2],[2315.3,-169.6],[2321,-180.1],[2326.7,-190.6],[2332.4,-201],[2338,-211.5],[2343.7,-222],[2349.4,-232.5],[2355,-243],[2360.7,-253.5],[2366.4,-263.9],[2372.1,-274.4],[2377.9,-284.8],[2383.7,-295.1],[2389.6,-305.4],[2395.4,-315.9],[2401.5,-326.1],[2408,-336],[2414.7,-345.7],[2421.5,-355.3],[2428.6,-364.8],[2436.5,-373.6],[2445.2,-381.9],[2453.8,-390],[2462.5,-398.2],[2471.3,-406.3],[2480.1,-414.3],[2488.9,-422.4],[2497.7,-430.4],[2506.5,-438.5],[2515.3,-446.5],[2524.1,-454.5],[2532.8,-462.6],[2541.6,-470.6],[2549.4,-479.7],[2557.2,-488.7]]],
+        ["shape","motorway 3424,-1706>3708,-2275",[[3423.8,-1706.3],[3432.8,-1714.2],[3442,-1721.8],[3451.6,-1729.2],[3460,-1737.8],[3468.5,-1746.3],[3477.1,-1754.9],[3485.5,-1763.5],[3493.8,-1772.1],[3502.1,-1781.4],[3509.9,-1790.5],[3517.6,-1800],[3524.7,-1809.7],[3531.8,-1819.6],[3538.6,-1829.5],[3545.4,-1839.5],[3552.2,-1849.4],[3558.9,-1859.3],[3565.7,-1869.3],[3572.4,-1879.2],[3579.2,-1889.1],[3585.9,-1899.1],[3592.6,-1909],[3599.4,-1918.9],[3606.1,-1928.9],[3612.8,-1938.8],[3619.5,-1948.8],[3626.3,-1958.7],[3633,-1968.6],[3639.7,-1978.6],[3646.5,-1988.5],[3653.4,-1998.5],[3659.8,-2008.6],[3666,-2018.9],[3672,-2029.3],[3678.1,-2040],[3683.7,-2050.9],[3688.8,-2061.7],[3693.4,-2073],[3697.7,-2084.4],[3701.6,-2095.7],[3705.3,-2107.7],[3708.6,-2119.2],[3711.2,-2130.9],[3713,-2143.1],[3714.4,-2155.2],[3715.5,-2167.5],[3715.8,-2179.4],[3716,-2191.4],[3715.6,-2203.3],[3714.5,-2215.3],[3713.5,-2227.3],[3712.3,-2239.2],[3711.1,-2251.2],[3709.5,-2263.1],[3707.6,-2274.9]]],
+        ["lanes",2,"motorway 2307,-172>2094,127","motorway 2386,-316>2307,-172","motorway 2411,-361>2386,-316","motorway 2432,-389>2411,-361","motorway 2477,-435>2432,-389","motorway 2501,-456>2477,-435","motorway 2563,-512>2501,-456","motorway 3697,-2273>3374,-1669"],
+        ["width",7.4,"motorway 2307,-172>2094,127","motorway 2386,-316>2307,-172","motorway 2411,-361>2386,-316","motorway 2432,-389>2411,-361","motorway 2477,-435>2432,-389","motorway 2501,-456>2477,-435","motorway 2563,-512>2501,-456","motorway 3697,-2273>3374,-1669"]]
+    },
+    {
+      "says": "FDR Drive runs up to 10 m out over the East River on piles below East 34th, East 59th and East 90th Street, past the bank the map draws",
+      "builds": "a deck on piles under it, 3.5 m wider than the road",
+      "why": "without ground under its outer lanes the road dips to the river",
+      "steps": [["pier",[[1578.8,934.5],[1588.5,919.3],[1598.1,904.1],[1607.8,888.9],[1617.4,873.7],[1627,858.5],[1636.7,843.3],[1646.3,828.1],[1655.9,812.9],[1665.6,797.7],[1675.2,782.5],[1684.9,767.3],[1694.5,752.1],[1704.1,736.9],[1713.8,721.7],[1723.4,706.5],[1733,691.3],[1742.7,676.1],[1749.5,665.7],[1759.4,650.6],[1769.3,635.6],[1779.2,620.5],[1789.1,605.5],[1799,590.5],[1808.9,575.4],[1818.8,560.4],[1822.5,554.7],[1811.1,547.2],[1807.3,552.9],[1797.4,567.9],[1787.6,582.9],[1777.7,598],[1767.8,613],[1757.9,628.1],[1748,643.1],[1738.1,658.1],[1731.1,668.8],[1721.5,684],[1711.8,699.2],[1702.2,714.4],[1692.6,729.6],[1682.9,744.8],[1673.3,760],[1663.6,775.2],[1654,790.4],[1644.4,805.6],[1634.7,820.8],[1625.1,836],[1615.5,851.2],[1605.8,866.4],[1596.2,881.6],[1586.5,896.8],[1576.9,912],[1567.3,927.2]]],
+        ["pier",[[1524.1,1018.3],[1533.7,1003.1],[1543.3,987.9],[1552.9,972.6],[1562.5,957.4],[1572.1,942.2],[1577.5,933.6],[1567.3,927.2],[1561.9,935.8],[1552.3,951],[1542.7,966.2],[1533.1,981.4],[1523.5,996.7],[1513.9,1011.9]]],
+        ["pier",[[1250.5,3247.2],[1252.5,3229.3],[1254.5,3211.4],[1255.9,3199.5],[1243.9,3198.1],[1242.6,3210.1],[1240.6,3228],[1238.5,3245.8]]],
+        ["pier",[[2110.6,138.7],[2122.5,125.3],[2134.4,112],[2138.4,107.5],[2129.3,99.5],[2125.4,104],[2113.4,117.3],[2101.6,130.7]]],
+        ["pier",[[2198.1,31.8],[2208.4,16.8],[2217.9,1.7],[2227.5,-13.1],[2237.5,-28],[2247.5,-43],[2257.2,-58.1],[2266.6,-73.3],[2276.1,-88.5],[2285.5,-103.7],[2295,-119],[2304.3,-134.1],[2313.7,-149.4],[2323,-164.9],[2329,-175.8],[2337.5,-191.5],[2346,-207.2],[2351.7,-217.7],[2341.1,-223.4],[2335.4,-212.9],[2327,-197.3],[2318.4,-181.5],[2312.7,-171],[2303.5,-155.7],[2294.1,-140.5],[2284.7,-125.3],[2275.3,-110.1],[2265.8,-94.9],[2256.4,-79.7],[2247,-64.6],[2237.4,-49.4],[2227.4,-34.7],[2217.5,-19.8],[2207.7,-4.8],[2198.2,10.4],[2188.2,25]]],
+        ["pier",[[2022.9,253.3],[2032.9,238.3],[2042.9,223.4],[2049.6,213.4],[2039.6,206.7],[2032.9,216.7],[2022.9,231.6],[2012.9,246.6]]],
+        ["pier",[[2081.7,168.8],[2094.2,155.8],[2106.7,142.8],[2110.3,139],[2101.6,130.6],[2098,134.4],[2085.5,147.4],[2073,160.4]]],
+        ["pier",[[1822.1,554.8],[1832.5,540.1],[1842.9,525.4],[1853.3,510.7],[1863.7,496],[1874,481.3],[1884.4,466.6],[1894.8,451.9],[1905.2,437.2],[1915.6,422.5],[1925.5,408],[1935.6,393.1],[1945.6,378.2],[1953.4,365.4],[1962.5,350],[1950.9,343.2],[1941.8,358.5],[1934.5,370.7],[1924.4,385.6],[1914.3,400.5],[1904.6,414.7],[1894.2,429.4],[1883.8,444.1],[1873.4,458.8],[1863.1,473.5],[1852.7,488.2],[1842.3,503],[1831.9,517.7],[1821.5,532.4],[1811.1,547.1]]],
+        ["pier",[[3429.8,-1699.5],[3443.2,-1711],[3457,-1722],[3466.5,-1731.5],[3474.9,-1739.9],[3483.4,-1748.4],[3492,-1757.2],[3500.6,-1766.1],[3509,-1775.5],[3520.7,-1789.5],[3528.4,-1799.5],[3535.6,-1809.3],[3542.7,-1819.4],[3549.5,-1829.4],[3556.3,-1839.3],[3563.1,-1849.3],[3573.1,-1864.1],[3579.9,-1874.1],[3586.7,-1884.1],[3593.4,-1894],[3603.5,-1908.8],[3610.3,-1918.8],[3617,-1928.8],[3627,-1943.7],[3633.8,-1953.6],[3640.5,-1963.6],[3647.2,-1973.5],[3653.9,-1983.4],[3661,-1993.7],[3670.6,-2009.1],[3676.8,-2019.6],[3682.8,-2030],[3688.9,-2041.2],[3694.4,-2052.5],[3701.7,-2069.4],[3706.1,-2081],[3710.2,-2093],[3714,-2105.2],[3718.7,-2123.1],[3721.9,-2141.5],[3723.4,-2154],[3723.4,-2154.4],[3711.4,-2155.5],[3711.4,-2155.4],[3710,-2143.2],[3707,-2125.7],[3702.4,-2108.5],[3698.7,-2096.6],[3694.8,-2085.3],[3690.5,-2073.9],[3683.5,-2057.6],[3678.2,-2046.7],[3672.4,-2036],[3666.4,-2025.6],[3660.3,-2015.3],[3650.9,-2000.1],[3644,-1990.2],[3637.2,-1980.3],[3630.5,-1970.3],[3623.8,-1960.4],[3617,-1950.4],[3607,-1935.6],[3600.2,-1925.6],[3593.5,-1915.6],[3583.4,-1900.8],[3576.7,-1890.8],[3569.9,-1880.9],[3563.2,-1870.9],[3553.1,-1856.1],[3546.3,-1846.1],[3539.5,-1836.1],[3532.7,-1826.2],[3525.8,-1816.3],[3518.7,-1806.6],[3511.3,-1797.1],[3499.8,-1783.4],[3491.6,-1774.1],[3483.3,-1765.6],[3474.9,-1756.9],[3466.4,-1748.4],[3457.8,-1739.9],[3449.7,-1731.5],[3435.5,-1720.3],[3421.8,-1708.6]]],
+        ["pier",[[3383.4,-1648.7],[3395.6,-1661.9],[3407.9,-1675.1],[3420.2,-1688.2],[3430.9,-1699.7],[3421.6,-1708.3],[3410.9,-1696.9],[3398.6,-1683.7],[3386.4,-1670.5],[3374.1,-1657.3]]]]
+    },
+    {
+      "says": "short streets and tunnels pass under the bridges' last spans: Rose Street and the police plaza's drives at the Brooklyn Bridge, Sands and Nassau Street at the Manhattan Bridge, Driggs Avenue at the Williamsburg Bridge",
+      "builds": "they end on both sides of the bridge",
+      "why": "the decks could not come down to their feet in the 20 to 60 m left behind them (15 to 150 %)",
+      "steps": [["drop","residential -1344,4999>-1443,5071","service -1283,5168>-1408,4990","service -1344,5165>-1369,5190","secondary -2,6267>-33,6278","secondary -24,6294>11,6297","secondary -29,6294>-33,6278","secondary -11,6219>9,6266","secondary -33,6278>-44,6279","secondary -58,6217>-23,6218","secondary -29,6294>-24,6294","secondary -15,6219>-11,6219","secondary -23,6218>-15,6219","secondary 5,6266>-2,6267","secondary -44,6279>-53,6279","secondary 9,6266>21,6297","secondary 18,6297>21,6297","secondary 11,6297>18,6297","unclassified -275,6251>-273,6217","unclassified -273,6217>-272,6207","residential 2115,5025>2043,5186","unclassified -2,6267>-30,6268","unclassified -30,6268>-36,6268","residential -1541,4984>-1486,4985","residential -1396,4912>-1465,4965","residential -1486,4985>-1390,4916","service -1408,4990>-1406,4943","service -1406,4943>-1392,4918"],
+        ["drop","trunk_link -314,6215>-302,6234","trunk_link -302,6234>-306,6289","trunk_link -330,6196>-314,6215","trunk_link -108,6279>-230,6264"],
+        ["split",[-305,6192],[-400,6100],[-200,6300],400],
+        ["split",[-306,6215],[-400,6100],[-200,6300],400],
+        ["split",[-408,6112],[-500,6000],[-300,6200],400]]
+    },
+    {
+      "says": "decks of the bridges and of FDR Drive come down right behind the last road they cross",
+      "builds": "the deck runs on over the ground way behind it",
+      "why": "room for the climb: rule 1.12's curves and 6 to 8 % instead of 13 to 27 %",
+      "steps": [["extend","primary 30,6353>16,6314","primary 93,6500>30,6353"],
+        ["extend","primary 3763,565>3172,222","primary 3867,624>3763,565"],
+        ["extend","primary 3165,235>3759,572","primary 3759,572>3852,626"],
+        ["extend","primary -644,4781>-682,4690","primary -682,4690>-724,4590"],
+        ["extend","primary -711,4650>13,6361","primary -779,4555>-711,4650"],
+        ["extend","primary 16,6314>-689,4641","primary -689,4641>-705,4576"],
+        ["extend","motorway 965,2262>1131,2894","motorway 1131,2894>1192,2963"],
+        ["extend","motorway 1139,2886>978,2263","motorway 1250,3173>1139,2886"],
+        ["extend","motorway -1841,5986>-1778,5933","motorway -1909,6041>-1841,5986"],
+        ["extend","motorway -1408,5609>-1849,5976","motorway -1849,5976>-1961,6060"],
+        ["extend","motorway 3614,-2990>3567,-2879","motorway 3767,-3122>3614,-2990"],
+        ["extend","motorway 3579,-2879>3628,-2990","motorway 3628,-2990>3764,-3106"],
+        ["extend","motorway 3767,-3122>3567,-2879","motorway 3567,-2879>3622,-2529"],
+        ["extend","motorway 3579,-2879>3764,-3106","motorway 3583,-2717>3579,-2879"],
+        ["extend","trunk -283,6236>-265,6252","trunk -265,6252>-184,6381"],
+        ["extend","trunk -264,6234>-305,6192","trunk -248,6248>-264,6234"],
+        ["extend","trunk -248,6248>-305,6192","trunk -230,6264>-248,6248"],
+        ["extend","trunk -230,6264>-305,6192","trunk -194,6298>-230,6264"]]
+    },
+    {
+      "says": "the northbound ramp from East 96th Street joins FDR Drive beside the foot of its deck over the street",
+      "builds": "not built; the next way on is East 106th Street",
+      "why": "the deck, 6 m up over the street, has to be down where the ramp lies beside it",
+      "steps": [["drop","motorway_link 3602,-2936>3764,-3106"]]
+    },
+    {
+      "says": "FDR Drive runs on a viaduct over South Street from Broad Street to Montgomery Street",
+      "builds": "both carriageways held 8.3 m up the whole way, two lanes each (7 to 8 m lie between their middles)",
+      "why": "each would come down to the ground where nothing passes under it alone, 8 m below the other beside it",
+      "steps": [["viaduct",8.3,"motorway -1408,5609>-1961,6060","motorway -1909,6041>-1778,5933","motorway -1228,5487>-597,5247","motorway -873,5285>-1002,5324","motorway -1102,5389>-1275,5507","motorway -1002,5324>-1018,5331","motorway -1018,5331>-1102,5389","motorway -1778,5933>-1437,5647","motorway -1371,5593>-1228,5487","motorway -1437,5647>-1371,5593","motorway -1275,5507>-1408,5609","motorway 249,5098>-692,5251","motorway -597,5247>250,5109","motorway -692,5251>-873,5285"],
+        ["lanes",2,"motorway -1408,5609>-1961,6060","motorway -1909,6041>-1778,5933","motorway -1228,5487>-597,5247","motorway -873,5285>-1002,5324","motorway -1102,5389>-1275,5507","motorway -1002,5324>-1018,5331","motorway -1018,5331>-1102,5389","motorway -1778,5933>-1437,5647","motorway -1371,5593>-1228,5487","motorway -1437,5647>-1371,5593","motorway -1275,5507>-1408,5609","motorway 249,5098>-692,5251","motorway -597,5247>250,5109","motorway -692,5251>-873,5285"],
+        ["width",7.4,"motorway -1408,5609>-1961,6060","motorway -1909,6041>-1778,5933","motorway -1228,5487>-597,5247","motorway -873,5285>-1002,5324","motorway -1102,5389>-1275,5507","motorway -1002,5324>-1018,5331","motorway -1018,5331>-1102,5389","motorway -1778,5933>-1437,5647","motorway -1371,5593>-1228,5487","motorway -1437,5647>-1371,5593","motorway -1275,5507>-1408,5609","motorway 249,5098>-692,5251","motorway -597,5247>250,5109","motorway -692,5251>-873,5285"]]
+    },
+    {
+      "says": "FDR Drive runs on a viaduct over Avenue C from East 18th to East 23rd Street",
+      "builds": "both carriageways held 6.4 m up between them",
+      "why": "they came down onto the avenue's outer lane between two crossings",
+      "steps": [["extend","motorway 965,2262>1192,2963","motorway 1192,2963>1235,3205"],
+        ["viaduct",6.4,"motorway 965,2262>1235,3205","motorway 1250,3173>978,2263"]]
+    },
+    {
+      "says": "FDR Drive's decks over East 96th Street lie edge to edge; its frontage road at East 30th Street and 12th Avenue's ramp at West 57th Street lie under the edge of a deck's foot",
+      "builds": "the decks two lanes each, the frontage road one lane wide",
+      "why": "a wheel at the edge met the next road up to 40 cm higher (rule 1.12)",
+      "steps": [["lanes",2,"motorway 3583,-2717>3764,-3106","motorway 3767,-3122>3622,-2529"],
+        ["width",7.4,"motorway 3583,-2717>3764,-3106","motorway 3767,-3122>3622,-2529"],
+        ["width",5,"primary 1178,1750>1186,1620"],
+        ["lanes",1,"motorway_link 709,-4211>756,-4250","motorway_link 756,-4250>804,-4325"],
+        ["width",4.8,"motorway_link 709,-4211>756,-4250","motorway_link 756,-4250>804,-4325"],
+        ["width",4.6,"motorway_link -1939,6035>-1961,6060"]]
+    },
+    {
+      "says": "the West Side Highway has four and five lanes where it lands at West 57th Street, and the Henry Hudson Parkway shoulders beside its decks at West 72nd and West 96th Street; a ramp of 12th Avenue crosses under the landing and one from West 72nd Street joins on the deck",
+      "builds": "three lanes each way and one paved width through, the northbound deck up to 2 m further from the other and both level at the height of West 72nd Street; those two ramps, FDR Drive's southbound one at East 34th and both at East 15th Street and one of the Queensboro Bridge's to East 60th Street are not built",
+      "why": "the wider pieces ran under the edges of the decks beside them (steps of 5 to 30 cm)",
+      "steps": [["drop","trunk_link -603,-1833>-700,-1629","motorway_link -42,-2695>-50,-2728","motorway_link -50,-2728>-26,-2781","motorway_link -26,-2781>-19,-2797","motorway_link 1170,1577>1146,1762","motorway_link 1204,1494>1170,1577","primary_link 2188,-342>2083,-406","primary_link 2083,-406>1988,-475","service 1226,3026>1206,3186","motorway_link 1059,2843>1192,2963","motorway_link 1049,2838>1059,2843","motorway_link 1250,3173>1091,2811","motorway_link 1091,2811>1053,2807"],
+        ["lanes",3,"motorway -619,-1739>-565,-1837","motorway -561,-1880>-636,-1748","motorway -636,-1748>-648,-1725","motorway -650,-1673>-619,-1739","motorway -19,-2797>99,-3009","motorway -29,-2784>-19,-2797","motorway 690,-4241>666,-4214","motorway 677,-4204>701,-4231","motorway 811,-4384>690,-4241","motorway -501,-1993>-561,-1880"],
+        ["width",11.1,"motorway -619,-1739>-565,-1837","motorway -561,-1880>-636,-1748","motorway -636,-1748>-648,-1725","motorway -650,-1673>-619,-1739","motorway -19,-2797>99,-3009","motorway -29,-2784>-19,-2797","motorway 690,-4241>666,-4214","motorway 677,-4204>701,-4231","motorway 811,-4384>690,-4241","motorway -501,-1993>-561,-1880"],
+        ["shape","motorway -565,-1837>-59,-2745",[[-564.8,-1837],[-559.4,-1847.7],[-554,-1858.3],[-548.7,-1869],[-543.3,-1879.7],[-537.9,-1890.4],[-532.5,-1901],[-527.1,-1911.7],[-521.7,-1922.4],[-516.4,-1933],[-511,-1943.7],[-505.5,-1954.4],[-500.1,-1965],[-494.5,-1975.5],[-488.9,-1986.1],[-483.3,-1996.6],[-477.7,-2007.2],[-472,-2017.7],[-466.3,-2028.2],[-460.6,-2038.7],[-454.9,-2049.2],[-449.2,-2059.7],[-443.5,-2070.2],[-437.7,-2080.6],[-431.9,-2091.1],[-426.1,-2101.6],[-420.3,-2112],[-414.6,-2122.5],[-408.8,-2132.9],[-403,-2143.4],[-397.2,-2153.9],[-391.4,-2164.3],[-385.6,-2174.8],[-379.8,-2185.2],[-374,-2195.7],[-368.3,-2206.1],[-362.5,-2216.6],[-356.7,-2227.1],[-350.9,-2237.5],[-345.1,-2248],[-339.3,-2258.4],[-333.5,-2268.9],[-327.8,-2279.3],[-322,-2289.8],[-316.2,-2300.3],[-310.4,-2310.7],[-304.6,-2321.2],[-298.8,-2331.6],[-293,-2342.1],[-287.3,-2352.5],[-281.5,-2363],[-275.7,-2373.5],[-269.9,-2383.9],[-264.1,-2394.4],[-258.3,-2404.8],[-252.5,-2415.3],[-246.8,-2425.7],[-241,-2436.2],[-235.2,-2446.7],[-229.4,-2457.1],[-223.6,-2467.6],[-217.8,-2478],[-212,-2488.5],[-206.2,-2498.9],[-200.5,-2509.4],[-194.7,-2519.9],[-188.9,-2530.3],[-183.1,-2540.8],[-177.3,-2551.2],[-171.5,-2561.7],[-165.7,-2572.2],[-160,-2582.6],[-154.2,-2593.1],[-148.4,-2603.5],[-142.6,-2614],[-136.7,-2624.3],[-130.8,-2634.7],[-124.6,-2644.9],[-118.4,-2655.1],[-112.2,-2665.3],[-106.1,-2675.5],[-99.4,-2685.4],[-92.6,-2695.2],[-85.7,-2704.9],[-78.7,-2714.5],[-72,-2724.5],[-65.4,-2734.5],[-59,-2744.6]]],
+        ["extend","motorway -565,-1837>-59,-2745","motorway -59,-2745>-29,-2784"],
+        ["extend","motorway -565,-1837>-29,-2784","motorway -29,-2784>-19,-2797"],
+        ["viaduct",9.6,"motorway -565,-1837>-19,-2797"],
+        ["viaduct",9.8,"motorway -40,-2789>-501,-1993","motorway -501,-1993>-561,-1880"]]
+    },
+    {
+      "says": "Pier i Cafe stands under the West Side Highway's viaduct",
+      "builds": "not built",
+      "why": "9 m tall, it lifted one carriageway 5 m over the other",
+      "steps": [["split","Pier i Cafe",[-300,-2600],[0,-2600],200]]
+    },
+    {
+      "says": "the FDR Drive viaduct south of the Brooklyn Bridge",
+      "builds": "one mapped point on its northbound deck 1 m aside",
+      "why": "a ramp's edge met the deck within 0.5 m of it, which leaves a step too short for a mitre",
+      "steps": [["shape","motorway -1437,5647>-1371,5593",[[-1437,5647],[-1404,5619.6],[-1371,5593]]]]
+    },
+    {
+      "says": "Riverside Boulevard, West 71st and West 72nd Street meet on a deck beside the West Side Highway; Depew Place runs on one beside Grand Central Terminal",
+      "builds": "the streets on the ground; Depew Place's deck is not built",
+      "why": "nothing a car reaches passes under them, and on the hill down to the river the short decks fell 16 to 89 %",
+      "steps": [["ground","residential -126,-2566>-154,-2493","residential -126,-2566>-72,-2672","secondary -5,-2691>-42,-2695","residential -81,-2637>-88,-2642","residential -118,-2562>-126,-2566","residential -72,-2672>-42,-2695"],
+        ["drop","service 852,410>819,470","service 808,483>819,470"]]
+    },
+    {
+      "says": "Sutton Square, East 59th and East 83rd Street end on terraces over FDR Drive",
+      "builds": "their last block is not built",
+      "why": "on the ground they would run down the bank into the drive (16 to 23 %)",
+      "steps": [["drop","residential 2219,-172>2277,-141","unclassified 2258,-242>2316,-210","residential 3485,-1787>3399,-1835"]]
+    },
+    {
+      "says": "the northbound ramp of FDR Drive to East 47th Street climbs over both carriageways; a park road and two trails end under the decks of FDR Drive at Pike Slip and of the West Side Highway at West 72nd Street",
+      "builds": "not built",
+      "why": "the ramp has no room to come down beside the drive (20 %), and the paths lift one carriageway's deck higher than the other's beside it",
+      "steps": [["drop","motorway_link 1687,468>1846,486","motorway_link 1846,486>1954,345","service 55,5112>-150,5143","footway -131,-2783>-363,-2224","cycleway -138,-2761>-153,-2618","cycleway -605,-1844>-153,-2618","service -91,5133>-81,5199"]]
+    },
+    {
+      "says": "the 86th Street Transverse in Central Park and West 27th Drive are narrow one-way roads",
+      "builds": "without a parking lane",
+      "why": "nobody parks on either, and the parked cars stood over the edge in their bends",
+      "steps": [["width",7.2,"secondary 1537,-3167>1492,-3187"],
+        ["width",5,"secondary 1489,-3178>1537,-3167","residential -1220,852>-1333,698"]]
+    },
+    {
+      "says": "West 42nd Street has three lanes between 11th and 12th Avenue on the map, four and five along the rest",
+      "builds": "four",
+      "why": "its red bus lanes run the whole street (a street of four lanes or more has them), as they do in Midtown",
+      "steps": [["lanes",4,"primary -1169,-579>-1067,-522","primary -1067,-522>-1046,-510"]]
+    },
+    {
+      "says": "four streets meet their next piece 0.2 to 1 m off its end",
+      "builds": "one node",
+      "why": "the pieces were trimmed or stitched each on its own; traffic needs the shared point",
+      "steps": [["snap","residential 976,-576>750,-703",[750,-703]],
+        ["snap","residential 129,6555>286,6564",[287,6565]],
+        ["snap","residential 2497,5411>2468,5407",[2468,5407]],
+        ["snap","residential 2468,5407>2437,5402",[2468,5407]],
+        ["snap","primary 3852,626>3902,671",[3902,671]],
+        ["snap","primary 3902,671>3941,693",[3902,671]]]
+    },
+    {
+      "says": "more decks' feet: FDR Drive at East 14th, East 25th and Montgomery Street, the Williamsburg Bridge at Clinton Street, the West Side Highway at West 57th Street; FDR Drive's northbound deck at East 36th Street and its ramp at Peck Slip",
+      "builds": "each deck runs on over the ground way behind its foot; the northbound deck at East 36th Street 0.8 m further from the other and 11.1 m wide, as over Avenue C, the ramp held level with the viaduct; the ramp from South Street onto the drive at Montgomery Street not built",
+      "why": "the slope changed by 5 to 7 % within a car length at the foot, one carriageway came down 30 m before the other, and two decks' edges overlapped by 0.3 m",
+      "steps": [["extend","motorway 1250,3173>978,2263","motorway 1007,3919>1250,3173"],
+        ["extend","primary 667,4548>198,4359","primary 198,4359>85,4313"],
+        ["extend","primary 189,4382>647,4566","primary 97,4345>189,4382"],
+        ["extend","motorway -597,5247>250,5109","motorway 250,5109>422,5093"],
+        ["extend","motorway 249,5098>-692,5251","motorway 534,5068>249,5098"],
+        ["extend","motorway -619,-1739>-565,-1837","motorway -650,-1673>-619,-1739"],
+        ["extend","motorway -561,-1880>-636,-1748","motorway -636,-1748>-648,-1725"],
+        ["extend","motorway 978,2263>1002,2171","motorway 1002,2171>1025,2130"],
+        ["viaduct",8.3,"motorway_link -1371,5593>-1242,5510"],
+        ["width",11.1,"motorway 1282,1361>1362,1222"],
+        ["shape","motorway 1282,1361>1362,1222",[[1281.6,1360.5],[1309.2,1309.2],[1332.7,1268],[1361.7,1221.7]]],
+        ["shape","motorway 1007,3919>978,2263",[[1007.3,3918.9],[1012.2,3870.4],[1015.6,3847.4],[1017.9,3836],[1023.6,3812.6],[1027.2,3800.7],[1038.9,3767.6],[1053.5,3735],[1160.7,3510.7],[1186.9,3454.6],[1205,3410.2],[1213.6,3387.6],[1221.4,3364.4],[1230.4,3329.6],[1235.2,3305.8],[1250.6,3172.7],[1254.4,3126.5],[1254.4,3115],[1253,3090.6],[1251.6,3078.4],[1246.2,3054.4],[1239.7,3031.3],[1235.7,3020],[1226.2,2998],[1220.5,2986.8],[1214.7,2976.4],[1201.4,2956.3],[1193.7,2946.3],[1175.4,2925.1],[1138.9,2886],[1126.1,2871.8],[1114,2857.3],[1096.5,2832.3],[1090.2,2821.6],[1079.8,2801.8],[1074.6,2789.7],[1069.9,2777.2],[1062.7,2754.1],[1059.7,2742.1],[980.2,2329.6],[977.3,2305.1],[976.9,2293.3],[977.7,2262.7]]],
+        ["drop","motorway_link 156,5123>422,5093"]]
+    },
+    {
+      "says": "the towers and anchorages of the Brooklyn, Manhattan, Williamsburg and Queensboro Bridges are buildings of 25 to 110 m on the map, and a restaurant stands under FDR Drive at Pier 15",
+      "builds": "not as buildings: samples/nyc-night/bridges.js builds the towers with their roadways open; the restaurant is left out",
+      "why": "a block on the outline stands as a wall across the deck",
+      "steps": [["split",[-1004,5477],[-1104,5477],[-904,5477],400],
+        ["split",[-414,5308],[-514,5308],[-314,5308],400],
+        ["split",[-240,5721],[-340,5721],[-140,5721],400],
+        ["split",[-669,5829],[-769,5829],[-569,5829],400],
+        ["split",[822,4613],[722,4613],[922,4613],400],
+        ["split",[1625,4942],[1543,4941],[1743,4941],400],
+        ["split",[993,4681],[893,4681],[1093,4681],400],
+        ["split",[1446,4862],[1346,4862],[1546,4862],400],
+        ["split",[1661,4948],[1561,4948],[1761,4948],400],
+        ["split",[2623,-87],[2523,-87],[2723,-87],400],
+        ["split",[2311,-266],[2211,-266],[2411,-266],400],
+        ["split",[2787,10],[2690,9],[2890,9],400],
+        ["split",[3050,158],[2950,158],[3150,158],400],
+        ["split",[-1540,5726],[-1640,5726],[-1440,5726],400]]
+    },
+    {
+      "says": "the cruise terminal's and the transfer station's own ramps",
+      "builds": "not built",
+      "why": "private decks at 14 to 119 %",
+      "steps": [["drop","service -803,-1333>-1006,-963","service -1009,-977>-992,-988","service -810,-1361>-1025,-963","service -1018,-974>-1009,-977","service -810,-1361>-803,-1333","service -752,-1423>-787,-1358","service -787,-1358>-810,-1361","service -787,-1358>-803,-1333","service 3679,-2505>3666,-2497","service 3666,-2497>3664,-2532","service 3663,-2496>3666,-2497","service 1011,2383>992,2420","service 3628,-2484>3663,-2496"]]
+    },
+    {
+      "says": "Queensboro Bridge carries two levels of road, one above the other; the upper comes down in Long Island City through loops of ramps",
+      "builds": "the lower level, two lanes each way from Second Avenue to Queens Plaza; the upper level, its ramps along Second Avenue and the loops are not built",
+      "why": "the loops cross each other and the bridge at 20 to 90 %, and without them the upper level leads nowhere",
+      "steps": [["drop","primary 2187,-339>2084,-409","primary 2183,-332>3167,232","primary 3171,225>2187,-339","primary 2070,-385>2183,-332","primary 3167,232>3673,580","primary 3673,580>3635,634","primary 3471,398>3171,225","primary 2084,-409>2014,-525","primary 2014,-525>2051,-590","primary 1928,-410>2070,-385","primary 1897,-351>1928,-410"],
+        ["drop","primary_link 3601,669>3568,656","primary_link 3459,495>3471,597","primary_link 3502,442>3459,495","primary_link 3623,493>3471,398","primary_link 3471,597>3607,675","primary_link 3701,537>3471,398","primary_link 3491,436>3459,495","primary_link 3630,675>3893,1082","primary_link 3607,675>3697,543","primary_link 3920,1082>3644,650","primary_link 3635,634>3601,669","primary_link 3635,634>3630,675","primary_link 3644,650>3701,537","primary_link 3697,543>3623,493","primary_link 3893,1082>3895,1090"]]
+    },
+    {
+      "says": "West 34th to West 41st Street cross the Lincoln Tunnel Expressway and the railway's open cut on short bridges",
+      "builds": "the streets on the ground, as West 38th and West 39th Street further north always were",
+      "why": "no cutting here on this map (rule 2.1c is Atlanta's)",
+      "steps": [["ground","residential -1046,-140>-1016,-124","primary -1004,248>-979,261","residential -803,-6>-771,13","residential -750,-69>-763,-76","secondary -757,108>-794,87","secondary -804,82>-830,68"]]
+    },
+    {
+      "says": "the Brooklyn–Queens Expressway crosses the bridges' Brooklyn landings on viaducts, in a cut and on a double cantilever",
+      "builds": "not built; the streets of the landings stay",
+      "why": "it enters and leaves both landings at the map's edge, and its two levels, the bridge decks over them and the streets below leave no height for each other",
+      "steps": [["drop","motorway -94,6151>-110,6148","motorway -80,6163>-35,6172","motorway_link -292,6113>-367,6096","motorway_link -218,6152>-196,6202","motorway_link -333,6112>-279,6127","motorway_link -196,6202>-197,6219","motorway 78,6215>-14,6168","motorway -493,6102>-532,6110","motorway -455,6099>-493,6102","motorway -489,6106>-451,6103","motorway -383,6105>-333,6112","motorway -40,6161>-84,6153","motorway -14,6168>-32,6163","motorway -333,6112>-279,6122","motorway -110,6148>-171,6135","motorway_link -197,6219>-264,6227","motorway -315,6110>-387,6101","motorway_link -264,6227>-305,6192","motorway_link -498,6026>-533,6039","motorway_link -367,6096>-396,6075","motorway_link -498,6026>-513,6052","motorway -33,6173>-14,6178","motorway -172,6144>-110,6156","motorway -171,6135>-190,6131","motorway -260,6126>-191,6140","motorway -259,6118>-278,6115","motorway -190,6131>-259,6118","motorway -278,6115>-292,6113","motorway -110,6156>-95,6160","motorway -191,6140>-172,6144","motorway -14,6178>59,6214","motorway -527,6113>-489,6106","motorway_link -396,6075>-465,6020","motorway_link -260,6131>-218,6152","motorway -292,6113>-315,6110","motorway_link -465,6020>-498,6026","motorway_link -279,6127>-260,6131","motorway -279,6122>-260,6126","motorway -451,6103>-424,6103","motorway -95,6160>-80,6163","motorway -84,6153>-94,6151","motorway -35,6172>-33,6173","motorway -32,6163>-40,6161","motorway -428,6099>-455,6099","motorway 139,6292>162,6320","motorway 59,6214>83,6231","motorway 153,6293>99,6232","motorway 177,6322>153,6293","motorway 99,6232>78,6215","motorway_link 38,6298>162,6362","motorway 83,6231>110,6258","motorway_link 110,6258>131,6291","motorway 110,6258>139,6292","motorway_link 131,6291>150,6318","motorway_link 345,6747>449,6723","motorway_link 188,6316>235,6329","motorway_link 240,6392>214,6368","motorway 600,6691>470,6657","motorway_link 406,6648>351,6724","motorway 241,6402>214,6368","motorway 464,6666>600,6703","motorway_link 449,6723>600,6707","motorway_link 150,6318>166,6360","motorway_link 166,6370>49,6374","motorway_link 351,6724>318,6728","motorway_link 464,6677>405,6721","motorway 162,6320>243,6418","motorway 445,6653>457,6661","motorway 214,6368>177,6322","motorway_link 166,6360>166,6370","motorway_link 171,6369>244,6434","motorway_link 162,6362>171,6369","motorway_link 479,6657>464,6677","motorway 470,6657>467,6655","motorway 457,6661>464,6666","motorway_link 2628,5057>2641,5039","motorway_link 2629,4922>2605,4980","motorway_link 2238,5170>2324,5159","motorway_link 2636,4991>2323,5150","motorway_link 2237,5161>2137,5137","motorway_link 2181,5173>2238,5170","motorway_link 2448,5143>2638,5008","motorway 2605,4980>2413,5478","motorway 2631,4935>2605,4980","motorway 2514,5283>2628,5057","motorway 2628,5057>2640,5033","motorway_link 2323,5150>2237,5161","motorway 2495,5325>2514,5283","motorway 2428,5480>2495,5325","motorway_link 2324,5159>2448,5143","motorway 2425,5487>2428,5480","motorway 2413,5478>2409,5488"]]
+    },
+    {
+      "says": "the Brooklyn Bridge's Manhattan end hangs in a knot of ramps to FDR Drive, Pearl Street and Park Row on three levels",
+      "builds": "the bridge and its ends at Centre Street and Park Row; Pearl Street and FDR Drive are reached by the streets",
+      "why": "the ramps pass under and over the bridge and each other at 20 to 150 %, and the loops to Pearl Street leave it where it is almost down",
+      "steps": [["drop","trunk_link -1514,4981>-1457,5010","trunk_link -1537,4967>-1514,4981","primary_link 35,6351>16,6314","primary_link 49,6374>35,6351","service -270,6149>-287,6146","trunk_link -1406,5038>-1420,5003","trunk_link -1420,5003>-1400,4977","trunk_link -1400,4977>-1360,5011","trunk_link -1360,5011>-1355,5020","trunk_link -1355,5020>-1317,5085","trunk_link -1317,5085>-1271,5139","trunk_link -1271,5139>-1240,5170","trunk_link -1483,5068>-1448,5022","trunk_link -1435,5076>-1483,5068","trunk_link -1319,5170>-1435,5076","trunk_link -1269,5220>-1319,5170","motorway_link -1038,5337>-1082,5344","motorway_link -1082,5344>-1228,5271","motorway_link -1148,5373>-1217,5293","motorway_link -1192,5247>-1153,5335","motorway_link -1169,5335>-1228,5271","motorway_link -1242,5510>-1148,5373","motorway_link -1148,5373>-1169,5335","motorway_link -1082,5344>-1128,5288","motorway_link -1235,5187>-1153,5335","motorway_link -1355,5020>-1354,5034","motorway_link -1395,5100>-1435,5076","motorway_link -1125,5356>-1154,5414","motorway_link -1018,5331>-1038,5337","motorway_link -1282,5138>-1235,5187","motorway_link -1354,5034>-1282,5138","motorway_link -1228,5271>-1395,5100","motorway_link -1154,5414>-1275,5507","motorway_link -1153,5335>-849,5297","motorway_link -849,5297>-597,5247","motorway_link -1156,5262>-1125,5356","motorway_link -1269,5220>-1214,5222","motorway_link -1128,5288>-1179,5208","motorway_link -1217,5293>-1278,5233","motorway_link -1214,5222>-1192,5247"]]
+    },
+    {
+      "says": "Prospect Street passes under the Brooklyn Bridge's last span in a tunnel",
+      "builds": "the street ends on both sides",
+      "why": "the bridge would have to stand 6 m over it 45 m before its foot",
+      "steps": [["drop","secondary -328,6205>-285,6207"]]
+    },
+    {
+      "says": "the viaduct round Grand Central Terminal joins Park Avenue again at East 46th Street",
+      "builds": "not built",
+      "why": "its south ramp cannot be built (above), and a deck no road reaches makes no sense",
+      "steps": [["drop","primary 852,402>898,318","primary 901,283>906,221","primary 898,318>901,283","primary 883,209>821,238","primary 808,483>852,402","primary 821,238>759,349","primary 908,216>911,208","primary 906,221>908,216"]]
     }
   ]
 }

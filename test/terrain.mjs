@@ -109,6 +109,30 @@ for (const [where, x, z] of [['near', -900, -300], ['far', 700, 600]]) {
   check(`a park seen from ${where}: whole, and over its ground`, Math.abs(area / areaOf(park) - 1) < 0.002 && under === 0 && G.lawns.over === 0, `${(area / areaOf(park) * 100).toFixed(1)} % in ${tris} triangles, ${under} under`);
 }
 
+// ---- a coast: the ground ends at the land's outline, near and far; without one nothing carries the attribute
+{
+  const land = [[-1990, -1990], [300, -1990], [340, -900], [120, -300], [410, 60], [260, 700], [-300, 1200], [-1990, 1500]], pier = [[380, -520], [100, -560], [110, -520], [390, -480]];
+  const inside = (r, x, z) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) if ((r[i][1] > z) !== (r[j][1] > z) && x < ((r[j][0] - r[i][0]) * (z - r[i][1])) / (r[j][1] - r[i][1]) + r[i][0]) c = !c; return c; };
+  const off = (x, z) => Math.min(...[land, pier].flatMap((r) => r.map((p, i) => { const q = r[(i + 1) % r.length], dx = q[0] - p[0], dz = q[1] - p[1], t = Math.max(0, Math.min(1, ((x - p[0]) * dx + (z - p[1]) * dz) / (dx * dx + dz * dz))); return Math.hypot(p[0] + dx * t - x, p[1] + dz * t - z); })));
+  const C = new GroundLod(A, new THREE.MeshBasicMaterial(), { far: 1800 }, null, [land, pier]), g = C.mesh.geometry, sea = g.attributes.aSea, pt = g.attributes.position, ix = g.index;
+  C.update(150, -300, true);
+  let wrong = 0, seen = 0, drawn = 0, wet = 0;
+  for (const key of C.shown) {
+    const { lv, s, x0, z0 } = nodeAt(key), c = s / 32, R = C.mesh.getGeometryRangeAt(C.mesh.getGeometryIdAt(C.nodes.get(key).slot));
+    let any = 0;
+    for (let t = 0; t < 2048; t++) {
+      const v = [0, 1, 2].map((e) => ix.getX(R.indexStart + t * 3 + e)); if (v[0] === v[1]) continue;
+      any++;
+      const x = v.reduce((m, e) => m + pt.getX(e), 0) / 3, z = v.reduce((m, e) => m + pt.getZ(e), 0) / 3, on = v.reduce((m, e) => m + sea.getX(e), 0) <= 0;
+      if (off(x, z) < 1.5 * (lv ? c : 1)) continue; // (a corner of the outline, rounded within its cell)
+      seen++; if (on !== (inside(land, x, z) || inside(pier, x, z))) wrong++;
+    }
+    if (any) drawn++; else { wet++; if ([[0, 0], [s, 0], [0, s], [s, s], [s / 2, s / 2]].some(([a, b]) => inside(land, x0 + a, z0 + b))) wrong++; }
+  }
+  check('a coast: ground on the land and its piers, none past them', seen > 2e4 && wrong === 0, `${wrong} of ${seen} cells wrong, ${drawn} nodes drawn, ${wet} all sea`);
+  check('no coast: no attribute', !G.mesh.geometry.attributes.aSea);
+}
+
 // ---- Atlanta's
 const file = new URL('../samples/public/atlanta/map/terrain.bin.gz', import.meta.url), zip = fs.readFileSync(file), atl = decodeTerrain(gunzipSync(zip));
 check("Atlanta's ground is under 260 KB on the wire", zip.length < 260e3, `${(zip.length / 1024).toFixed(0)} KB`);
@@ -125,7 +149,8 @@ check('Peachtree runs on its ridge, the Connector below it', W.rawHeightAt(px, p
 // ---- New York's
 const nyc = fs.readFileSync(new URL('../samples/public/nyc/map/terrain.bin.gz', import.meta.url)), M = new Terrain();
 M.setGrids(decodeTerrain(gunzipSync(nyc)));
-check("New York's ground is under 16 KB on the wire", nyc.length < 16e3, `${(nyc.length / 1024).toFixed(0)} KB`);
+const map = JSON.parse(fs.readFileSync(new URL('../samples/public/nyc/map/city.json', import.meta.url))), km2 = map.charted ? map.charted.reduce((m, r) => m + areaOf(r), 0) / 1e6 : 2.25;
+check("New York's ground is under 4 KB a km2 of its map on the wire", nyc.length < 4e3 * km2 + 7e3, `${(nyc.length / 1024).toFixed(0)} KB, ${km2.toFixed(1)} km2`); // (16 KB at 1.5 x 1.5 km)
 const N = M.fine, nh = []; let steep = 0;
 for (let z = -750; z <= 750; z += 25) for (let x = -750; x <= 750; x += 25) { nh.push(M.rawHeightAt(x, z)); steep = Math.max(steep, Math.hypot(M.rawHeightAt(x + 8, z) - M.rawHeightAt(x - 8, z), M.rawHeightAt(x, z + 8) - M.rawHeightAt(x, z - 8)) / 16); }
 nh.sort((p, q) => p - q);

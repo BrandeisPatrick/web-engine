@@ -710,6 +710,8 @@ export class Props {
           // and off every other way's driving lanes (where two ways meet with no junction between them)
           let cross = false;
           for (const e of [-2.2, 0, 2.2]) this.net.segHash.forEachNear(px + dx * e, pz + dz * e, 1, (sg, t, lat) => { const Q = sg.road; if (Q && Q !== R && !sg.zone && Math.abs(lat) < sg.hw - (Q.st.parkW || 0) + 1) cross = true; });
+          // nor half over the kerb of one that runs nearer to it than its own (a narrower way going on beside this one's end)
+          this.net.segHash.forEachNear(px, pz, 1, (sg, t, lat) => { const Q = sg.road, l = Math.abs(lat); if (Q && Q !== R && !sg.zone && Q.st.parkW > 0 && t > 0 && t < 1 && l < off - 0.05 && l <= sg.hw && l > sg.hw - 0.8) cross = true; });
           if (cross) continue;
           if (this.raster && this.raster.any(px, pz, 1.2, RBIT.SERVICE | RBIT.BUILDING | RBIT.WATER)) continue;
           if (this.grid.near(px, pz, 2.5)) continue;
@@ -721,7 +723,7 @@ export class Props {
           if (clear && this.data.starts?.some(({p}) => p && (px-p[0])**2 + (pz-p[1])**2 < clear*clear)) continue;
           per.set(sq, m + 1);
           const fwd = st.oneway || side > 0 ? 1 : -1;
-          C.push([px, pz, dx * fwd, dz * fwd]);
+          C.push([px, pz, dx * fwd, dz * fwd, R]);
         }
       }
     }
@@ -753,7 +755,7 @@ export class Props {
     const _qp = new THREE.Quaternion(), XA = new THREE.Vector3(1, 0, 0);
     // typeNames: type index -> vehicle type (read by Traffic's opt-in HD swap of the nearest parked cars)
     const P = this.parked = { mesh: cars, ids: new Int32Array(n), type: new Uint8Array(n), x: new Float32Array(n), y: new Float32Array(n), z: new Float32Array(n), st: new Int8Array(n).fill(-2), gids, typeNames: types };
-    C.forEach(([x, z, fx, fz], i) => {
+    C.forEach(([x, z, fx, fz, R], i) => {
       const random = i < curb ? rnd : lotRandom;
       let r = random() * wsum, ti = 0; while (ti < PARKED.length - 1 && r > PARKED[ti][1]) { r -= PARKED[ti][1]; ti++; }
       const spec = VEHICLE_SPECS[types[ti]];
@@ -774,8 +776,16 @@ export class Props {
       // them); axis-aligned cars keep one box. Shrunk a little.
       const hl = spec.L / 2 - 0.2, hw = spec.W / 2 - 0.05, afx = Math.abs(fx), afz = Math.abs(fz);
       const dy = Math.abs(grade) * hl;
-      const ns = Math.max(1, Math.ceil((afx * afz * 2 * hl) / 0.2)), sl = (2 * hl) / ns;
-      const sx = afx * sl * 0.5 + afz * hw, sz = afz * sl * 0.5 + afx * hw;
+      let ns = Math.max(1, Math.ceil((afx * afz * 2 * hl) / 0.2)), sl, sx, sz;
+      // on the inside of a bend, where the driving lane comes nearer to the car's ends, thinner still until none is in it
+      for (let k = 0; ; k++, ns *= 2) {
+        sl = (2 * hl) / ns; sx = afx * sl * 0.5 + afz * hw; sz = afz * sl * 0.5 + afx * hw;
+        if (!R || k === 3) break;
+        const lane = R.st.hw - R.st.parkW - 0.1, inLane = (o) => [[-1, -1], [1, -1], [-1, 1], [1, 1]].some(([a, b]) => lineDist(R.pts, x + fx * o + a * sx, z + fz * o + b * sz, lane + 1) < lane);
+        let clear = true;
+        for (let j = 0; j < ns && clear; j++) clear = !inLane(-hl + sl * (j + 0.5));
+        if (clear) break;
+      }
       for (let k = 0; k < ns; k++) {
         const o = -hl + sl * (k + 0.5), cx = x + fx * o, cz = z + fz * o;
         this.colliders.add(cx - sx, y - dy, cx + sx, y + spec.H + dy, cz - sz, cz + sz, 4);

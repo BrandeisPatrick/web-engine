@@ -14,6 +14,10 @@
 // Lawns (`lawns`: the map's parks) are drawn with the node they lie on, on that node's own triangles: a second batch, so
 // they are never pierced by the ground, are culled with it, and take no more triangles far away than it does.
 //
+// Where the map has a coast (`coast`: the outlines of its land and piers) the ground ends at it: each point carries its
+// distance to the outline (aSea, positive out at sea, in units of its node's cell), and the material leaves out what lies
+// past it, so the shore is the map's own line wherever it crosses a cell. A node wholly at sea draws nothing.
+//
 // The nodes have a fixed set of slots of equal size in the batch, so moving the camera uploads the few nodes that changed
 // and allocates nothing. A cutting (Cutting.js) opens the exact nodes: cells it covers are left out, those its outline
 // crosses are drawn by one small mesh of their own (`edge`), and nodes along it stay exact further out.
@@ -25,11 +29,26 @@ import { DRAW_LATE } from './drawOrder.js';
 import { ringBounds } from './geom.js';
 import { outsideCut, tiles } from './Cutting.js';
 
+/** The ground past the coast is not drawn (aSea, absent on the material's other meshes: 0, drawn). Over the material's own patches. */
+function endAtSea(material) {
+  if (material.userData.endAtSea) return;
+  material.userData.endAtSea = true;
+  const prev = material.onBeforeCompile, key = material.customProgramCacheKey;
+  material.onBeforeCompile = (sh, r) => {
+    prev.call(material, sh, r);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aSea; varying float vSea;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSea = aSea;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vSea;').replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (vSea > 0.0) discard;');
+  };
+  material.customProgramCacheKey = () => `${key.call(material)}|sea`;
+  material.needsUpdate = true;
+}
+
 const N = PAGE, V = N + 1;           // cells and points along a node
 const X = V + 2;                     // points worked out along it: one more on each side
 const Y = 2 * X - 1;                 // and with those half way between (a far node)
 const VERTS = V * V + 4 * V, INDEX = N * N * 6 + 4 * N * 6;
 const UV = 1 / 6;                    // the ground's texture repeats every 6 m (MapWorld's ground buffer)
+const SEA = 1.6;                     // aSea reaches its full 1 this many cells from the coast
 const LAWN = { verts: 1800, index: 8400, uv: 1 / 4, lift: 0.03 }; // a node's lawns at most; their texture every 4 m
 
 export class GroundLod {
@@ -40,8 +59,10 @@ export class GroundLod {
    *   than this times its size; far: metres drawn; cutReach: metres within which a cutting's ground stays exact;
    *   perFrame: nodes built in one update
    * @param {{ list: Array<{ ring: number[][], holes: number[][][] }>, material: THREE.Material }} [lawns]
+   * @param {number[][][]} [coast]  rings of the land and the piers: outside all of them is the sea (none: land everywhere).
+   *   `material` is patched for it
    */
-  constructor(surface, material, { reach = 1, far = 3600, cutReach = 850, perFrame = 2 } = {}, lawns = null) {
+  constructor(surface, material, { reach = 1, far = 3600, cutReach = 850, perFrame = 2 } = {}, lawns = null, coast = null) {
     this.surface = surface; this.reach = reach; this.far = far; this.cutReach = cutReach; this.perFrame = perFrame;
     const L = surface.level;
     this.size = N * L.cell;
@@ -58,6 +79,11 @@ export class GroundLod {
     g.setAttribute('position', new THREE.BufferAttribute(this._pos = new Float32Array(VERTS * 3), 3));
     g.setAttribute('normal', new THREE.BufferAttribute(this._nor = new Int8Array(VERTS * 4), 4, true));
     g.setAttribute('uv', new THREE.BufferAttribute(this._uv = new Float32Array(VERTS * 2), 2));
+    if (coast && coast.length) {
+      this.coast = coast.map((ring) => ({ ring, b: ringBounds(ring) }));
+      g.setAttribute('aSea', new THREE.BufferAttribute(this._sea = new Int8Array(VERTS), 1, true));
+      endAtSea(material);
+    }
     this._whole = nodeIndex(null);
     g.setIndex(new THREE.BufferAttribute(this._ix = this._whole.slice(), 1));
     this.free = [];
@@ -269,12 +295,51 @@ export class GroundLod {
       if (skip) ix = nodeIndex(skip);
       else if (S.cut.inside(x0 + c * (N / 2 + 1), z0 + c * (N / 2 + 1))) ix = new Uint16Array(INDEX);
     }
+    if (this.coast && this._shore(x0 + c, z0 + c, c)) ix = new Uint16Array(INDEX);
     this._ix.set(ix);
     const g = this._geo;
     g.boundingSphere = g.boundingBox = null;
     const m = this.mesh, id = m.getGeometryIdAt(slot);
     m.setGeometryAt(id, g);
     return this.lawns ? this._drapeLawns(lv, j, k, x0 + c, z0 + c, c) : -1;
+  }
+
+  /** aSea of the node whose points start at (x0, z0), c apart; true when all of it is sea. */
+  _shore(x0, z0, c) {
+    const A = this._sea, x1 = x0 + N * c, z1 = z0 + N * c, m = SEA * c, near = [], dry = new Uint8Array(V * V), xs = [];
+    for (const { ring, b } of this.coast) {
+      if (b.maxX < x0 - m || b.maxZ < z0 - m || b.minZ > z1 + m || b.minX > x1 + m) continue;
+      const n = ring.length, E = [];
+      for (let i = 0, j = n - 1; i < n; j = i++) {
+        const p = ring[j], q = ring[i];
+        if (Math.max(p[1], q[1]) < z0 - m || Math.min(p[1], q[1]) > z1 + m) continue;
+        E.push(p, q);
+        if (Math.max(p[0], q[0]) > x0 - m && Math.min(p[0], q[0]) < x1 + m) near.push(p, q);
+      }
+      for (let k = 0; k < V; k++) { // inside the ring: its crossings west of the point, odd
+        const z = z0 + k * c;
+        xs.length = 0;
+        for (let e = 0; e < E.length; e += 2) { const p = E[e], q = E[e + 1]; if ((p[1] > z) !== (q[1] > z)) xs.push(p[0] + ((q[0] - p[0]) * (z - p[1])) / (q[1] - p[1])); }
+        if (!xs.length) continue;
+        xs.sort((u, v) => u - v);
+        for (let i = 0, o = 0; i < V; i++) { const x = x0 + i * c; while (o < xs.length && xs[o] < x) o++; if (o & 1) dry[k * V + i] = 1; }
+      }
+    }
+    let wet = true;
+    if (!near.length) { const d = dry[0]; A.fill(d ? -127 : 127); return !d; }
+    for (let k = 0; k < V; k++) for (let i = 0; i < V; i++) {
+      const x = x0 + i * c, z = z0 + k * c, land = dry[k * V + i];
+      let best = m * m;
+      for (let e = 0; e < near.length; e += 2) {
+        const p = near[e], q = near[e + 1], dx = q[0] - p[0], dz = q[1] - p[1], t = Math.max(0, Math.min(1, ((x - p[0]) * dx + (z - p[1]) * dz) / (dx * dx + dz * dz || 1))), d = (p[0] + dx * t - x) ** 2 + (p[1] + dz * t - z) ** 2;
+        if (d < best) best = d;
+      }
+      const v = Math.max(1, Math.round((Math.sqrt(best) / m) * 127));
+      A[k * V + i] = land ? -v : v;
+      if (land) wet = false;
+    }
+    for (let e = 0; e < 4; e++) for (let i = 0; i < V; i++) A[V * V + e * V + i] = A[e === 0 ? i : e === 1 ? i * V + N : e === 2 ? N * V + N - i : (N - i) * V]; // (the skirts hang from the edge points)
+    return wet;
   }
 
   /** A far node's heights, and how far each has to go down for its cells to lie under the ground's points half way between. */

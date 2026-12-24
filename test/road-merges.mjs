@@ -287,5 +287,18 @@ for (const [label, N] of [['ground', G], ['deck', D]]) {
   check('joints: a lane that would open and close again within 20 m stays shut', shut.every((v) => v < -3.5), shut.map((v) => v.toFixed(2)).join(' '));
 }
 
+// ---- a viaduct (map-edits `viaduct`, the way's vh): held up between two streets it crosses 500 m apart, where the same
+// bridge without it comes down to the ground (standard 2.1)
+{
+  const lay = (vh) => {
+    const roads = [{ c: 'motorway', o: 1, l: 2, b: 1, ly: 1, n: 'High', p: [[0, 500], [0, -500]], ...(vh && { vh }) }, ...[-250, 250].map((z) => ({ c: 'secondary', l: 2, n: `Under ${z}`, p: [[-200, z], [200, z]] }))];
+    const net = new RoadNetwork({ roads, raster: null, isWater: () => false, surface: null, bridgeRules: true });
+    net.prepare(); net.build();
+    const R = net.roads.find((q) => q.r.n === 'High');
+    return Math.min(...R.dpts.map((p, i) => [Math.abs(p[1]), R.hs[i]]).filter(([z]) => z < 200).map((q) => q[1]));
+  };
+  check('viaduct: held 8.3 m up between its crossings, down without', lay(8.3) > 8.2 && lay(0) < 3, `${lay(8.3).toFixed(1)} m, ${lay(0).toFixed(1)} m`);
+}
+
 console.log(failures ? `\n${failures} road-merges check(s) FAILED` : '\nAll road-merges checks passed.');
 process.exit(failures ? 1 : 0);

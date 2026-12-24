@@ -7,6 +7,7 @@
 // manifest with an option no stage has; the generated docs up to date; and status and a dry run on the four cities'
 // manifests (read only).
 //   node test/map-pipeline.mjs
+import { applyMapEdits } from '../tools/map-edits.mjs';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -90,6 +91,12 @@ try {
 
   r = map('docs', '--check');
   check('docs/MAP_TOOLS.md is what the registry generates, every ready tool\'s script, proof and docs anchor exists', r.code === 0, r.out);
+
+  const M = { buildings: [], roads: [{ c: 'motorway', p: [[0, 0], [100, 0]], w: 11.1, l: 3 }, { c: 'motorway', p: [[0, 20], [100, 20]], b: 1, ly: 1 }], piers: [] }, ring = [[0, -8], [100, -8], [100, 2], [0, 2]];
+  const E = [{ says: '', builds: '', why: '', steps: [['width', 7.4, 'motorway 0,0>100,0'], ['viaduct', 8.3, 'motorway 0,20>100,20'], ['pier', ring]] }];
+  const first = applyMapEdits(M, E), again = applyMapEdits(M, E);
+  check('edits: a way\'s paved width, a viaduct\'s height, a pier under a shore road; run again, the pier is there once', M.roads[0].w === 7.4 && M.roads[0].l === 3 && M.roads[1].vh === 8.3 && M.piers.length === 1 && JSON.stringify(M.piers[0].p) === JSON.stringify(ring)
+    && !first.some((l) => l.startsWith('skipped')) && again.some((l) => l.startsWith('skipped pier')), JSON.stringify([first, again]));
 
   for (const city of ['atlanta', 'chicago', 'miami', 'nyc']) {
     const s = map(city, 'status'), d = map(city, 'build', '--dry-run');

@@ -93,6 +93,10 @@ export function bareGround({ grid: { x0, z0, nx, nz, C }, bounds: b, mapped, use
       if (i >= 0 && k >= 0 && i < nx && k < nz) use[k * nx + i] = 255;
     }
   }
+  // (a tip of a park narrower than a cell holds no cell's middle: each tree is held against the outlines themselves)
+  const boxes = covers.map((o) => { const X = o[0].map((p) => p[0]), Z = o[0].map((p) => p[1]); return [Math.min(...X), Math.max(...X), Math.min(...Z), Math.max(...Z)]; });
+  const holds = (o, x, z) => { let c = false; for (const q of o) for (let i = 0, j = q.length - 1; i < q.length; j = i++) if ((q[i][1] > z) !== (q[j][1] > z) && x < ((q[j][0] - q[i][0]) * (z - q[i][1])) / (q[j][1] - q[i][1]) + q[i][0]) c = !c; return c; };
+  const covered = (x, z) => boxes.some((B, i) => x > B[0] && x < B[1] && z > B[2] && z < B[3] && holds(covers[i], x, z));
   const { count, rows, at } = r ? sumTable(r, bits) : { count: () => 0, rows: () => null, at: () => 0 };
   const D = V.block.radius, full = V.block.density * (2 * D) ** 2;
   // Scan the outline at the same cell centres the loop will query. The spare
@@ -115,8 +119,10 @@ export function bareGround({ grid: { x0, z0, nx, nz, C }, bounds: b, mapped, use
     let edge = false; // no tree in a cell beside a park, car park, plaza, water or track (its crown would stand over it)
     for (let dk = -1; dk <= 1; dk++) for (let di = -1; di <= 1; di++) if (use[Math.min(nz - 1, Math.max(0, k + dk)) * nx + Math.min(nx - 1, Math.max(0, i + di))] === 255) edge = true;
     if (edge) continue;
-    if (rnd() < L.tree * C * C * (kind !== 'vacant' ? 1 : clumps(x, z, VA.clump) > VA.share ? 1 : 0.06))
-      plant.push([x + (rnd() - 0.5) * C, z + (rnd() - 0.5) * C, L.mix]);
+    if (rnd() < L.tree * C * C * (kind !== 'vacant' ? 1 : clumps(x, z, VA.clump) > VA.share ? 1 : 0.06)) {
+      const p = [x + (rnd() - 0.5) * C, z + (rnd() - 0.5) * C, L.mix];
+      if (!covered(p[0], p[1])) plant.push(p);
+    }
   }
   releaseArray(use);
   return { data, grav, rough, own, plant };

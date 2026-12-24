@@ -3,7 +3,7 @@
   "frame": { "lat": 40.7565, "lon": -73.9865 },
   "map": "samples/public/nyc/map",
   "stages": {
-    "bake": { "size": 1500, "outer": 4000 },
+    "bake": { "size": 1500, "outer": 4000, "area": "area.json" },
     "edits": { "file": "map-edits.json" },
     "fit": {},
     "align": {},
@@ -13,13 +13,12 @@
     "roads": { "bridgeRules": true, "markings": "nyc" },
     "verge": true,
     "ground": { "walk": "nyc", "lawn": true, "lots": true },
-    "streetKit": "new-york",
-    "roadside": false
+    "streetKit": "new-york"
   },
   "check": {
     "routes": "tools/checks/data/nyc-routes.json",
     "shots": "tools/checks/data/nyc-shots.json",
     "gates": { "bridges": "judged", "rail": "printed", "roadside": "printed", "real-map": "counted" }
   },
-  "budget": { "views": ["nyc-night", "nyc-night-mobile"], "poses": ["avenue", "square", "sidewalk"] }
+  "budget": { "views": ["nyc-night", "nyc-night-mobile"], "poses": ["avenue", "square", "sidewalk", "fidi", "soho", "village", "uptown", "dumbo", "drive", "park", "bridge"] }
 }

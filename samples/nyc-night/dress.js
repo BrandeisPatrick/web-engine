@@ -5,7 +5,9 @@
 // water tanks and sidewalk sheds (structures.js), the street kit (street.js), the street lamps' pools, the facade
 // light (facades.js), wall relief and grime (walls.js), roof lines (rooftops.js), light in the air (airglow.js), steam
 // from vents (steam.js), the city's hum (CityAmbience) and people on the sidewalks who step clear of the car
-// (pedestrians.js). Also the map frame (geo), the square, and the car's start on 7th Avenue.
+// (pedestrians.js), and the East River bridges' towers and cables (bridges.js) and
+// Central Park's wall (parkwall.js). Also the square and the car's start on
+// 7th Avenue.
 import * as THREE from 'three';
 import { Assets } from '@vibe/engine/core';
 import { registerRenderLoaders, applyPatches, weathering } from '@vibe/engine/render';
@@ -25,22 +27,20 @@ import { buildWindowKit } from './windowkit.js';
 import { buildCrowns } from './crowns.js';
 import { AirGlow } from './airglow.js';
 import { buildRooftops } from './rooftops.js';
+import { buildBridges } from './bridges.js';
+import { buildParkWall } from './parkwall.js';
+import { geo } from './geo.js';
 import { cityDuskSky, OPEN_DUSK_SKY, NYC_SUN, DUSK_HOURS } from './look.js';
 
 export const NYC = `${import.meta.env.BASE_URL}nyc/`;
-const DEG = Math.PI / 180, R_EARTH = 6378137;
+const DEG = Math.PI / 180;
 const INTERIORS = ['comfy_cafe', 'decor_shop', 'gear_store', 'warm_bar', 'warm_restaurant_night', 'cinema_lobby'];
 
-/** Map geo frame (tools/bake-map.mjs proj): latitude / longitude -> world x, z. */
-export function geo(world, lat, lon) {
-  const C = world.data.center, COS0 = Math.cos(C.lat * DEG);
-  return { x: (lon - C.lon) * DEG * R_EARTH * COS0 - world.offset.x, z: -(lat - C.lat) * DEG * R_EARTH - world.offset.z };
-}
 /** The bowtie of Times Square, between 43rd and 47th. */
 export const squareOf = (world) => geo(world, 40.7576, -73.9857);
 /** How far from the square signage.js and groundfloors.js dress the ground floors (desktop); past it they are the building kit's. */
 const SHOP_RADIUS = 560;
-const SQUARE_BAKE = geo({ data: { center: { lat: 40.7565, lon: -73.9865 } }, offset: { x: 0, z: 0 } }, 40.7576, -73.9857);
+const SQUARE_BAKE = geo(null, 40.7576, -73.9857);
 /** Buildings.js style.storeDressing: the walls the engine dresses (bake frame), the desktop's. */
 export const kitFronts = (x, z) => Math.hypot(x - SQUARE_BAKE.x, z - SQUARE_BAKE.z) > SHOP_RADIUS + 5;
 
@@ -50,7 +50,8 @@ export function loadNyc(game) {
   const { engine, renderer, S } = game;
   assets = new Assets({ base: NYC });
   registerRenderLoaders(assets, renderer, { ktx2: false, meshopt: false });
-  if (S.nyc.pedestrians) for (const [k, f] of [['man', 'BusinessMan'], ['suit', 'ManInSuit'], ['woman', 'Woman']]) assets.add(k, { type: 'gltf', url: `models/${f}.glb`, weight: 1 });
+  if (S.nyc.pedestrians) for (const [k, f] of [...(game.desk ? [['man', 'BusinessMan']] : []), ['suit', 'ManInSuit'], ['woman', 'Woman']]) // (phones: two of the three, for the download)
+    assets.add(k, { type: 'gltf', url: `models/${f}.glb`, weight: 1 });
   engine.addSystem(assets.system({ loadWeight: 1 }), 'assets');
   // photographed interiors for the open shops (Poly Haven CC0 indoor HDRIs, tone-mapped to 512 x 256 equirect JPGs) and
   // the night environment for glass, cars and the damp street (a CC0 urban night HDRI, dimmed)
@@ -103,6 +104,9 @@ export async function dressNyc(game) {
   const data = world.data, physics = world.physics;
   const SQUARE = squareOf(world);
   cityDuskSky(world.atmo, LOOK === 'open' ? OPEN_DUSK_SKY : undefined); // (the night's stars and facade light: followHour)
+  // the far shores' scrub (Shore.js: a blob a tree on New Jersey's and Queens' open ground, 2 M triangles): nothing of it
+  // shows across a river at night
+  { const scrub = world.group.getObjectByName('hill-scrub'); if (scrub) { scrub.removeFromParent(); scrub.geometry.dispose(); scrub.material.dispose(); scrub.dispose(); } }
   // ---------------------------------------------------------------- wet streets, signs, steam
   const interiors = (await images.interiors).filter(Boolean);
   // the Atmosphere rebuilds scene.environment from its sky on a time change: put the city back after it
@@ -170,6 +174,7 @@ export async function dressNyc(game) {
   // down, gone by ~37 deg: a bright core about 4 m across under a 9 m head), twice as bright inside it in ?look=low
   // (1.5x in the open look, whose exposure is higher), and shielded over its first 5 m below the head (near)
   { const LP = world.props && world.props.lightPool; if (LP) { LP.color.setRGB(1.0, 0.62, 0.3).multiplyScalar(DESK ? (LOOK === 'open' ? 4.5 : 6.0) : 1.8); LP.reach = 15; LP.spot = { cosInner: 0.97, cosOuter: 0.8, near: 5 }; if (DESK) LP.yOffset = 0.15; LP._fresh = true; for (const l of LP.lights || []) { l.color.copy(LP.color); l.distance = 15; } } }
+  const bridges = buildBridges({ world, scene, desk: DESK }), parkWall = buildParkWall({ world, scene });
   // facade light (facades.js), roof lines and wall clutter (rooftops.js), light in the air (airglow.js)
   const westAz = (NYC_SUN.azimuthStart + NYC_SUN.azimuthSpan * Math.min(1.15, (DUSK_HOURS - NYC_SUN.rise) / (NYC_SUN.set - NYC_SUN.rise))) * DEG;
   const WEST = { x: Math.sin(westAz), z: -Math.cos(westAz) }; // where the afterglow is (the set sun's azimuth)
@@ -178,7 +183,7 @@ export async function dressNyc(game) {
   const walls = params.has('nowalls') ? null : dressWalls({ world, west: WEST, sills: DESK }); // A/B: ?nowalls
   const roofs = buildRooftops({ world, scene, center: SQUARE, skip: crowns.crowned, facades: signs.facades, max: DESK ? 900 : 450, ac: 0 }); // window AC units: windowkit.js (real window layout)
   const air = new AirGlow({ scene, world, signs: signs.lights, beacons: roofs.beacons.concat(crowns.beacons), cones: DESK, maxCones: 40, cars: DESK ? 10 : 4 });
-  console.info('[nyc] rooftops', roofs.counts, 'airglow', air.counts, 'ground floors', ground.counts, 'window kit', kit.counts, 'crowns', crowns.counts, 'signage', signs.counts);
+  console.info('[nyc] rooftops', roofs.counts, 'airglow', air.counts, 'ground floors', ground.counts, 'window kit', kit.counts, 'crowns', crowns.counts, 'signage', signs.counts, 'bridges', bridges.counts, 'park wall', parkWall.pieces);
   const lampPos = (world.props && world.props.lampHeads) || [];
   // vents: on the carriageway of named streets around the square (seeded), two of them under a striped stack
   const vents = [];
@@ -234,6 +239,9 @@ export async function dressNyc(game) {
   // the night, in play too (the sun 12 to 20 deg down and lower): a few stars, the sky's share of the facade light down
   // to 0.3; the city's hum by the darkness
   let atmoVer = -1;
+  const furniture = world.group.getObjectByName('street-furniture'), crownsOf = [];
+  world.group.traverse((o) => { if (/^(veg-|building-kit:)/.test(o.name) && o.castShadow) crownsOf.push(o); });
+  world.group.traverse((o) => { if (o.name === 'sidewalks') o.castShadow = false; }); // (15 cm high)
   const followHour = () => {
     const a = world.atmo;
     if (a.version === atmoVer) return;
@@ -244,17 +252,27 @@ export async function dressNyc(game) {
     a.sky.material.uniforms.uStars.value = 0.08 * k;
     facadeGrade.uniforms.uNycGrade.value.z = 1 - 0.7 * k;
     hum.setEnvironment({ darkness: a.darkness });
+    bridges.setDarkness(a.darkness);
+// by day; at night only the moon casts them, too faint for 700,000 triangles in a tree-lined street (each piece of
+    // furniture has its contact shadow: street.js)
+    for (const o of furniture ? [furniture, ...crownsOf] : crownsOf) o.castShadow = a.sunEl > -2 * DEG;
   };
+  // the far shores' blocks and the banks' stones: only from within 650 m of the water (inland the streets hide them)
+  const shoreline = []; world.group.traverse((o) => { if (/^(context-blocks|riprap|seawalls|pier-dressing)$/.test(o.name)) shoreline.push(o); });
+  const nearWater = ({ x, y, z }) => { if (y > 60) return true; for (const r of [150, 350, 650]) for (let a = 0; a < 6.28; a += Math.PI / 6) if (!world.isLand(x + Math.cos(a) * r, z + Math.sin(a) * r)) return true; return false; };
+  let shoreAt = null;
+  const shore = (p) => { if (shoreAt && Math.hypot(p.x - shoreAt.x, p.z - shoreAt.z) < 60 && Math.abs(p.y - shoreAt.y) < 30) return; shoreAt = { x: p.x, y: p.y, z: p.z }; const on = nearWater(p); for (const o of shoreline) o.visible = on; };
   followHour();
   let time = 0;
   return {
-    beforeRender: followHour,
-    SQUARE, PLAZA, WEST, signs, steam, wet, ground, kit, crowns, air, roofs, walls, facadeGrade, carShadows, peds, lampPos, pinEnv,
+    beforeRender() { followHour(); shore(game.camera.position); },
+    SQUARE, PLAZA, WEST, signs, steam, wet, ground, kit, crowns, air, roofs, walls, bridges, facadeGrade, carShadows, peds, lampPos, pinEnv,
     update(dt) {
       time += dt;
       updateSignage(signs, time);
       facadeGrade.update(game.camera); air.update(game.camera);
       steam.update(dt, game.camera);
+      bridges.update(game.camera.position);
       if (carShadows) carShadows.update(game.camera.position);
       pinEnv();
       const p = game.player, c = p.vc;

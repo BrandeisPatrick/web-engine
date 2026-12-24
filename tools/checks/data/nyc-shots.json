@@ -1,4 +1,12 @@
 [
- {"name": "top", "cam": [0, 1500, 1], "look": [0, 0, 0], "fov": 70, "far": 4000, "top": true},
- {"name": "s-oblique", "cam": [0, 300, 1500], "look": [0, 100, 0], "fov": 55, "far": 6000}
+ {"name":"top","cam":[0,1500,1],"look":[0,0,0],"fov":70,"far":4000,"top":true},
+ {"name":"s-oblique","cam":[0,300,1500],"look":[0,100,0],"fov":55,"far":6000},
+ {"name":"map-top","cam":[300,9000,900],"look":[300,0,899],"fov":75,"far":12000,"top":true},
+ {"name":"manhattan-from-harbour","cam":[-2600,700,8300],"look":[-700,50,2000],"fov":55,"far":12000},
+ {"name":"fidi-air","cam":[-3000,420,5700],"look":[-1500,80,4700],"fov":55,"far":6000},
+ {"name":"brooklyn-manhattan-bridges","cam":[-900,260,6500],"look":[-600,30,5450],"fov":60,"far":5000},
+ {"name":"williamsburg-bridge","cam":[900,240,5300],"look":[1300,20,4750],"fov":60,"far":5000},
+ {"name":"queensboro-bridge","cam":[2500,240,600],"look":[2650,20,-80],"fov":60,"far":5000},
+ {"name":"central-park-south","cam":[600,380,-600],"look":[1100,0,-2300],"fov":60,"far":6000},
+ {"name":"fdr-east-river","cam":[2300,220,900],"look":[1500,20,1300],"fov":60,"far":5000}
 ]

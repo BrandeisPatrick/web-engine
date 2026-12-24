@@ -292,7 +292,9 @@ A bridge is a road that passes over something. That is the whole definition, and
 
 1. **A way tagged "bridge" is raised only where something passes under it**: a road, a railway track, water, or
    ground that is really lower (when the city has real ground heights). Where nothing passes under it, it is built
-   on the ground as an ordinary road of its class, sidewalks included.
+   on the ground as an ordinary road of its class, sidewalks included. A viaduct the map runs on between its crossings
+   can be held up whole by the city's edit list (`viaduct`, metres): two carriageways side by side that would each come
+   down where nothing passes under it alone lie at two heights (New York's FDR Drive along South Street).
 
    **1b. A bridge that cannot climb** to its clear height within the maximum grade (10 %) from where it meets
    the ground is settled once for each deck structure (all the pieces joined in the air). Between 6 % and 10 % it

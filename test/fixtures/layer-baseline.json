@@ -37,7 +37,6 @@
     {"rule":"city-table","file":"test/road-smoothness.mjs","target":"KNOWN"},
     {"rule":"city-table","file":"test/roadside.mjs","target":"MIN"},
     {"rule":"city-table","file":"test/street-kit.mjs","target":"OWN"},
-    {"rule":"city-table","file":"test/verge.mjs","target":"NOKIT"},
     {"rule":"city-table","file":"test/world-bridges.mjs","target":"CITIES"},
     {"rule":"city-table","file":"test/world-bridges.mjs","target":"RULE_CITIES"},
     {"rule":"city-table","file":"tools/asset-registry.mjs","target":"DEMOS"},
