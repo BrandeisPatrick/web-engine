@@ -153,6 +153,9 @@ const LOOKS = DEFAULT_LOOKS.map((L) => {
   };
 });
 
+// Where a drive begins without a place of the map (bake frame): Peachtree Street, or a lane of the Connector.
+export const SPAWN = { downtown: { x: 266.40, z: 118.01, heading: 3.1253 }, connector: { x: 942.10, z: 18.15, heading: -2.5297 } };
+
 // the trees of the South-East (willow and water oaks, magnolias, crape myrtles, dogwoods, loblolly pines) with twig
 // cards baked in Blender (tools/blender/vegetation/leaf_cards.py) and, where the tier allows, the hero level near the car;
 // on the desktop tier the real buildings' designs (map/designs.json, Buildings.js style.designs; ?nodesign: none)
@@ -174,8 +177,7 @@ export async function atlantaWorld({ camera, S, desk, lights, flag = () => false
       ...(!flag('nolandmarks') && { keep: (x, z) => x < 256 || x > 263 || z < 115 || z > 144 }) },
     atmosphere: { camera, shadows: S.shadows, looks: LOOKS, cloudStyle: 'cumulus', cloudMap: desk ? {} : { width: 2048, height: 384, steps: 48, lights: 4 },
       lowSunEnv: { intensity: 1.46, warm: .42, below: 18 }, twilightKey: { soft: 0.7 }, maxCasterHeight: S.atl.casterHeight },
-    spawn: { at: params.get('start') === 'connector' ? { x: 942.10, z: 18.15, heading: -2.5297 }
-      : { x: 266.40, z: 118.01, heading: 3.1253 } },
+    spawn: { at: { ...(params.get('start') === 'connector' ? SPAWN.connector : SPAWN.downtown) } },
     buildings: { style: { ...ATL_STYLE, designs, kitMix: KIT_WEIGHTS,
       ...(detail && { storeDressing: detail.storeDressing, dressedDeck: detail.dressedDeck }) } },
     // the city's real hills (tools/atlanta-metro/terrain.mjs; ?noterrain: the flat ground, for a comparison)

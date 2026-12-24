@@ -2,8 +2,6 @@
 // renderer to report a missing model. Bad buildings are skipped during play.
 import './helpers/dom-shim.mjs';
 import { readFileSync } from 'node:fs';
-import { gunzipSync } from 'node:zlib';
-import { unpackMap } from '../src/world/MapPack.js';
 import assert from 'node:assert/strict';
 import { ShaderLib } from 'three';
 import { TileBuildingBuilder, BuildingBuilder, createFacadeMaterials } from '../src/world/Buildings.js';
@@ -21,11 +19,12 @@ import { toneIndex } from '../samples/shared/architecture/palettes.js';
 import { REGIONS, claims, regionalHome } from '../samples/atlanta-drive/metro/architecture/regions.js';
 import { BoxIndex, boxOf } from '../samples/atlanta-drive/metro/architecture/lots.js';
 import { roadOverlaps } from '../tools/fit-roads.mjs';
+import { readMetro } from '../samples/atlanta-drive/tools/maps.mjs';
 
 const HOUSES = plans.houses.map(a => a.name),
   HALLS = plans.halls.map(a => a.name);
 const file = name => readFileSync(new URL('../samples/public/atlanta/map/' + name, import.meta.url));
-const delta = unpackMap(JSON.parse(gunzipSync(file('metro.json.gz'))));
+const delta = readMetro();
 const city = JSON.parse(file('city.json'));
 const first = city.buildings.length;
 addCorridors(city, delta, wayfinding(delta, true));

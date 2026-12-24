@@ -114,8 +114,9 @@ def sizes(kind,rng):
     return rng.randint(20,32),rng.randint(14,22),rng.choice((11,14,17)),rng.randint(7,12)
 
 
-def street_lots(file, data):
-    scene = context(data)
+def street_lots(file, data, scene=None, only=None, gap=(3.7,7.3)):
+    """only: indices into scene['roads'], when a map grows and the lots of its old streets stay."""
+    scene = scene or context(data)
     blocked = protected(scene,file)
     near = neighbourhood(scene)
     outline = Polygon(data['charted'][0],data['chartHoles']).buffer(-5)
@@ -123,6 +124,7 @@ def street_lots(file, data):
     lots = []
     ways = []
     for i,r in enumerate(scene['roads']):
+        if only is not None and i not in only: continue
         if r.get('c') not in ('primary','secondary','tertiary','residential','unclassified','living_street','road'): continue
         if len(r['p']) < 2 or r['bridge']: continue
         line=LineString(r['p'])
@@ -167,7 +169,7 @@ def street_lots(file, data):
                     offset = side*(r['edge']+back+depth/2)
                     x,z = round(x0-dz*offset),round(z0+dx*offset)
                     if place(x,z,span,depth,angle,h,kind):
-                        s+=span+rng.uniform(3.7,7.3)
+                        s+=span+rng.uniform(*(gap(x0,z0) if callable(gap) else gap))
                         break
                 else: s+=6.6
     lots.sort(key=lambda p:(p[0]//250,p[1]//250,p[0],p[1]))

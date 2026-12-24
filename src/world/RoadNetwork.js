@@ -521,9 +521,9 @@ class PackedLine {
   constructor(A, from, n) { this.A = A; this.from = from; this.length = n; }
   points() { const out = new Array(this.length); for (let i = 0, o = this.from; i < this.length; i++, o += 2) out[i] = [this.A[o], this.A[o + 1]]; return out; }
 }
-/** Lines [[x, z]...] packed where they lie in the list (Atlanta's roads: 12 MB as arrays, 4 packed). */
+/** Lines [[x, z]...] packed where they lie in the list (Atlanta's roads: 12 MB as arrays, 2 packed: to a millimetre, they are only drawn on the corner map). */
 function packLines(L) {
-  const A = new Float64Array(L.reduce((n, l) => n + (l.points ? 0 : 2 * l.length), 0));
+  const A = new Float32Array(L.reduce((n, l) => n + (l.points ? 0 : 2 * l.length), 0));
   let o = 0;
   for (let i = 0; i < L.length; i++) { const l = L[i], from = o; if (l.points) continue; for (const p of l) { A[o++] = p[0]; A[o++] = p[1]; } L[i] = new PackedLine(A, from, l.length); }
 }

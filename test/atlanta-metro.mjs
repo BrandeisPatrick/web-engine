@@ -1,14 +1,13 @@
 // The shipped compressed map, its surface connections and the two travel modes.
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
-import { gunzipSync } from 'node:zlib';
-import { unpackMap } from '../src/world/MapPack.js';
 import { clashes, denyList, denyTargets } from '../tools/checks/names.mjs';
 import { RouteGuide, findPlace } from '../samples/atlanta-drive/metro/routes.js';
+import { readMetro } from '../samples/atlanta-drive/tools/maps.mjs';
 
 const map = path => readFileSync(new URL('../samples/public/atlanta/map/' + path, import.meta.url));
 const core = JSON.parse(map('city.json'));
-const delta = unpackMap(JSON.parse(gunzipSync(map('metro.json.gz'))));
+const delta = readMetro();
 const points = [...core.starts, ...delta.starts];
 const guide = new RouteGuide([...core.roads, ...delta.roads]);
 

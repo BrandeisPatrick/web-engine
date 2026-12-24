@@ -61,6 +61,7 @@ const SUITES = [
   { file: 'atlanta-details.mjs', shim: true },
   { file: 'atlanta-metro.mjs' },
   { file: 'atlanta-mobile.mjs' },
+  { file: 'atlanta-regions.mjs' },
   { file: 'city-area.mjs' }, // the same for every city: the regions round the car, starts, routes
   { file: 'atlanta-frontages.mjs' },
   { file: 'atlanta-graphics.mjs' },
@@ -209,6 +210,7 @@ const SUITES = [
   // how every drivable car brakes, turns and pulls, and how the traffic stops (targets: test/fixtures/drive-targets.json)
   { file: 'drive-targets.mjs' },
   { file: 'traffic-brakes.mjs' },
+  { file: 'ramp-heights.mjs' },
   // the asset catalogue (tools/catalog-assets.mjs): every samples/public file covered, entries resolvable, credits
   // complete, catalog.json and docs/ASSETS.md current
   { file: 'asset-catalog.mjs' },

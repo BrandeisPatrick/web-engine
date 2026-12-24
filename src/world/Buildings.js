@@ -1109,7 +1109,7 @@ export class BuildingHeights {
     // only where a footprint covers a cell. A long drive can leave most of
     // the rectangular bounds empty between the outlying districts.
     const R = new PagedRaster(minX - 2, minZ - 2, maxX + 2, maxZ + 2, res,
-      { page: 32, type: Int16Array, init: -32768, keep: () => false });
+      { page: 16, type: Int16Array, init: -32768, keep: () => false }); // (a small page holds few heights: fewer bits a cell, and more pages of none)
     // the footprints as numbers (as objects a large map's held 36 MB): P x, z of every ring's points, ring k at at[k] ..
     // at[k + 1] - 1, footprint i's rings (outer, holes) of[i] .. of[i + 1] - 1, its box and top
     const P = this.P = new Float64Array(2 * points), at = this.at = new Uint32Array(rings + 1), of = this.of = new Uint32Array(n + 1);
@@ -1167,9 +1167,9 @@ export class BuildingHeights {
   top(x, z) {
     const R = this.R, i = Math.floor((x - R.minX) / R.res), k = Math.floor((z - R.minZ) / R.res);
     if (i < 0 || k < 0 || i >= R.w || k >= R.h) return -Infinity;
-    const p = i >> 5, j = (k >> 5) * R.pw + p, b = R.bits[j];
+    const p = i >> 4, j = (k >> 4) * R.pw + p, b = R.bits[j];
     if (!b) return -Infinity;
-    const c = (k & 31) * R.sw[p] + (i & 31), o = R.at[j], v = R.V[R.list[j] + (b === 16 ? R.D[o + 2 * c] | R.D[o + 2 * c + 1] << 8 : R.D[o + (c * b >> 3)] >> (c * b & 7) & (1 << b) - 1)];
+    const c = (k & 15) * R.sw[p] + (i & 15), o = R.at[j], v = R.V[R.list[j] + (b === 16 ? R.D[o + 2 * c] | R.D[o + 2 * c + 1] << 8 : R.D[o + (c * b >> 3)] >> (c * b & 7) & (1 << b) - 1)];
     return v === -32768 ? -Infinity : v / 10;
   }
   exactTop(x, z) {

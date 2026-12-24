@@ -62,6 +62,25 @@ EXITS = [
     ('I-285', 'Main Street', 'both'), ('I-285', 'Camp Creek Parkway', 'both'), ('I-285', 'Cascade Road Southwest', 'both'),
     ('I-285', 'Martin Luther King Junior Drive Southwest', 'both'), ('I-285', 'Donald Lee Hollowell Parkway Northwest', 'both'),
 ]
+# Past the Perimeter (grow.py): where a freeway goes on to, the street it ends on there, the interchange with
+# I-285 as a cloverleaf (which road is on top, metres from the crossing to its right turns: along I-285, along it), and its exits.
+# (Interstate 85 south meets it almost side by side: no room for four loops, it still ends there.)
+ONWARD = {      # controls in the survey frame, the last one past the street
+    'I-75N': ([(-7669,-15734), (-8773,-18063), (-11226,-20580)], 'South Marietta Parkway', 'I-285', {}),
+    'I-85N': ([(13553,-15632), (16915,-16853), (21408,-19558)], 'Indian Trail Lilburn Road', 'I-285',
+              dict(D=520, far={'I-85N+in': 400, 'I-85N-out': 400, 'I-285+out': 1000, 'I-285-in': 1000})),
+    'I-20W': ([(-12667,-661), (-14932,-1352)], 'Fulton Industrial Boulevard', 'I-20W',
+              dict(D=500, far={'I-285+out': 820, 'I-20W+in': 620, 'I-20W-in': 620})),
+    'I-20E': ([(16011,5458), (22546,6384)], 'Panola Road', 'I-20E', dict(D=600)),
+    'I-75S': ([(-746,15917), (2177,19844)], 'Central Avenue', 'I-285', {}),
+    'GA-400': ([(3012,-19246), (3184,-21848), (5022,-27073)], 'Northridge Road', None, {}),
+}
+# How far before the old end the new course starts, where it turns too sharply for the usual 60 m.
+ONWARD_BACK = {'I-20W': 260}
+# An exit in the way of a cloverleaf: the street has one on Interstate 285 next to it.
+ONWARD_CLOSED = {('I-20W', 'Martin Luther King Junior Drive Southwest')}
+ONWARD_EXITS = [('I-75N', 'Windy Hill Road', 'hi'), ('I-75N', 'Delk Road', 'both'), ('I-85N', 'Jimmy Carter Boulevard', 'both'),
+                ('GA-400', 'Abernathy Road Northeast', 'hi'), ('I-20E', 'Wesley Chapel Road', 'hi'), ('I-75S', 'Forest Parkway', 'hi')]
 # Where the survey's level cannot be kept in the compressed frame: see grade().
 LEVELS = {
     # Hammond Drive is a bridge over Georgia 400. The ramps to the Perimeter start right there and cannot
@@ -261,13 +280,15 @@ def slip(line, s, junction, entering, off=21, turn=None, run=150):
 
 
 class Highways:
-    def __init__(self, net, file, streets):
-        self.net, self.streets, self.paths = net, streets, []
+    def __init__(self, net, file, streets, onward=()):
+        """onward: the keys of ONWARD that go on past the Perimeter."""
+        self.net, self.streets, self.paths, self.onward = net, streets, [], onward
         self.medians, self.cross, self.titles = {}, {}, {}
         self.levels = levels(file)
         self.layout()
         self.interchanges()
-        for spec in EXITS: self.exit(*spec)
+        for spec in EXITS + [e for e in ONWARD_EXITS if e[0] in onward]:
+            if spec[0] not in onward or spec[:2] not in ONWARD_CLOSED: self.exit(*spec)
         for s in streets:
             if s.free: self.trim(s)
 
@@ -278,10 +299,19 @@ class Highways:
         return p
 
     def freeway(self, key, title, lanes, line, half=HALF, cities=(None, None), blend=140, taper=(0, 0)):
-        self.medians[key], self.titles[key] = line, title
         style = dict(n=title, c='motorway', l=lanes, o=1)
-        a = self.add(key+'+', offset(line, 1, half, cities[0], blend, taper), style, key)
-        b = self.add(key+'-', offset(line, -1, half, cities[1], blend, taper), style, key)
+        there, back = offset(line, 1, half, cities[0], blend, taper), offset(line, -1, half, cities[1], blend, taper)
+        if key in self.onward:
+            # The part to the Perimeter as it was, the rest from 60 m short of it.
+            line, rest = self.further(key, line)
+            taper, wide = (0, 1), half(1e6) if callable(half) else half
+            one, two = offset(rest, 1, wide, taper=taper), offset(rest, -1, wide, taper=taper)
+            seam = lambda l, r: LineString([q for q in l.coords if rest.project(Point(q)) < 45] + [q for q in r.coords if rest.project(Point(q)) > 75])
+            there = seam(there, one)
+            back = LineString(seam(LineString(back.coords[::-1]), LineString(two.coords[::-1])).coords[::-1])
+        self.medians[key], self.titles[key] = line, title
+        a = self.add(key+'+', there, style, key)
+        b = self.add(key+'-', back, style, key)
         a.open[0] = b.open[1] = bool(cities[0])
         for p, first, last in ((a, *taper), (b, *taper[::-1])):
             # Two lanes where the freeway feeds an ordinary street.
@@ -348,11 +378,28 @@ class Highways:
         line = LineString([shift(q, (-.55,-.83), 25*max(0, 1-(math.dist(q, (-1300,6140))/330)**2)**2) for q in road['I-85S'].segmentize(12).coords]).simplify(.1)
         self.freeway('I-85S', 'Interstate 85', 3, substring(line, line.project(Point(-890,6066)), line.length))
         line = road['GA-400']
-        # It ends at the junction with Mount Vernon Highway.
-        end = self.streets_near('Mount Vernon Highway', line.coords[-1])
-        self.freeway('GA-400', 'Georgia 400', 3, LineString([*substring(line, 170, line.length-20).coords, end]), taper=(0, 1))
+        if 'GA-400' in self.onward: self.freeway('GA-400', 'Georgia 400', 3, substring(line, 170, line.length-20))
+        else:
+            # It ends at the junction with Mount Vernon Highway.
+            last = self.streets_near('Mount Vernon Highway', line.coords[-1])
+            self.freeway('GA-400', 'Georgia 400', 3, LineString([*substring(line, 170, line.length-20).coords, last]), taper=(0, 1))
         line = road['I-75N']
         self.freeway('I-75N', 'Interstate 75', 4, substring(line, line.project(Point(-610,-4395)), line.length), 12.5)
+
+    def further(self, key, line):
+        """The median past the Perimeter, up to the junction with the street the freeway ends on there: the whole of it,
+        and the new part with the last metres of the old one."""
+        controls, street, _, _ = ONWARD[key]
+        out = median(self.net, REFS[key], [survey(at(line, line.length-700)), *controls])
+        out = substring(out, out.project(Point(line.coords[-1]))+140, out.length)
+        road = min((s for s in self.streets if s.style['n'] == street and s.line.intersects(out)), key=lambda s: s.line.distance(Point(out.coords[-1])))
+        hit = min(points(road.line.intersection(out)), key=lambda q: out.project(Point(q)))
+        last = road.mark(road.line.project(Point(hit)))
+        back = ONWARD_BACK.get(key, 60)
+        old = substring(line, 0, line.length-back)
+        rest = smooth([*substring(line, line.length-back-60, line.length-back).coords, *substring(out, 0, out.project(Point(hit))-30).coords, last], 90, .8)
+        rest = substring(rest, rest.project(Point(old.coords[-1])), rest.length)
+        return LineString([*old.coords, *rest.coords[1:]]), LineString([old.coords[-1], *rest.coords[1:]])
 
     def street(self, name, near):
         """A point on a main street (game frame)."""
@@ -463,12 +510,9 @@ class Highways:
         self.south_split()
         self.buckhead()
         self.trumpet('I-75S', 'GA-166', end='lo', variant='A', over='stem', dn=(225, 335), ds=520)
-        self.trumpet('I-285', 'I-75N', variant='B', over='bar')
-        self.trumpet('I-285', 'I-85N', variant='B', over='bar')
-        self.trumpet('I-285', 'I-20E', variant='A', over='bar')
-        self.trumpet('I-285', 'I-75S', variant='B', over='bar')
-        self.trumpet('I-285', 'I-85S', variant='A', over='bar')
-        self.trumpet('I-285', 'I-20W', variant='B', over='stem')
+        for stem, variant, over in (('I-75N', 'B', 'bar'), ('I-85N', 'B', 'bar'), ('I-20E', 'A', 'bar'), ('I-75S', 'B', 'bar'), ('I-85S', 'A', 'bar'), ('I-20W', 'B', 'stem')):
+            if stem in self.onward: self.cloverleaf('I-285', stem, ONWARD[stem][2], **ONWARD[stem][3])
+            else: self.trumpet('I-285', stem, variant=variant, over=over)
         self.trumpet('I-285', 'GA-166', variant='A', over='stem', ds=305)
         self.cloverleaf('I-285', 'GA-400', 'I-285', D=520, far={'GA-400-in': 565, 'GA-400+out': 565})
         self.cloverleaf('I-285', 'US-78', 'I-285')
@@ -482,7 +526,8 @@ class Highways:
         way = [*a[:-1], *lane]
         n75.extend(before=[*way, *spline(end_knot(way), start_knot(list(n75.line.coords)))[1:-1]])
         n75.restyle(0, c='motorway_link', l=2, destination='Interstate 75')
-        n75.styles = [n75.styles[0], (330, dict(n='Interstate 75', c='motorway', l=2, o=1)), (900, dict(n='Interstate 75', c='motorway', l=4, o=1))]
+        n75.styles = [n75.styles[0], (330, dict(n='Interstate 75', c='motorway', l=2, o=1)), (900, dict(n='Interstate 75', c='motorway', l=4, o=1)),
+                      *[v for v in n75.styles if v[0] > 900]]
         north.mark(100, True)
         north.pins.append((16, 32, 1))        # up from the cutting in Midtown
         north.open[0] = False
@@ -512,8 +557,10 @@ class Highways:
         east.extend(after=[*spline(end_knot(list(east.line.coords)), ((-640,6058), unit((0,0),(1,-.06))), ((-486,5925), unit((0,0),(-.1,-1))), start_knot(b))[1:-1], *b])
         east.restyle(end-60, c='motorway_link', l=2, n=CONNECTOR, destination=CONNECTOR)
         up.mark(t, True)
+        # (each with the taper at its far end, where Interstate 75 goes on past the Perimeter)
+        down.styles = [(d, dict(v, n='Interstate 75') if d > s else v) for d, v in down.styles]
         down.restyle(s, n='Interstate 75')
-        up.styles = [(0, dict(up.styles[0][1], n='Interstate 75')), (t, up.styles[0][1])]
+        up.styles = [(d, dict(v, n='Interstate 75')) for d, v in up.styles if d < t] + [(t, up.styles[-1][1])]
         self.titles['I-75S'] = 'Interstate 75'
         self.stack('I-85S', 'I-75S')
 

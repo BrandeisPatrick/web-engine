@@ -7,7 +7,8 @@
 import fs from 'node:fs';
 import * as THREE from 'three';
 import { RoadNetwork } from '../src/world/RoadNetwork.js';
-import { TrafficSim } from '../src/world/TrafficSim.js';
+import { isDeepStrictEqual } from 'node:util';
+import { TrafficSim, packRoads, unpackRoads } from '../src/world/TrafficSim.js';
 import { FarBuildings, enclosingRect } from '../src/world/FarBuildings.js';
 import { FarTraffic } from '../src/world/FarTraffic.js';
 import { Traffic } from '../src/world/Traffic.js';
@@ -136,7 +137,9 @@ function drive(sim, opts, label, steps = 600, cam = new THREE.Vector3(0, 2, 0)) 
   const map = JSON.parse(fs.readFileSync(new URL('../samples/public/atlanta/map/city.json', import.meta.url), 'utf8'));
   const net = new RoadNetwork({ roads: map.roads, rail: map.rail || [], raster: null, isWater: () => false, surface: null });
   net.prepare(); net.build();
-  const sim = new TrafficSim({ roads: TrafficSim.roadsFrom(net), count: 10, seed: 3 });
+  const lists = TrafficSim.roadsFrom(net);
+  check('Atlanta: the roads put away for a worker fleet come back the same', isDeepStrictEqual(unpackRoads(packRoads(lists)), lists), `${lists.length} roads`);
+  const sim = new TrafficSim({ roads: lists, count: 10, seed: 3 });
   sim.build();
   const t0 = performance.now();
   const F = drive(sim, { spacing: 70, max: 700 }, 'Atlanta', 300);

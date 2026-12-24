@@ -128,14 +128,33 @@ export class CulledBatchedMesh extends THREE.BatchedMesh {
     // three's own draw list, as long as the instances held, is not drawn from here (a list per camera is)
     for (const b of twin ? [this, twin] : [this]) { b._ownIndirect.image.data = new Uint32Array(0); if (!b._lists.size) b._multiDrawStarts = b._multiDrawCounts = _none; }
     for (const t of [this._matricesTexture, this._colorsTexture]) if (t) t.onUpdate = () => { t.image.data = new Float32Array(0); t.onUpdate = null; };
+    // one record for all the instances of a geometry that are on, one for those off (three keeps an object an instance:
+    // Atlanta's street pieces are a million, 24 MB); _state gives an instance the other one
+    for (const b of twin ? [this, twin] : [this]) { const I = b._instanceInfo; for (let id = 0; id < I.length; id++) if (I[id].active) I[id] = b._state(I[id].visible, I[id].geometryIndex); }
+  }
+
+  /** The record every settled instance of a geometry shares, on or off. */
+  _state(visible, geometryIndex) {
+    const k = 2 * geometryIndex + (visible ? 1 : 0), S = this._states ||= [];
+    return (S[k] ||= Object.freeze({ visible, active: true, geometryIndex }));
+  }
+
+  setVisibleAt(id, visible) {
+    const I = this._instanceInfo[id];
+    if (!this._settled || !I || !I.active) return super.setVisibleAt(id, visible);
+    if (I.visible !== visible) { this._instanceInfo[id] = this._state(visible, I.geometryIndex); this._visibilityChanged = true; }
+    return this;
   }
 
   setGeometryIdAt(id, geometryId) {
     if (this._instanceInfo[id] && this._instanceInfo[id].geometryIndex !== geometryId) { if (!this._settled) this._stale[id] = 1; this._geoVer++; }
+    if (this._settled && this._instanceInfo[id]?.active) { this.validateGeometryId(geometryId); this._instanceInfo[id] = this._state(this._instanceInfo[id].visible, geometryId); return this; }
     return super.setGeometryIdAt(id, geometryId);
   }
 
   setGeometryAt(geometryId, geometry) { const r = super.setGeometryAt(geometryId, geometry); if (this._stale) { this._stale.fill(1); this._geoVer++; } return r; }
+
+  deleteInstance(id) { if (this._settled && this._instanceInfo[id]) this._instanceInfo[id] = { ...this._instanceInfo[id] }; return super.deleteInstance(id); }
 
   deleteGeometry(geometryId) { this._geoVer++; return super.deleteGeometry(geometryId); }
 

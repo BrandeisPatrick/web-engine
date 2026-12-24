@@ -381,6 +381,7 @@ export async function cityLandmarks(base, game) {
         addColliders(world, marks, ground, low);
         set.marks = null;
         const far = marks.map((m, i) => ({ id: m.id, x: m.x - o.x, y: ground[i], z: m.z - o.z, r: m.r, h: m.h, lazy: m.lazy })).filter((m) => m.lazy);
+        marks.length = 0; // (hang's closure lives as long as the game: the parsed models, 8 MB of Atlanta's, would with it)
         const lazy = far.length ? lazyLandmarks(set, far, { scene, renderer: world.renderer, options, trim: q.has('keepcpu') ? null : releaseStaticGeometry,
           shadows: (box) => world.atmo.shadowCache && world.atmo.shadowCache.invalidate('landmarks', box) }) : null;
         if (lazy) loadJob(lazy.prewarm(0, 0)); // the start (the world's origin) beside one: under the loading screen

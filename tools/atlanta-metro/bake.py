@@ -73,17 +73,18 @@ def ring(poly):
     return [rounded(p) for p in poly.coords[:-1]]
 
 
-def stops(surfaces, lines):
-    paths = {k:l for k,l,t in surfaces}
+def stops(surfaces, lines, places=NEIGHBORHOODS):
+    """places: (id, name, street, a point near it). surfaces: the traced streets of STOPS, or None for the places only."""
+    paths = {k:l for k,l,t in surfaces or ()}
     out = []
-    for key, name, seg, frac, direction, area in STOPS:
+    for key, name, seg, frac, direction, area in STOPS if surfaces else ():
         road = paths[tuple(seg.split())]
         d = road.length*frac
         dx,dz = tangent(road,d)
         p = shift(at(road,d),(-dz,dx),direction*1.75)
         heading = math.atan2(-dx*direction,-dz*direction)
         out.append(dict(id=key,name=name,p=rounded(p),h=round(heading,5),area=area))
-    for key,name,street,near in NEIGHBORHOODS:
+    for key,name,street,near in places:
         road,opts = min(((l,t) for l,t in lines if t['n']==street and l.length>80),
                         key=lambda item: item[0].distance(Point(near)))
         d = min(road.length-40,max(40,road.project(Point(near))))
@@ -118,11 +119,11 @@ def entries(roads):
     return out
 
 
-def extent(lines, points):
+def extent(lines, points, open_ground=()):
     # Fill only a ribbon around the road. Retain large unmapped areas between
     # branches as holes. They get the same perimeter trees as the outer edge.
     circles = [Point(s['p']).buffer(260) for s in points]
-    circles.append(Point(11299,-2591).buffer(510))
+    circles += [Point(11299,-2591).buffer(510), *open_ground]
     circles.extend([Point(1660,-2840).buffer(540), Point(1890,2660).buffer(620)])
     strips = [l.buffer(125,quad_segs=3) for l,_ in lines]
     ext = unary_union(circles + strips).buffer(50).buffer(-50).simplify(13)
