@@ -27,21 +27,25 @@ for (const s of SAMPLES) if (isExtra(s)) extraInput[s] = here(`./samples/${s}/in
 
 // Static hosts do not always negotiate HTTP compression. Use the same
 // single source of truth for map tools, the dev server and the game.
-const mapPath = here('./samples/public/atlanta/map/city.json');
-const mapFile = 'atlanta/map/city.json.gz';
-const packMap = () => gzipSync(fs.readFileSync(mapPath), { level: 9 });
+// Every city's <city>/map/city.json is served as <city>/map/city.json.gz too.
+const mapPath = (city) => here(`./samples/public/${city}/map/city.json`);
+const mapCities = fs.readdirSync(here('./samples/public')).filter((c) => fs.existsSync(mapPath(c)));
+const packMap = (city) => gzipSync(fs.readFileSync(mapPath(city)), { level: 9 });
 const compressedMap = {
-  name: 'atlanta-map-gzip',
+  name: 'city-map-gzip',
   configureServer(server) {
     server.middlewares.use((req, res, next) => {
-      if (!req.url.split('?')[0].endsWith('/' + mapFile)) return next();
+      const city = mapCities.find((c) => req.url.split('?')[0].endsWith(`/${c}/map/city.json.gz`));
+      if (!city) return next();
       res.setHeader('Content-Type', 'application/gzip');
-      res.end(packMap());
+      res.end(packMap(city));
     });
   },
   generateBundle() {
-    this.addWatchFile(mapPath);
-    this.emitFile({ type: 'asset', fileName: mapFile, source: packMap() });
+    for (const city of mapCities) {
+      this.addWatchFile(mapPath(city));
+      this.emitFile({ type: 'asset', fileName: `${city}/map/city.json.gz`, source: packMap(city) });
+    }
   },
 };
 

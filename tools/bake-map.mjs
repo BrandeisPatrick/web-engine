@@ -14,6 +14,8 @@
 // editing API (/api/0.6/map.json in small tiles) which returns the same primitives.
 //
 // Output coordinate frame: metres around CENTER, x = east, z = SOUTH (so Three.js -Z is north).
+// Without the servers, or for a large area: OSM_EXTRACT=<file> answers every query from a downloaded extract
+// (tools/osm-extract.py, tools/osm-local.mjs).
 // All coordinates rounded to 0.1 m. Consumer: src/world/MapData.js + MapWorld.js; the format: docs/MAP_GUIDE.md.
 
 import fs from 'node:fs';
@@ -21,6 +23,7 @@ import path from 'node:path';
 import { runCli } from './cli.mjs';
 import { fitRoads, walkWidths } from './fit-roads.mjs';
 import { alignRoads, mappedWays } from './align-roads.mjs';
+import { localOverpass } from './osm-local.mjs';
 import { COVERED_RUN, UNDER_KEPT } from '../src/world/standard.js';
 
 /** CLI flags / bakeMap options (defaults: the Roadster San Francisco bake). */
@@ -135,6 +138,11 @@ export const groundJob = () => ['ground', `(${['building', 'landuse', 'leisure',
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export async function overpass(name, body, { maxRounds = 7 } = {}) {
+  if (process.env.OSM_EXTRACT) { // a file on disk in place of the servers (tools/osm-extract.py)
+    const j = await localOverpass(process.env.OSM_EXTRACT, body);
+    console.log(`  [extract] ${name}: ${j.elements.length} elements`);
+    return j;
+  }
   let qh = 0; for (let i = 0; i < body.length; i++) qh = (Math.imul(qh, 31) + body.charCodeAt(i)) | 0;
   const cacheFile = path.join(CACHE, `${name}_${(qh >>> 0).toString(36)}.json`);
   if (!REFRESH && fs.existsSync(cacheFile)) {
@@ -654,6 +662,9 @@ function coastToLand(coastWays, rc) {
   for (const r of rings) if (signedArea(r) > 0) polys.push(r); // clockwise on screen == positive shoelace in x/z(down)
   return polys;
 }
+/** The land rings [{ p }] of the coast's ways (bake-frame points) over the outer square; none without a coast. */
+const bakeLand = (ways) => (ways.length ? coastToLand(ways, { minX: -OH, maxX: OH, minZ: -OH, maxZ: OH }) : [])
+  .map((ring) => cleanRing(ring, 2.0, 200)).filter(Boolean).map((p) => ({ p }));
 function snapPiece(pts, rc) { // make sure first/last point lie exactly on the rect boundary
   const snap = ([x, z]) => {
     const d = [Math.abs(x - rc.minX), Math.abs(rc.maxX - x), Math.abs(z - rc.minZ), Math.abs(rc.maxZ - z)];
@@ -913,11 +924,7 @@ export function bakeAreas(elements, out) {
     }
     if (t.place === 'square') { out.plazas.push(...polyOut(e, 0.4, 30)); continue; }
   }
-  const OR = { minX: -OH, maxX: OH, minZ: -OH, maxZ: OH };
-  if (coastWays.length) {
-    const land = coastToLand(coastWays, OR);
-    for (const ring of land) { const r = cleanRing(ring, 2.0, 200); if (r) out.land.push({ p: r }); }
-  }
+  out.land.push(...bakeLand(coastWays));
   console.log(`  areas: ${out.water.length} water, ${out.land.length} land (from ${coastWays.length} coastline ways), ${out.piers.length} piers, ${out.parks.length} parks, ${out.parking.length} parking, ${out.plazas.length} plazas`);
 }
 
@@ -1270,13 +1277,18 @@ async function addArea(opts) {
   const file = path.resolve(opts.add), d = JSON.parse(fs.readFileSync(file, 'utf8')), B = d.bounds;
   configure({ ...opts, lat: d.center.lat, lon: d.center.lon, box: [B.minX, B.minZ, B.maxX, B.maxZ], outer: d.outer });
   const old = d.charted ? ringRegion(d.charted) : boxRegion(B), A = await chart(opts.area, old, opts.dryRun);
-  if (OUTER > d.outer && d.land.length) throw new Error(`the charted box needs an outer square of ${OUTER} m (the map's is ${d.outer}): re-bake its coast first`);
   const jobs = areaJobs(AREA_FEATURES, 'area');
   console.log(`Adding to ${path.relative(ROOT, file)}: ${jobs.length} piece(s) of 900 m`);
   if (opts.dryRun) return { dryRun: true, jobs: jobs.map((j) => j[0]), out: file };
   if (!jobs.length) { console.log('  nothing to add: the area is charted already'); return { out: file, buildings: 0, roads: 0, ends: d.ends.length }; }
   const t = newLists();
   bakeFeatures(await fetchJobs(jobs), await fetchJobs(areaJobs(['uses', 'facilities'], 'extra')), t);
+  if (OUTER > d.outer && d.land.length) { // the map's land was cut at its smaller outer square: the coast again, over the new one
+    const was = d.land.length;
+    d.land = bakeLand((await fetchJobs([job('coast', 'coast')])).filter((e) => e.tags?.natural === 'coastline' && e.geometry).map((e) => e.geometry.filter(Boolean).map((g) => proj(g.lat, g.lon))));
+    if (!d.land.length) throw new Error(`no coast came back for the outer square of ${OUTER} m: nothing written. A city whose land another step makes (Chicago's lake: samples/chicago-drive/tools/bake-lake-el.mjs) is added to with its "land" emptied, then that step runs again`);
+    console.log(`  coast: the outer square ${d.outer} -> ${OUTER} m, ${was} -> ${d.land.length} land rings`);
+  }
   const s = stitch(t.roads, d.roads, old, 'c'), r = stitch(t.rail, d.rail, old, 'k');
   t.roads = s.keep; t.rail = r.keep;
   const own = structuredClone(d.buildings), fit = { roads: t.roads, buildings: [...t.buildings, ...own] }, f = fitRoads(fit);

@@ -133,15 +133,21 @@ export function roadOverlaps(city) {
  * running beside them (within 20 degrees, same level, no shared node): [{ r, o, over }] (the worst way beside r).
  */
 export function besideOverlaps(city) {
-  const R = (city.roads || []).filter((r) => drivable(r) && !roadStyle(r).minor).map((r) => ({ r, st: roadStyle(r), keys: new Set(r.p.map((p) => p.join())) }));
+  const box = (p) => p.reduce((b, [x, z]) => [Math.min(b[0], x), Math.min(b[1], z), Math.max(b[2], x), Math.max(b[3], z)], [Infinity, Infinity, -Infinity, -Infinity]);
+  const apart = (a, b, d) => b[0] > a[2] + d || b[2] < a[0] - d || b[1] > a[3] + d || b[3] < a[1] - d; // (pavings that cannot meet: no overlap to measure)
+  const R = (city.roads || []).filter((r) => drivable(r) && !roadStyle(r).minor).map((r) => ({ r, st: roadStyle(r), bb: box(r.p), keys: null }));
   const out = [];
   for (const A of R) {
     if (!A.st.oneway || !/^(motorway|trunk)/.test(A.r.c)) continue;
     let worst = null;
+    A.keys ||= new Set(A.r.p.map((p) => p.join()));
     for (const B of R) {
+      const wide = A.st.hw + B.st.hw;
+      if (apart(A.bb, B.bb, wide)) continue;
       if (A === B || !!A.r.b !== !!B.r.b || (A.r.ly || 0) !== (B.r.ly || 0) || B.r.p.some((p) => A.keys.has(p.join()))) continue;
       for (let i = 0; i + 1 < A.r.p.length; i++) for (let j = 0; j + 1 < B.r.p.length; j++) {
         const a = A.r.p[i], b = A.r.p[i + 1], p = B.r.p[j], q = B.r.p[j + 1];
+        if (Math.min(p[0], q[0]) > Math.max(a[0], b[0]) + wide || Math.max(p[0], q[0]) < Math.min(a[0], b[0]) - wide || Math.min(p[1], q[1]) > Math.max(a[1], b[1]) + wide || Math.max(p[1], q[1]) < Math.min(a[1], b[1]) - wide) continue;
         const ux = b[0] - a[0], uz = b[1] - a[1], vx = q[0] - p[0], vz = q[1] - p[1];
         if (Math.abs(ux * vx + uz * vz) < 0.94 * Math.hypot(ux, uz) * Math.hypot(vx, vz)) continue;
         const over = A.st.hw + B.st.hw - Math.min(...[[a, p, q], [b, p, q], [p, a, b], [q, a, b]].map(([m, s, e]) => {

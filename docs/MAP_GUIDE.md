@@ -40,6 +40,16 @@ node tools/bake-map.mjs --lat 33.7606 --lon -84.3905 --box -1400,-1400,1400,1400
   --out samples/public/<city>/map/city.json --dry-run      # the plan; drop --dry-run to bake
 ```
 
+**Without the Overpass servers, or for tens of km2,** the same bake reads a downloaded extract (BBBike has the large
+cities, Geofabrik the states). A whole city bakes in a minute, and every tool that asks Overpass takes the same file:
+
+```bash
+python3 -m venv <scratch>/osm && <scratch>/osm/bin/pip install osmium
+curl -o <scratch>/Miami.osm.pbf https://download.bbbike.org/osm/bbbike/Miami/Miami.osm.pbf
+<scratch>/osm/bin/python tools/osm-extract.py <scratch>/Miami.osm.pbf <scratch>/miami.ndjson.gz --bbox <south,west,north,east>
+OSM_EXTRACT=<scratch>/miami.ndjson.gz node tools/bake-map.mjs ...     # the box: at least the map's `outer` square
+```
+
 What the bake keeps and drops (`tools/bake-map.mjs`): roads of every class, clipped to the box; through roads under
 something (tagged covered, tunnel or below ground) are kept as ground road when the run is short (`COVERED_RUN`,
 300 m), met by a road under nothing at every end and not a lower deck (a road under a station or a street deck),
@@ -96,8 +106,9 @@ kept. `--add` is how a map grows: its roads, buildings, edits and every coordina
 left shorter than a road's mitre); the parts are baked outside its charted area (its outline, or its box for a map baked without `--area`); a way the
 map cut at its edge goes on from that cut point (a new piece whose end on the edge meets no way of its class there,
 because an edit dropped it, is left out); the new roads are fitted between the new buildings and the map's own (the
-map's own are not raised). Run it again with more parts to grow further; with nothing new it changes nothing. A map
-with a coast whose outer square must grow is refused: re-bake its coast first. Then run its `map-edits.json` again
+map's own are not raised). Run it again with more parts to grow further; with nothing new it changes nothing. Where the
+outer square must grow, a map's coast is baked again over the new one (Chicago's lake is not a coastline: empty the
+map's `land`, add, then run its `bake-lake-el.mjs`). Then run its `map-edits.json` again
 (`tools/map-edits.mjs`) for the new parts' edits, and the gates.
 
 A map baked with `--area` is `city.json` v2, these fields added:

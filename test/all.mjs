@@ -39,6 +39,8 @@ const SUITES = [
   { file: 'road-pieces.mjs' },
   // the map builder's outlines (tools/bake-map.mjs --area, --add): the cut, the ends, the facilities, an add that moves nothing
   { file: 'bake-area.mjs' },
+  // its data from a downloaded extract in place of the servers, and a coast that grows with the map
+  { file: 'osm-local.mjs' },
   // the synthetic metro map of tools/checks/map-scale.mjs: the same seed the same map, Atlanta's densities
   { file: 'metro-map.mjs' },
   // the world standard on the four baked cities: road widths, ramps, car-park lanes, buildings off the paved width

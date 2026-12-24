@@ -9,7 +9,8 @@ exports an async function with the same options in camelCase, for a game's own s
 
 | Tool | Output | Main flags (defaults) | Function |
 |---|---|---|---|
-| `bake-map.mjs` | city.json from OpenStreetMap (Overpass, OSM API fallback) | `--lat 37.792 --lon -122.3965 --size 2200 --outer 9000 --ua ...`; `--area area.json [--add city.json]` | `bakeMap(opts)` |
+| `osm-extract.py`, `osm-local.mjs` | a box of a downloaded `.osm.pbf` as a file, and the map tools' Overpass queries answered from it | `python tools/osm-extract.py City.osm.pbf city.ndjson.gz --bbox s,w,n,e`, then `OSM_EXTRACT=city.ndjson.gz node tools/bake-map.mjs ...` | `localOverpass(file, query)` |
+| `bake-map.mjs` | city.json from OpenStreetMap (Overpass, OSM API fallback, or a downloaded extract) | `--lat 37.792 --lon -122.3965 --size 2200 --outer 9000 --ua ...`; `--area area.json [--add city.json]` | `bakeMap(opts)` |
 | `fit-roads.mjs` | the roads of a city.json fitted to the world standard, in place (the bake runs it): car-park lanes and ways inside buildings out, ends trimmed at a wall, narrowed to what fits between buildings down to 4.5 m, a building a street runs under raised, freeway shoulders narrowed beside another carriageway; a freeway-class way keeps its lanes (a building on them is raised) | `<city.json> [...]` | `fitRoads(city)`, `roadOverlaps(city)`, `besideOverlaps(city)`, `lanesWidth(r)` |
 | `bake-terrain.mjs` | terrain.json from AWS Terrarium tiles (OpenTopoData fallback) | `--city public/map/city.json [--lat --lon --outer] --fine -2600,-2900,3500,2500 --fine-cell 10 --fine-zoom 15 --outer-cell 40 --outer-zoom 13 --bay-min -2 --checks file.json` | `bakeTerrain(opts)` |
 | `city-terrain.mjs` | a demo city's `map/terrain.bin.gz`: the same survey smoothed, graded along the map's streets and packed (New York 9 KB); prints what the streets climb | `--city nyc [--cache .terrain-cache] [--out file]` | `bakeCityTerrain(opts)` |

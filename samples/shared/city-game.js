@@ -329,7 +329,7 @@ async function boot(game, tag) {
   // ?buildings=<look>: a trial of other building looks (building-looks.js; game.buildingLook.set(name) switches them)
   const bLooks = params.get('buildings') ? await import('./building-looks.js') : null;
   const [map, [look, walls, bkit], , kit, street] = await Promise.all([
-    prepareMap ? fetchCityData(city.map.url).then((m) => ({ map: prepareMap(m) })) : { mapUrl: city.map.url },
+    prepareMap || /\.gz$/.test(city.map.url) ? fetchCityData(city.map.url).then((m) => ({ map: prepareMap ? prepareMap(m) : m })) : { mapUrl: city.map.url },
     Promise.resolve(city.world(game)).then((l) => Promise.all([l, l.roads && l.roads.cut && !flag('nowalls') ? loadWallKit(`${import.meta.env.BASE_URL}roadside/`, { half: !game.desk }) : null,
       game.desk && (((l.buildings || {}).style || {}).massing !== false || ((l.buildings || {}).style || {}).kit) && !flag('nobuildingkit') ? loadBuildingKit(`${import.meta.env.BASE_URL}buildings/`) : null])),
     loadCarModels(city.models && city.models(game), carDef(shell.settings.get('car')).type, game.desk), // phones: the others' hero levels when picked; the desktop: a car's player level
