@@ -146,7 +146,7 @@ if ( wkK > 0.5 ) {
   else if ( wkK < 8.5 ) wkG = 0.05 + uNight * 1.2;
   else if ( wkK < 9.5 ) wkG = ( 0.3 + 0.7 * step( 0.4, fract( uTime * 0.5 + wkP ) ) ) * ( 0.6 + uNight * 4.0 );
   else if ( wkK < 10.5 ) wkG = uNight * 1.6;
-  else if ( wkK < 11.5 ) wkG = 0.35 + uNight * 2.2;
+  else if ( wkK < 11.5 ) wkG = 0.35 + uNight * 0.7;
 }
 vEmitW = wkC * wkG;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -157,7 +157,7 @@ if ( abs( aSurf.z * 255.0 - 12.0 ) < 0.5 ) transformed.z += sin( position.x * 2.
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vSurfW.y;')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vEmitW;');
   };
-  m.customProgramCacheKey = () => (see ? 'works-see-1' : 'works-1');
+  m.customProgramCacheKey = () => (see ? 'works-see-2' : 'works-2');
   m.userData.u = u;
   return m;
 }

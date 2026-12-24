@@ -48,7 +48,10 @@ export function cityLife(game) {
     async ready() {
       const { world, physics, renderer, scene, start } = game, kit = await kitP, near = (p, r) => [p[0] - world.offset.x, p[1] - world.offset.z, r];
       if (!kit || !plan) return;
-      if (game.sfx) for (const [name, spec] of Object.entries(LIFE_SOUNDS)) game.sfx.define(name, spec);
+      if (game.sfx && !phone) { // rendered under the loading bar, one a task (up to 0.16 s each): not in the frame a siren is first heard
+        for (const [name, spec] of Object.entries(LIFE_SOUNDS)) game.sfx.define(name, spec);
+        game.audio.onPrepare(() => game.sfx.prepare(Object.keys(LIFE_SOUNDS)));
+      }
       life = game.life = new StreetLife({
         world, physics, plan, kit, renderer, sfx: phone ? null : game.sfx, phone, city: game.city.name, reach: phone ? 150 : 300, castShadow: !phone,
         air: phone ? {} : { ...C.air, blimp: C.air.blimp && near(C.air.blimp) }, roles: world.traffic ? plan.traffic.roles.map((r, i) => ({ ...r, piece: roles[i].piece })) : [],
