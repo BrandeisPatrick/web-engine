@@ -879,7 +879,7 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
     let tris = 0, cutG = null;
     if (S.paged) {
       const lawns = this.data.parks.map((q) => ({ ring: sanitizeRing(q && q.p), holes: ((q && q.hl) || []).map((h) => sanitizeRing(h)).filter(Boolean) })).filter((q) => q.ring);
-      const L = this.groundLod = new GroundLod(S, this.mat.ground, typeof this.opts.terrain === 'object' ? this.opts.terrain.lod : undefined, { list: lawns, material: this.mat.grass }), sp = this._spawn && this._spawn.position;
+      const L = this.groundLod = new GroundLod(S, this.mat.ground, typeof this.opts.terrain === 'object' ? this.opts.terrain.lod : undefined, { list: lawns, material: this.mat.grass }, this.landPolys.concat(this.pierPolys).map((q) => q.ring)), sp = this._spawn && this._spawn.position;
       L.update(sp ? sp.x : 0, sp ? sp.z : 0, true);
       this.group.add(L.mesh);
       if (L.lawns) this.group.add(L.lawns.mesh);
