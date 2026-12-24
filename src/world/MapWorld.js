@@ -56,6 +56,7 @@ import { TileStreamer } from './TileStreamer.js';
 import { RoadNetwork, createRoadMaterial, RBIT, SolidBuf, deckTop, deckPast, boxOf } from './RoadNetwork.js';
 import { createRoadRelief } from './RoadRelief.js';
 import { RoadPieces } from './RoadPieces.js';
+import { pavedAt } from './Planting.js';
 import { LawnBlades } from './LawnBlades.js';
 import { createWalkMaterial, walkStyle, LAWN, layoutLot, lotDetail, GroundDecals, treePits } from './Ground.js';
 import { BRIDGE, GROUND } from './standard.js';
@@ -485,11 +486,11 @@ export class MapWorld {
       if (this.pieces.mesh) this.group.add(this.pieces.mesh);
     }
     if (o.ground && o.ground.blades && this.verge) { // grass blades on the lawns round the camera (LawnBlades.js)
-      const R = this.raster, V = this.verge, bad = RBIT.ROAD | RBIT.SERVICE | RBIT.SIDEWALK | RBIT.BUILDING | RBIT.WATER, free = o.ground.blades.free;
+      const R = this.raster, V = this.verge, bad = RBIT.ROAD | RBIT.SERVICE | RBIT.SIDEWALK | RBIT.BUILDING | RBIT.WATER, free = o.ground.blades.free, paved = pavedAt(data.plazas);
       this.blades = new LawnBlades({
         heightAt: (x, z) => this._groundAt(x, z),
         kindAt: (x, z) => {
-          if (R.get(x, z) & bad || (free && !free(x + this.offset.x, z + this.offset.z)) || !this.isLand(x, z)) return 0;
+          if (R.get(x, z) & bad || (free && !free(x + this.offset.x, z + this.offset.z)) || !this.isLand(x, z) || paved(x, z)) return 0;
           if (R.get(x, z) & RBIT.PARK) return 1;
           const k = V.grassAt(x, z), c = V.cell * 0.6; // (the ground's shader blends the classes over a cell: none on its fringe)
           if (!k || !V.grassAt(x - c, z - c) || !V.grassAt(x + c, z - c) || !V.grassAt(x - c, z + c) || !V.grassAt(x + c, z + c)) return 0;

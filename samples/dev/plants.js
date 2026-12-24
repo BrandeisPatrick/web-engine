@@ -33,5 +33,24 @@ T.view = (pos, target, fov = 60) => {
   camera.position.set(...pos); camera.fov = fov; camera.lookAt(...target); camera.updateProjectionMatrix(); camera.updateMatrixWorld();
   for (let i = 0; i < 3; i++) { trees.update(0, camera.position, atmo.darkness, 3); blades.update(camera.position, 3, 1e9); atmo.update(camera.position, 1 / 60); renderer.render(scene, camera); }
 };
+/**
+ * How many leaves deep the view is drawn: for the hero (or far) level of `name` at `dist` m, pixels its triangles cover
+ * counted once per triangle (every one is shaded: `raster`), those the leaf's alpha keeps (`kept`), and the pixels that
+ * show the tree at all (`seen`), each as a share of the frame and of `seen`.
+ */
+T.overdraw = (name, dist = 9, hero = true) => {
+  const src = trees.group.getObjectByName(`veg-${name}${hero ? '-hero' : ''}`), S2 = new THREE.Scene(), cam = new THREE.PerspectiveCamera(60, W / H, 0.1, 500), rt = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType });
+  const g = src.geometry.clone(), out = {}, px = new Uint16Array(W * H * 4); cam.position.set(0, 1.7, dist); cam.lookAt(0, 5, 0);
+  for (const a of Object.keys(g.attributes)) if (!/^(position|normal|uv)$/.test(a)) g.deleteAttribute(a);
+  for (const [k, o] of [['raster', {}], ['kept', { alphaMap: null, map: src.material.map, alphaTest: 0.5 }]]) {
+    const m = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide, depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, toneMapped: false, ...o });
+    m.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <dithering_fragment>', 'gl_FragColor = vec4(1.0);'); };
+    const mesh = new THREE.Mesh(g, m); S2.clear(); S2.add(mesh); renderer.setRenderTarget(rt); renderer.setClearColor(0, 0); renderer.clear(); renderer.render(S2, cam);
+    renderer.readRenderTargetPixels(rt, 0, 0, W, H, px); renderer.setRenderTarget(null);
+    let n = 0, seen = 0; for (let i = 0; i < px.length; i += 4) { const v = THREE.DataUtils.fromHalfFloat(px[i]); n += v; if (v) seen++; }
+    out[k] = n; out.seen = seen;
+  }
+  return { name, frame: +(out.seen / (W * H)).toFixed(3), shadedPerPixel: +(out.raster / out.seen).toFixed(2), keptPerPixel: +(out.kept / out.seen).toFixed(2), wasted: +(1 - out.kept / out.raster).toFixed(2) };
+};
 T.view([0, 1.7, 30], [0, 5, 0]);
 T.ready = true;

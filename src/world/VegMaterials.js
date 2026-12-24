@@ -207,7 +207,7 @@ function patchVertex(vs, withWorldPos) {
 
 /**
  * Near-model material. U: shared { uTime, uTimePrev, uViewPos } uniform objects (uTimePrev: the wind's time at the
- * last frame drawn, for the G-buffer velocity; uTime when unknown). fade: { start, end, wind, drop, near?, tiles? } (tiles: a
+ * last frame drawn, for the G-buffer velocity; uTime when unknown). fade: { start, end, wind, drop, near?, tiles?, castNear? } (castNear: its shadow stays where `near` fades it out; tiles: a
  * plant sheet's planting, aTint.a its tile):
  * `near` { start, end } also fades the model in over that span (the level after a hero level), dithered so the two
  * complement each other. Returns the material; material.userData.depth is the matching customDepthMaterial
@@ -237,6 +237,7 @@ export function createVegMaterial(atlas, U, fade) {
 
   const d = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: atlas, alphaTest: 0.5, side: THREE.DoubleSide });
   d.defines = { VEG_DEPTH: '', ...nd };
+  if (fade.castNear) delete d.defines.VEG_NEAR_FADE;
   d.onBeforeCompile = (sh) => {
     sh.uniforms.uTime = U.uTime; sh.uniforms.uViewPos = U.uViewPos; sh.uniforms.uFade = uFade;
     if (near) sh.uniforms.uNearFade = near;
@@ -244,7 +245,7 @@ export function createVegMaterial(atlas, U, fade) {
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + FADE_PARS + COMMON_PARS)
       .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n' + VEG_FADE_DISCARD);
   };
-  d.customProgramCacheKey = () => 'veg-depth-v1' + nk;
+  d.customProgramCacheKey = () => 'veg-depth-v1' + nk + (fade.castNear ? 'c' : '');
   m.userData.depth = d;
   return m;
 }

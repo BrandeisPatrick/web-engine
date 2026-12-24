@@ -4,21 +4,29 @@
 //   foundations   beside a building's walls where the ground at their foot is lawn and a street is near: runs of clipped
 //                 hedge or of flowering shrubs, with gaps for doors and paths
 //   parks         inside a park's edge along a street: hedge runs or beds of shrubs and grasses, open where a path is
+//   banks         tall grass along a pond's or a river's edge where the bank is grass
 //   roadsides     tall grass in clumps on the rough ground past a freeway's or a trunk road's edge
 // Every choice is a hash of its place, so a load gives the same city and nothing else's random draws change.
 //   placePlanting({ raster, net, grassAt, isLand, buildings, parks, trees, free? }) -> [[x, z, kind, scale, yaw, tile, height, lift], ...]
 //   grassAt(x, z): 'mown', 'rough' or null (Verge.js); trees: Props' placements; free(x, z): a game's own say
 import { RBIT } from './RoadNetwork.js';
+import { pointInPoly, ringBounds } from './geom.js';
 
 const hash = (a, b, k = 0) => { let h = Math.imul(Math.round(a * 10), 0x27d4eb2d) ^ Math.imul(Math.round(b * 10), 0x165667b1) ^ Math.imul(k + 1, 0x9e3779b1); h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d); h = Math.imul(h ^ (h >>> 12), 0x297a2d39); return ((h ^ (h >>> 15)) >>> 0) / 4294967296; };
 /** The most plants a map gets (20 bytes each once placed); past it the last rules' are left out. */
 export const MAX_PLANTING = 140000;
 
-export function placePlanting({ raster, net = null, grassAt, planters = [], isLand = () => true, buildings = [], parks = [], trees = [], free = () => true }) {
+/** (x, z) => whether a map's plaza lies there: pavers the raster does not know. @param {Array<{ p: number[][], hl?: number[][][] }>} plazas */
+export function pavedAt(plazas = []) {
+  const L = plazas.filter((q) => q && q.p && q.p.length > 2).map((q) => ({ q, b: ringBounds(q.p) }));
+  return (x, z) => L.some(({ q, b }) => x > b.minX && x < b.maxX && z > b.minZ && z < b.maxZ && pointInPoly(x, z, q.p, q.hl));
+}
+
+export function placePlanting({ raster, net = null, grassAt, waters = [], paved = () => false, planters = [], isLand = () => true, buildings = [], parks = [], trees = [], free = () => true }) {
   const out = [], STREET = RBIT.ROAD | RBIT.SERVICE | RBIT.SIDEWALK, SOLID = STREET | RBIT.BUILDING | RBIT.WATER;
   if (!raster) return out;
   const put = (...p) => { if (out.length < MAX_PLANTING) out.push(p); };
-  const clear = (x, z, r = 0.3) => !raster.any(x, z, r, SOLID) && isLand(x, z) && free(x, z);
+  const clear = (x, z, r = 0.3) => !raster.any(x, z, r, SOLID) && isLand(x, z) && free(x, z) && !paved(x, z);
   // ---- the sidewalks' planters: a shrub or grasses in the box (y: its rim)
   for (const [x, z, y] of planters) { const q = hash(x, z), k = q < 0.75 ? 'clump' : 'tuft'; put(x, z, k, 0.8, q * 40, q < 0.4 ? 1 : 0, 0.62, y); }
   // ---- tree pits
@@ -46,14 +54,14 @@ export function placePlanting({ raster, net = null, grassAt, planters = [], isLa
   };
   const area2 = (p) => { let a = 0; for (let i = 0, j = p.length - 1; i < p.length; j = i++) a += p[j][0] * p[i][1] - p[i][0] * p[j][1]; return a; };
   /** Runs along a ring's edges, `off` m to its outer side (off < 0: inside it); near(x, z): is a street there. */
-  const along = (p, off, long, share, at, near) => {
+  const along = (p, off, long, share, at, near, kind = null) => {
     const sg = area2(p) > 0 ? 1 : -1;
     for (let i = 0, j = p.length - 1; i < p.length; j = i++) {
       const a = p[j], b = p[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (!(L > 4)) continue;
       const ux = (b[0] - a[0]) / L, uz = (b[1] - a[1]) / L, nx = uz * sg, nz = -ux * sg, side = hash(a[0], b[1], 3);
       for (let s = 0.8 + side; s < L - 2.5;) {
         const x = a[0] + ux * s, z = a[1] + uz * s, len = Math.min(L - s - 0.8, long * (0.5 + hash(x, z, 4)));
-        if (hash(x, z, 5) < share && near(x + ux * len / 2 + nx * 6, z + uz * len / 2 + nz * 6)) run(x + nx * off, z + nz * off, ux, uz, len, hash(a[0], a[1], 6) * 0.7 + hash(x, z, 7) * 0.3, at);
+        if (hash(x, z, 5) < share && near(x + ux * len / 2 + nx * 6, z + uz * len / 2 + nz * 6)) run(x + nx * off, z + nz * off, ux, uz, len, kind ?? hash(a[0], a[1], 6) * 0.7 + hash(x, z, 7) * 0.3, at);
         s += len + 1.8 + 2.4 * hash(x, z, 8);
       }
     }
@@ -71,6 +79,8 @@ export function placePlanting({ raster, net = null, grassAt, planters = [], isLa
     along(b.p, 0.95, 6, 0.72, (x, z) => grassAt(x, z) === 'mown' && !raster.any(x, z, 0.2, SOLID) && isLand(x, z) && free(x, z), (x, z) => raster.any(x, z, 14, STREET));
   }
   function grassNear(p) { const sg = area2(p) > 0 ? 1 : -1; for (let i = 0, j = p.length - 1; i < p.length; j = i++) { const a = p[j], b = p[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; if (L > 4 && grassAt((a[0] + b[0]) / 2 + (b[1] - a[1]) / L * sg * 1.2, (a[1] + b[1]) / 2 - (b[0] - a[0]) / L * sg * 1.2) === 'mown') return true; } return false; }
+  // ---- ponds, lakes and rivers with a grassed bank: tall grass in clumps along the water
+  for (const w of waters) if (w && w.p && w.p.length > 2) along(w.p, 1.1, 7, 0.6, (x, z) => (grassAt(x, z) || raster.get(x, z) & RBIT.PARK) && !raster.any(x, z, 0.3, STREET | RBIT.BUILDING) && free(x, z) && !paved(x, z), () => true, 0.9);
   // ---- the freeways' rough edges
   for (const R of net ? net.list : []) {
     const st = R.st; if (!st || R.bridge || !/motorway|trunk/.test(st.base || '')) continue;

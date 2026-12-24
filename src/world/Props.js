@@ -44,7 +44,7 @@ import * as THREE from 'three';
 import { RBIT, samplePolyline } from './RoadNetwork.js';
 import { pointInPoly, ringBounds, signedArea, mulberry32, hashStr, clamp } from './geom.js';
 import { buildTreeMeshes } from './Vegetation.js';
-import { placePlanting } from './Planting.js';
+import { placePlanting, pavedAt } from './Planting.js';
 import { BRIDGE, NEIGHBOURHOOD, PARK_CLEAR } from './standard.js';
 import { SegmentHash } from '../physics/spatial.js';
 import { NearestLights } from '../render/NearestLights.js';
@@ -281,8 +281,8 @@ export class Props {
     if (this.kit) this.counts.streetKit = dressStreets(this);
     if (this.look.kerbs) { homeKerbs(this); arterialKerbs(this); utilityMarks(this); }
     if (this.trees && this.trees.plant) { // hedges, beds and grasses by rule (Planting.js), for the species sets that wear a plant sheet
-      const P = this.treeOpts.plants || {};
-      this.trees.plant(placePlanting({ raster: this.raster, net: this.net, grassAt: P.grassAt || (() => null), free: P.free || undefined, isLand: this.isLand || undefined, buildings: this.data.buildings, parks: this.data.parks, trees: this.trees.placements, planters: this.boxes }));
+      const P = this.treeOpts.plants || {}, paved = pavedAt(this.data.plazas);
+      this.trees.plant(placePlanting({ raster: this.raster, net: this.net, grassAt: P.grassAt || (() => null), free: P.free || undefined, isLand: this.isLand || undefined, buildings: this.data.buildings, parks: this.data.parks, waters: this.data.water, paved, trees: this.trees.placements, planters: this.boxes }), (x, z) => this.rasterFree(x, z, 0.5, RBIT.SIDEWALK | RBIT.ROAD | RBIT.SERVICE) && !paved(x, z));
     }
     this.boxes = null;
     this.finishFurniture();

@@ -12,7 +12,8 @@
 //          its own mixes). The last two wear a plant sheet (`leaves`: tools/blender/vegetation/plant_sheet.py):
 //          a trunk, limbs, sprays and leaves of their own per species, a hero level, and planting in place of the round
 //          shrubs and grass (VegPlants.js); their fades reach at most SHEET_REACH times the plain distances
-//   planting (optional, those two sets): [[x, z, 'hedge' | 'clump' | 'tuft', scale, yaw, tile?, height?], ...] placed by the
+//   plantSheet (optional): a plant sheet for the planting alone, beside another set's trees (its own second atlas)
+//   planting (optional, with a plant sheet): [[x, z, 'hedge' | 'clump' | 'tuft', scale, yaw, tile?, height?], ...] placed by the
 //          game or by Props.js (a tile of the sheet: 0 and 1 the flowering shrubs, 2 leaves only, 3 grass)
 //   leaves (optional): an image of baked branches for the atlas's leaf regions (VegTextures.js makeVegAtlas)
 //   hero (optional, not in 'default'): a hero level within HERO_FADE of the camera (VegModels.js crown), cross-faded
@@ -42,6 +43,7 @@
 import * as THREE from 'three';
 import { mulberry32, hashStr } from './geom.js';
 import { makeVegAtlas, makeSheetAtlas, VEG_REGIONS, VEG_ATLAS_SIZE } from './VegTextures.js';
+import { planting } from './VegPlants.js';
 import { getVegModels, SPECIES as SPECIES_DEFAULT, SPECIES_SE, SPECIES_SUBTROPICAL, SPECIES_NORTH } from './VegModels.js';
 import { createVegMaterial, createImpostorMaterial, applyFoliageLighting } from './VegMaterials.js';
 import { bakeImpostors as bakeAtlas, impostorViews, DEFAULT_RINGS } from '../render/Impostors.js';
@@ -330,7 +332,7 @@ function localCapacity(r, totals, visit) {
 /**
  * Plant procedural trees (see the header for the placement fields, rules and mix).
  * @param {Array<{ x: number, z: number, s?: number, hue?: number, kind?: string, ctx?: object }>} placements
- * @param {{ groundAt?: (x: number, z: number) => number, colliders?: any, seed?: number, rules?: any[], mix?: object, foliageLight?: boolean|object, species?: 'default'|'southeast'|'subtropical'|'north', planting?: Array<Array<any>>, leaves?: CanvasImageSource|null, hero?: boolean, leafTint?: Object<string, number[]>, reach?: number, max?: number, thinTo?: number, micro?: { uniforms: object } | null, undergrowth?: boolean, keep?: (x: number, z: number) => boolean, view?: THREE.PerspectiveCamera, impostorCell?: number, smallAtlas?: boolean, shrubs?: Array<[number, number, 'shrub', number?, number?]> }} [opts]
+ * @param {{ groundAt?: (x: number, z: number) => number, colliders?: any, seed?: number, rules?: any[], mix?: object, foliageLight?: boolean|object, species?: 'default'|'southeast'|'subtropical'|'north', planting?: Array<Array<any>>, plants?: object, plantSheet?: CanvasImageSource|null, leaves?: CanvasImageSource|null, hero?: boolean, leafTint?: Object<string, number[]>, reach?: number, max?: number, thinTo?: number, micro?: { uniforms: object } | null, undergrowth?: boolean, keep?: (x: number, z: number) => boolean, view?: THREE.PerspectiveCamera, impostorCell?: number, smallAtlas?: boolean, shrubs?: Array<[number, number, 'shrub', number?, number?]> }} [opts]
  *   shrubs: authored beds in world coordinates [x, z, 'shrub', scale, yaw] (yaw in radians).
  *   groundAt(x, z): the ground height under a tree (default 0). foliageLight (default false): applyFoliageLighting
  *   (VegMaterials.js) on the leaves and impostors: true or its options
@@ -346,14 +348,14 @@ export function buildTreeMeshes(placements, opts = {}) {
   const n = Math.min(placements.length, limit);
   const SET = SETS[species] || SETS.default, sheet = !!SET.sheet;
   if (sheet) reach = Math.min(reach, SHEET_REACH);
-  const far = (f) => ({ start: f.start * reach, end: f.end * reach });
+  const far = (f) => ({ start: f.start * reach, end: f.end * reach }), near2 = (f) => ({ start: f.start * Math.min(reach, SHEET_REACH), end: f.end * Math.min(reach, SHEET_REACH) });
   const TREE_FADE = far(TREE_F), SHRUB_FADE = far(SHRUB_F), GRASS_FADE = far(GRASS_F), HERO_FADE = far(HERO_F);
   if (!n && !shrubs.length && !(opts.planting && opts.planting.length)) return { group: null, count: 0, placements: [], update() {} };
   const t0 = (globalThis.performance || Date).now();
   const rnd = mulberry32(seed);
   const se = species === 'southeast', SPECIES = SET.species;
   const SPI = Object.fromEntries(SPECIES.map((s, i) => [s, i]));
-  const models = getVegModels(SETS[species] ? species : 'default');
+  const models = getVegModels(SETS[species] ? species : 'default'), plantModels = sheet ? models : planting();
   const heroOn = !!hero && !!SET.hero;
   const MIXES = { ...SET.mix, ...mix };
   const RULES = (rules || []).filter((r) => r && r.road && SPI[r.species] !== undefined);
@@ -519,16 +521,18 @@ export function buildTreeMeshes(placements, opts = {}) {
     U.uTimePrev.value = d >= 0 && d < 0.25 ? drawnTime : t;
     drawnFrame = f; drawnTime = t;
   };
-  const treeMat = createVegMaterial(atlas.texture, U, { ...TREE_FADE, wind: 1, drop: 0.1, near: heroOn ? HERO_FADE : null });
+  const treeMat = createVegMaterial(atlas.texture, U, { ...TREE_FADE, wind: 1, drop: 0.1, near: heroOn ? HERO_FADE : null, castNear: sheet });
   const heroMat = heroOn ? createVegMaterial(atlas.texture, U, { ...HERO_FADE, wind: 1, drop: 0.1 }) : null; // (the same boughs dropped as treeMat's: VegModels.js crown)
   const shrubMat = sheet ? null : createVegMaterial(atlas.texture, U, { ...SHRUB_FADE, wind: 1, drop: 0.12 });
   const grassMat = sheet ? null : createVegMaterial(atlas.texture, U, { ...GRASS_FADE, wind: 1, drop: 0 });
-  const plantMats = sheet ? Object.fromEntries(Object.entries(PLANT_F).map(([k, f]) => [k, createVegMaterial(atlas.texture, U, { ...far(f), wind: 1, drop: 0, tiles: true })])) : {};
+  // the planting's atlas: the trees' own sheet, or a sheet given for the planting alone (plantSheet: another set's trees)
+  const plantAtlas = sheet ? atlas : opts.plantSheet ? makeSheetAtlas(opts.plantSheet) : null; opts.plantSheet = null;
+  const plantMats = plantAtlas ? Object.fromEntries(Object.entries(PLANT_F).map(([k, f]) => [k, createVegMaterial(plantAtlas.texture, U, { ...near2(f), wind: 1, drop: 0, tiles: true })])) : {};
   for (const m of [treeMat, heroMat, shrubMat, grassMat, ...Object.values(plantMats)]) if (m) applyFoliageLighting(m, foliageLight);
   if (micro) for (const m of [treeMat, heroMat, shrubMat]) if (m) applyPatches(m, [microDetail(micro, { layer: 'bark', uv: sheet ? SHEET_BARK_UV : BARK_UV, strength: sheet ? 'vLeaf < 0.5 && vMapUv.x > 0.845 ? 1.0 : 0.0' : 'vLeaf < 0.5 ? 1.0 : 0.0' })]);
   const group = new THREE.Group(); group.name = 'trees';
 
-  const mkNear = (name, mat, cap, shadow, src = models[name].geo) => {
+  const mkNear = (name, mat, cap, shadow, src = (models[name] || plantModels[name]).geo) => {
     const g = new THREE.BufferGeometry();
     for (const a of ['position', 'normal', 'uv', 'color', 'veg']) g.setAttribute(a, src.getAttribute(a));
     g.setIndex(src.getIndex());
@@ -542,7 +546,7 @@ export function buildTreeMeshes(placements, opts = {}) {
     mesh.castShadow = shadow; mesh.receiveShadow = true;
     mesh.onBeforeRender = windClock;
     if (shadow) { mesh.customDepthMaterial = mat.userData.depth; movingCaster(mesh); } // its shadow sways and fades
-    mesh.name = `veg-${name}${src === models[name].geo ? '' : '-hero'}`;
+    mesh.name = `veg-${name}${models[name] && src !== models[name].geo ? '-hero' : ''}`;
     group.add(mesh);
     return { mesh, tint, mat: mesh.instanceMatrix.array, tin: tint.array };
   };
@@ -552,7 +556,7 @@ export function buildTreeMeshes(placements, opts = {}) {
   const treeFadeEnd = baked ? TREE_FADE.end : 420;
   // The bake was the last CPU reader. All materials share these same
   // texture objects, so an opt-in memory trim can return their pixel buffers.
-  for (const t of [atlas.texture, baked?.albedo, baked?.normal]) if (t) t.userData.ownPixels = true;
+  for (const t of [atlas.texture, plantAtlas?.texture, baked?.albedo, baked?.normal]) if (t) t.userData.ownPixels = true;
   // Include camera travel until the next repartition.
   const margin = heroOn ? HERO_MARGIN + 10 : MARGIN;
   // Use the rounded positions and distance bounds of repartition. Both
@@ -563,7 +567,7 @@ export function buildTreeMeshes(placements, opts = {}) {
   const limits = treeCapacity(treeFadeEnd + margin);
   const heroLimits = heroOn ? treeCapacity(HERO_FADE.end + HERO_MARGIN) : [];
   const near = SPECIES.map((name, i) => mkNear(name, treeMat, limits[i], true));
-  const heroes = heroOn ? SPECIES.map((name, i) => mkNear(name, heroMat, heroLimits[i], true, models[name].hero.geo)) : [];
+  const heroes = heroOn ? SPECIES.map((name, i) => mkNear(name, heroMat, heroLimits[i], !sheet, models[name].hero.geo)) : [];
 
   // shrub / grass instance data (static per instance; partitioned like trees)
   const mkSmall = (arr, cnt) => {
@@ -586,22 +590,22 @@ export function buildTreeMeshes(placements, opts = {}) {
   const grassMesh = grassData ? mkNear('grass', grassMat, smallCapacity(grassData, GRASS_FADE.end), false) : null;
 
   const plants = []; // a plant sheet's: { mesh, data, end } per mesh of VegPlants.js planting()
-  const plant = (planting) => {
-    stats.planting = planting.length;
+  const plant = (list, clear = () => true) => { // clear(x, z): no path or paving there (for the plants strewn round the parks' trees)
+    stats.planting = list.length;
     const of = { clump: [], hedge: [], tuft: [] }; // [x, y, z, yaw, along, up, across, tile]
-    for (let k = 0; k < nSh; k++) { const [x, y, z, yaw, sc] = SH.slice(k * 5, k * 5 + 5); of.clump.push([x, y, z, yaw, sc, sc * (0.85 + 0.3 * ((k * 0.618) % 1)), sc, (k * 0.382) % 1 < 0.6 ? 0 : 1]); }
-    for (let k = 0; k < nGr; k++) { const [x, y, z, yaw, sc] = GR.slice(k * 5, k * 5 + 5); if (k % 3 === 0) of.tuft.push([x, y, z, yaw, sc * 0.8, sc * 0.75, sc * 0.8, 0]); }
+    if (sheet) for (let k = 0; k < nSh; k++) { const [x, y, z, yaw, sc] = SH.slice(k * 5, k * 5 + 5); if (clear(x, z)) of.clump.push([x, y, z, yaw, sc, sc * (0.85 + 0.3 * ((k * 0.618) % 1)), sc, (k * 0.382) % 1 < 0.6 ? 0 : 1]); }
+    if (sheet) for (let k = 0; k < nGr; k++) { const [x, y, z, yaw, sc] = GR.slice(k * 5, k * 5 + 5); if (k % 3 === 0 && clear(x, z)) of.tuft.push([x, y, z, yaw, sc * 0.8, sc * 0.75, sc * 0.8, 0]); }
     SH.length = GR.length = 0;
-    for (const [x, z, kind, sc = 1, yaw = 0, tile = 0, h = sc, lift = 0] of planting) { const y = groundAt(x, z) + lift; if (of[kind] && Number.isFinite(y)) of[kind].push([x, y - 0.03, z, yaw, kind === 'hedge' ? 1 : sc, h, sc, tile]); }
-    for (const [kind, list] of Object.entries(of)) {
-      if (!list.length) continue;
-      const d = { M: new Float32Array(list.length * 9), P: new Float32Array(list.length * 3), K: new Uint8Array(list.length), n: list.length, cells: null }, end = far(PLANT_F[kind]).end;
-      list.forEach(([x, y, z, yaw, a, h, b, tile], k) => { _m.compose(_p.set(x, y, z), _q.setFromAxisAngle(_e1.set(0, 1, 0), yaw), _s.set(a, h, b)); axes(d.M, k, _m); d.P.set([x, y, z], k * 3); d.K[k] = tile; });
+    for (const [x, z, kind, sc = 1, yaw = 0, tile = 0, h = sc, lift = 0] of list) { const y = groundAt(x, z) + lift; if (of[kind] && Number.isFinite(y)) of[kind].push([x, y - 0.03, z, yaw, kind === 'hedge' ? 1 : sc, h, sc, tile]); }
+    for (const [kind, L] of Object.entries(of)) {
+      if (!L.length) continue;
+      const d = { M: new Float32Array(L.length * 9), P: new Float32Array(L.length * 3), K: new Uint8Array(L.length), n: L.length, cells: null }, end = near2(PLANT_F[kind]).end;
+      L.forEach(([x, y, z, yaw, a, h, b, tile], k) => { _m.compose(_p.set(x, y, z), _q.setFromAxisAngle(_e1.set(0, 1, 0), yaw), _s.set(a, h, b)); axes(d.M, k, _m); d.P.set([x, y, z], k * 3); d.K[k] = tile; });
       d.cells = new PointCells(d.P, 3, d.n, 64);
-      plants.push({ mesh: mkNear(kind, plantMats[kind], smallCapacity(d, end), kind !== 'tuft'), data: d, end });
+      plants.push({ mesh: mkNear(kind, plantMats[kind], smallCapacity(d, end), kind === 'hedge'), data: d, end });
     }
   };
-  if (sheet && !opts.plants) { plant(opts.planting || []); opts.planting = null; } // (plants: the game's placer calls it once the furniture stands)
+  if (plantAtlas && !opts.plants) { plant(opts.planting || []); opts.planting = null; } // (plants: the game's placer calls it once the furniture stands)
 
   // ---------------------------------------------------------- impostors
   if (baked) {
@@ -714,10 +718,13 @@ export function buildTreeMeshes(placements, opts = {}) {
         if (outside) deferred[nDeferred++] = i;
         else put(heroes[si], hcnt[si]++, i);
       }
-      if (d2 >= midMin2) {
-        if (cameraSet && !outside) viewCount[si]++;
+      // (a plant sheet's near trees cast through the far level alone, a draw a species in each shadow map saved: it holds
+      // every tree, those only the hero level shows behind the ones the view draws)
+      const under = d2 < midMin2;
+      if (!under || sheet) {
+        if (cameraSet && !outside && !under) viewCount[si]++;
         const across = ord.on ? Math.round(16 * Math.max(0, Math.abs(dx * ord.x + dz * ord.z) - HR[si] * IS[i * 4])) : 0;
-        KEY[si][cnt[si]++] = ((outside ? 1048576 : 0) + across) * SHIFT + i;
+        KEY[si][cnt[si]++] = ((outside || under ? 1048576 : 0) + across) * SHIFT + i;
       }
     }
     heroCount.set(hcnt);
@@ -759,7 +766,7 @@ export function buildTreeMeshes(placements, opts = {}) {
   return {
     group, count: n, stats, update, placements,
     /** Planting by place (the header's `planting`), once: for a caller that gave `plants` instead. */
-    plant: sheet ? (list) => { plant(list); last.set(Infinity, 0, 0); } : null,
+    plant: plantAtlas ? (list, clear) => { plant(list, clear); last.set(Infinity, 0, 0); } : null,
     /** debug: current near-instance counts per species */
     get nearCounts() { return Object.fromEntries(SPECIES.map((s, i) => [s, near[i].mesh.count])); },
   };
