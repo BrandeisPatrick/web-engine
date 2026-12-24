@@ -47,13 +47,13 @@ const done = (what) => { n++; console.log(`PASS  ${what}`); };
 // ------------------------------------------------------------------ the segment hash's short questions
 {
   const H = new SegmentHash(32), add = (k) => { for (let i = 0; i < k; i++) { const ax = at(-500, 500), az = at(-500, 500); H.add({ ax, az, bx: ax + at(-80, 80), bz: az + at(-80, 80), hw: at(1, 14), id: i, ...(rnd() < 0.3 ? { ext: at(0, 6) } : {}) }); } };
-  const check = (Q) => {
+  const check = (Q, e = 1e-9) => { // (e: packed, a segment is on a grid of 1/65536 m)
     let inside = 0, some = 0;
     for (let q = 0; q < 4000; q++) {
       const x = at(-560, 560), z = at(-560, 560), pad = rnd() < 0.5 ? 0 : at(0, 20);
       let best = -Infinity; H.forEachNear(x, z, pad, (sg, t, lat) => { best = Math.max(best, sg.hw - Math.abs(lat)); });
       const d = Q.depthAt(x, z, pad);
-      if (best >= 0) { inside++; assert.ok(d >= 0 && d <= best + 1e-9); } else if (best === -Infinity) assert.equal(d, -Infinity); else assert.ok(Math.abs(d - best) < 1e-9);
+      if (best >= 0) { inside++; assert.ok(d >= 0 && d <= best + e); } else if (best === -Infinity) assert.equal(d, -Infinity); else assert.ok(Math.abs(d - best) < e);
     }
     assert.ok(inside > 200);
     for (const [x, z] of [[NaN, 0], [0, Infinity]]) assert.equal(Q.depthAt(x, z, 1), -Infinity);
@@ -76,7 +76,7 @@ const done = (what) => { n++; console.log(`PASS  ${what}`); };
   // a segment added to the cell read last is seen by the next question
   const near = (x, z) => { let k = 0; H.forEachNear(x, z, 0, () => k++); return k; }, k0 = near(3000, 3000);
   H.add({ ax: 2990, az: 3000, bx: 3010, bz: 3000, hw: 4 }); assert.equal(near(3000, 3000), k0 + 1); assert.equal(H.depthAt(3000, 3001, 0), 3);
-  add(100); check(H.pack());
+  add(100); check(H.pack(), 1e-3);
   done('SegmentHash.depthAt (packed too), someIn and along: what forEachNear finds; a segment added after a question is found');
 }
 

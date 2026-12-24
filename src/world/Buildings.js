@@ -1090,6 +1090,7 @@ export class RelBuf extends GeoBuf {
   }
 }
 
+const MM = 1024; // BuildingHeights' outlines: whole numbers of 1/1024 m
 /**
  * The tops of the ground-standing buildings, for style.massing (MapWorld builds it from a streamed build's footprints
  * and passes it as BuildingBuilder opts.heights): top(x, z) from a 2 m raster (the sky occlusion's samples),
@@ -1110,20 +1111,20 @@ export class BuildingHeights {
     // the rectangular bounds empty between the outlying districts.
     const R = new PagedRaster(minX - 2, minZ - 2, maxX + 2, maxZ + 2, res,
       { page: 16, type: Int16Array, init: -32768, keep: () => false }); // (a small page holds few heights: fewer bits a cell, and more pages of none)
-    // the footprints as numbers (as objects a large map's held 36 MB): P x, z of every ring's points, ring k at at[k] ..
+    // the footprints as whole numbers of 1/1024 m (as objects a large map's held 36 MB): P x, z of every ring's points, ring k at at[k] ..
     // at[k + 1] - 1, footprint i's rings (outer, holes) of[i] .. of[i + 1] - 1, its box and top
-    const P = this.P = new Float64Array(2 * points), at = this.at = new Uint32Array(rings + 1), of = this.of = new Uint32Array(n + 1);
-    const box = this.box = new Float64Array(4 * n), tops = this.tops = new Float64Array(n);
+    const P = this.P = new Int32Array(2 * points), at = this.at = new Uint32Array(rings + 1), of = this.of = new Uint32Array(n + 1);
+    const box = this.box = new Int32Array(4 * n), tops = this.tops = new Float64Array(n);
     points = rings = 0;
     list.forEach((f, i) => {
       tops[i] = f.base + f.h;
       R.fillPolygon([f.outer, ...f.holes], Math.round(tops[i] * 10), 'max', true);
-      const b = ringBounds(f.outer); box[4 * i] = b.minX; box[4 * i + 1] = b.minZ; box[4 * i + 2] = b.maxX; box[4 * i + 3] = b.maxZ;
-      for (const r of [f.outer, ...f.holes]) { for (const p of r) { P[2 * points] = p[0]; P[2 * points++ + 1] = p[1]; } at[++rings] = points; }
+      const b = ringBounds(f.outer); box[4 * i] = Math.floor(b.minX * MM); box[4 * i + 1] = Math.floor(b.minZ * MM); box[4 * i + 2] = Math.ceil(b.maxX * MM); box[4 * i + 3] = Math.ceil(b.maxZ * MM);
+      for (const r of [f.outer, ...f.holes]) { for (const p of r) { P[2 * points] = Math.round(p[0] * MM); P[2 * points++ + 1] = Math.round(p[1] * MM); } at[++rings] = points; }
       of[i + 1] = rings;
     });
-    // the footprints whose boxes touch each B m square: ids[cells[q]] .. ids[cells[q + 1] - 1]
-    const B = this.B = 24, i0 = this.i0 = Math.floor(minX / B), k0 = this.k0 = Math.floor(minZ / B), nx = this.nx = Math.floor(maxX / B) - i0 + 1, nz = this.nz = Math.floor(maxZ / B) - k0 + 1;
+    // the footprints whose boxes touch each B / MM m square: ids[cells[q]] .. ids[cells[q + 1] - 1]
+    const B = this.B = 24 * MM, i0 = this.i0 = Math.floor(Math.floor(minX * MM) / B), k0 = this.k0 = Math.floor(Math.floor(minZ * MM) / B), nx = this.nx = Math.floor(Math.ceil(maxX * MM) / B) - i0 + 1, nz = this.nz = Math.floor(Math.ceil(maxZ * MM) / B) - k0 + 1;
     const cells = this.cells = new Uint32Array(nx * nz + 1);
     const each = (fn) => { for (let f = 0; f < n; f++) for (let k = Math.floor(box[4 * f + 1] / B); k <= Math.floor(box[4 * f + 3] / B); k++) for (let i = Math.floor(box[4 * f] / B); i <= Math.floor(box[4 * f + 2] / B); i++) fn((k - k0) * nx + i - i0, f); };
     each((q) => { cells[q + 1]++; });
@@ -1173,6 +1174,7 @@ export class BuildingHeights {
     return v === -32768 ? -Infinity : v / 10;
   }
   exactTop(x, z) {
+    x *= MM; z *= MM;
     const i = Math.floor(x / this.B) - this.i0, k = Math.floor(z / this.B) - this.k0, { cells, ids, box, tops } = this;
     let t = -Infinity;
     if (!(i >= 0 && k >= 0 && i < this.nx && k < this.nz)) return t;

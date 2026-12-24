@@ -121,7 +121,7 @@ export class ColliderGrid {
     /** @type {any[]|null} the live boxes; null: only the list yet */
     this._boxes = null;
     this._indexed = 0; // boxes of the list in the cells
-    /** @type {null|{ size: number, sectors: Map<number, any>, kinds: any[], kindOf: Map<any, number>, fx: number, fz: number, stored: number, rebuilds: number, loading: boolean, fresh: boolean, packs: boolean, order: null|{ turn: Uint32Array, L: any } }} */
+    /** @type {null|{ size: number, sectors: Map<number, any>, kinds: any[], kindOf: Map<any, number>, fx: number, fz: number, stored: number, rebuilds: number, loading: boolean, fresh: boolean, packs: boolean, order: null|{ turn: Uint32Array, L: any }, loose: any[] }} */
     this.paged = null;
   }
   add(minX, minY, maxX, maxY, minZ, maxZ, kind = 0, nx = 0, nz = 0) {
@@ -204,7 +204,7 @@ export class ColliderGrid {
   page(size = 256, loading = false) {
     if (this.paged) return this;
     const n = this.count;
-    this.paged = { size, sectors: new Map(), kinds: this._kinds, kindOf: this._kindOf, fx: NaN, fz: NaN, stored: 0, rebuilds: 0, loading, fresh: false, packs: false, order: null };
+    this.paged = { size, sectors: new Map(), kinds: this._kinds, kindOf: this._kindOf, fx: NaN, fz: NaN, stored: 0, rebuilds: 0, loading, fresh: false, packs: false, order: null, loose: [] };
     if (loading) {
       if (!this._list) { // (its boxes are objects: listed again)
         const old = this._boxes; this._list = { n: 0, B: [], K: [], made: new Map() }; this._boxes = null; this.cells = new Map(); this._indexed = 0;
@@ -280,6 +280,11 @@ export class ColliderGrid {
     releaseArray(turn); if (this._list !== L) releaseList(L); // (every box is in its sector now: handed back here, not left for a collection in play)
     return false;
   }
+  /** Up to `max` of the sectors that boxes were added to since compact() packed again (focus() does one a call): most of them are never live. */
+  _tidy(max = Infinity) {
+    const L = this.paged.loose;
+    for (let n = 0; n < max && L.length; n++) { const s = L.pop(); s.loose = false; packSector(s, this.paged); }
+  }
   /** Box i of the list L appended to sector s. */
   _put(s, i, L) {
     const p = Math.floor(i / PART), q = i % PART, o = 8 * q, B = L.B[p], D = s.B, d = 8 * s.n;
@@ -309,6 +314,7 @@ export class ColliderGrid {
     if (!s) P.sectors.set(key, (s = sector(64)));
     if (s.from >= 0) this._make(s);
     if (s.packed) { const n = s.n; s.B = unpackBoxes(s.B, n); s.K = Uint16Array.from(s.K); s.packed = false; }
+    if (P.packs && !s.loose) { s.loose = true; P.loose.push(s); }
     if (s.n === s.K.length) {
       const old = s.B, B = new Float64Array(s.n * 16), K = new Uint16Array(s.K.length * 2);
       B.set(old); K.set(s.K);
@@ -334,6 +340,7 @@ export class ColliderGrid {
    */
   focus(x, z, radius = 320, keep = 160) {
     const P = this.paged;
+    if (P && P.loose.length) this._tidy(1);
     if (!P || Math.abs(x - P.fx) + Math.abs(z - P.fz) < 16) return false; // (NaN at first: never less)
     P.fx = x; P.fz = z;
     if (P.loading) this._sort();
@@ -641,10 +648,11 @@ export class SegmentHash {
   pack() { return new PackedSegments(this); }
 }
 
+const U = 1 / 65536, fine = (/** @type {number} */ v) => Math.round(v * 65536);
 /**
  * A SegmentHash packed for reading (SegmentHash.pack): a road's segments as a line of points x, z, height (a segment
- * runs from its point to the next one, which the segment after it mostly starts from), its hw and ext by a number into
- * a short list (about 30 bytes a segment and 4 a cell it lies in, where an object and its cells' arrays take about
+ * runs from its point to the next one, which the segment after it mostly starts from; whole numbers of 1/65536 m), its hw and ext by a number into
+ * a short list (about 18 bytes a segment and 4 a cell it lies in, where an object and its cells' arrays take about
  * 250). forEachNear as SegmentHash's, fn given a view of the segment with ax, az, bx, bz, ha, hb, hw, ext: the same
  * object every call, read it, do not keep it.
  */
@@ -652,11 +660,11 @@ export class PackedSegments {
   /** @param {SegmentHash} H */
   constructor(H) {
     const n = H.segs.length, from = this.from = new Uint32Array(n), wide = this.wide = new Uint32Array(n), W = [], widths = new Map();
-    let P = new Float64Array(3 * (n + 64)), m = 0, last = null;
+    let P = new Int32Array(3 * (n + 64)), m = 0, last = null;
     H.segs.forEach((s, i) => {
-      if (P.length < m + 6) { const old = P; P = new Float64Array(2 * old.length); P.set(old); }
-      if (!last || last.bx !== s.ax || last.bz !== s.az || last.hb !== s.ha) { P[m++] = s.ax; P[m++] = s.az; P[m++] = s.ha; }
-      from[i] = m - 3; P[m++] = s.bx; P[m++] = s.bz; P[m++] = s.hb;
+      if (P.length < m + 6) { const old = P; P = new Int32Array(2 * old.length); P.set(old); }
+      if (!last || last.bx !== s.ax || last.bz !== s.az || last.hb !== s.ha) { P[m++] = fine(s.ax); P[m++] = fine(s.az); P[m++] = fine(s.ha); }
+      from[i] = m - 3; P[m++] = fine(s.bx); P[m++] = fine(s.bz); P[m++] = fine(s.hb);
       last = s;
       const k = `${s.hw},${s.ext || 0}`; let w = widths.get(k);
       if (w === undefined) { widths.set(k, (w = W.length)); W.push(s.hw, s.ext || 0); }
@@ -683,7 +691,7 @@ export class PackedSegments {
   /** SegmentHash's _seg: the view, filled with segment si. */
   _seg(si) {
     const P = this.P, o = this.from[si], w = this.wide[si], v = this._v;
-    v.ax = P[o]; v.az = P[o + 1]; v.bx = P[o + 3]; v.bz = P[o + 4]; v.ha = P[o + 2]; v.hb = P[o + 5]; v.hw = this.W[w]; v.ext = this.W[w + 1];
+    v.ax = P[o] * U; v.az = P[o + 1] * U; v.bx = P[o + 3] * U; v.bz = P[o + 4] * U; v.ha = P[o + 2] * U; v.hb = P[o + 5] * U; v.hw = this.W[w]; v.ext = this.W[w + 1];
     return v;
   }
   /** SegmentHash.forEachNear on the packed segments (fn's seg: a view, see the class). */
@@ -700,7 +708,7 @@ export class PackedSegments {
         const si = ids[j], o = from[si], w = wide[si];
         if (st[si] === this._q) continue;
         st[si] = this._q;
-        nearSeg(this, si, P[o], P[o + 1], P[o + 3], P[o + 4], W[w], W[w + 1], x, z, pad, fn);
+        nearSeg(this, si, P[o] * U, P[o + 1] * U, P[o + 3] * U, P[o + 4] * U, W[w], W[w + 1], x, z, pad, fn);
       }
     }
   }
@@ -712,7 +720,7 @@ export class PackedSegments {
     for (let i = Math.floor((x - pad) / c); i <= i1; i++) for (let k = k0; k <= k1; k++) {
       const f = this._find(cellKey(i, k));
       if (f >= 0) for (let j = at[f], j1 = at[f + 1]; j < j1; j++) {
-        const o = from[ids[j]], w = wide[ids[j]], e = depthIn(P[o], P[o + 1], P[o + 3], P[o + 4], W[w], W[w + 1], x, z, pad);
+        const o = from[ids[j]], w = wide[ids[j]], e = depthIn(P[o] * U, P[o + 1] * U, P[o + 3] * U, P[o + 4] * U, W[w], W[w + 1], x, z, pad);
         if (e > best) { best = e; if (e >= 0) return e; }
       }
     }

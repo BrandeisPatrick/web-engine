@@ -593,6 +593,13 @@ for (const mu of [0.6, 0.2]) {
   const again = JSON.parse(list()), old2 = new Set(JSON.parse(once).map(String));
   check('compact colliders: a sector packed again does not move its boxes', again.filter((b) => old2.has(String(b))).length, old2.size, 1e9);
   check('compact colliders: addition after indexing', G.query(1601, 37, 1).filter(b => b.kind === 'post').length, 1, 1);
+  { // boxes added on the way (a wall made on approach) to a sector that is never live: packed again within a few focuses
+    const open = () => [...G.paged.sectors.values()].filter((q) => !q.packed && q.n).length;
+    for (let i = 0; i < 40; i++) G.add(3000 + i, 0, 3001 + i, 1, 25, 26, 'late');
+    const before = open(); for (let i = 0; i < 6; i++) G.focus(40 + i, 0, 1, 0);
+    check('compact colliders: a far sector added to is packed again', open(), 0, 0); check('compact colliders: (it was open)', before, 1, 9);
+    G.focus(3010, 25, 60, 0); check('compact colliders: and its boxes are there', G.query(3010, 25.5, 4).filter((b) => b.kind === 'late').length, 8, 10);
+  }
 }
 
 console.log(results.join('\n'));
