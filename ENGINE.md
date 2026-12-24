@@ -1037,6 +1037,8 @@ A street in a city shows a few ten thousand triangles; whole tiles, cells and ba
 - **When.** `OcclusionCuller.prepare()`, the last thing `MapWorld.update` does, makes the view's lists and sends them before the
   frame: an upload in the middle of a pass splits it on Apple's GPUs. They hold under TAA's jitter. If the camera moves
   after it, they are made again as they are drawn.
+- **How often.** What is hidden is asked about every frame, so it is drawn in the frame it shows; what shows, every eighth
+  (`OcclusionCuller.asks`), so what goes out of sight is drawn a few frames longer.
 - **Shadows.** A shadow pass uses the same parts with its own frustum and no occlusion. Trees whose shadow falls outside the
   view are left out of it, with 27 degrees to spare beside the view.
 - **Your own things.** `world.inSight(group)` for a game's static group, before `trimMemory`: big meshes by parts, instanced ones

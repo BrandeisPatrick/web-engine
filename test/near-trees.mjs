@@ -90,22 +90,26 @@ console.log('All near-trees checks passed.');
   for (let i = -8; i < 8; i++) for (let k = -8; k < 8; k++) { const x = i * 120, z = k * 120, h = 45; for (const [a, b, c, d] of [[-h, -h, h, -h], [h, -h, h, h], [h, h, -h, h], [-h, h, -h, -h]]) W2.push(x + a, z + b, x + c, z + d, -1, 40); }
   walls.userData.occluders = new Float32Array(W2); walls.updateMatrixWorld(); occ.attach(r, cam); occ.add(walls);
   const few = []; for (let i = 0; i < 6000; i++) few.push({ x: (rnd() - 0.5) * 1900, z: (rnd() - 0.5) * 1900, s: 1, hue: rnd(), kind: 'osm' });
-  const T = buildTreeMeshes(few, { max: few.length, view: cam, occlusion: occ, impostorCell: 700 }), near = T.group.children.filter((m) => m.isInstancedMesh && m.count >= 0 && /^veg-/.test(m.name) && m.customDepthMaterial);
+  const T = buildTreeMeshes(few, { max: few.length, view: cam, occlusion: occ, impostorCell: 700 }), near = T.group.children.filter((m) => m.isInstancedMesh && m.count >= 0 && /^veg-/.test(m.name) && m.customDepthMaterial && !/casters$/.test(m.name)), cast = (m) => T.group.children.find((q) => q.name === `${m.name}-casters`);
   const f = new THREE.Frustum(), m4 = new THREE.Matrix4(), p = new THREE.Vector3(), q = new THREE.Vector3(), L = new THREE.Vector3(0.7, 0.35, 0.4).normalize(), ball = new THREE.Sphere();
   let shown = 0, inView = 0, casts = 0, all = 0;
   for (let s = 0; s < 14; s++) {
     cam.position.set(Math.floor(rnd() * 12 - 6) * 120 + 60, 1.6, (rnd() - 0.5) * 1200); cam.lookAt(cam.position.x + (rnd() - 0.5) * 60, 3, cam.position.z + (s & 1 ? 100 : -100)); cam.updateMatrixWorld(); r.info.render.frame++;
     sun.position.copy(cam.position).addScaledVector(L, 900); sun.lookAt(cam.position); sun.updateMatrixWorld();
-    for (let k = 0; k < 3; k++) { T.update(0, cam.position, 0, 0); for (const m of near) if (m.count) { m.onBeforeShadow(r, m, cam, sun, m.geometry, null, null); m.onAfterShadow(r, m, cam, sun, m.geometry, null, null); } } // (the first pass tells it the light)
+    for (let k = 0; k < 3; k++) { T.update(0, cam.position, 0, 0); for (const m of near.map(cast)) if (m && m.count) { m.onBeforeShadow(r, m, cam, sun, m.geometry, null, null); m.onAfterShadow(r, m, cam, sun, m.geometry, null, null); } } // (the first pass tells it the light)
     f.setFromProjectionMatrix(m4.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); occ.ready(cam);
     for (const m of near) {
       const n = m.count, M = m.instanceMatrix.array; m.onBeforeRender(r, null, cam); const v = m.count; m.onAfterRender(); assert.equal(m.count, n);
-      m.onBeforeShadow(r, m, cam, sun, m.geometry, null, null); const c = m.count; m.onAfterShadow(r, m, cam, sun, m.geometry, null, null);
+      const S = cast(m); let c = 0, MS = M;
+      if (S) { assert.ok(!m.castShadow && S.castShadow); S.onBeforeShadow(r, S, cam, sun, S.geometry, null, null); c = S.count; S.onAfterShadow(r, S, cam, sun, S.geometry, null, null); MS = S.instanceMatrix.array; assert.equal(S.count, n); S.onBeforeRender(r, null, cam); assert.equal(S.count, 0, 'the casters are in no view'); S.onAfterRender(); }
+      else c = n; // (shrubs)
       shown += v; casts += c; all += n;
       for (let i = 0; i < n; i++) {
         p.set(M[i * 16 + 12], M[i * 16 + 13] + 2.5, M[i * 16 + 14]); ball.set(p, 2);
         if (f.intersectsSphere(ball)) { inView++; if (i >= v) assert.ok(occ.hidesSphere(p.x, p.y, p.z, 2), `view ${s}: a tree in sight is left out`); }
-        if (i >= c) for (let h = 0; h <= 40; h++) assert.ok(!f.containsPoint(q.copy(p).addScaledVector(L, -(h / 40) * 2.5 / L.y)), `view ${s}: a shadow in the view is left out`);
+        p.set(MS[i * 16 + 12], MS[i * 16 + 13] + 2.5, MS[i * 16 + 14]);
+        const across = Math.abs((p.x - sun.position.x) * sun.matrixWorld.elements[0] + (p.z - sun.position.z) * sun.matrixWorld.elements[2]);
+        if (i >= c && across < sun.right) for (let h = 0; h <= 40; h++) assert.ok(!f.containsPoint(q.copy(p).addScaledVector(L, -(h / 40) * 2.5 / L.y)), `view ${s}: a shadow in the view is left out`);
       }
     }
   }

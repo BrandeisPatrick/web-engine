@@ -225,7 +225,7 @@ export class OcclusionCuller {
     /** What draws by a list of its own for each pass ({ prepare(renderer, camera) }): prepare() has the view's made before the frame. */
     this.lists = new Set();
     /** The frustum prepare() makes the lists for (a percent wider than the view), for its lists. */
-    this.planes = new Float64Array(24); this._ahead = new Pose();
+    this.planes = new Float64Array(24); this._ahead = new Pose(); this._made = this._other = false;
     this.stats = { occluders: 0, walls: 0, tested: 0, hidden: 0, ms: 0, builds: 0 };
     this._renderer = null; this._orig = null; this._frame = -1;
     this._rows = 0; this._occ = new Float32Array(0);
@@ -264,6 +264,22 @@ export class OcclusionCuller {
     cam.updateWorldMatrix(true, false);
     this.ready(cam); this._ahead.set(cam, this.planes);
     for (const l of this.lists) l.prepare(r, cam);
+    this._made = true;
+  }
+
+  /**
+   * Hooks a scene's renders, before three looks at what is visible: the view's lists made again if its camera moved since
+   * prepare(), and for another camera (a mirror, a cube) what the view alone has hidden shown (a list's showAll()).
+   */
+  watch(scene) {
+    const prev = scene.onBeforeRender, self = this;
+    scene.onBeforeRender = function (renderer, sc, camera, target) {
+      prev.call(this, renderer, sc, camera, target);
+      if (!self._made) return;
+      if (camera === self.camera && self.enabled) { if (self._other || !self._ahead.same(camera)) { self._other = false; self.prepare(); } }
+      else if (!self._other) { self._other = true; for (const l of self.lists) if (l.showAll) l.showAll(); }
+    };
+    return this;
   }
   add(mesh) { if (mesh.userData.occluders) { this.meshes.add(mesh); this._stale = this._at.stale = true; } }
   remove(mesh) { if (this.meshes.delete(mesh)) this._stale = this._at.stale = true; this._world.delete(mesh); }

@@ -1846,7 +1846,7 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
       load: async (progress) => {
         await this.load(progress);
         if (camera && this.atmo) this.atmo.camera = camera;
-        if (camera && this.occlusion) { this.occlusion.attach(this.renderer, camera); installPartDraw(this.renderer, camera, this.occlusion); }
+        if (camera && this.occlusion) { this.occlusion.attach(this.renderer, camera); installPartDraw(this.renderer, camera, this.occlusion); this.occlusion.watch(this.scene); }
         if (onLoad) await onLoad(this);
       },
       lateUpdate: (dt) => this.update(dt, camera ? pos.copy(camera.position) : null),

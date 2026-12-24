@@ -523,6 +523,16 @@ export function buildTreeMeshes(placements, { groundAt = () => 0, colliders = nu
   const limits = treeCapacity(treeFadeEnd + margin);
   const heroLimits = heroOn ? treeCapacity(HERO_FADE.end + HERO_MARGIN) : [];
   const near = SPECIES.map((name, i) => mkNear(name, treeMat, limits[i], true));
+  // with a view its trees come first in `near`; the shadow maps' order is another: the trees again, by how near the light's
+  // way through the box they stand (repartition), in meshes that only cast
+  const casters = view ? SPECIES.map((name, i) => {
+    const o = mkNear(name, treeMat, limits[i], true);
+    near[i].mesh.castShadow = false; o.mesh.name = `veg-${name}-casters`; o.mesh.receiveShadow = false;
+    let n = 0;
+    o.mesh.onBeforeRender = () => { n = o.mesh.count; o.mesh.count = 0; };
+    o.mesh.onAfterRender = () => { o.mesh.count = n; };
+    return o;
+  }) : null;
   const heroes = heroOn ? SPECIES.map((name, i) => mkNear(name, heroMat, heroLimits[i], true, models[name].hero.geo)) : [];
 
   // shrub / grass instance data (static per instance; partitioned like trees)
@@ -604,17 +614,18 @@ export function buildTreeMeshes(placements, { groundAt = () => 0, colliders = nu
   // near cascade's 120 m box drew the whole 800 m disc). The light's axis is the last shadow pass's (sun); none yet, or
   // the sun moved since: every tree casts
   const sun = { x: 0, z: 0, seen: false, to: new THREE.Vector3() }, ord = { x: 0, z: 0, cx: 0, cz: 0, on: false }, SHIFT = 2 ** Math.ceil(Math.log2(n + 1));
+  const CKEY = casters ? limits.map(n => new Float64Array(Math.max(1, n))) : null;
   const KEY = limits.map(n => new Float64Array(Math.max(1, n))), LAT = limits.map(n => new Float32Array(Math.max(1, n)));
   const HR = SPECIES.map((s) => { const g = models[s].geo; if (!g.boundingBox) g.computeBoundingBox(); const b = g.boundingBox; return Math.hypot(Math.max(-b.min.x, b.max.x), Math.max(-b.min.z, b.max.z)) + 2; }); // + tilt and wind
-  near.forEach((o, si) => shadowCount(o.mesh, (cam, n) => {
+  (casters || near).forEach((o, si) => shadowCount(o.mesh, (cam, n) => {
     if (!cam.isOrthographicCamera) return n;
     const e = cam.matrixWorld.elements, l = Math.hypot(e[0], e[2]) || 1; // its right axis: across the light
     sun.x = e[0] / l; sun.z = e[2] / l; sun.seen = true; sun.to.set(e[8], e[9], e[10]);
     if (!ord.on || Math.abs(sun.x * ord.x + sun.z * ord.z) < 0.9998) return n; // 1 deg off: up to 9 m across at 450 m
     const b = Math.max(cam.right, -cam.left) / cam.zoom + Math.abs((e[12] - ord.cx) * ord.x + (e[14] - ord.cz) * ord.z) + 10, L = LAT[si];
-    // With a camera prefix the off-screen casters form a second sorted run. Conservatively
-    // include the prefix, then apply the usual cross-light bound to the remaining run.
-    let lo = viewCount[si], hi = cameraSet && !cameraSet.moved() ? Math.min(n, shadeCount[si]) : n; // (past shadeCount: trees whose shadow falls out of the view)
+    // (casters: past shadeCount the trees whose shadow falls out of the view, in an order of their own)
+    if (casters && cameraSet.moved()) return n;
+    let lo = 0, hi = casters ? Math.min(n, shadeCount[si]) : n;
     while (lo < hi) { const m = (lo + hi) >> 1; if (L[m] <= b) lo = m + 1; else hi = m; }
     return lo;
   }));
@@ -662,6 +673,7 @@ export function buildTreeMeshes(placements, { groundAt = () => 0, colliders = nu
         if (cameraSet && cls < 2) viewCount[si]++;
         if (cls < 3) shadeCount[si]++;
         const across = ord.on ? Math.round(16 * Math.max(0, Math.abs(dx * ord.x + dz * ord.z) - HR[si] * IS[i * 4])) : 0;
+        if (casters) CKEY[si][cnt[si]] = ((cls === 3 ? 1048576 : 0) + across) * SHIFT + i;
         KEY[si][cnt[si]++] = (cls * 1048576 + across) * SHIFT + i;
       }
     }
@@ -676,7 +688,13 @@ export function buildTreeMeshes(placements, { groundAt = () => 0, colliders = nu
       for (let k = 0; k < K.length; k++) {
         const i = K[k] % SHIFT;
         put(near[si], k, i);
-        LAT[si][k] = ((K[k] - i) / SHIFT % 1048576) / 16;
+        if (!casters) LAT[si][k] = ((K[k] - i) / SHIFT % 1048576) / 16;
+      }
+      if (casters) {
+        const Q = CKEY[si].subarray(0, cnt[si]);
+        Q.sort();
+        for (let k = 0; k < Q.length; k++) { const i = Q[k] % SHIFT; put(casters[si], k, i); LAT[si][k] = ((Q[k] - i) / SHIFT % 1048576) / 16; }
+        flush(casters[si], cnt[si], cx, cy, cz, treeFadeEnd + margin + 30);
       }
       flush(near[si], cnt[si], cx, cy, cz, treeFadeEnd + margin + 30);
     }

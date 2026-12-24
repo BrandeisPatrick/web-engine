@@ -51,12 +51,28 @@ let S = new Int32Array(256), C = new Int32Array(256); // the stretches: first in
  */
 export function partStretches(parts, planes, tx, ty, tz, from = 0, to = Infinity, occ = null, out = { n: 0, S, C }, seen = null) {
   let n = 0, a = -1, b = -1;
-  for (let o = 0; o < parts.length; o += P) {
+  const E = eights(parts), lit = occ && seen ? E.lit : null;
+  for (let o = 0, within = false; o < parts.length; o += P) {
     let i0 = parts[o + 6], i1 = i0 + parts[o + 7];
-    if (i1 <= from || i0 >= to) continue;
+    if (i0 >= to) break;
+    if ((o & 63) === 0) { // eight neighbours at once: none in the pass, or all of them inside its frustum
+      within = false;
+      if (o + 64 <= parts.length) {
+        const g = o >> 6, e = g * 6, X0 = E[e] + tx, Y0 = E[e + 1] + ty, Z0 = E[e + 2] + tz, X1 = E[e + 3] + tx, Y1 = E[e + 4] + ty, Z1 = E[e + 5] + tz;
+        let side = 2;
+        for (let p = 0; p < 24; p += 4) {
+          const u = planes[p], v = planes[p + 1], w = planes[p + 2], d = planes[p + 3];
+          if (u * (u > 0 ? X1 : X0) + v * (v > 0 ? Y1 : Y0) + w * (w > 0 ? Z1 : Z0) + d < 0) { side = 0; break; }
+          if (side === 2 && u * (u > 0 ? X0 : X1) + v * (v > 0 ? Y0 : Y1) + w * (w > 0 ? Z0 : Z1) + d < 0) side = 1;
+        }
+        if (!side || (lit && occ.asks(lit, g) && (lit[g] = +!occ.hides(X0 - 0.05, Y0 - 0.05, Z0 - 0.05, X1 + 0.05, Y1 + 0.05, Z1 + 0.05)) === 0)) { o += 56; continue; }
+        within = side === 2;
+      }
+    }
+    if (i1 <= from) continue;
     const x0 = parts[o] + tx, y0 = parts[o + 1] + ty, z0 = parts[o + 2] + tz, x1 = parts[o + 3] + tx, y1 = parts[o + 4] + ty, z1 = parts[o + 5] + tz;
     let inside = true;
-    for (let p = 0; p < 24; p += 4) { const u = planes[p], v = planes[p + 1], w = planes[p + 2]; if (u * (u > 0 ? x1 : x0) + v * (v > 0 ? y1 : y0) + w * (w > 0 ? z1 : z0) + planes[p + 3] < 0) { inside = false; break; } }
+    if (!within) for (let p = 0; p < 24; p += 4) { const u = planes[p], v = planes[p + 1], w = planes[p + 2]; if (u * (u > 0 ? x1 : x0) + v * (v > 0 ? y1 : y0) + w * (w > 0 ? z1 : z0) + planes[p + 3] < 0) { inside = false; break; } }
     if (!inside) continue;
     if (occ && (!seen || occ.asks(seen, o / P))) { if (occ.hides(x0 - 0.05, y0 - 0.05, z0 - 0.05, x1 + 0.05, y1 + 0.05, z1 + 0.05)) { if (seen) seen[o / P] = 0; continue; } if (seen) seen[o / P] = 1; }
     if (i0 < from) i0 = from; if (i1 > to) i1 = to;
@@ -68,6 +84,22 @@ export function partStretches(parts, planes, tx, ty, tz, from = 0, to = Infinity
   out.n = n; out.S = S; out.C = C;
   return out;
 }
+/** The boxes of each eight parts in turn (6 numbers each; lit: whether each showed when last asked), made once. */
+const _eights = new WeakMap();
+function eights(parts) {
+  let E = _eights.get(parts);
+  if (E) return E;
+  const n = parts.length >> 6;
+  E = new Float32Array(n * 6);
+  for (let g = 0; g < n; g++) for (let c = 0; c < 3; c++) {
+    let a = Infinity, b = -Infinity;
+    for (let o = g * 64; o < g * 64 + 64; o += P) { if (parts[o + c] < a) a = parts[o + c]; if (parts[o + 3 + c] > b) b = parts[o + 3 + c]; }
+    E[g * 6 + c] = a; E[g * 6 + 3 + c] = b;
+  }
+  E.lit = new Uint8Array(n);
+  _eights.set(parts, E);
+  return E;
+}
 function grow() { const s = new Int32Array(2 * S.length), c = new Int32Array(2 * C.length); s.set(S); c.set(C); S = s; C = c; }
 
 /** From here on `renderer` draws a mesh with `drawParts` by those in sight; occlusion's answers for `camera`'s passes. Returns what takes it out again. */
@@ -77,6 +109,7 @@ export function installPartDraw(renderer, camera, occlusion = null) {
   const pv = new Float64Array(20);
   if (!ext) return () => {};
   const draw = renderer.renderBufferDirect = function (c, scene, geometry, material, object, group) {
+    if (object.count === 0 && object.isInstancedMesh) return undefined; // (nothing of it in this pass: no program, no state)
     const parts = object.drawParts;
     if (!parts || group || !geometry.index || material.wireframe || c.isArrayCamera) return own.call(this, c, scene, geometry, material, object, group);
     const E = object.matrixWorld.elements, I = this.info, V = c.matrixWorldInverse.elements, Q = c.projectionMatrix.elements;

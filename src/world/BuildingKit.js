@@ -552,7 +552,7 @@ export class BuildingKit {
     for (let i = 0; i < M.length; i++) M[i] = mat.getX(i) + number * PER;
     g.setAttribute('aMat', new THREE.BufferAttribute(M, 1)); g.setIndex(src.index);
     const m = new THREE.InstancedMesh(g, this.material, 1);
-    m.number = number; m.count = 0;
+    m.number = number; m.count = 0; m.near = false;
     m.customDepthMaterial = this.depth;
     m.castShadow = Math.max(P.meta.out || 0, P.meta.P || 0) >= 0.3 && src === P.levels[0]; // what stands out from the wall, at its nearest level
     m.receiveShadow = true; m.frustumCulled = false; m.matrixAutoUpdate = false; m.visible = false;
@@ -585,13 +585,14 @@ export class BuildingKit {
     this._dirty = false; this._ver++; this._eye++;
     this.U.uKitEye.value.copy(cam);
     // the meshes any plan in range may draw at the levels its distance allows
-    for (const m of this._all) m.visible = false;
+    for (const m of this._all) m.near = false;
     const L = KIT_LEVELS.length;
     for (const { plan, far, pieces } of this.plans.values()) {
       const B = plan.box, near = Math.hypot(Math.max(B[0] - cam.x, 0, cam.x - B[2]), Math.max(B[1] - cam.z, 0, cam.z - B[3])), end = Math.hypot(Math.max(cam.x - B[0], B[2] - cam.x), Math.max(cam.z - B[1], B[3] - cam.z));
       if (near >= far) continue;
-      for (let l = 0; l < L; l++) if ((l === L - 1 || near < KIT_LEVELS[l]) && (!l || end >= KIT_LEVELS[l - 1])) for (const p of pieces) { const m = this._of[p * L + l]; if (m >= 0) this._all[m].visible = true; }
+      for (let l = 0; l < L; l++) if ((l === L - 1 || near < KIT_LEVELS[l]) && (!l || end >= KIT_LEVELS[l - 1])) for (const p of pieces) { const m = this._of[p * L + l]; if (m >= 0) this._all[m].near = true; }
     }
+    this.showAll();
   }
 
   // a plan's placements into the sheet, in its groups' order
@@ -631,8 +632,14 @@ export class BuildingKit {
   /** The view's list ahead of the frame (OcclusionCuller.prepare). */
   prepare(renderer, camera) {
     for (const e of this.plans.values()) if (e.lod && e.lod.isLOD) e.lod.update(camera);
-    this._list(camera, camera, false).ids.send(renderer);
+    const T = this._list(camera, camera, false);
+    T.ids.send(renderer);
+    // the meshes with a piece in the view, and those that may cast: three spends as much on one with none as on a draw
+    for (const m of this._all) m.visible = T.count[m.number] > 0 || (m.castShadow && m.near);
   }
+
+  /** Every mesh that may have a piece near the camera (another camera's render, or no lists made ahead: each pass then draws what it finds). */
+  showAll() { for (const m of this._all) m.visible = m.near; }
 
   /** What a pass draws: made at its first mesh, kept for the others ({ count: instances by mesh number }). */
   _list(camera, view, shadow) {
