@@ -70,7 +70,8 @@
         "bk": { "type": "array", "items": { "enum": [0, 1, 2] }, "minItems": 2, "maxItems": 2, "description": "bike lanes [left, right]: 1 painted, 2 a track" },
         "sw": { "type": "number", "min": 0, "description": "sidewalk each side, m (fit-roads walkWidths)" },
         "u": { "$ref": "#/definitions/flag", "description": "kept under a deck, railway or building" },
-        "ex": { "$ref": "#/definitions/flag", "description": "a trunk that is an expressway" }
+        "ex": { "$ref": "#/definitions/flag", "description": "a trunk that is an expressway" },
+        "ease": { "type": "number", "min": 0, "description": "a deck: m over which a change of grade is rounded (RoadNetwork easeChains)" }
       }
     },
     "area": {
