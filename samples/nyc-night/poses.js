@@ -17,7 +17,7 @@ export function nycBench(game) {
   const XTOWN = (() => { // hero view: a crosstown street near the square with a long straight run to the west
     let best = null, bs = -Infinity;
     for (const r of data.roads) {
-      if (!r || !r.p || !/Street$/.test(r.n || '') || r.b) continue;
+      if (!r || !r.p || r.n !== 'West 42nd Street' || r.b) continue; // (the one it picked of Midtown's; the larger map has longer blocks elsewhere)
       const st = roadStyle(r); if (st.minor) continue;
       for (let i = 0; i < r.p.length - 1; i++) {
         const a = r.p[i], b = r.p[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
