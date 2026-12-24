@@ -196,7 +196,7 @@ export function kitAlley(B, ctx, f, openings, bw, nb, top, gl) {
     return null;
   };
   const steel = kitTint([150, 154, 156]);
-  if (h <= 40 && (K.use === 'shop' || khash(seed, 570) < 0.3) && khash(seed, 571 + wk) < 0.6) {
+  if (h <= 40 && top > fh + 1.5 && (K.use === 'shop' || khash(seed, 570) < 0.3) && khash(seed, 571 + wk) < 0.6) {
     const s = free(0.66, fh, top, Math.max(1, Math.floor(khash(seed, 572) * nb)));
     if (s !== null) { const n = Math.max(1, Math.round(top - 0.4 - fh)), k = (top - 0.4 - fh) / n; for (let j = 0; j < n; j++) put('wall-duct', s, fh + j * k, k, steel); put('wall-duct-head', s, top - 0.4, 1, steel); openings.push([s - 0.4, s + 0.4, fh, top]); }
   } else if (K.use === 'industrial' || khash(seed, 573 + wk) < 0.25) {

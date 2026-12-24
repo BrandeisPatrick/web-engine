@@ -1613,7 +1613,7 @@
     "url": "https://github.com/BrandeisPatrick/web-engine",
     "creditsFile": "samples/public/buildings/CREDITS.md"
    },
-   "bytes": 6805316,
+   "bytes": 6805320,
    "facts": {
     "levels": "near (<piece>), mid (<piece>.mid), far (<piece>.far, absent where the shader facade carries it)",
     "sheet": "2048 x 2048, 256 px a metre (colour, normal, occlusion / roughness / metalness)",

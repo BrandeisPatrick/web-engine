@@ -100,6 +100,18 @@ const RUN = /^(cornice|string-|brick-band|parapet-coping|water-table|balustrade|
 const FREE = /^(planter-box|cafe-set|a-board)$/, CREST = /^crest-/; // on the sidewalk before the wall; on the parapet
 const by = {}, bad = [];
 let sided = 0;
+{ // every placement is finite, upright and wider and taller than its piece's fixed margins (else it turns inside out)
+  const wrong = new Set();
+  for (const c of B.cells) for (let i = 0, A = c.kit.a; i < c.kit.n; i++) {
+    const o = i * KIT_STRIDE, name = kit.names[A[o]], m = kit.pieces[name].meta;
+    let ok = [9, 16, 17].every((j) => A[o + j] > 1e-3);
+    for (let j = 0; j < KIT_STRIDE; j++) ok = ok && Number.isFinite(A[o + j]);
+    if (m.W && m.sx && m.sx.length) ok = ok && (A[o + 6] === 0 || m.W + A[o + 6] > m.sx[0] + m.sx[1]);
+    if (m.H && m.sy && m.sy.length) ok = ok && (A[o + 7] === 0 || m.H + A[o + 7] > m.sy[0] + m.sy[1]);
+    if (!ok) wrong.add(name);
+  }
+  check('kit on: no piece is squeezed past its margins or turned over', !wrong.size, [...wrong].join(' '));
+}
 for (const c of B.cells) {
   const A = c.kit.a;
   for (let i = 0; i < c.kit.n; i++) {

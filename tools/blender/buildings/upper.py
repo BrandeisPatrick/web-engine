@@ -143,7 +143,7 @@ def splay(lod):
 def ptac(lod):
     """A wide light with a narrow vent beside it over a metal panel, a unit's louvred grille in the panel."""
     W, H, r, sp = 2.1, 2.1, 0.12, 0.62
-    e = ex('window', 'a design of FACADE.PUNCHED / PAIR openings (modern)', 750, W, H, (0.95, 0.7), (sp + 0.05, 0.1), (1.3, 3.4), (1.5, 2.9), r)
+    e = ex('window', 'a design of FACADE.PUNCHED / PAIR openings (modern)', 750, W, H, (0.95, 0.7), (sp + 0.05, 0.1), (1.9, 3.4), (1.5, 2.9), r)
     if lod == 'far':
         return None, e
     P = Parts(lod)
