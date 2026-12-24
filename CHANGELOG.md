@@ -1,11 +1,12 @@
 # Changelog
 
 ## Unreleased
-- Glass towers, houses, side walls and roofs are modelled too. The building kit grew from 161 to 218 Blender pieces
+- Glass towers, houses, side walls and roofs are modelled too. The building kit grew from 161 to 221 Blender pieces
   (`tools/blender/buildings/glass.py`, `homes.py`, `upper.py`; 3.9 MB, desktop only). A glass tower wears one of six curtain
   walls near the car (caps, blades, steel sections, sunshades, deep frames, rods), a lobby with a revolving door and clad
   columns, and blades round its top (`KitTower.js`). Tall window slots have a spandrel at each floor and a ground floor
-  under them. A house has real windows, a front door, a porch or a portico, gutters, gable vents, dormers and sometimes a
+  under them, and the bands between ribbon windows are precast panels, fluted concrete or ribbed metal. On a hill the
+  ground floor's bays step up with the street. A house has real windows, a front door, a porch or a portico, gutters, gable vents, dormers and sometimes a
   garage (`KitHouse.js`). A side wall that shows down an alley has windows, back doors, ducts, ladders and condensers
   (`BuildingBuilder.sideWall`). There are eight more window designs, chairs and plants on balconies, and terraces, planters,
   fans, dishes and phone antennas on roofs. Miami's generated buildings have weights of their own (`samples/miami-drive/kit-mix.js`). `/dev/building-kit.html?kinds=towers` and `?kinds=houses` show them.

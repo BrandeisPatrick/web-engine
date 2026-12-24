@@ -3,9 +3,11 @@
 //   kitTower   a design of curtain wall (caps, blades, I sections, sunshades, deep frames, square rods: KIT_MIX.curtain) on
 //              every panel of the street walls: a piece a panel on the lowest TOWER_NEAR floors, over them one of two bays by four
 //              floors; the lobby's posts, doors and column panels; blades before the louvred crown
+//   kitBands   panels, flutes or ribs on the bands between ribbon windows
 //   kitSlots   the spandrel at each slab of a tall slot (FACADE.VERTICAL) and the bars over it
 // What nothing of the engine's stands behind gets a negative seed (it fades out at the kit's reach).
 import { clamp } from './geom.js';
+import { kitTint } from './BuildingKit.js';
 import { KIT_MIX, khash, kitPick, mixList } from './KitMix.js';
 
 const FADES = -0.5, TOWER_NEAR = 8;
@@ -21,11 +23,13 @@ export function kitTower(B, ctx, segs, { lobby, ring, crown, frame }) {
   let main = null; // the longest street wall: the way in
   for (const sg of segs) if (sg.street && !sg.hidden && (!main || sg.f.L > main.f.L)) main = sg;
   const foot = (f, y0, h, door) => { // the lobby's wall: bays, and the doors in the middle of the main one
-    const m = P['lobby-bay'].meta, nb = Math.max(1, Math.round(f.L / 3)), bw = f.L / nb, H = clamp(h, m.Hr[0], m.Hr[1]), ky = h / H;
+    const m = P['lobby-bay'].meta, nb = Math.max(1, Math.round(f.L / 3)), H = clamp(h, m.Hr[0], m.Hr[1]), ky = h / H;
+    const bw = lobby ? 3 : f.L / nb, end = (i) => (i >= nb ? f.L : i * bw); // on the shader's own 1.5 m grid, the last bay what is left
     const D = P['lobby-doors'].meta, i0 = door && nb >= 4 && 2 * bw >= D.Wr[0] ? Math.floor((nb - 2) / 2) : -9;
     for (let i = 0; i < nb; i++) {
-      if (Math.max(gl(f, i * bw), gl(f, (i + 1) * bw)) > 0.3) continue;
-      if (i === i0 && gl(f, (i + 2) * bw) <= 0.3 && !(B.roadAt && B.roadAt(f.mx + f.ox * (D.out + 0.6), f.mz + f.oz * (D.out + 0.6)))) { put('lobby-doors', f, i * bw, 2 * bw, y0, h, 0, ky); i++; } else put('lobby-bay', f, i * bw, bw, y0, h, 0, ky);
+      const s0 = end(i), s1 = end(i + 1), s2 = end(i + 2);
+      if (Math.max(gl(f, s0), gl(f, s1)) > 0.3) continue;
+      if (i === i0 && gl(f, s2) <= 0.3 && !(B.roadAt && B.roadAt(f.mx + f.ox * (D.out + 0.6), f.mz + f.oz * (D.out + 0.6)))) { put('lobby-doors', f, s0, s2 - s0, y0, h, 0, ky); i++; } else put('lobby-bay', f, s0, s1 - s0, y0, h, 0, ky);
     }
   };
   for (let i = 0; i < n; i++) if (lobby) { // (the ring's own order: segs leaves out what is too short)
@@ -57,6 +61,18 @@ export function kitTower(B, ctx, segs, { lobby, ring, crown, frame }) {
       }
       k += up ? 4 : 1;
     }
+  }
+}
+
+/** The bands between ribbon windows, hh high from y0 + k * fh up, d out from wall f: the kit's face on each. */
+export function kitBands(B, ctx, f, y0, hh, d, floors) {
+  const K = ctx.kit, { fh, flatTop, st } = ctx, m = K.band && B.kit.pieces[K.band].meta;
+  if (!m || hh < m.Hr[0] || hh > m.Hr[1]) return;
+  const n = Math.max(1, Math.round(f.L / m.W)), w = f.L / n, wall = kitTint(st.tint);
+  for (let k = 1; k < floors; k++) {
+    const y = y0 + k * fh;
+    if (y + hh > flatTop - 0.6) break;
+    for (let i = 0; i < n; i++) B.kput(K, K.band, f, (i + 1) * w, y, d, w - m.W, hh - m.H, 1, 1, FADES, [f.ax + f.dx * (i + 0.5) * w, f.az + f.dz * (i + 0.5) * w], K.tB, 1, 1, K.tC, wall);
   }
 }
 

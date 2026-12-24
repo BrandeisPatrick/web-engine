@@ -64,7 +64,7 @@ import { lineBoxes } from './Cutting.js';
 import { KitPlan, kitUse, kitFrontage, kitFit, kitModules, kitStretch, kitTint } from './BuildingKit.js';
 import { SHOP, khash, kitTenant } from './KitMix.js';
 import { kitChoices, kitCornice, kitCrown, kitOriels, kitPiers, kitFittings, kitGalleries, kitWindowDress, kitLived, kitAlley, kitBlock, kitSolids, kitForecourt, kitScreen, shopPaint, tallFit } from './KitDress.js';
-import { kitTower, kitSlots } from './KitTower.js';
+import { kitTower, kitSlots, kitBands } from './KitTower.js';
 import { homePlan, kitHome } from './KitHouse.js';
 import { GLSL_SHOPS, SHOP_KINDS, SHOP_LOBBY, SHOP_NONE, shopCode } from './ShopWindows.js';
 import { designFor, designStyle } from './BuildingDesign.js';
@@ -2155,8 +2155,8 @@ export class BuildingBuilder {
     };
   }
   /** Place a kit piece on wall f at s (its origin: the left end seen from the street), height y over the base, e out. */
-  kput(K, name, f, s, y, e, dW, dH, zs, ky, sd, anc, tB = K.tB, kx = 1, kz = 1, tC = K.tC) {
-    K.plan.put(this.kit.index[name], f.ax + f.dx * s + f.ox * e, y + K.base, f.az + f.dz * s + f.oz * e, f.ox, f.oz, dW, dH, zs, ky, sd, anc[0], anc[1], K.tA, tB, tC, kx, kz);
+  kput(K, name, f, s, y, e, dW, dH, zs, ky, sd, anc, tB = K.tB, kx = 1, kz = 1, tC = K.tC, tA = K.tA) {
+    K.plan.put(this.kit.index[name], f.ax + f.dx * s + f.ox * e, y + K.base, f.az + f.dz * s + f.oz * e, f.ox, f.oz, dW, dH, zs, ky, sd, anc[0], anc[1], tA, tB, tC, kx, kz);
   }
   /**
    * A profile of the kit's by the metre (cornice, string course, coping, water table) along each wall of the outer ring
@@ -2217,9 +2217,10 @@ export class BuildingBuilder {
     const cands = kitFrontage(K.use, door, khash(seed, 100 + i + wk), T || K);
     if (!cands.length) return false;
     const g = Math.max(0, gl(s0), gl(s0 + bw), gl(sc));
-    if (g > 0.3) return false;
+    if (g > 1.2 || g - Math.max(0, Math.min(gl(s0), gl(s0 + bw))) > 0.5) return false; // on a hill the bays step up with the street, as far as one fits under the first floor
     for (const name of cands) {
       const meta = pieces[name].meta;
+      if (g > 0.3 && meta.steps) continue;
       // a stretching bay reaches 0.15 m past each edge it shares, so two bays' 0.3 m piers stand on one another (the odd
       // bay's a third deeper, in front): one pier where they meet; a window unit (a loft door) keeps to its bay
       const lft = i === 0 ? 0 : s0 - 0.15, rgt = i === nbI - 1 ? f.L : s0 + bw + 0.15, unit = /^win-/.test(name);
@@ -2484,7 +2485,7 @@ export class BuildingBuilder {
       switch (ft) {
         case 'fins': piers(2, 0.35, 0.9, metal, finT); break;
         case 'shades': ledges(0.3, 1.2, -0.05, metal, finT); break;
-        case 'ribbon': ledges(0.5 * fh, 0.4, 0.26 * fh, own, st.tint); break;
+        case 'ribbon': ledges(0.5 * fh, 0.4, 0.26 * fh, own, st.tint); if (ctx.kit) kitBands(this, ctx, f, -0.24 * fh, 0.5 * fh, 0.4, Math.min(floors, this.detailFloors)); break;
         case 'eggcrate': piers(1, 0.5, 0.8, own, st.tint); ledges(0.5, 0.8, 0.1, own, st.tint); break;
         case 'precast': piers(2, 0.7, 0.45, own, st.tint); ledges(0.35, 0.35, 0.05, own, st.tint); break;
         case 'piers': { // with the kit, pilasters on some stone fronts

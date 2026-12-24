@@ -42,7 +42,7 @@ export function kitChoices(B, ctx, use, front) {
   const o = (win && P[win].over) || { x: 0, top: 0, bot: 0 }, under = gapY + cut - o.top - o.bot - 0.14; // the wall left between two windows
   const crown = parapet > 0 && L >= 9 && floors >= 2, top = crown && h > 11 ? choose('top', wall, 3) : null;
   return {
-    age, wall, city, front, win, slot: st.win === FACADE.VERTICAL ? choose('slot', wall, 15) : null,
+    age, wall, city, front, win, slot: st.win === FACADE.VERTICAL ? choose('slot', wall, 15) : null, band: st.win === FACADE.RIBBON ? choose('band', wall, 16) : null,
     plain: st.prewar && !ribbon && kitWinFits(P['win-double-hung'], w, hh, gapX, gapY) ? 'win-double-hung' : win, // a side wall's: no carving there
     cut, gapX, rows, over: o, headY: R[R.length - 1][3] * fh - cut,
     shop: choose('shop', age, 1) || 'aluminium', shops: mixList(KIT_MIX.shop, age),

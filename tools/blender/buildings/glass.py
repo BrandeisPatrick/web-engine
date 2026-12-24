@@ -13,6 +13,7 @@ ones: an eighth of the instances.
   cw-box       each panel in a deep metal frame, the wall an egg-crate
   cw-baguette  a screen of slender square rods before the spandrel and one side of the glass
   slot-*       one floor of a tall slot between piers: the metal or stone spandrel at the slab, the sash bars over it
+  band-*       three metres of the band between ribbon windows: precast panels, fluted concrete, ribbed metal
   tower-crown  blades, a cap rail and two girts before a tower's louvred top
   lobby-bay, lobby-doors, lobby-column   the recessed lobby under a tower
 """
@@ -360,6 +361,50 @@ def lobby_column(lod):
     return P, e
 
 
+# ------------------------------------------------------------------ the bands between ribbon windows
+def band(kind):
+    """Three metres of the wall band under a ribbon of windows, 1.9 high, on its face: precast panels with open joints and a
+    drip, fluted concrete between two rails, or ribbed metal sheet."""
+    W, H = 3.0, 1.9
+
+    def build(lod):
+        e = ex(420, W, H, (2.0, 4.4), (1.2, 2.6), sx=(0.1, 0.1), sy=(0.3, 0.3), replaces="relief() 'ribbon' ledges' faces (new)")
+        P = Parts(lod)
+        E = ('x-', 'x+', 'z-')
+        if P.far:
+            P.face([(0, 0.05, 0.05), (W, 0.05, 0.05), (W, H - 0.05, 0.05), (0, H - 0.05, 0.05)], F if kind == 'metal' else C, (0, 0, 1))
+            return P, e
+        if kind == 'panel':
+            P.box((0.012, 0.02, 0), (W - 0.012, H - 0.02, 0.06), C, BACK, bev=0.025 if P.near else 0)
+            if P.near:
+                P.frame(0.16, 0.2, W - 0.16, H - 0.2, 0.05, 0.06, 0.085, C, skip=BACK)
+                for x in (0.4, W - 0.4):
+                    P.tube((x, H - 0.11, 0.06), (x, H - 0.11, 0.064), 0.03, M, 7, caps=(False, True))
+            P.box((0, H - 0.06, 0), (W, H, 0.1), C, E)
+        elif kind == 'fluted':
+            n = 15 if P.near else 6
+            P.face([(0, 0, 0.02), (W, 0, 0.02), (W, H, 0.02), (0, H, 0.02)], C, (0, 0, 1))
+            for i in range(n):
+                c, w = W * (i + 0.5) / n, W / n * 0.34
+                if P.near:
+                    P.ext_y([(c - w, 0.02), (c - w * 0.55, 0.09), (c + w * 0.55, 0.09), (c + w, 0.02)], 0.18, H - 0.18, C)
+                else:
+                    P.box((c - w, 0.18, 0.02), (c + w, H - 0.18, 0.08), C, BACK)
+            for y in (0.0, H - 0.18):
+                P.box((0, y, 0), (W, y + 0.18, 0.1), C, E)
+        else:
+            n = 20 if P.near else 8
+            P.face([(0, 0, 0.02), (W, 0, 0.02), (W, H, 0.02), (0, H, 0.02)], F, (0, 0, 1))
+            for i in range(n):
+                c, w = W * (i + 0.5) / n, W / n * 0.25
+                P.box((c - w, 0.07, 0.02), (c + w, H - 0.07, 0.06), F, BACK + ('y-', 'y+'), bev=0)
+            for y in (0.0, H * 0.5 - 0.035, H - 0.07):
+                P.box((0, y, 0), (W, y + 0.07, 0.085), F, E)
+        return P, e
+    build.__doc__ = f'Three metres of the band between ribbon windows, {kind}.'
+    return build
+
+
 PIECES = []
 for _k, _b in (('cap', (70, 20)), ('fin', (40, 20)), ('ibeam', (50, 24)), ('shade', (90, 30)), ('box', (90, 40)), ('baguette', (120, 60))):
     PIECES.append((f'cw-{_k}', wall(_k), _b))
@@ -371,6 +416,9 @@ PIECES += [
     ('slot-fluted', slot('fluted'), (150, 8)),
     ('slot-deco', slot('deco'), (150, 8)),
     ('slot-grid', slot('grid'), (150, 8)),
+    ('band-panel', band('panel'), (40, 2)),
+    ('band-fluted', band('fluted'), (110, 2)),
+    ('band-metal', band('metal'), (130, 2)),
     ('tower-crown', tower_crown, (90, 40)),
     ('lobby-bay', lobby_bay, (110, 0)),
     ('lobby-doors', lobby_doors, (900, 12)),

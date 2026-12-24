@@ -24,7 +24,7 @@ const W = {
  * [piece, weight] lists. `window`: by facade layer (FACADE) and wall (kitWall); a layer without a list keeps
  * kitWindow's. `shop`: the family of a building's shop fronts, by age (SHOP). `door`: the entrance bay by use and age.
  * `house`: a house's windows, by wall. `curtain`: a glass tower's wall (KitTower.js: each with its `-tall`, some `-deep`), `slot`:
- * the spandrels of a tall slot. `base`: the ground-floor bay of a street wall without a shop, by use and age (base-brick only on brick: kitChoices).
+ * the spandrels of a tall slot, `band` the face of the wall between ribbon windows. `base`: the ground-floor bay of a street wall without a shop, by use and age (base-brick only on brick: kitChoices).
  * `cornice`, `course`, `top` (what stands on the parapet along the walls), `crest` (over the middle of the street front),
  * `bay` (projecting bays), `balcony`, `panel` (under the windows), `awning`: by wall, or by 'old' / 'new'.
  * 'none' is a choice like any other.
@@ -60,6 +60,7 @@ export const KIT_MIX = {
     any: [['house-sash', 1.6], ['house-craft', 1.6], ['house-shutter', 1.4], ['win-casement', 0.8]],
   },
   curtain: { any: [['cw-cap', 2.2], ['cw-fin', 1.8], ['cw-ibeam', 1.4], ['cw-shade', 1], ['cw-box', 1.4], ['cw-baguette', 1]] },
+  band: { any: [['band-panel', 2], ['band-fluted', 1.4], ['band-metal', 1.2]] },
   slot: { stone: [['slot-deco', 2], ['slot-fluted', 1]], brick: [['slot-deco', 1], ['slot-grid', 1]], any: [['slot-fluted', 2], ['slot-grid', 1.4], ['slot-deco', 0.6]] },
   shop: {
     old: [['aluminium', 2], ['timber', 3], ['deco', 1.3], ['arch', 1.2], ['steel', 0.8], ['ny-castiron-column', 1]],
