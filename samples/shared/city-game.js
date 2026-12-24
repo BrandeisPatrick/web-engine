@@ -24,6 +24,11 @@
 //   engine           Engine options over the kit's ({ far, fov })
 //   textures(game)   TextureSets.configure options (the city's texture folder)
 //   map*             { url, prepare?(json, flag) }: the baked city.json; prepare: fetched first and changed before MapWorld
+//                    `area` ({} or phoneArea's sizes: { reach, crowd, small }): phones download and build only the
+//                    regions round the car, and a drive on loads the next (travel/area.js; ?phone: any device as one).
+//                    It needs the world's spawn as { at: { x, z, heading } } (bake frame)
+//   travel           a city whose map has `starts`: destinations on the full map, a route on the corner map, "Start
+//                    here" ({ title, names }: travel/travel.js), and ?start=<id or name-with-dashes>, ?to=<the same>
 //   landmarks        folder URL of hand-built landmarks (city-landmarks.js, imported only then; ?nolandmarks: none):
 //                    the map records they replace are claimed in prepare, the models placed after the world loaded
 //   time             the city's own hour (hours or a preset name). The player picks another on the start and pause
@@ -104,6 +109,9 @@ import { createPlayerCar, loadCarModels, heroLoad } from './city-car.js';
 import { CITY_TRAFFIC } from './fleet.js';
 import { cityMap } from './city-map.js';
 import { fetchCityData } from './city-data.js';
+import { phoneArea, areaDrive, openArea, AREA_STREAMING } from './travel/area.js';
+import { travelControls } from './travel/travel.js';
+import { findPlace } from './travel/routes.js';
 import { FOCUS } from './cities.js';
 
 // keyboard (W S / arrows, A D, Space or X handbrake, R back on the street, B look back), gamepad (RT / LT,
@@ -198,6 +206,7 @@ export function startCity(city) {
   defineTier('desktop', CITY_DESKTOP);
   const Q = resolveQuality({ storageKey: city.quality?.storageKey, overrides: city.quality?.overrides });
   city.quality?.adjust?.(Q);
+  const area = city.map.area ? phoneArea(Q, { sizes: city.map.area, overrides: city.quality?.overrides, saved: history.state?.[city.name], phone: params.has('phone') }) : null;
   const S = Q.settings, desk = Q.tier === 'desktop';
   // the city's traffic on this tier (fleet.js): cars per lane-km of freeway and street, the area, the far cars
   const CT = (CITY_TRAFFIC[city.name] || {})[Q.tier];
@@ -245,6 +254,7 @@ export function startCity(city) {
     time: T ?? (bench ? null : shell.settings.get('time')), // a TIME_CHOICES value, hours, or a preset name (null: the city's own)
     lookName: params.get('look') === 'low' ? 'low' : 'open', // the demos' looks: 'open' (default) or ?look=low
   };
+  if (area) game.area = areaDrive(game, { key: city.name, area, retry: area.retry });
   const tag = `[${city.tag || city.name}]`;
   boot(game, tag).catch((err) => { console.error(`${tag} boot failed`, err); shell.error(`Failed to start: ${err.message}`); });
   return game;
@@ -296,7 +306,7 @@ async function boot(game, tag) {
   const { city, params, flag, S, shell, assist } = game;
   const carDef = (id) => game.cars.find((c) => c.id === id) || game.cars.find((c) => c.id === city.car) || game.cars[0];
   const t0 = performance.now();
-  shell.setProgress(0, city.shell.loading || 'Loading…');
+  shell.setProgress(0, game.area?.resume ? 'Loading the next area…' : city.shell.loading || 'Loading…');
   const engine = game.engine = new Engine({
     container: document.getElementById('app'), fixedHz: 120, maxSubsteps: 4, renderer: { antialias: flag('nofx') },
     // ?profile=<s>: the profiler's table in the console after s seconds (any ?profile: the HUD's frame rate)
@@ -328,9 +338,24 @@ async function boot(game, tag) {
   const streetCity = game.desk && !flag('nostreetkit') ? STREET_KIT[city.name] : null;
   // ?buildings=<look>: a trial of other building looks (building-looks.js; game.buildingLook.set(name) switches them)
   const bLooks = params.get('buildings') ? await import('./building-looks.js') : null;
+  const lookP = Promise.resolve(city.world(game)), startId = params.get('start');
+  // the whole map, or on a phone the regions round the start (city.map.area); ?start=<a start's id or name-with-dashes>
+  const loadMap = async () => {
+    if (game.area) {
+      const l = await lookP;
+      if (!l.spawn?.at) throw new Error('map.area needs the world\'s spawn as { at: { x, z, heading } } (bake frame)');
+      l.spawn = { ...l.spawn, at: { ...l.spawn.at } };
+      const m = await openArea(city.map.url.replace(/city\.json(\.gz)?$/, 'area/index.json'), game.area, { at: l.spawn.at, start: startId });
+      game.picked = !!game.area.resume || !!findPlace(m.starts || [], startId); // (a place asked for: not the city's own `start`)
+      return m;
+    }
+    const m = await fetchCityData(city.map.url), place = city.travel && findPlace(m.starts || [], startId);
+    if (place) { game.picked = true; const l = await lookP; l.spawn = { ...l.spawn, at: { x: place.p[0], z: place.p[1], heading: place.h, name: place.name } }; }
+    return m;
+  };
   const [map, [look, walls, bkit], , kit, street] = await Promise.all([
-    prepareMap || /\.gz$/.test(city.map.url) ? fetchCityData(city.map.url).then((m) => ({ map: prepareMap ? prepareMap(m) : m })) : { mapUrl: city.map.url },
-    Promise.resolve(city.world(game)).then((l) => Promise.all([l, l.roads && l.roads.cut && !flag('nowalls') ? loadWallKit(`${import.meta.env.BASE_URL}roadside/`, { half: !game.desk }) : null,
+    prepareMap || game.area || city.travel || /\.gz$/.test(city.map.url) ? loadMap().then((m) => ({ map: prepareMap ? prepareMap(m) : m })) : { mapUrl: city.map.url },
+    lookP.then((l) => Promise.all([l, l.roads && l.roads.cut && !flag('nowalls') ? loadWallKit(`${import.meta.env.BASE_URL}roadside/`, { half: !game.desk }) : null,
       game.desk && (((l.buildings || {}).style || {}).massing !== false || ((l.buildings || {}).style || {}).kit) && !flag('nobuildingkit') ? loadBuildingKit(`${import.meta.env.BASE_URL}buildings/`) : null])),
     loadCarModels(city.models && city.models(game), carDef(shell.settings.get('car')).type, game.desk), // phones: the others' hero levels when picked; the desktop: a car's player level
     city.roadside === false || flag('noroadside') ? null : loadRoadsideKit(`${import.meta.env.BASE_URL}roadside/`),
@@ -358,11 +383,12 @@ async function boot(game, tag) {
     reach: S.world.reach, buildingLod: S.world.buildingLod, farCull: S.world.farCull,
     micro: params.has('micro') ? flag('micro') : !!S.world.micro, // the micro detail near the camera (render/MicroDetail.js)
     street: street ? { kit: street, city: streetCity } : undefined,
+    ...(game.area && { filler: false }), // (no low-detail blocks round an area: the city goes on there, past what a phone draws)
     ...look,
     // the freeway kit with the city's own roadside options (look.roadside: e.g. dressed, Atlanta)
     roadside: kit ? { kit, near: game.desk, thin: !game.desk, ...look.roadside } : undefined,
     // the tier's streaming radii and the city's own streaming options (look.streaming: e.g. far, the far city's boxes)
-    streaming: params.has('nostream') ? false : { radius: S.world.streamRadius, spawnRadius: S.world.streamSpawn, ...(S.world.heightReach && { heightReach: S.world.heightReach }), ...look.streaming, ...(flag('nofar') && { far: false }) },
+    streaming: params.has('nostream') ? false : { radius: S.world.streamRadius, spawnRadius: S.world.streamSpawn, ...(S.world.heightReach && { heightReach: S.world.heightReach }), ...(game.area && AREA_STREAMING), ...look.streaming, ...(flag('nofar') && { far: false }) },
     verge: !!look.verge && !flag('noverge'), // grass or concrete beside the roads, kerbed exit islands (world/Verge.js)
     // a map with an outline: its roads closed at the edge wall and drawn on past it, a fence between them, the land going
     // on past the outline (world/Edges.js; a box map ignores it); ?noedges leaves it out
@@ -373,6 +399,7 @@ async function boot(game, tag) {
     // parapets, base courses, entrances, mechanical floors, the street-canyon light); a city's own style can say false
     buildings: { detailFloors: S.world.detailFloors, tileSize: S.world.buildingTile, cellSize: S.world.buildingCell, windowShadows: S.world.windowShadows, ...look.buildings, kit: bkit, style: { massing: game.desk, ...(look.buildings && look.buildings.style), ...(bLooks && bLooks.lookStyle(params.get('buildings'), city.tag)) } },
   });
+  if (game.area) world.overview = (data) => game.area.minimap(data);
   engine.addSystem(world.system({ camera, loadWeight: 6 }), 'world');
   if (city.load) city.load(game);
   // the brands' signs (world/Signs.js), fetched while the world is built
@@ -449,7 +476,7 @@ async function boot(game, tag) {
 
   // ---------------------------------------------------------------- the city's look, the start, the car
   const sp = world.getSpawn();
-  game.start = city.start ? city.start(game) : { x: sp.position.x, z: sp.position.z, h: sp.headingRad };
+  game.start = city.start && !game.picked ? city.start(game) : { x: sp.position.x, z: sp.position.z, h: sp.headingRad };
   const D = game.dress = (city.dress && await city.dress(game)) || {};
   if (bLooks && world.mat.facadeSet) game.buildingLook = bLooks.applyBuildingLook(game, params.get('buildings'));
   // (y: the decks above it are not stood on, a car going back under a bridge; none: the highest surface)
@@ -459,7 +486,9 @@ async function boot(game, tag) {
   const ia = city.input || {};
   const input = game.input = new VehicleInput(canvas, { actions: ia.actions || DRIVE_ACTIONS, touch: params.has('touch') ? params.get('touch') !== '0' : 'auto', touchLayout: ia.touch || DRIVE_TOUCH, touchOptions: { safeArea: true }, assist });
   const hud = game.hud = city.hud(game);
-  game.fullMap = cityMap({ minimap: hud.minimap, world, shell, player: () => game.player.vc, touch: !!(input.touch && input.touch.visible), travel: hud.travel });
+  // the destinations of a city with `travel`: its panel on the full map, the route on the corner map (travel/travel.js)
+  const travel = game.travel = hud.travel || (city.travel && world.starts.length ? travelControls(game, hud.minimap, city.travel) : null);
+  game.fullMap = cityMap({ minimap: hud.minimap, world, shell, player: () => game.player.vc, touch: !!(input.touch && input.touch.visible), travel });
   const rig = game.rig = new ChaseRig(camera, canvas, { physics, canopyFromCollider: null, flightFraming: false, ...(city.rig && city.rig.options) });
   if (city.rig && city.rig.tune) city.rig.tune(rig);
   shell.use({ engine, audio: game.audio, inputs: [input] });
@@ -558,7 +587,7 @@ async function boot(game, tag) {
   };
 
   // ---------------------------------------------------------------- systems (phase order = registration order)
-  let edgeT = 0, streetT = 1;
+  let edgeT = 0, streetT = 1, travelT = 0;
   engine.addSystem({
     earlyUpdate(dt) {
       input.update(dt, game.player.vc); // with the car: steer comes out assisted (the pause card's toggle)
@@ -584,6 +613,10 @@ async function boot(game, tag) {
       const p = game.player, c = p.vc;
       game.sound.update(dt, p);
       if (blur) blurOn(blurKnob || c.speed > 22);
+      if ((travelT += dt) > 0.25) { // the route on the way, and a phone's next area
+        travelT = 0;
+        if (travel && !hud.travel) hud.minimap.note(travel.update()); else if (!travel && game.area) game.area.update(c.position, c.heading);
+      }
       if (!msg.edge) return; // near the wall at the map's edge: say so (R)
       const C = world.charted, m = C.has(c.position.x, c.position.z) ? C.edge(c.position.x, c.position.z, EDGE + 12) : 0;
       edgeT -= dt;
@@ -771,6 +804,7 @@ async function boot(game, tag) {
   const warm = shell.warm || {};
   game.loadMs = Math.round(performance.now() - t0);
   console.info(`${tag} ready in ${game.loadMs} ms (world ${game.loadWorldMs} ms, warm-up ${warm.ms} ms: compile ${warm.compileMs}, fence ${warm.fence}) · tier ${game.Q.tier} (${game.Q.source}${game.Q.lighter ? ', lighter after a graphics reset' : ''}) · ${world.stats.lamps} lamps · ${world.stats.vehicles} vehicles · car ${game.player.def.id}${D.info ? ` · ${D.info()}` : ''}`);
+  if (game.area) game.area.ready();
   if (city.ready) city.ready(game);
   // page contract (the browser tests): window.__sample with `ready`; the shell for the start-up checks; the game for
   // played-frame.mjs --route (it drives the car along the streets and times the world's parts)

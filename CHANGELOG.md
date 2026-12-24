@@ -1,6 +1,11 @@
 # Changelog
 
 ## Unreleased
+- Maps can grow far past what the Overpass servers and a phone allow. The map tools read a downloaded OpenStreetMap extract
+  (`tools/osm-extract.py`, `OSM_EXTRACT=<file>`), `bake-map --add` bakes the coast again over a larger outer square, and a
+  city bakes in a minute. With `map.area` a phone downloads and builds only the regions round the car, and a drive on
+  loads the next ones; with `travel` a city's start places are destinations on the full map, with a route and "Start
+  here" (both were Atlanta's alone: `samples/shared/travel/`). Every city's map is served gzipped.
 - `npm run deploy` leaves the folders published on their own (`atlanta-full/`, the public Atlanta game, and `four-cities/`)
   as they are: it deleted them before. `node tools/deploy-pages.mjs --dry` lists what a deploy would change.
 - The generated buildings differ far more. The building kit grew from 96 to 148 pieces, modelled in Blender (`tools/blender/buildings/`:
