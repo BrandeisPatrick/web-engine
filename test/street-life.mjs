@@ -11,7 +11,7 @@ import { prepareMapData } from '../src/world/MapData.js';
 import { roadStyle } from '../src/world/RoadNetwork.js';
 import { planStreetLife } from '../src/world/StreetLifePlan.js';
 import { TrafficSim, sampleLane } from '../src/world/TrafficSim.js';
-import { pointInPoly } from '../src/world/geom.js';
+import { pointInPoly, ringBounds } from '../src/world/geom.js';
 import { SCENES, LOOSE } from '../src/world/StreetLifeScenes.js';
 import { StreetLife } from '../src/world/StreetLife.js';
 import { CITY_PAGE } from '../tools/map-edits.mjs';
@@ -55,6 +55,11 @@ for (const [city, page] of Object.entries(CITY_PAGE)) {
   check(`${city}: none on the start or off the map`, off.length === 0, off.length);
   const plots = S.filter((s) => s.kind === 'building');
   check(`${city}: each building site on its own claimed plot`, plots.every((s) => data.buildings[s.building]._lm === 'life' && pointInPoly(s.x, s.z, data.buildings[s.building].p)) && new Set(plots.map((s) => s.building)).size === plots.length, plots.length);
+  { // none over half a metre into the building next door (its crane and slab would stand through a wall)
+    const boxes = data.buildings.map((b) => (b && b.p ? ringBounds(b.p) : null)), into = [];
+    for (const s of plots) { const hw = s.W / 2 - 0.5, hl = s.L / 2 - 0.5, r = Math.hypot(hw, hl), near = boxes.flatMap((q, j) => (q && j !== s.building && q.maxX > s.x - r && q.minX < s.x + r && q.maxZ > s.z - r && q.minZ < s.z + r ? [data.buildings[j]] : [])); out: for (let a = -hw; a <= hw + 1e-6; a += (2 * hw) / Math.ceil(2 * hw)) for (let b = -hl; b <= hl + 1e-6; b += (2 * hl) / Math.ceil(2 * hl)) { const x = s.x - s.uz * a + s.ux * b, z = s.z + s.ux * a + s.uz * b; if (near.some((b) => pointInPoly(x, z, b.p, b.hl))) { into.push(`${Math.round(s.x)},${Math.round(s.z)}`); break out; } } }
+    check(`${city}: no building site stands in the building next door`, !into.length, into.slice(0, 4).join(' ; '));
+  }
   let near = 0; for (let i = 0; i < S.length; i++) for (let j = i + 1; j < S.length; j++) if (Math.hypot(S[i].x - S[j].x, S[i].z - S[j].z) < 12) near++;
   check(`${city}: no two sites in one place`, near === 0, near);
   const dead = sim.lanes.filter((L) => !L.conn && !L.off && !L.outs.length).length, open = new TrafficSim({ roads: TrafficSim.roadsFrom(net), groundAt: () => 0, count: 5 }); open.build();

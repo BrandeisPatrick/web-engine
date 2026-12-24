@@ -257,7 +257,9 @@ export function planStreetLife(data, { seed = 1, mix = {}, spacing = 150, plots 
         const b = data.buildings[i], p = plotOf(b.p);
         if (!pointInPoly(p.x, p.z, b.p) || p.fill < 0.84 || p.L < 20 || p.L > 52 || p.D < 17 || p.D > 44 || !allowed(p.x, p.z, 75) || !spaced(p.x, p.z, plots * 0.6)) continue;
         let bad = false; // no other building in it, no road over it
-        for (let u = -0.42; u <= 0.43 && !bad; u += 0.14) for (let v = -0.42; v <= 0.43; v += 0.14) {
+        const mu = Math.ceil(p.L / 1.5), mv = Math.ceil(p.D / 1.5); // (to 0.35 m from its edge: walls the neighbours share)
+        for (let j = 0; j <= mu && !bad; j++) for (let k = 0; k <= mv; k++) {
+          const u = (j / mu - 0.5) * (1 - 0.7 / p.L), v = (k / mv - 0.5) * (1 - 0.7 / p.D);
           const x = p.x + p.ux * p.L * u - p.uz * p.D * v, z = p.z + p.uz * p.L * u + p.ux * p.D * v;
           if (B.at(x, z).some((j) => j !== i && pointInPoly(x, z, data.buildings[j].p, data.buildings[j].hl)) || onRoad(x, z, 0.2)) { bad = true; break; }
         }
