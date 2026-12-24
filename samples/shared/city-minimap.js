@@ -5,6 +5,7 @@
 //
 //   const mm = cityMinimap({ layer, world, palette: { roads: { motorway: '#38e1ff' } }, corner: touch ? 'tl' : 'bl' });
 //   per frame: mm.update(dt, x, z, bearingDeg, kmh);   // bearing: clockwise from north (-yaw in degrees)
+//   mm.note('Wynwood · 2.1 km')   a line of text over the map's lower edge
 //   mm.map is the Minimap (addMarker({ kind: 'goal', x, z }), setRoute(points)); mm.panel the corner Panel; mm.data
 //   the map data with each road's width (city-map.js, the full map on M, draws from the same picture and lines).
 import { Panel, Minimap, injectStyle } from '@vibe/engine/ui';
@@ -23,7 +24,11 @@ export const PALETTE = {
 // (a railway): the strokes alone. The casing is 5 m wider.
 const roadWidth = (lanes, cls) => (!lanes ? 0 : cls === 'service' || cls.endsWith('_link') ? 2.5 : 2.5 + 2 * Math.min(lanes, 5));
 
-const CSS = '.cm-wrap canvas{filter:drop-shadow(0 4px 12px rgba(0,0,0,.55))}';
+const CSS = `.cm-wrap canvas{filter:drop-shadow(0 4px 12px rgba(0,0,0,.55))}
+.cm-note{position:absolute;left:8px;right:8px;bottom:8px;text-align:center;pointer-events:none}
+.cm-note span{display:inline-block;max-width:100%;box-sizing:border-box;padding:3px 8px;border-radius:9px;background:rgba(9,14,19,.82);color:#f4f4ee;
+  font:600 11px/1.3 system-ui,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cm-note:empty{display:none}`;
 
 /**
  * @param {object} o
@@ -39,6 +44,7 @@ const CSS = '.cm-wrap canvas{filter:drop-shadow(0 4px 12px rgba(0,0,0,.55))}';
  */
 export function cityMinimap({ layer, world, data = world.getMinimapData && world.getMinimapData(), palette = {}, corner = 'bl', size = 200, view = [300, 600], traffic = true }) {
   injectStyle('city-minimap', CSS);
+  if (world.overview && data) data = world.overview(data); // a phone that built only the area round the car: the whole city's main roads (travel/area.js)
   const P = { ...PALETTE, ...palette, roads: { ...PALETTE.roads, ...palette.roads } };
   const classStrokes = {};
   for (const [cls, c] of Object.entries(P.roads)) classStrokes[cls] = [[5, P.casing], [0, c]];
@@ -55,7 +61,15 @@ export function cityMinimap({ layer, world, data = world.getMinimapData && world
   const T = traffic && world.traffic && world.traffic.pp ? world.traffic : null;
   const cars = T ? Array.from({ length: T.pp.length / 6 }, () => map.addMarker({ kind: 'car', color: P.car, radius: 3, clamp: false })) : [];
   const pose = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, brake: 0, active: false };
+  let note = null, noted = '';
   return {
+    /** A line of text over the map's lower edge (the route on the way); '' takes it away. */
+    note(text = '') {
+      if (text === noted) return;
+      noted = text;
+      if (!note) panel.el.append(note = Object.assign(document.createElement('div'), { className: 'cm-note' }));
+      note.replaceChildren(...(text ? [Object.assign(document.createElement('span'), { textContent: text })] : []));
+    },
     map, panel, data: D, // data: what the map was drawn from (the full map, city-map.js, draws its roads from it too)
     /** x, z: the player (m); bearingDeg: clockwise from north; kmh: speed, widens the view */
     update(dt, x, z, bearingDeg, kmh) {

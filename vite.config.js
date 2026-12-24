@@ -27,24 +27,41 @@ for (const s of SAMPLES) if (isExtra(s)) extraInput[s] = here(`./samples/${s}/in
 
 // Static hosts do not always negotiate HTTP compression. Use the same
 // single source of truth for map tools, the dev server and the game.
-// Every city's <city>/map/city.json is served as <city>/map/city.json.gz too.
+// Every city's <city>/map/city.json is served as <city>/map/city.json.gz too, and cut into regions of 1,024 m as
+// <city>/map/area/index.json.gz and regions/<i>_<j>.json.gz (tools/split-map.mjs, less the far boxes), which a phone
+// loads round the car in place of the whole (samples/shared/travel/area.js). None of them is committed.
 const mapPath = (city) => here(`./samples/public/${city}/map/city.json`);
 const mapCities = fs.readdirSync(here('./samples/public')).filter((c) => fs.existsSync(mapPath(c)));
 const packMap = (city) => gzipSync(fs.readFileSync(mapPath(city)), { level: 9 });
+const areas = new Map(); // city -> { at: the city.json's time, files }
+async function areaFiles(city) {
+  const at = fs.statSync(mapPath(city)).mtimeMs;
+  if (areas.get(city)?.at !== at) {
+    const { splitMap } = await import('./tools/split-map.mjs');
+    const { index, regions } = splitMap(JSON.parse(fs.readFileSync(mapPath(city), 'utf8')), { far: false });
+    areas.set(city, { at, files: new Map([['index.json', JSON.stringify(index)], ...[...regions].map(([key, text]) => [`regions/${key}.json`, text])]) });
+  }
+  return areas.get(city).files;
+}
 const compressedMap = {
   name: 'city-map-gzip',
   configureServer(server) {
-    server.middlewares.use((req, res, next) => {
-      const city = mapCities.find((c) => req.url.split('?')[0].endsWith(`/${c}/map/city.json.gz`));
-      if (!city) return next();
-      res.setHeader('Content-Type', 'application/gzip');
-      res.end(packMap(city));
+    server.middlewares.use(async (req, res, next) => {
+      const m = /\/([\w-]+)\/map\/(?:city\.json|area\/(.+\.json))\.gz$/.exec(req.url.split('?')[0]);
+      if (!m || !mapCities.includes(m[1])) return next();
+      try {
+        const part = m[2] && (await areaFiles(m[1])).get(m[2]);
+        if (m[2] && !part) return next();
+        res.setHeader('Content-Type', 'application/gzip');
+        res.end(part ? gzipSync(part, { level: 9 }) : packMap(m[1]));
+      } catch (e) { next(e); }
     });
   },
-  generateBundle() {
+  async generateBundle() {
     for (const city of mapCities) {
       this.addWatchFile(mapPath(city));
       this.emitFile({ type: 'asset', fileName: `${city}/map/city.json.gz`, source: packMap(city) });
+      for (const [name, text] of await areaFiles(city)) this.emitFile({ type: 'asset', fileName: `${city}/map/area/${name}.gz`, source: gzipSync(text, { level: 9 }) });
     }
   },
 };
