@@ -22,6 +22,7 @@ const W = {
 /**
  * [piece, weight] lists. `window`: by facade layer (FACADE) and wall (kitWall); a layer without a list keeps
  * kitWindow's. `shop`: the family of a building's shop fronts, by age (SHOP). `door`: the entrance bay by use and age.
+ * `base`: the ground-floor bay of a street wall without a shop, by use and age (base-brick only on brick: kitChoices).
  * `cornice`, `course`, `top` (what stands on the parapet along the walls), `crest` (over the middle of the street front),
  * `bay` (projecting bays), `balcony`, `panel` (under the windows), `awning`: by wall, or by 'old' / 'new'.
  * 'none' is a choice like any other.
@@ -60,13 +61,18 @@ export const KIT_MIX = {
     office: { tall: [['lobby-entrance', 3], ['double-door-canopy', 1.2], ['entrance-deco', 0.8]], old: [['entrance-deco', 1.4], ['entrance-portico', 1.6], ['office-arch-door', 1.6], ['double-door-canopy', 1]], new: [['double-door-canopy', 2.4], ['single-door-canopy', 1], ['entrance-canopy', 0.8]] },
     res: { tall: [['entrance-canopy', 2.4], ['lobby-entrance', 1], ['entrance-deco', 1]], old: [['stoop-door', 2.6], ['ny-stoop', 2.6], ['entrance-portico', 1.4], ['entrance-canopy', 1], ['entrance-deco', 1]], new: [['double-door-canopy', 1.6], ['entrance-canopy', 1.6], ['stoop-door', 1.2], ['single-door-canopy', 0.6]] },
   },
+  base: {
+    office: { tall: [['base-lobby', 3], ['base-stone', 1.2]], old: [['base-stone', 3], ['base-brick', 1.4]], new: [['base-lobby', 3], ['base-planter', 0.8]] },
+    res: { tall: [['base-planter', 1.4], ['base-lobby', 1.2], ['base-stone', 0.6]], old: [['base-brick', 3], ['base-stone', 1.6], ['none', 0.5]], new: [['base-planter', 2.4], ['base-lobby', 0.8], ['none', 0.4]] },
+    industrial: { any: [['base-loft', 1]] },
+  },
   cornice: {
     brick: [['cornice-bracketed', 2], ['cornice-classic', 1.2], ['cornice-corbel', 2.6], ['cornice-dentil', 1.6], ['chi-terracotta-cornice', 1]],
     stone: [['cornice-classic', 2.4], ['cornice-dentil', 2], ['cornice-bracketed', 1], ['cornice-deco', 1.4], ['chi-terracotta-cornice', 2]],
     stucco: [['cornice-dentil', 2], ['cornice-classic', 1.6], ['cornice-deco', 1.2], ['cornice-bracketed', 1]],
     siding: [['cornice-bracketed', 3], ['cornice-dentil', 1]], modern: [['cornice-modern', 1]],
   },
-  course: { stone: [['string-course', 2], ['string-fret', 1.2]], brick: [['string-course', 3], ['string-fret', 0.8]], any: [['string-course', 1]] },
+  course: { stone: [['string-course', 2], ['string-fret', 1.2]], brick: [['string-course', 2.4], ['string-fret', 0.6], ['brick-band', 2]], any: [['string-course', 1]] },
   top: { stone: [['none', 4], ['balustrade', 1]], stucco: [['none', 6], ['balustrade', 1]], any: [['none', 1]] },
   crest: {
     brick: [['none', 7], ['crest-arch', 1.6], ['crest-pediment', 0.8]], stone: [['none', 6], ['crest-pediment', 1.2], ['crest-deco', 1]],
@@ -76,8 +82,8 @@ export const KIT_MIX = {
   balcony: { modern: [['balcony-panel', 1.5], ['balcony-glass', 2], ['balcony-rail', 1.5], ['balcony-box', 1]], any: [['balcony-rail', 1]] },
   juliet: { any: [['none', 1], ['juliet-rail', 1]] },
   curved: { stone: [['none', 4], ['balcony-curved', 1]], stucco: [['none', 4], ['balcony-curved', 1]], any: [['none', 1]] },
-  panel: { brick: [['none', 4], ['spandrel-brick', 1.4], ['spandrel-iron', 0.4]], stone: [['none', 4], ['spandrel-deco', 1], ['spandrel-iron', 0.8]], any: [['none', 1]] },
-  pier: { stone: [['none', 1.4], ['pilaster', 1]], any: [['none', 1]] },
+  panel: { brick: [['none', 4], ['spandrel-brick', 1.4], ['spandrel-iron', 0.4]], stone: [['none', 4], ['spandrel-deco', 1], ['spandrel-iron', 0.8]], modern: [['none', 1.6], ['spandrel-metal', 1.6]], any: [['none', 1]] },
+  pier: { brick: [['none', 1], ['brick-pier', 1.8]], stone: [['none', 1.4], ['pilaster', 1]], any: [['none', 1]] },
   awning: { old: [['awning-shed', 3], ['awning-dome', 1]], new: [['awning-shed', 2.4], ['canopy-rods', 1], ['atl-glass-canopy', 1]] },
   tank: { any: [['tank', 2], ['tank-steel', 1]] },
 };

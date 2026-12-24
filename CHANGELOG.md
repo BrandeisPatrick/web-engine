@@ -15,6 +15,23 @@
   cornices, crests, balustrades, spandrel panels, curved and boxed balconies, a steel tank, a pergola, chimneys). Each
   building picks one design of each by its wall and age, each city with its own weights (`style.kitMix`,
   `samples/<city>/kit-mix.js`; rules in the new `KitMix.js` and `KitDress.js`). A shop has its own bays, door and paint.
+- Buildings on a large map have their near detail everywhere. The detail cells were always 8 x 8, whatever the map's size,
+  and a cell shows real windows, doors, shops and trim by the distance to its middle: on Miami's 15 km map the cells were
+  2 km wide, and most streets never got any of it. Tiles are now at most 500 m wide and cells at most 360 m (MapWorld).
+- Buildings behind a lawn, a forecourt or a car park have fronts. Only a wall with the sidewalk within 4.5 m got real windows,
+  doors, shops and trim, so most buildings away from the old centres were flat boxes with drawn windows; now a wall that
+  sees its street within 28 m does (`BuildingBuilder.facesStreet`, desktop).
+- Buildings without a shop have a ground floor. Their upper windows ran down to the sidewalk; now an old office stands on a
+  rusticated stone base, a brick block of flats on brick with barred windows and basement lights, a tower on a lit lobby, a
+  modern block behind planters, a workshop on loft windows, with service bays and side doors between (13 new Blender
+  pieces, 161 in all: `tools/blender/buildings/ground.py`; `KIT_MIX.base`). Brick fronts get panelled piers and corbelled
+  bands, and the kit's brick is the wall's own (red, dark or painted) instead of one red. Fire connections, cameras, meters
+  and vents, modelled before and never placed, stand on the walls (`kitFittings`).
+- Windows mirror the street. Each pane shows the sky over the roofs opposite and under them those walls and their windows,
+  sunlit by day and lit at night, from the neighbours' height and distance the walls already know (`style.massing`). They
+  were one flat grey.
+- Miami's mainland (Brickell, Downtown, Wynwood, Little Havana and the rest) wears the building kit and the massing; both
+  were off outside South Beach.
 - New York's streets past the Times Square blocks have the kit's shop fronts too (`style.frontages`; `?nokitfronts`), and
   Miami's hotels crests, friezes, iron balconies, roof plant, planters and café tables. After dark a kit bay window
   shows a lit room in place of one flat colour.

@@ -8,7 +8,8 @@
 // near level it records a plan (KitPlan: piece, position, wall normal, stretch, tints) for every street wall it gives
 // real openings: a frontage piece per ground-floor bay by what the building is (kitFrontage: shops on a retail street,
 // a lobby or a pair of doors under an office, a stoop on a residential block, a dock or a garage door on an industrial
-// or parking building), the window unit of its style in each opening above (kitWindow) with shutters, an air
+// or parking building, and in every bay between a ground floor of its own: a rusticated stone or brick base with barred
+// windows, a lobby's glass, planters, loft windows, service bays, side doors: KIT_MIX.base), the window unit of its style in each opening above (kitWindow) with shutters, an air
 // conditioner or a flower box here and there, the shop fronts' sign band (its frame: the engine's sign face stays in
 // it), awning, blade sign and lamps where storefront() draws them (same spans, same colours), the cornice, string
 // courses, coping and water table along every wall whose corners turn square or run straight (kitRun, by the metre,
@@ -34,7 +35,7 @@
 // One material: the file's plain material colours as vertex colours tinted per instance, the texture sheet
 // (loadBuildingKit: colour as a neutral multiplier with the wear, normal, arm absolute; mipmapped, anisotropy 4) on all
 // but glass, lamps and sign faces, (stone and concrete take the
-// building's trim colour, brick trim its wall colour; paint, aluminium, timber, canvas and sign faces are the piece's own colour,
+// building's trim colour, brick trim is the wall's own brick, red, dark or painted; paint, aluminium, timber, canvas and sign faces are the piece's own colour,
 // canvas striped with tint C every 0.42 m), the sheet
 // as its map once the file carries one; Glass a dark reflective pane, a ground-floor bay's with a shop behind it (ShopWindows.js), some of the others with a lit room after dark (ROOM), Emissive the lamps.
 // With the facades' micro uniforms (MapWorld `micro`, render/MicroDetail.js): grain and timber's wood near the camera.
@@ -247,7 +248,8 @@ export const kitModules = (m, w) => (m.kind === 'run' ? Math.max(1, Math.round(w
  * The frontage pieces to try, in order, for a ground-floor bay (h: the bay's hash 0..1). A shop's bay (use 'shop') by its
  * tenant (o.shop: its family in SHOP; o.trade: 'closed', 'cafe', 'grocer' or none; o.entry: the bay with its door); the
  * building's entrance bay (door) by KIT_MIX.door for the use and age (o.age: 'tall', 'old', 'new'; o.city: the style's
- * kitMix). [] keeps the bay's windows.
+ * kitMix); any other bay the building's own ground floor (o.foot, KIT_MIX.base) or a second way in (o.side). [] keeps
+ * the bay's windows.
  */
 export function kitFrontage(use, door, h, o = {}) {
   if (use === 'shop') {
@@ -260,7 +262,10 @@ export function kitFrontage(use, door, h, o = {}) {
   }
   const spare = ['double-door-canopy', 'single-door-canopy', 'shop-bay-door'];
   if (door) return use === 'industrial' ? ['loading-dock', 'garage-door'] : use === 'garage' ? ['garage-door'] : [...kitOrder(mixList(KIT_MIX.door[use], o.age || 'new'), h, o.city), ...spare];
-  if (use === 'industrial') return h < 0.35 ? ['garage-door'] : h < 0.6 ? ['win-industrial-door'] : [];
+  const base = o.foot ? [o.foot] : []; // the building's own ground floor (KIT_MIX.base), broken by a service bay here and there
+  if (o.side) return ['side-door', 'service-door', ...base];
+  if (use === 'industrial') return [...(h < 0.3 ? ['garage-door'] : h < 0.48 ? ['win-industrial-door'] : h < 0.6 ? ['base-service'] : []), ...base];
+  if (base.length) return h < 0.06 ? ['base-service', ...base] : base;
   if (use === 'office' && h < 0.15) return ['blank-bay'];
   return [];
 }
@@ -342,7 +347,7 @@ function kitMaterial(sheet, U, shops) {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>${VERT_HEAD}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>${VERT_BODY}${VERT_SHOP}`)
       .replace('#include <color_vertex>', `#include <color_vertex>
-{ int k = int(aMat + 0.5); if (k == 0 || k == 2) vColor.rgb *= iA; else if (k == 1) vColor.rgb *= iC; else if (k == 3 || k == 5 || k == 6 || k == 8 || k == 10) vColor.rgb = iB * (k == 6 ? 0.85 : 1.0); }`);
+{ int k = int(aMat + 0.5); if (k == 0 || k == 2) vColor.rgb *= iA; else if (k == 1) vColor.rgb = iC; else if (k == 3 || k == 5 || k == 6 || k == 8 || k == 10) vColor.rgb = iB * (k == 6 ? 0.85 : 1.0); }`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uLamp, uNight;\nvarying float vMat; varying float vSeed; varying float vFade; varying vec3 vStripe; varying float vKx;'
       + (shops ? `\nuniform float uWinGain;\nflat varying vec4 vShop; varying vec3 vShopAt; varying vec3 vShopRay;\n${GLSL_SHOPS}${ROOM}` : ''))
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>${DITHER}\nint kM = int(vMat + 0.5);`)

@@ -127,10 +127,9 @@ export function miamiWorldOptions({ q, plugins, camera, flag = () => false }) {
     streaming: { far: true }, // the island past the streamed tiles as a box per building (world/FarBuildings.js; ?nofar)
     // Ocean Drive between 8th and 9th Street, northbound (bake frame: x east, z south), the deco district
     spawn: { at: { x: 550.4, z: -9.6, heading: -0.1948, name: 'Ocean Drive' } },
-    // massing off: the district's buildings are buildings.js's (their own crowns, lobbies and roof plant); the engine's
-    // massing cost +0.2 ms on the chase pose, which is over its budget already. kit 'miami': the game loads the building
-    // kit (desktop), buildings.js places its Miami pieces (the engine's buildings take none of it)
-    buildings: { style: { oldProb: () => 0, victorianProb: () => 0, namedRe: /^$/, massing: false, kit: 'miami' } },
+    // South Beach's buildings are buildings.js's (their own crowns, lobbies, roof plant; kit 'miami': its pieces from the
+    // building kit, on the desktop); every other district's are the engine's, with its massing and the kit (desktop)
+    buildings: { style: { oldProb: () => 0, victorianProb: () => 0, namedRe: /^$/, kit: 'miami' } },
     props: {
       seed: 305,
       streets: {

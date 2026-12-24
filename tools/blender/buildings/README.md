@@ -234,7 +234,7 @@ y up, z out, so lugs, sills and projections are included). Replaces: the functio
 | `shop-timber-door` | frontage | a design of the STOREFRONT unit (one bay) | 3.20 x 3.20 x 0.49 | x 2.7-4.8 (fixed 1.0 / 1.0); y 3.0-4.5 (fixed 2.3 / 0.6) | bay: left end, floor line | 1980 | 344 | - | 3200 | DarkMetal, Glass, PaintedMetal, Timber |
 | `shop-deco` | frontage | a design of the STOREFRONT unit (one bay) | 3.20 x 3.12 x 0.40 | x 2.0-5.2 (fixed 0.75 / 0.75); y 3.0-4.5 (fixed 2.3 / 0.6) | bay: left end, floor line | 842 | 214 | - | 2600 | Aluminium, Emissive, Glass, Stone |
 | `shop-deco-door` | frontage | a design of the STOREFRONT unit (one bay) | 3.20 x 3.12 x 0.40 | x 2.7-4.8 (fixed 1.05 / 1.05); y 3.0-4.5 (fixed 2.3 / 0.6) | bay: left end, floor line | 1384 | 370 | - | 2600 | Aluminium, Emissive, Glass, PaintedMetal, Stone |
-| `shop-steel` | frontage | a design of the STOREFRONT unit (one bay) | 3.18 x 3.10 x 0.34 | x 1.8-6.0 (fixed 0.4 / 0.4); y 3.0-4.5 (fixed 2.3 / 0.6) | bay: left end, floor line | 602 | 108 | - | 1500 | DarkMetal, Emissive, Glass, PaintedMetal |
+| `shop-steel` | frontage | a design of the STOREFRONT unit (one bay) | 3.18 x 3.10 x 0.34 | x 1.8-6.0 (fixed 0.4 / 0.4); y 3.0-4.5 (fixed 2.3 / 0.6) | bay: left end, floor line | 602 | 108 | - | 1500 | Emissive, Glass, PaintedMetal |
 | `shop-steel-door` | frontage | a design of the STOREFRONT unit (one bay) | 3.18 x 3.10 x 0.34 | x 2.4-5.6 (fixed 1.45 / 0.4); y 3.0-4.5 (fixed 2.3 / 0.6) | bay: left end, floor line | 932 | 174 | - | 1500 | DarkMetal, Emissive, Glass, PaintedMetal |
 | `shop-cafe` | frontage | a design of the STOREFRONT unit (one bay) | 3.16 x 3.10 x 0.81 | x 2.2-5.0 (fixed 0.75 / 0.75); y 3.0-4.5 (fixed 2.3 / 0.6) | bay: left end, floor line | 1468 | 338 | - | 2600 | DarkMetal, Emissive, Glass, Timber |
 | `shop-grocer` | frontage | a design of the STOREFRONT unit (one bay) | 3.16 x 3.10 x 1.12 | x 2.2-5.2 (fixed 0.35 / 0.35); y 3.0-4.5 (fixed 2.3 / 0.6) | bay: left end, floor line | 3264 | 630 | - | 4200 | Citrus, Fruit, Glass, PaintedMetal, Planting, Timber |
@@ -359,6 +359,19 @@ y up, z out, so lugs, sills and projections are included). Replaces: the functio
 | `atl-loft-window` | flavour | unitWindow in FACADE.INDUSTRIAL openings on brick (Atlanta lofts) | 2.14 x 3.16 x 0.36 | x 1.4-2.4 (fixed 0.1 / 0.1); y 1.7-3.4 (fixed 0.1 / 0.4) | opening bottom-left | 821 | 205 | - | 1200 | BrickTrim, DarkMetal, Glass, Stone |
 | `atl-porch` | flavour | house() porch (relief boxes) | 6.40 x 3.40 x 3.60 | x 3.6-10.0 (fixed 0.3 / 0.3) | bay: left end, floor line | 2072 | 254 | 40 | 6000 | Concrete, Timber |
 | `atl-glass-canopy` | flavour | massing() entrance canopy box (offices) | 4.00 x 0.57 x 2.01 | x 2.4-8.0 (fixed 0.2 / 0.2); modules of 4.0 m | left end, its line | 172 | 80 | 2 | 2000 | Aluminium, Glass |
+| `base-stone` | ground | detailWall row 0 where a street wall has no shop | 3.20 x 3.70 x 0.51 | x 2.3-4.6 (fixed 0.6 / 0.6); y 3.0-4.5 (fixed 2.3 / 0.6) | bay: left end, floor line | 1532 | 372 | - | 3400 | DarkMetal, Glass, Stone, Timber |
+| `base-brick` | ground | detailWall row 0 where a street wall has no shop | 3.20 x 3.70 x 0.45 | x 2.2-4.6 (fixed 0.55 / 0.55); y 3.0-4.5 (fixed 2.3 / 0.6) | bay: left end, floor line | 1568 | 262 | - | 3400 | BrickTrim, DarkMetal, Glass, Stone, Timber |
+| `base-lobby` | ground | detailWall row 0 where a street wall has no shop | 3.20 x 3.70 x 0.40 | x 1.9-6.0 (fixed 0.35 / 0.35); y 3.0-4.5 (fixed 2.3 / 0.6) | bay: left end, floor line | 652 | 138 | - | 1500 | Aluminium, Emissive, Glass, PaintedMetal, Stone |
+| `base-planter` | ground | detailWall row 0 where a street wall has no shop | 3.20 x 3.70 x 0.73 | x 2.3-5.2 (fixed 0.3 / 1.0); y 3.0-4.5 (fixed 2.3 / 0.6) | bay: left end, floor line | 1128 | 358 | - | 2600 | DarkMetal, Glass, PaintedMetal, Planting, Stone, Timber |
+| `base-service` | ground | blank wall of detailWall row 0 | 3.00 x 3.70 x 0.40 | x 2.7-5.2 (fixed 1.7 / 0.2); y 3.0-4.5 (fixed 2.3 / 0.6) | bay: left end, floor line | 1298 | 172 | - | 2400 | Concrete, DarkMetal, Emissive, PaintedMetal |
+| `base-loft` | ground | detailWall row 0 where a street wall has no shop | 3.20 x 3.70 x 0.41 | x 2.2-5.6 (fixed 0.4 / 0.4); y 3.0-4.5 (fixed 2.3 / 0.6) | bay: left end, floor line | 1220 | 168 | - | 2600 | BrickTrim, Concrete, DarkMetal, Glass |
+| `side-door` | ground | a side wall's way in | 2.08 x 3.46 x 1.30 | x 2.1-5.2 (fixed 1.5 / 0.45); y 3.0-4.5 (fixed 2.75 / 0.1) | bay: left end, floor line | 1128 | 248 | - | 2200 | Aluminium, DarkMetal, Emissive, Glass, PaintedMetal, Stone |
+| `brick-pier` | ground | relief() 'piers' boxes (brick) | 0.62 x 3.60 x 0.12 | x 0.4-0.9 (fixed 0.2 / 0.2); y 2.4-6.0 (fixed 0.6 / 0.6) | on the face (note) | 114 | 22 | 6 | 420 | BrickTrim |
+| `brick-pier-foot` | ground | new | 0.72 x 0.40 x 0.17 | fixed | on the face (note) | 42 | 22 | - | 120 | Stone |
+| `brick-pier-cap` | ground | new | 0.78 x 0.55 x 0.23 | fixed | on the face (note) | 132 | 52 | 10 | 260 | BrickTrim, Stone |
+| `brick-band` | ground | ledge() string courses (brick) | 1.00 x 0.34 x 0.07 | 1 m modules, x scaled to L / round(L) | left end, its line | 220 | 16 | 2 | 420 | BrickTrim |
+| `brick-band-corner` | ground | new | 0.07 x 0.34 x 0.07 | fixed | corner point | 24 | 24 | - | 60 | BrickTrim |
+| `spandrel-metal` | ground | new (under a window: today) | 1.40 x 0.70 x 0.06 | x 0.8-4.0 (fixed 0.1 / 0.1); y 0.5-1.6 (fixed 0.08 / 0.08) | bottom-left at slab | 260 | 100 | 2 | 560 | PaintedMetal |
 <!-- /pieces -->
 
 ## Contract changes in the detail pass

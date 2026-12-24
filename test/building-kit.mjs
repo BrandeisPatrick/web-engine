@@ -5,7 +5,7 @@
 // node test/building-kit.mjs
 import fs from 'node:fs';
 import * as THREE from 'three';
-import { BuildingBuilder, createFacadeMaterials } from '../src/world/Buildings.js';
+import { BuildingBuilder, BuildingHeights, createFacadeMaterials } from '../src/world/Buildings.js';
 import { MapWorld } from '../src/world/MapWorld.js';
 import { FACADE } from '../src/world/FacadeTextures.js';
 import { mulberry32, hashStr } from '../src/world/geom.js';
@@ -93,7 +93,7 @@ check('kit given without style.massing: ignored', hash(build({ kit, style: { sto
 
 // ---- kit on
 const B = build({ kit });
-const RUN = /^(cornice|string-|parapet-coping|water-table|balustrade|chi-terracotta-cornice)/;
+const RUN = /^(cornice|string-|brick-band|parapet-coping|water-table|balustrade|chi-terracotta-cornice)/;
 const FREE = /^(planter-box|cafe-set|a-board)$/, CREST = /^crest-/; // on the sidewalk before the wall; on the parapet
 const by = {}, bad = [];
 for (const c of B.cells) {
@@ -113,10 +113,27 @@ for (const c of B.cells) {
     }
     if (name.startsWith('roof-')) { if (!blk || x < blk.x0 || x > blk.x0 + blk.w || z < 0 || z > 18 || y < 5) bad.push(`${name}@${x.toFixed(1)},${y.toFixed(1)},${z.toFixed(2)}`); continue; } // on its roof
     if (FREE.test(name)) { if (!blk || z > -0.3 || z < -1.3 || y < -1e-3 || y > 0.3 || A[o + 5] !== -1) bad.push(`${name}@${x.toFixed(1)},${y.toFixed(1)},${z.toFixed(2)}`); continue; }
-    if (Math.abs(z) > (name === 'fe-drop-ladder' ? 1.1 + 1e-3 : 1e-3) || A[o + 4] !== 0 || A[o + 5] !== -1 || !blk || x0 < blk.x0 - slack || x1 > blk.x0 + blk.w + slack || y < -1e-3) bad.push(`${name}@${x.toFixed(1)},${y.toFixed(1)},${z.toFixed(2)}`);
+    if (Math.abs(z) > (name === 'fe-drop-ladder' ? 1.1 + 1e-3 : /^(standpipe|camera-dome|meter-bank)$/.test(name) ? 0.091 /* on a stone ground floor's face */ : 1e-3) || A[o + 4] !== 0 || A[o + 5] !== -1 || !blk || x0 < blk.x0 - slack || x1 > blk.x0 + blk.w + slack || y < -1e-3) bad.push(`${name}@${x.toFixed(1)},${y.toFixed(1)},${z.toFixed(2)}`);
   }
 }
 check('kit on: pieces on their own wall, inside it, above the ground', !bad.length, bad.slice(0, 4).join(' '));
+{ // a street without a shop: its ground floors are built, not the upper floors' windows down to the sidewalk
+  const count = (b, re) => b.cells.reduce((n, c) => { for (let i = 0; i < c.kit.n; i++) if (re.test(kit.names[c.kit.a[i * KIT_STRIDE]])) n++; return n; }, 0);
+  const none = { storeProb: { prewar: 0, other: 0, curtain: 0 } }, plain = build({ kit, style: { massing: true, ...none } }), off = Object.fromEntries(['stone', 'brick', 'lobby', 'planter', 'loft'].map((k) => [`base-${k}`, 0]));
+  const without = build({ kit, style: { massing: true, ...none, kitMix: off } }), bases = count(plain, /^base-/), long = new BuildingBuilder({ minX: -20, maxX: 100, minZ: -40, maxZ: 60 }, { streetAt: (x, z) => z < 0 || x < 0, detailGrid: [1, 1], kit, style: { massing: true, ...none } });
+  long.add({ p: [[0, 0], [66, 0], [66, 18], [0, 18]], h: 15, t: 'office', m: 'brick' }, mulberry32(5));
+  const sides = count(long, /^(side|service)-door/);
+  const yard = (n, wall) => { // a block 16 m behind the sidewalk, with a neighbour in front of it or none
+    const b = new BuildingBuilder({ minX: -20, maxX: 100, minZ: -40, maxZ: 60 }, { streetAt: (x, z) => z < 0, detailGrid: [1, 1], kit, style: { massing: true, ...none }, heights: new BuildingHeights([{ outer: [[0, 16], [30, 16], [30, 34], [0, 34]], holes: [], h: 15, mh: 0, base: 0 }, ...(wall ? [{ outer: [[0, 4], [30, 4], [30, 9], [0, 9]], holes: [], h: 6, mh: 0, base: 0 }] : [])]) });
+    b.add({ p: [[0, 16], [30, 16], [30, 34], [0, 34]], h: 15, t: n, m: 'brick' }, mulberry32(5));
+    return count(b, /^(base-|win-)/);
+  };
+  const cells = (w, d) => { const o = MapWorld.prototype._buildingOpts.call({ opts: {}, bounds: { minX: 0, maxX: w, minZ: 0, maxZ: d }, surface: {} }); return [w / o.detailGrid[0], d / o.detailGrid[1], w / o.baseGrid[0], d / o.baseGrid[1]].map(Math.round); };
+  const big = cells(15095, 8060), small = cells(2300, 2850);
+  check("a large map's detail cells stay small enough to show (360 m, tiles 500 m), a small one keeps 8 x 8 and 7 x 7", big[0] <= 360 && big[1] <= 360 && big[2] <= 500 && big[3] <= 500 && small.join() === '288,356,329,407', `${big} ; ${small}`);
+  check('a building 16 m behind its sidewalk has a front, one behind another building has none', yard('office', false) > 20 && yard('office', true) === 0, `${yard('office', false)} pieces, ${yard('office', true)} behind another`);
+  check('no shops: ground floors of their own on the street walls, second doors on some, all of it off by the mix', bases > 20 && sides > 0 && count(without, /^base-(?!service)|^side-/) === 0, `${bases} bays, ${sides} side doors, ${count(without, /^base-(?!service)|^side-/)} with the mix at 0`);
+}
 const frontage = ['display-bay', 'shop-bay-door', 'shop-bay-door~m', 'restaurant-bay', 'roller-shutter', 'service-door', 'double-door-canopy', 'lobby-entrance', 'stoop-door', 'garage-door', 'loading-dock', 'blank-bay'];
 check('kit on: frontages, window units, signs and awnings', frontage.some((n) => by[n]) && by['sign-fascia'] && by['awning-shed'] && Object.keys(by).some((n) => n.startsWith('win-')), JSON.stringify(by));
 // a window unit only where the wall cut an opening for it: each opening the engine flags as the kit's (4) has one at its corner
