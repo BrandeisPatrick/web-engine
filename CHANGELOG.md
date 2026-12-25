@@ -31,7 +31,7 @@
   warm-up frame that records its draws without issuing them. `renderer.dry` is true in such a frame, for whatever draws a
   map once and remembers it; the cloud map and the Miami car's reflections wait for a real frame too.
 - The pictures of the demos weigh 11 % less with the same pixels: 512 JPEG files packed again without loss, 56.2 to 49.9 MB.
-- Atlanta with all of this entry's detail fits its 600 MB: 616 to 654 MB at the bench views to 564 to 595. A field of instances kept
+- Atlanta with all of this entry's detail fits its 600 MB: 616 to 654 MB at the bench views to 569 to 597. A field of instances kept
   the arrays it was made from (`InstanceField`: its draw hooks shared the constructor's scope), the street scenes' models
   stay on the GPU only, a tree's turn is 16 bits a number and its tint a byte a channel, a plant is a turn and three sizes.
 - The four cities with all of it, the built game at the bench views (six a city), headless Chrome without a GPU; frame time
@@ -39,7 +39,7 @@
 
   | City | Desktop: heap MB | draw calls | million triangles | download MB | Phone: heap MB | draw calls | million triangles | download MB |
   |---|---|---|---|---|---|---|---|---|
-  | Atlanta | 564-595 | 153-318 | 0.5-1.2 | 36 | 201-205 | 181-239 | 0.7-0.8 | 9.6 |
+  | Atlanta | 569-597 | 150-322 | 0.7-1.2 | 35 | 201-205 | 181-239 | 0.7-0.8 | 9.6 |
   | Chicago | 424-450 | 139-270 | 0.6-0.8 | 23 | 116-142 | 38-251 | 0.1-0.8 | 5 |
   | New York | 450-485 | 129-215 | 0.5-1.0 | 36 | 213-236 | 36-223 | 0.2-1.4 | 7.6 |
   | Miami | 372-409 | 242-423 | 0.6-1.8 | 39 | 134-146 | 76-266 | 0.2-0.8 | 6 |
