@@ -543,7 +543,7 @@ export class StreetPeople {
 
   /** The clip that shows what p does, at the pace it does it. */
   _clip(p, now) {
-    const C = this.kit.clips, L = p.look, b = now ? 0 : 0.3;
+    const C = this.kit.clips, L = p.look, b = now || p.jumped ? 0 : 0.3; // (somewhere new: no blend from what they did before)
     if (Math.abs(p.dodge || 0) > 0.6 && p.state !== 'sit' && !(p.v > 0.3)) { // side steps, to whichever hand
       const left = (p.nx * -Math.cos(p.heading) + p.nz * Math.sin(p.heading)) * p.dodge, c = C.aside;
       this.crowd.play(p, 'aside', 0.12); p.rate = Math.min(3, Math.abs(p.dodge) / ((c && c.speed) || 0.5)) * (left > 0 ? 1 : -1); return;

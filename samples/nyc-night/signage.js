@@ -451,7 +451,7 @@ export function buildSignage(o) {
   // facades that face a street, nearest the square first (screens fill the square, shops the blocks around)
   const facades = [];
   for (const b of world.data.buildings) {
-    const p = b && b.p; if (!p || p.length < 3 || !(b.h > 0) || (b.mh || 0) > 0.5) continue;
+    const p = b && b.p; if (!p || p.length < 3 || !(b.h > 0) || (b.mh || 0) > 0.5 || b._lm === 'life') continue; // (life: a building site stands there now)
     let cx = 0, cz = 0; for (const q of p) { cx += q[0]; cz += q[1]; } cx /= p.length; cz /= p.length;
     const d = Math.hypot(cx - SQ.x, cz - SQ.z);
     if (d > shopR + 60) continue;
