@@ -290,7 +290,7 @@ export const SCENES = {
       const x = -((n - 1) * 3.6) / 2 + i * 3.6;
       if (!S.put('stall', x, z, { yaw, color: pick(S, CLOTHS), free: true })) continue;
       S.box(x - 1.45, z - 1, x + 1.45, z + 1, 2.1); // the counters
-      S.person('server', 'standing', x + S.jit(0.6), z + (yaw ? 0.6 : 0.6) * (yaw ? -1 : 1), yaw);
+      S.person('server', 'standing', x + S.jit(0.6), z + (yaw ? -0.16 : 0.16), yaw); // (between the table and the cartons behind it)
       if (S.rnd() < 0.8) S.person('adult', 'browsing', x + S.jit(0.9), z - (yaw ? -1.8 : 1.8), yaw + PI);
       if (S.rnd() < 0.5) S.loose('lCrate', x + 1.5, z + (yaw ? 1.6 : -1.6), S.rnd());
     }
