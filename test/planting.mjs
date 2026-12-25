@@ -39,6 +39,16 @@ assert.ok(planted.filter(([, z]) => Math.abs(z) > 7).every(([x, z]) => !(at(x, z
 assert.ok(placePlanting({ ...world, free: () => false }).every((p) => p[7]), 'a game\'s own say');
 console.log(`PASS  planting by rule: ${JSON.stringify(kinds)}`);
 
+{ // a map that wants more plants than there are: its buildings planted evenly from end to end, not the first of the list alone
+  const row = Array.from({ length: 8000 }, (_, i) => ({ h: 6, p: [[i * 40, -20], [i * 40, -10], [i * 40 + 20, -10], [i * 40 + 20, -20]] }));
+  const flat = { raster: { get: () => 0, any: (x, z, r, b) => !!(b & RBIT.ROAD) && r > 5 }, grassAt: () => 'mown', buildings: row, waters: [{ p: [[0, 50], [90, 50], [90, 90], [0, 90]] }] };
+  const all = placePlanting(flat).length, some = placePlanting({ ...flat, max: Math.round(all / 3) }), half = 4000 * 40;
+  const [a, b] = [some.filter(([x]) => x < half).length, some.filter(([x]) => x >= half).length];
+  assert.ok(all > 3000 && some.length <= all / 3 + 1 && Math.min(a, b) > 0.8 * Math.max(a, b), `${a} and ${b} of ${all}`);
+  assert.ok(some.some(([, z]) => z > 45), 'and the pond has its bank');
+  console.log(`PASS  a third of the plants a row of buildings wants: ${a} in its first half, ${b} in its second`);
+}
+
 const kindAt = (x) => (x > 0 ? 1 : 0), blades = () => new LawnBlades({ kindAt, heightAt: (x, z) => x * 0.01 + z * 0.02 });
 const list = (b, c) => { const a = b.mesh.geometry.getAttribute('aG').array, out = []; for (let i = 0; i < b.count; i++) if (!c || Math.hypot(a[i * 4] - c.x, a[i * 4 + 2] - c.z) < b.radius) out.push([...a.subarray(i * 4, i * 4 + 4)].join()); return out.sort(); };
 const B = blades(), p = new THREE.Vector3(-20, 1, 0);

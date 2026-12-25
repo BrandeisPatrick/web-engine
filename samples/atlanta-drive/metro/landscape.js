@@ -202,9 +202,10 @@ export function meadow(desk,places) {
     name: 'meadow',
     afterProps(c) {
       ctx = c;
-      const source = c.world.props?.trees?.group?.getObjectByName('veg-grass');
-      if (!source || !c.world.verge) return;
-      brush=brushLayer(c.world.props.trees.group.getObjectByName('veg-shrub'),desk);
+      const trees = c.world.props?.trees;
+      if (!trees?.group || !c.world.verge) return;
+      const source = trees.plantModel('grass');
+      brush=brushLayer(trees.plantModel('shrub'),desk);
       if (brush)c.world.props.trees.group.add(brush.mesh);
       ground=groundCover(c,places,desk,tile,randomPair);
       c.world.props.trees.group.add(...ground.all);

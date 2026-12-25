@@ -24,6 +24,8 @@
   comes near) are packed again a few updates later: a drive over Atlanta's outer districts and back held 17 MB more than
   at its start, now none. The road segments and the building outlines are whole numbers of 1/65536 and 1/1024 m (18 MB
   less): 556 to 538 MB at the airport view.
+- A building site in New York no longer wears the shop fronts, sign and lights of the building it replaces, and a market's keepers
+  stand between their table and the cartons.
 - The pictures of the demos weigh 11 % less with the same pixels: 512 JPEG files packed again without loss, 56.2 to 49.9 MB.
 - Atlanta with all of this entry's detail fits its 600 MB: 616 to 654 MB at the bench views to 564 to 595. A field of instances kept
   the arrays it was made from (`InstanceField`: its draw hooks shared the constructor's scope), the street scenes' models
@@ -119,6 +121,9 @@
   feet of buildings that stand on a lawn and inside the parks' street edges, low plants in the open tree pits, real shrubs
   in the sidewalks' planters and pots, tall grass past the freeways' edges and
   along grassed banks. Atlanta keeps its own trees and wears the northern sheet for the planting alone (`plantSheet`).
+  A map that wants more plants than there are (Atlanta: 480,000 for 140,000) has them spread evenly over it, its banks first.
+  A game that strews the trees' own shrub or grass itself asks `trees.plantModel('shrub' | 'grass')`: Atlanta's verge grass,
+  wild shrubs, flowers and granite went missing with the sheet, as they looked for a mesh that is no longer made.
 - Trees of a plant sheet cost less than the blobs did: they fall to their far level at 48 m and to a picture at 213 m, whatever
   the tier's `reach`, and cast their shadow through the far level alone. Chicago's Grant Park view went from 6.1 to 2.6
   million triangles.

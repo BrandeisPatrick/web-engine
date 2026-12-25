@@ -527,7 +527,7 @@ export function buildTreeMeshes(placements, opts = {}) {
   const treeMat = createVegMaterial(atlas.texture, U, { ...TREE_FADE, wind: 1, drop: 0.1, near: heroOn ? HERO_FADE : null, castNear: lean });
   const heroMat = heroOn ? createVegMaterial(atlas.texture, U, { ...HERO_FADE, wind: 1, drop: 0.1 }) : null; // (the same boughs dropped as treeMat's: VegModels.js crown)
   const shrubMat = sheet ? null : createVegMaterial(atlas.texture, U, { ...SHRUB_FADE, wind: 1, drop: 0.12 });
-  const grassMat = lean ? null : createVegMaterial(atlas.texture, U, { ...GRASS_FADE, wind: 1, drop: 0 });
+  const grassMat = sheet ? null : createVegMaterial(atlas.texture, U, { ...GRASS_FADE, wind: 1, drop: 0 });
   // the planting's atlas: the trees' own sheet, or a sheet given for the planting alone (plantSheet: another set's trees)
   const plantAtlas = sheet ? atlas : opts.plantSheet ? makeSheetAtlas(opts.plantSheet) : null; opts.plantSheet = null;
   const plantMats = plantAtlas ? Object.fromEntries(Object.entries(PLANT_F).map(([k, f]) => [k, createVegMaterial(plantAtlas.texture, U, { ...near2(f), wind: 1, drop: 0, tiles: true })])) : {};
@@ -792,6 +792,11 @@ export function buildTreeMeshes(placements, opts = {}) {
     group, count: n, stats, update, placements,
     /** Planting by place (the header's `planting`), once: for a caller that gave `plants` instead. */
     plant: plantAtlas ? (list, clear) => { plant(list, clear); last.set(Infinity, 0, 0); } : null,
+    /**
+     * The trees' own shrub or grass tuft, for a game that strews some itself (Atlanta's verges): there whether or not the
+     * park trees drew any. null for a species set that wears a plant sheet. @param {'shrub' | 'grass'} name
+     */
+    plantModel(name) { const material = name === 'shrub' ? shrubMat : grassMat; return material && { geometry: models[name].geo, material, onBeforeRender: windClock }; },
     /** debug: current near-instance counts per species */
     get nearCounts() { return Object.fromEntries(SPECIES.map((s, i) => [s, near[i].mesh.count])); },
   };

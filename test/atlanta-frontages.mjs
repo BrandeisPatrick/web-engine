@@ -138,6 +138,13 @@ for (const x of [0, 5000, 0]) {
   if (!x) assert.deepEqual(Array.from(shrub.instanceMatrix.array.slice(12,15)), [4, 1, 6]);
 }
 
+// The verges' plants are there to strew with a plant sheet for the planting too: its own shrubs and tufts replace the
+// trees' (no mesh of theirs is drawn), and Atlanta's verges went bare without a word when the meadow looked for that mesh.
+for (const plantSheet of [null, document.createElement('canvas')]) {
+  const t = buildTreeMeshes([{ x: 0, z: 0, kind: 'park', ctx: { park: 'garden' } }], { species: 'southeast', plantSheet, plants: {} });
+  for (const name of ['shrub', 'grass']) { const m = t.plantModel(name); assert.ok(m.geometry.attributes.veg && m.material.isMaterial, name); }
+}
+
 // A grass raster under a road and under a deck just touching down, as on I-20 at Windsor.
 // Verify the actual instanced blades, including after a jump has replaced the tile cache.
 for (const desk of [true, false]) {
@@ -147,10 +154,8 @@ for (const desk of [true, false]) {
   ground.add({ ax: -120, az: 0, bx: 120, bz: 0, hw: 4, ha: 0.05, hb: 0.05 });
   deckHash.add({ ax: 0, az: -120, bx: 0, bz: 120, hw: 5, ha: 0.15, hb: 0.05 });
   const group = new THREE.Group(), source = new THREE.Mesh(new THREE.PlaneGeometry(), new THREE.MeshBasicMaterial());
-  source.name = 'veg-grass'; group.add(source);
-  const bush=source.clone(); bush.name='veg-shrub'; group.add(bush);
   const w = {
-    props: { trees: { group } }, net: { segHash: ground.pack() }, deckHash,
+    props: { trees: { group, plantModel: () => source } }, net: { segHash: ground.pack() }, deckHash,
     verge: { grassAt: () => 'rough' }, raster: { get: () => 0, any: () => false },
   };
   let requested=0;
