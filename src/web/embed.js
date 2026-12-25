@@ -15,7 +15,9 @@
 //   1. The page's own picture (whatever the host element holds) shows at once: it is the poster, and the fallback.
 //   2. Once the page has loaded, the browser is idle and the host is near the screen (start: 'visible'), or the visitor
 //      asks (start: 'click'), `scene()` is called and its default export builds the scene into `container`.
-//   3. The first frames are drawn out of sight (engine.warmUp()); only then does the canvas fade in over the picture.
+//   3. The first frames are drawn out of sight (engine.warmUp()); only then does the canvas fade in over the picture,
+//      which is hidden once it is covered (a see-through canvas would show both). Give the host the picture's shape
+//      (aspect-ratio), and the two line up; `npx web-engine poster` draws that picture.
 //   4. The loop runs only while the host is on screen, the tab is in front and the visitor has not paused it.
 // Anything that goes wrong (no WebGL2, a failed download, an exception, a lost context) leaves the picture as it was.
 //
@@ -69,14 +71,15 @@
  */
 
 const CSS = `
-.vibe-embed-layer{position:absolute;inset:0;opacity:0;transition:opacity .5s}
+.vibe-embed-layer{position:absolute;inset:0;opacity:0;transition:opacity .4s}
+.vibe-embed-picture{visibility:hidden;transition:visibility 0s .4s}
 .vibe-embed-layer.is-drawn{opacity:1}
 .vibe-embed-layer canvas{display:block}
 .vibe-embed-layer:focus-visible{outline:3px solid currentColor;outline-offset:-3px}
 .vibe-embed-button{position:absolute;right:12px;bottom:12px;z-index:1;min-width:44px;min-height:44px;padding:0 16px;border:0;border-radius:22px;background:rgba(18,20,24,.78);color:#fff;font:600 14px/1 system-ui,sans-serif;cursor:pointer}
 .vibe-embed-button:hover{background:rgba(18,20,24,.94)}
 .vibe-embed-button:focus-visible{outline:3px solid #fff;outline-offset:2px;box-shadow:0 0 0 6px #121418}
-@media (prefers-reduced-motion:reduce){.vibe-embed-layer{transition:none}}`;
+@media (prefers-reduced-motion:reduce){.vibe-embed-layer,.vibe-embed-picture{transition:none}}`;
 let styled = false;
 function addStyle() {
   if (styled) return;
@@ -119,7 +122,7 @@ export function embedScene(host, options) {
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const net = /** @type {any} */ (navigator).connection || {};
   const abort = new AbortController();
-  let layer = null, wanted = true, onScreen = false, building = null, settle;
+  let asked = false, layer = null, wanted = true, onScreen = false, building = null, settle;
   /** @type {EmbedHandle} */
   const handle = {
     state: 'poster', reason: '', scene: null,
@@ -152,7 +155,7 @@ export function embedScene(host, options) {
   if (button) {
     btn = document.createElement('button');
     btn.type = 'button'; btn.className = 'vibe-embed-button'; btn.hidden = true;
-    btn.addEventListener('click', () => (handle.state === 'live' ? handle.pause() : handle.play()));
+    btn.addEventListener('click', () => (handle.state === 'live' ? handle.pause() : (asked = true, handle.play())));
     host.append(btn);
   }
   function set(state, reason = '') {
@@ -160,7 +163,7 @@ export function embedScene(host, options) {
     host.dataset.embed = state;
     if (btn) {
       const final = state === 'failed' || state === 'disposed' || (state === 'skipped' && !/connection|data/.test(reason));
-      btn.hidden = final || (state === 'poster' && start !== 'click');
+      btn.hidden = final || (state === 'poster' && start !== 'click') || (state === 'loading' && !asked); // nobody waits for what they did not ask for
       btn.disabled = state === 'loading';
       btn.textContent = state === 'live' ? 'Pause' : state === 'loading' ? 'Loading…' : handle.scene ? 'Play' : 'View in 3D';
     }
@@ -172,7 +175,9 @@ export function embedScene(host, options) {
     if (!e) return;
     if (wanted && onScreen && handle.state === 'live') e.start(); else e.stop();
   };
+  const pictures = (under) => { for (const c of host.children) if (/^(img|picture|svg|video)$/i.test(c.tagName)) c.classList.toggle('vibe-embed-picture', under); };
   const clear = () => {
+    pictures(false);
     const s = handle.scene; handle.scene = null;
     try { if (s) { if (s.dispose) s.dispose(); else s.engine.dispose(); } } catch (e) { console.warn('[embed] dispose', e); }
     layer?.remove(); layer = null;
@@ -205,7 +210,7 @@ export function embedScene(host, options) {
       await e.warmUp();
       if (abort.signal.aborted || e.contextLost) return;
       handle.scene = made;
-      layer.classList.add('is-drawn');
+      layer.classList.add('is-drawn'); pictures(true);
       set(!wanted ? 'paused' : still ? 'still' : 'live');
       run();
     } catch (err) { fail(err && err.message ? err.message : String(err)); }

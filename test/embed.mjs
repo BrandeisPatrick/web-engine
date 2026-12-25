@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 
 const observers = [], tick = () => new Promise((r) => setTimeout(r, 0)), settle = async () => { for (let i = 0; i < 8; i++) await tick(); };
 class El {
-  constructor(tag) { this.tag = tag; this.children = []; this.style = {}; this.dataset = {}; this.attrs = {}; this.on = {}; this.clientWidth = 800; this.clientHeight = 400; const c = new Set(); this.classList = { add: (x) => c.add(x), contains: (x) => c.has(x) }; }
+  constructor(tag) { this.tag = this.tagName = tag; this.children = []; this.style = {}; this.dataset = {}; this.attrs = {}; this.on = {}; this.clientWidth = 800; this.clientHeight = 400; const c = new Set(); this.classList = { add: (x) => c.add(x), contains: (x) => c.has(x), toggle: (x, on) => (on ? c.add(x) : c.delete(x)) }; }
   append(...e) { for (const x of e) { this.children.push(x); x.parent = this; } } prepend(e) { this.children.unshift(e); e.parent = this; } appendChild(e) { this.append(e); return e; }
   insertBefore(e, ref) { const i = this.children.indexOf(ref); this.children.splice(i < 0 ? this.children.length : i, 0, e); e.parent = this; }
   remove() { this.parent?.children.splice(this.parent.children.indexOf(this), 1); }
@@ -35,9 +35,11 @@ console.warn = () => {};
 
 await test('the picture first; the scene once the host is near; the loop only on screen', async () => {
   const t = put(); assert.equal(t.h.state, 'poster'); await settle(); assert.equal(t.got.ctx, undefined, 'nothing loaded far from the screen');
-  t.come(true); await settle(); assert.equal(t.h.state, 'live'); assert.equal(await t.h.ready, 'live'); assert.deepEqual(t.e.log, ['warm']); assert.ok(!t.e.running, 'near is not on screen');
+  t.come(true); await tick(); await tick(); assert.equal(t.button().hidden, true, 'no "Loading" button for what loads by itself'); await settle(); assert.equal(t.h.state, 'live'); assert.equal(await t.h.ready, 'live'); assert.deepEqual(t.e.log, ['warm']); assert.ok(!t.e.running, 'near is not on screen');
   t.come(false); assert.ok(t.e.running); t.come(false, false); assert.ok(!t.e.running);
   const layer = t.host.children[1]; assert.equal(layer.attrs.role, 'img'); assert.equal(layer.attrs['aria-label'], 'a car'); assert.equal(t.host.children[0].tag, 'img', 'the picture is still there');
+  assert.ok(t.host.children[0].classList.contains('vibe-embed-picture'), 'and hidden under the scene: a see-through canvas would show both');
+  t.e.onContextLost(); assert.equal(t.h.state, 'failed'); assert.ok(!t.host.children[0].classList.contains('vibe-embed-picture'), 'and back when the scene is lost');
 });
 await test('the button pauses and plays', async () => {
   const t = put(); t.come(false); t.come(true); await settle(); assert.equal(t.button().textContent, 'Pause');
@@ -51,7 +53,7 @@ await test('reduced motion: drawn once and still, until the visitor presses Play
 await test("start: 'click', data saver and 2G wait for the button", async () => {
   for (const [o, env, state] of [[{ start: 'click' }, {}, 'poster'], [{}, { connection: { saveData: true } }, 'skipped'], [{}, { connection: { effectiveType: '2g' } }, 'skipped']]) {
     const t = put(o, env); t.come(false); t.come(true); await settle(); assert.equal(t.h.state, state); assert.equal(t.got.ctx, undefined); assert.equal(t.button().hidden, false); assert.equal(t.button().textContent, 'View in 3D');
-    t.button().on.click(); await settle(); assert.equal(t.h.state, 'live');
+    t.button().on.click(); await tick(); if (t.h.state === 'loading') assert.equal(t.button().hidden, false, 'asked for: it says it is loading'); await settle(); assert.equal(t.h.state, 'live');
   }
 });
 await test('no WebGL2, a processor that draws, a failed download, an exception: the picture stays, no button', async () => {

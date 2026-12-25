@@ -22,7 +22,7 @@ const COMMANDS = {
   new: { file: './new.mjs', use: 'new <folder> [--template=web|drive|walk] [--engine=where npm gets the engine]', what: 'make a project that runs: a web page with 3D scenes, a driving game or a walking game', flags: ['template', 'engine'] },
   test: { file: './test.mjs', use: 'test [address or folder] [--page=path] [--only=loads,looks,plays,speed,phone,web] [--out=folder]', what: 'open the page in a real browser and check it; exit code 3 when a check fails', flags: ['page', 'only', 'out', 'timeout'] },
   play: { file: './play.mjs', use: 'play [address or folder] <keys:seconds>... [--page=path] [--out=folder]', what: 'press keys (KeyW:2, drive:2, drive+left:1, wait:1); after each, the state, what changed and a picture', flags: ['page', 'out', 'timeout', 'no-pictures'] },
-  poster: { file: './poster.mjs', use: 'poster [address or folder] --selector=css [--page=path] [--out=poster.webp] [--width=1600]', what: 'draw an embedded scene once and save it as its poster picture, see-through where the scene is', flags: ['page', 'selector', 'out', 'width', 'timeout'] },
+  poster: { file: './poster.mjs', use: 'poster [address or folder] --selector=css [--page=path] [--out=poster.webp] [--width=1600] [--window=390x844]', what: 'draw an embedded scene once and save it as its poster picture, see-through where the scene is', flags: ['page', 'selector', 'out', 'width', 'window', 'timeout'] },
   docs: { file: './docs.mjs', use: 'docs [words]', what: 'what the docs say about a task: the import, the call, a working example; no words: the list of tasks', flags: [] },
 };
 const HELP = `web-engine: make and test browser games and 3D web pages with @vibe/engine

@@ -1,5 +1,6 @@
 // web-engine poster: the first picture of an embedded scene (web/embed.js), drawn by the scene itself: same camera,
-// same light, see-through where the canvas is. Put it in the page as the <img> inside the embed's element.
+// same light, see-through where the canvas is, in the shape the element has in a window of --window (1280x720). Put it
+// in the page as the <img> inside the embed's element; a second one for phones goes in a <picture>.
 import fs from 'node:fs';
 import path from 'node:path';
 import { CliError } from './cli.mjs';
@@ -11,10 +12,12 @@ export async function run({ args, flags, log }) {
   const width = +flags.width || 1600, file = path.resolve(typeof flags.out === 'string' ? flags.out : 'poster.webp');
   const type = { '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg' }[path.extname(file)];
   if (!type) throw new CliError('BAD_ARGUMENTS', `cannot write ${path.extname(file) || 'a file without an ending'}`, 'use .webp, .png or .jpg');
+  const win = /^(\d+)x(\d+)$/.exec(flags.window || '1280x720');
+  if (!win) throw new CliError('BAD_ARGUMENTS', `--window=${flags.window} is not a size`, '--window=390x844');
   const s = await serve(args[0], flags.page), b = await browser(args[0]).catch(async (e) => { await s.close(); throw e; });
   try {
     log(`opening ${s.url}`);
-    const p = await open(b, s.url, { wait: false, timeout: +flags.timeout || 90, context: { reducedMotion: 'reduce' } });
+    const p = await open(b, s.url, { wait: false, timeout: +flags.timeout || 90, context: { reducedMotion: 'reduce', viewport: { width: +win[1], height: +win[2] } } });
     const r = await p.page.evaluate(async ({ sel, width, type }) => {
       const host = document.querySelector(sel);
       if (!host || !host.embed) return { why: host ? 'has no scene in it (embedScene was not called on it)' : 'is not on the page' };
