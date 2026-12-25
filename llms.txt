@@ -1,0 +1,21 @@
+# web-engine (@vibe/engine)
+
+> A 3D engine for the web on three.js and WebGL2: browser games, and 3D scenes inside ordinary web pages. Plain ES modules with JSDoc types. It comes with commands that open a page in a real browser, play it and report what happened. Not for 2D games, multiplayer servers or native apps.
+
+Start a project (Node 20.19 or newer), with a template of web, drive or walk:
+
+    npx https://brandeispatrick.github.io/web-engine/engine.tgz new my-page --template=web
+    cd my-page && npm install && npm test
+
+Then in the project: `npx web-engine docs "<task>"` looks a task up, `npx web-engine test` checks the page, `npx web-engine play drive:2` plays a game and returns its state (`--phone GAS:2`: fingers on the on-screen controls; `--pilot=pilot.mjs`: a function plays it to the end). Add `--json` for one JSON object. The npm package named vibe-engine is another project.
+
+## Guides
+
+- [AGENTS.md](https://raw.githubusercontent.com/BrandeisPatrick/web-engine/main/AGENTS.md): the short guide: starters, checking your work, conventions, traps
+- [API by task](https://raw.githubusercontent.com/BrandeisPatrick/web-engine/main/docs/API_BY_TASK.md): a row per task: the import, the call, a page that runs it
+- [Recipes](https://raw.githubusercontent.com/BrandeisPatrick/web-engine/main/docs/HOWTO.md): one tested recipe per task
+
+## Optional
+
+- [Reference](https://raw.githubusercontent.com/BrandeisPatrick/web-engine/main/ENGINE.md): every layer in detail (long)
+- [Assets](https://raw.githubusercontent.com/BrandeisPatrick/web-engine/main/docs/ASSETS.md): models, textures and sounds, with licences
