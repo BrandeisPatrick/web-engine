@@ -97,6 +97,7 @@ startCity({
   travel: { title: 'Greater Miami', names: { Downtown: 'Downtown Miami' } }, // the map's starts (area.json) as destinations on the full map
   landmarks: `${BASE}miami/landmarks/`, // the fourteen hand-built buildings, windows lit with the city's (samples/shared/city-landmarks.js)
   trimMemory: { dropPlacement: true }, // the load's placement lists go and the collision boxes are packed (59 MB of them to about 18; ?keepcpu keeps all)
+  clearLoad: true, // (some 2 GB of the load's garbage, cleared before the start card)
   signs: `${BASE}miami/signs/`, // its brands and places (names.json; world/Signs.js): crowns on the towers, LED screens on Collins Avenue (dress.js)
   time: 'dusk',
   // Miami's Blender cars (fleet.js) in the desktop traffic and on the car cards (phones keep the code-built fleet and
