@@ -40,7 +40,7 @@ export async function run({ args, flags, log, warn }) {
     if (want('loads')) {
       add('loads', 'ready in time', p.ready, p.ready ? `${(p.readyMs / 1000).toFixed(1)} s` : p.note, kind === 'game' ? 'window.__sample.setReady() must run at the end of the start-up code' : 'a slow machine: --timeout=300. A game: end its start-up code with the page contract (web-engine docs "page contract")');
       add('loads', 'no errors', !p.errors.length, p.errors.slice(0, 5).join(' | '), 'fix the first error first: the others often follow from it');
-      add('loads', 'no file missing', !p.missing.length, p.missing.slice(0, 5).join(' | '), p.missing.every((m) => /^not a picture|\.(webp|png|jpe?g)$/.test(m)) ? 'a scene\'s first picture that is not made yet? web-engine poster --selector="#the-element" --out=<that file>. Else check the path' : 'check the path; files next to the page go through import.meta.env.BASE_URL');
+      add('loads', 'no file missing', !p.missing.length, p.missing.slice(0, 5).join(' | '), p.missing.every((m) => /^not a picture|\.(webp|png|jpe?g)$/.test(m)) ? 'a scene\'s first picture that is not made yet? web-engine poster --selector="#the-element" --out=<that file>. One the code names? new URL(\'./photo.webp\', import.meta.url). Else check the path' : 'check the path; files next to the page go through import.meta.env.BASE_URL');
     }
     if (p.ready) {
       if (want('looks')) await looks(p);

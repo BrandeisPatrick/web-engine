@@ -35,9 +35,9 @@ const apply = () => { car.scene.setPaint(paint.querySelector(':checked').value);
 paint.addEventListener('change', apply);
 
 // ---- the games: the cities, then the two small ones the starters are
-const SMALL = [
-  { id: 'starter-drive', title: 'Drive a country road', line: 'A small game to copy and make your own.', mb: 4.4, picture: './home/play-2.webp' },
-  { id: 'starter-walk', title: 'Walk in the park', line: 'Another small one: a person, a lamp, an evening.', mb: 3.3, picture: './home/walk.webp' },
+const SMALL = [ // (new URL: a build renames these pictures; the cities' are in public/ and keep their names)
+  { id: 'starter-drive', title: 'Drive a country road', line: 'A small game to copy and make your own.', mb: 4.4, picture: new URL('./play-2.webp', import.meta.url).href },
+  { id: 'starter-walk', title: 'Walk in the park', line: 'Another small one: a person, a lamp, an evening.', mb: 3.3, picture: new URL('./walk.webp', import.meta.url).href },
 ];
 for (const c of [...CITIES, ...SMALL]) {
   const live = c.mb !== null, el = document.createElement(live ? 'a' : 'div');

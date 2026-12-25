@@ -96,6 +96,10 @@ export async function open(b, url, { context: options = {}, timeout = 90, before
     await page.waitForTimeout(200);
     s = await look();
   }
+  await page.evaluate(async () => { // the pictures further down the page load too, as they do for a visitor who scrolls
+    for (const i of document.images) i.loading = 'eager';
+    for (let t = 0; t < 100 && [...document.images].some((i) => i.getAttribute('src') && !i.complete); t++) await new Promise((r) => setTimeout(r, 100));
+  });
   const broken = await page.evaluate(() => [...document.images].filter((i) => i.complete && i.getAttribute('src') && !i.naturalWidth).map((i) => i.src));
   missing.push(...broken.filter((u) => !missing.some((m) => m.endsWith(u))).map((u) => `not a picture: ${u}`));
   return { page, context, kind: s.game ? 'game' : s.embeds.length ? 'web' : 'plain', errors, missing, readyMs: Date.now() - t0, ready, note };

@@ -1,12 +1,14 @@
 // The engine's own command line (tools/agent) on the engine's own pages, in headless Chrome: `test` passes on the front
-// page and on the web page starter (a picture first, the pause button, off screen, reduced motion, no WebGL, both ways up
+// page and on the web page starter as they are built, which is what visitors get (a picture first, the pause button, off screen, reduced motion, no WebGL, both ways up
 // on a phone), and `play` drives the car starter: the state changes, a wrong page is told apart from a broken one, fingers
 // on a phone's buttons drive it too, a pilot drives it to a goal, and one that never gets there is reported as such.
 // `built`: a new web project passes once built, and a picture that only the dev server finds is reported.
 //   node test/browser/web-page.mjs [--only=home|starter-web|play|built]
 import fs from 'node:fs';
+import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
+import { build } from 'vite';
 import { startVite } from './playwright.config.mjs';
 import { main } from '../../tools/agent/cli.mjs';
 
@@ -14,10 +16,28 @@ const only = /^--only=(.+)$/.exec(process.argv.find((a) => a.startsWith('--only=
 const vite = await startVite(), out = fs.mkdtempSync(path.join(os.tmpdir(), 'web-page-')), problems = [];
 const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${what}`); if (!ok) problems.push(what); };
 const call = async (...argv) => { let text = ''; const code = await main([...argv, `--out=${out}`, '--json'], { out: (s) => { text += s; }, log: () => {} }); return { code, a: JSON.parse(text) }; };
+/** The built front page and web page starter, with the public files beside them, on a server that answers 404 as a host does. */
+async function builtSite() {
+  const root = path.resolve(import.meta.dirname, '../..'), dist = path.join(out, 'dist'), env = process.env.NODE_ENV;
+  delete process.env.NODE_ENV; // (the dev server above has set it)
+  await build({ configFile: path.join(root, 'vite.config.js'), mode: 'extras', logLevel: 'error', build: { outDir: dist } });
+  process.env.NODE_ENV = env;
+  const TYPES = { html: 'text/html', js: 'text/javascript', css: 'text/css', webp: 'image/webp', jpg: 'image/jpeg', png: 'image/png', json: 'application/json', woff2: 'font/woff2' };
+  const server = http.createServer((q, r) => {
+    const name = decodeURIComponent(new URL(q.url, 'http://x').pathname).replace(/\/$/, '/index.html');
+    const file = [dist, path.join(root, 'samples/public')].map((d) => path.join(d, name)).find((f) => fs.existsSync(f) && fs.statSync(f).isFile());
+    r.writeHead(file ? 200 : 404, { 'content-type': file ? TYPES[path.extname(file).slice(1)] || 'application/octet-stream' : 'text/plain' });
+    if (file) fs.createReadStream(file).pipe(r); else r.end('not found');
+  });
+  await new Promise((done) => server.listen(0, '127.0.0.1', done));
+  return { base: `http://127.0.0.1:${server.address().port}`, close: () => server.close() };
+}
+let site = null;
 try {
+  if (!only || only === 'home' || only === 'starter-web') site = await builtSite();
   for (const [name, page] of [['home', '/'], ['starter-web', '/starter-web/']]) {
     if (only && only !== name) continue;
-    const { a } = await call('test', vite.base + page);
+    const { a } = await call('test', site.base + page);
     if (!a.data) { check(false, `${name}: ${a.error.message}`); continue; }
     for (const r of a.data.results) if (r.result !== 'skipped') check(r.result === 'pass', `${name}: ${r.check}: ${r.what}${r.result === 'fail' ? ` (${r.detail})` : ''}`);
     check(a.data.kind === 'web', `${name}: seen as a web page`);
@@ -54,6 +74,6 @@ try {
     const bad = await test();
     check(bad.some((r) => /^fail: no file missing.*car-blue\.webp/.test(r)), `built: a picture the build leaves out: ${bad.join('; ')}`);
   }
-} finally { await vite.close(); fs.rmSync(out, { recursive: true, force: true }); }
+} finally { site?.close(); await vite.close(); fs.rmSync(out, { recursive: true, force: true }); }
 console.log(problems.length ? `${problems.length} failed` : 'web-page: passed');
 process.exit(problems.length ? 1 : 0);
