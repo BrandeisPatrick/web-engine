@@ -1526,7 +1526,7 @@
     "url": "https://github.com/BrandeisPatrick/web-engine",
     "creditsFile": "samples/public/atlanta/landmarks/CREDITS.md"
    },
-   "bytes": 7638444,
+   "bytes": 7407863,
    "facts": {
     "models": 16,
     "levels": "tower-spire.glb: 4276 triangles; tower-spire.clod.glb: 6133 triangles; tower-stepped.glb: 7116 triangles; tower-stepped.clod.glb: 12079 triangles; tower-twin.glb: 27888 triangles; tower-twin.clod.glb: 9269 triangles; tower-cylinder.glb: 4878 triangles; tower-cylinder.clod.glb: 7619 triangles; capitol.glb: 10552 triangles; capitol.clod.glb: 17802 triangles; stadium.glb: 3810 triangles; stadium.clod.glb: 4982 triangles; tower-copper.glb: 12314 triangles; tower-copper.clod.glb: 7600 triangles; theatre.glb: 12616 triangles; theatre.clod.glb: 6983 triangles; warehouse.glb: 15094 triangles; warehouse.clod.glb: 9083 triangles; wheel.glb: 10150 triangles; wheel.clod.glb: 5623 triangles; tower-squares.glb: 8878 triangles; tower-squares.clod.glb: 4900 triangles; tower-arches.glb: 9004 triangles; tower-arches.clod.glb: 5013 triangles; wedge.glb: 7115 triangles; wedge.clod.glb: 2697 triangles; museum.glb: 7292 triangles; museum.clod.glb: 3603 triangles; warehouse-yard.glb: 16202 triangles; warehouse-yard.clod.glb: 4802 triangles; marquee-row.glb: 3780 triangles; marquee-row.clod.glb: 993 triangles; capitol-dense.clod.glb: 70665 triangles; tower-twin-dense.clod.glb: 39968 triangles; tower-copper-dense.clod.glb: 15522 triangles; theatre-dense.clod.glb: 15038 triangles; warehouse-dense.clod.glb: 18967 triangles; wheel-dense.clod.glb: 11730 triangles; tower-squares-dense.clod.glb: 10268 triangles; tower-arches-dense.clod.glb: 10335 triangles; wedge-dense.clod.glb: 10388 triangles; museum-dense.clod.glb: 9296 triangles; warehouse-yard-dense.clod.glb: 25508 triangles; marquee-row-dense.clod.glb: 6033 triangles",
@@ -1602,7 +1602,7 @@
     "url": "https://github.com/BrandeisPatrick/web-engine",
     "creditsFile": "samples/public/atlanta/landmarks/CREDITS.md"
    },
-   "bytes": 1949727,
+   "bytes": 1893393,
    "facts": {
     "models": 3,
     "levels": "virginia-highland.glb: 17898 triangles; virginia-highland.clod.glb: 6367 triangles; virginia-highland-dense.clod.glb: 27358 triangles; little-five-points.glb: 16320 triangles; little-five-points.clod.glb: 6412 triangles; little-five-points-dense.clod.glb: 24024 triangles; inman-park.glb: 9851 triangles; inman-park.clod.glb: 3638 triangles; inman-park-dense.clod.glb: 15328 triangles",
@@ -1671,7 +1671,7 @@
     "url": "https://github.com/BrandeisPatrick/web-engine",
     "creditsFile": "samples/public/buildings/CREDITS.md"
    },
-   "bytes": 6805320,
+   "bytes": 6588666,
    "facts": {
     "levels": "near (<piece>), mid (<piece>.mid), far (<piece>.far, absent where the shader facade carries it)",
     "sheet": "2048 x 2048, 256 px a metre (colour, normal, occlusion / roughness / metalness)",
@@ -1766,7 +1766,7 @@
     "url": "https://github.com/BrandeisPatrick/web-engine",
     "creditsFile": "samples/public/chicago/landmarks/CREDITS.md"
    },
-   "bytes": 1850365,
+   "bytes": 1712328,
    "facts": {
     "models": 15,
     "levels": "tower-antennas.glb: 4817 triangles; tower-setback-spire.glb: 3259 triangles; tower-round-twins.glb: 10256 triangles; tower-deco-pyramid.glb: 5164 triangles; tower-clock.glb: 5458 triangles; tower-diamond.glb: 1222 triangles; tower-white-slab.glb: 1122 triangles; tower-chevron.glb: 2418 triangles; tower-three-stems.glb: 1908 triangles; tower-wave.glb: 11554 triangles; tower-lantern.glb: 6470 triangles; tower-pinnacles.glb: 5632 triangles; tower-swept.glb: 1958 triangles; tower-river-curve.glb: 2613 triangles; mart.glb: 5055 triangles; phone.glb: 14497 triangles",
@@ -1850,7 +1850,7 @@
     "url": "https://github.com/BrandeisPatrick/web-engine",
     "creditsFile": "samples/public/miami/landmarks/CREDITS.md"
    },
-   "bytes": 1268112,
+   "bytes": 1176450,
    "facts": {
     "models": 14,
     "levels": "tower-tiered-crown.glb: 6111 triangles; tower-oval-glass.glb: 5985 triangles; tower-curved-glass.glb: 2519 triangles; slab-trio.glb: 6849 triangles; tower-deco-hall.glb: 3548 triangles; low-deco-fin.glb: 1912 triangles; tower-sail.glb: 2720 triangles; tower-steps.glb: 7031 triangles; tower-disc.glb: 4889 triangles; tower-gateway.glb: 1716 triangles; tower-coral.glb: 944 triangles; low-deco-trio.glb: 2097 triangles; low-deco-tee.glb: 1052 triangles; low-villa.glb: 2346 triangles; phone.glb: 7313 triangles",
@@ -1933,7 +1933,7 @@
     "url": "https://github.com/BrandeisPatrick/web-engine",
     "creditsFile": "samples/public/nyc/landmarks/CREDITS.md"
    },
-   "bytes": 1406176,
+   "bytes": 1331109,
    "facts": {
     "models": 14,
     "levels": "tower-tapered-spire.glb: 4104 triangles; tower-crystal-spire.glb: 3071 triangles; tower-lattice-mast.glb: 5819 triangles; tower-wedge-screens.glb: 1608 triangles; tower-rod-mast.glb: 5058 triangles; tower-deco-slab.glb: 7280 triangles; tower-arched-tiers.glb: 3262 triangles; tower-braced-wedge.glb: 3198 triangles; tower-sweep.glb: 3416 triangles; tower-green-tiers.glb: 2264 triangles; tower-four-blades.glb: 3393 triangles; tower-dark-gold.glb: 3939 triangles; tower-slim-gothic.glb: 2211 triangles; low-marquee-hall.glb: 1612 triangles; phone.glb: 13043 triangles",
@@ -4172,7 +4172,7 @@
     "url": "https://polyhaven.com/a/cardboard_box_01",
     "creditsFile": "samples/public/nyc/CREDITS.md"
    },
-   "bytes": 3605462,
+   "bytes": 3486192,
    "facts": {
     "triangles": 500,
     "meshes": 1,
@@ -4225,7 +4225,7 @@
     "url": "https://polyhaven.com/a/fire_hydrant",
     "creditsFile": "samples/public/nyc/CREDITS.md"
    },
-   "bytes": 3605462,
+   "bytes": 3486192,
    "facts": {
     "triangles": 4798,
     "meshes": 2,
@@ -4291,7 +4291,7 @@
     "url": "https://github.com/BrandeisPatrick/web-engine",
     "creditsFile": "samples/public/roadside/CREDITS.md"
    },
-   "bytes": 2813341,
+   "bytes": 2589457,
    "facts": {
     "pieces": 22,
     "levels": "kit-hero.glb: 16003 triangles; kit.glb: 5215 triangles; wall-kit.glb: 736 triangles",
@@ -4352,7 +4352,7 @@
     "url": "https://polyhaven.com/a/trashbag",
     "creditsFile": "samples/public/nyc/CREDITS.md"
    },
-   "bytes": 3605462,
+   "bytes": 3486192,
    "facts": {
     "triangles": 1800,
     "meshes": 2,
@@ -4406,7 +4406,7 @@
     "url": "https://polyhaven.com/a/concrete_road_barrier_02",
     "creditsFile": "samples/public/nyc/CREDITS.md"
    },
-   "bytes": 3605462,
+   "bytes": 3486192,
    "facts": {
     "triangles": 1400,
     "meshes": 1,
@@ -4459,7 +4459,7 @@
     "url": "https://polyhaven.com/a/water_manhole_cover",
     "creditsFile": "samples/public/nyc/CREDITS.md"
    },
-   "bytes": 3605462,
+   "bytes": 3486192,
    "facts": {
     "triangles": 936,
     "meshes": 1,
@@ -4511,7 +4511,7 @@
     "url": "https://polyhaven.com/a/plastic_crate_02",
     "creditsFile": "samples/public/nyc/CREDITS.md"
    },
-   "bytes": 3605462,
+   "bytes": 3486192,
    "facts": {
     "triangles": 1212,
     "meshes": 1,
@@ -4610,7 +4610,7 @@
     "url": "https://polyhaven.com/a/utility_box_01",
     "creditsFile": "samples/public/nyc/CREDITS.md"
    },
-   "bytes": 3605462,
+   "bytes": 3486192,
    "facts": {
     "triangles": 881,
     "meshes": 1,
@@ -4722,7 +4722,7 @@
     "url": "https://polyhaven.com/a/metal_trash_can",
     "creditsFile": "samples/public/nyc/CREDITS.md"
    },
-   "bytes": 3605462,
+   "bytes": 3486192,
    "facts": {
     "triangles": 2998,
     "meshes": 2,
@@ -8103,7 +8103,7 @@
     "url": "https://polyhaven.com/a/asphalt_02",
     "creditsFile": "samples/public/miami/textures/CREDITS.md"
    },
-   "bytes": 4959416,
+   "bytes": 4720555,
    "facts": {
     "role": "asphalt_a",
     "realSize": "3 x 3 m",
@@ -8158,7 +8158,7 @@
     "url": "https://polyhaven.com/a/asphalt_02",
     "creditsFile": "samples/public/miami/CREDITS.md"
    },
-   "bytes": 6311624,
+   "bytes": 5924179,
    "facts": {
     "role": "road_asphalt",
     "realSize": "3 x 3 m",
@@ -8216,7 +8216,7 @@
     "url": "https://polyhaven.com/a/asphalt_02",
     "creditsFile": "samples/public/nyc/CREDITS.md"
    },
-   "bytes": 2878888,
+   "bytes": 2550002,
    "facts": {
     "role": "asphalt_a",
     "realSize": "3 x 3 m",
@@ -8272,7 +8272,7 @@
     "url": "https://polyhaven.com/a/beige_wall_002",
     "creditsFile": "samples/public/miami/textures/CREDITS.md"
    },
-   "bytes": 651997,
+   "bytes": 627910,
    "facts": {
     "role": "stucco_a",
     "realSize": "3 x 3 m",
@@ -8330,7 +8330,7 @@
     "url": "https://polyhaven.com/a/beige_wall_002",
     "creditsFile": "samples/public/nyc/CREDITS.md"
    },
-   "bytes": 292344,
+   "bytes": 228897,
    "facts": {
     "role": "stucco_a",
     "realSize": "3 x 3 m",
@@ -8386,7 +8386,7 @@
     "url": "https://polyhaven.com/a/bitumen",
     "creditsFile": "samples/public/miami/textures/CREDITS.md"
    },
-   "bytes": 3048751,
+   "bytes": 2898715,
    "facts": {
     "role": "roof_tar",
     "realSize": "20 x 20 m",
@@ -8444,7 +8444,7 @@
     "url": "https://polyhaven.com/a/bitumen",
     "creditsFile": "samples/public/nyc/CREDITS.md"
    },
-   "bytes": 504559,
+   "bytes": 427978,
    "facts": {
     "role": "roof_tar",
     "realSize": "20 x 20 m",
@@ -8501,7 +8501,7 @@
     "url": "https://polyhaven.com/a/brick_wall_006",
     "creditsFile": "samples/public/nyc/CREDITS.md"
    },
-   "bytes": 1669135,
+   "bytes": 1433784,
    "facts": {
     "role": "brick_red",
     "realSize": "3 x 3 m",
@@ -8558,7 +8558,7 @@
     "url": "https://polyhaven.com/a/brick_wall_10",
     "creditsFile": "samples/public/nyc/CREDITS.md"
    },
-   "bytes": 1151598,
+   "bytes": 1068093,
    "facts": {
     "role": "brick_dark",
     "realSize": "1.9 x 1.9 m",
@@ -8615,7 +8615,7 @@
     "url": "https://polyhaven.com/a/clean_asphalt",
     "creditsFile": "samples/public/nyc/CREDITS.md"
    },
-   "bytes": 1229955,
+   "bytes": 1071846,
    "facts": {
     "role": "asphalt_b",
     "realSize": "2.1 x 2.1 m",
@@ -8671,7 +8671,7 @@
     "url": "https://polyhaven.com/a/coast_sand_01",
     "creditsFile": "samples/public/miami/textures/CREDITS.md"
    },
-   "bytes": 5027060,
+   "bytes": 4670174,
    "facts": {
     "role": "sand",
     "realSize": "15 x 15 m",
@@ -8727,7 +8727,7 @@
     "url": "https://polyhaven.com/a/coast_sand_rocks_02",
     "creditsFile": "samples/public/miami/CREDITS.md"
    },
-   "bytes": 4877155,
+   "bytes": 4615598,
    "facts": {
     "role": "bank",
     "realSize": "15 x 15 m",
@@ -8785,7 +8785,7 @@
     "url": "https://polyhaven.com/a/concrete_panels",
     "creditsFile": "samples/public/nyc/CREDITS.md"
    },
-   "bytes": 1001777,
+   "bytes": 869776,
    "facts": {
     "role": "concrete_rough",
     "realSize": "8 x 8 m",
@@ -8841,7 +8841,7 @@
     "url": "https://polyhaven.com/a/concrete_pavement",
     "creditsFile": "samples/public/miami/textures/CREDITS.md"
    },
-   "bytes": 5271795,
+   "bytes": 4835037,
    "facts": {
     "role": "sidewalk",
     "realSize": "1.8 x 1.8 m",
@@ -8899,7 +8899,7 @@
     "url": "https://polyhaven.com/a/concrete_pavement",
     "creditsFile": "samples/public/nyc/CREDITS.md"
    },
-   "bytes": 1648072,
+   "bytes": 1484753,
    "facts": {
     "role": "sidewalk",
     "realSize": "1.8 x 1.8 m",
@@ -8955,7 +8955,7 @@
     "url": "https://polyhaven.com/a/concrete_wall_004",
     "creditsFile": "samples/public/miami/textures/CREDITS.md"
    },
-   "bytes": 4311808,
+   "bytes": 4012424,
    "facts": {
     "role": "concrete_panel",
     "realSize": "2 x 2 m",
@@ -9004,7 +9004,7 @@
     "url": "https://polyhaven.com/a/coral_gravel",
     "creditsFile": "samples/public/miami/CREDITS.md"
    },
-   "bytes": 879256,
+   "bytes": 781669,
    "facts": {
     "maps": "albedo, normal (OpenGL, 512 px), roughness (256 px)",
     "resolution": "1024 x 1024",
@@ -9059,7 +9059,7 @@
     "url": "https://polyhaven.com/a/corrugated_iron",
     "creditsFile": "samples/public/nyc/CREDITS.md"
    },
-   "bytes": 879677,
+   "bytes": 780842,
    "facts": {
     "role": "metal_corrugated",
     "realSize": "1.12 x 1.12 m",
@@ -9115,7 +9115,7 @@
     "url": "https://polyhaven.com/a/leafy_grass",
     "creditsFile": "samples/public/miami/textures/CREDITS.md"
    },
-   "bytes": 6169421,
+   "bytes": 5469280,
    "facts": {
     "role": "grass",
     "realSize": "2 x 2 m",
@@ -9173,7 +9173,7 @@
     "url": "https://polyhaven.com/a/leafy_grass",
     "creditsFile": "samples/public/nyc/CREDITS.md"
    },
-   "bytes": 2251682,
+   "bytes": 2020153,
    "facts": {
     "role": "grass",
     "realSize": "2 x 2 m",
@@ -9230,7 +9230,7 @@
     "url": "https://polyhaven.com/a/painted_worn_brick",
     "creditsFile": "samples/public/nyc/CREDITS.md"
    },
-   "bytes": 1496096,
+   "bytes": 1356692,
    "facts": {
     "role": "brick_painted",
     "realSize": "1.8 x 1.8 m",
@@ -9287,7 +9287,7 @@
     "url": "https://polyhaven.com/a/sandstone_blocks_08",
     "creditsFile": "samples/public/nyc/CREDITS.md"
    },
-   "bytes": 499685,
+   "bytes": 439776,
    "facts": {
     "role": "concrete_panel",
     "realSize": "3 x 3 m",
@@ -9344,7 +9344,7 @@
     "url": "https://polyhaven.com/a/stone_block_wall",
     "creditsFile": "samples/public/nyc/CREDITS.md"
    },
-   "bytes": 1286144,
+   "bytes": 1153814,
    "facts": {
     "role": "granite",
     "realSize": "2.1 x 2.1 m",
@@ -9400,7 +9400,7 @@
     "url": "https://polyhaven.com/a/white_stucco",
     "creditsFile": "samples/public/miami/textures/CREDITS.md"
    },
-   "bytes": 3942710,
+   "bytes": 3740372,
    "facts": {
     "role": "stucco_b",
     "realSize": "1.998 x 1.998 m",
@@ -9453,7 +9453,7 @@
     "url": "https://polyhaven.com/a/whitewashed_brick",
     "creditsFile": "samples/public/nyc/CREDITS.md"
    },
-   "bytes": 969236,
+   "bytes": 893614,
    "facts": {
     "role": "stucco_b",
     "realSize": "2 x 2 m",
@@ -10470,7 +10470,7 @@
     "url": "https://polyhaven.com/a/cinema_lobby",
     "creditsFile": "samples/public/nyc/CREDITS.md"
    },
-   "bytes": 44534,
+   "bytes": 41543,
    "facts": {
     "projection": "equirectangular, tone-mapped to sRGB JPEG (the HDR is not committed)",
     "use": "lobby interior",
@@ -10517,7 +10517,7 @@
     "url": "https://polyhaven.com/a/comfy_cafe",
     "creditsFile": "samples/public/nyc/CREDITS.md"
    },
-   "bytes": 36464,
+   "bytes": 34391,
    "facts": {
     "projection": "equirectangular, tone-mapped to sRGB JPEG (the HDR is not committed)",
     "use": "shop interior",
@@ -10564,7 +10564,7 @@
     "url": "https://polyhaven.com/a/decor_shop",
     "creditsFile": "samples/public/nyc/CREDITS.md"
    },
-   "bytes": 45766,
+   "bytes": 42448,
    "facts": {
     "projection": "equirectangular, tone-mapped to sRGB JPEG (the HDR is not committed)",
     "use": "shop interior",
@@ -10611,7 +10611,7 @@
     "url": "https://polyhaven.com/a/gear_store",
     "creditsFile": "samples/public/nyc/CREDITS.md"
    },
-   "bytes": 36986,
+   "bytes": 34746,
    "facts": {
     "projection": "equirectangular, tone-mapped to sRGB JPEG (the HDR is not committed)",
     "use": "shop interior",
@@ -10658,7 +10658,7 @@
     "url": "https://polyhaven.com/a/modern_buildings_night",
     "creditsFile": "samples/public/nyc/CREDITS.md"
    },
-   "bytes": 126699,
+   "bytes": 119962,
    "facts": {
     "projection": "equirectangular, tone-mapped to sRGB JPEG (the HDR is not committed)",
     "use": "night environment",
@@ -10705,7 +10705,7 @@
     "url": "https://polyhaven.com/a/warm_bar",
     "creditsFile": "samples/public/nyc/CREDITS.md"
    },
-   "bytes": 54756,
+   "bytes": 50469,
    "facts": {
     "projection": "equirectangular, tone-mapped to sRGB JPEG (the HDR is not committed)",
     "use": "shop interior",
@@ -10752,7 +10752,7 @@
     "url": "https://polyhaven.com/a/warm_restaurant_night",
     "creditsFile": "samples/public/nyc/CREDITS.md"
    },
-   "bytes": 53457,
+   "bytes": 49259,
    "facts": {
     "projection": "equirectangular, tone-mapped to sRGB JPEG (the HDR is not committed)",
     "use": "shop interior",

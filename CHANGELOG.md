@@ -24,6 +24,22 @@
   comes near) are packed again a few updates later: a drive over Atlanta's outer districts and back held 17 MB more than
   at its start, now none. The road segments and the building outlines are whole numbers of 1/65536 and 1/1024 m (18 MB
   less): 556 to 538 MB at the airport view.
+- The pictures of the demos weigh 11 % less with the same pixels: 512 JPEG files packed again without loss, 56.2 to 49.9 MB.
+- Atlanta with all of this entry's detail fits its 600 MB: 616 to 654 MB at the bench views to 564 to 595. A field of instances kept
+  the arrays it was made from (`InstanceField`: its draw hooks shared the constructor's scope), the street scenes' models
+  stay on the GPU only, a tree's turn is 16 bits a number and its tint a byte a channel, a plant is a turn and three sizes.
+- The four cities with all of it, the built game at the bench views (six a city), headless Chrome without a GPU; frame time
+  has not been measured:
+
+  | City | Desktop: heap MB | draw calls | million triangles | download MB | Phone: heap MB | draw calls | million triangles | download MB |
+  |---|---|---|---|---|---|---|---|---|
+  | Atlanta | 564-595 | 153-318 | 0.5-1.2 | 36 | 201-205 | 181-239 | 0.7-0.8 | 9.6 |
+  | Chicago | 424-450 | 139-270 | 0.6-0.8 | 23 | 116-142 | 38-251 | 0.1-0.8 | 5 |
+  | New York | 450-485 | 129-215 | 0.5-1.0 | 36 | 213-236 | 36-223 | 0.2-1.4 | 7.6 |
+  | Miami | 372-409 | 242-423 | 0.6-1.8 | 39 | 134-146 | 76-266 | 0.2-0.8 | 6 |
+
+  New York's phone view of the square is over its 1.3 million triangles on every other frame, the one that redraws the far shadow
+  (1.36; 1.04 on the others; before this work 1.39 and 1.07).
 - A red light is red at night. The signals' lamps were as strong as in the sun at every hour and burnt out to white after dark;
   they dim with it now (`Props.update`), the pedestrians' too (New York's own levels for those are gone).
 - The street pieces near the start (lamp posts, signal arms, hydrants) are drawn from the first frame: freeing the memory of
@@ -67,8 +83,7 @@
   to 907 / 295, (-6266, -2290) 3700 / 397 to 967 / 279, (-5106, 300) 3770 / 443 to 1262 / 328. The before counts may hold a
   refresh of the far shadow map; with every shadow map drawn anew in one frame the new ones are at most 1831 / 407.
 
-  Heap: Atlanta 620 to 617 MB (still over the 600 MB budget), Chicago 241 to 239, New York 342 to 332, Miami 645 to 513
-  (that one together with the packed collision boxes of the entry on Miami's load).
+  Heap: see "The four cities with all of it" above.
   - It costs main-thread time. Making the lists takes 3.4 to 3.6 ms a frame in Atlanta on the test machine (a cloud
     machine without a GPU), above the 1 ms aimed at. A whole frame's script time, without the GPU's draws, median (p95):
     Atlanta downtown 11.4 (31.4) to 13.6 (31.1) ms, merge 15.6 (28.7) to 17.2 (29.0), skyline 19.5 (30.0) to 18.9 (26.8);
@@ -126,7 +141,8 @@
   scaffolding, food trucks, markets, a stage, a film shoot, a race and a parade on shut streets, steam stacks, an open
   hydrant, broken-down cars, pigeons that fly up, a news helicopter, an airship, and fireworks over the water at night. The
   places are picked from each city's map by rule and by seed, each city with its own mix (`samples/<city>/life.js`,
-  `src/world/StreetLife.js`; `?nolife` leaves it out). 86 new pieces, modelled in Blender from code (`tools/blender/works/`).
+  `src/world/StreetLife.js`; `?nolife` leaves it out): 3,000 places in Chicago, 2,441 in New York, 2,045 in Miami and 565
+  in Atlanta, 600 of them building sites. 86 new pieces, modelled in Blender from code (`tools/blender/works/`).
 - The traffic merges past a closed lane, keeps out of shut streets, and pulls over for a fire engine or an ambulance with its
   siren on; a refuse lorry makes its round (`TrafficSim` options `closures`, `closed`, `roles`; off unless set).
 - `LooseProps` can hand its poses to the caller to draw (`draw`), MapWorld takes a plan from the prepared map (`life`), and
