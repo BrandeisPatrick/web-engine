@@ -89,3 +89,9 @@ Source page: `https://polyhaven.com/a/<id>`. Licence of every model: CC0 1.0.
 | `street/atlas512/atlas_{diff,nor,arm}.jpg` (1024 px) | mobile | 186,923 + 274,119 + 159,915 |
 
 The street kit adds 2.98 MB to the desktop download and 1.31 MB to the mobile one.
+
+## Trees and planting (made in this repository; Chicago wears it too)
+
+| File | What it is | Licence |
+|---|---|---|
+| `plants/sheet.webp` | The plant sheet of the northern streets: branches of honey locust, London plane, pin oak, linden, ginkgo and elm, hydrangea, salvia and coneflowers, a privet hedge, feather reed grass and four barks, modelled leaf by leaf and rendered in Blender by `tools/blender/vegetation/plant_sheet.py` (2048 x 2048, WebP with alpha; rebuild: `python tools/blender/vegetation/plant_sheet.py -- --set north` with `bpy` 5.3.1); no photographs or downloaded material | made in this repository (https://github.com/BrandeisPatrick/web-engine), MIT (the repository licence) |

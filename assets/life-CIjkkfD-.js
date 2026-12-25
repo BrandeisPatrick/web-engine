@@ -1,0 +1,1 @@
+const e={mix:{works:3,delivery:4,patch:2,van:2,breakdown:.5,foodtrucks:3,film:2,steam:5,scaffold:4,race:0,parade:1,market:1,stage:1.5,pigeons:1,flags:1},spacing:125,plots:380,shut:1100,air:{heli:!0},siren:[45,100],refuse:[40,90],open:["7th Avenue","Broadway","6th Avenue"]};export{e as LIFE};

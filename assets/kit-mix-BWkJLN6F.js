@@ -1,0 +1,1 @@
+const a={"cw-box":2,"cw-baguette":1.6,"cw-fin":1.3,"cw-ibeam":.3,"win-splay":1.6,"win-ptac":1.5,"balcony-glass":1.6,"balcony-panel":1.4,"house-shutter":2.4,"house-craft":0,"house-porch":0,"spandrel-metal":.6};export{a as KIT_WEIGHTS};

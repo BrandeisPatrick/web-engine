@@ -1,0 +1,1 @@
+async function s({desk:t,flag:l,camera:n=null},a,r){if(!t||l("noplants"))return null;const e=new Image;return e.src=r,await e.decode(),{species:a,leaves:e,hero:!0,plants:{},...n&&{view:n}}}export{s as p};
