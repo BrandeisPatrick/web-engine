@@ -87,6 +87,9 @@
 // (a pass that comes on at speed), each returning the function that switches it off again, e.g.
 // `() => { pass.enabled = true; return () => { pass.enabled = false; }; }`. A state must keep what it creates (toggle
 // `enabled`, do not dispose): a disposed material frees its program, and the next use compiles it again.
+// While the dry frames run, `renderer.dry` is true: a system that draws a map once and remembers that it did (a sky's
+// environment, a cloud map) must leave it for a real frame then (`if (renderer.dry) return;`), or the map stays black
+// until its next change.
 // A warm frame is what a frame on a paused clock does: every enabled system's earlyUpdate(0), update(0, alpha) and
 // lateUpdate(0, alpha), no fixed step (the simulation does not move, time does not advance), then
 // renderFn(scene, camera, 0). The update phases let the first frame's per-frame state settle before it is drawn: a
@@ -518,6 +521,7 @@ export class Engine {
       R.setRenderTarget(g.rt);
       jobs.push(R.compileAsync(root, g.cam, g.shadow ? plain(g.sc) : g.sc));
     };
+    R.dry = true; // (header "Start-up": what is drawn once and remembered waits for a real frame)
     try {
       for (let i = 0; i < dry; i++) {
         // (a pass picks its upscaling variant as it draws: the frame before the last is the one below, with every state on, and
@@ -532,7 +536,7 @@ export class Engine {
       // the casters no dry frame drew (hidden, far off), as the upload below draws them
       casters = true;
       for (const [sc, e] of drawn(groups)) uploadScene(R, sc, e.cam, [...e.rts].slice(0, 1));
-    } finally { R.render = render; R.renderBufferDirect = rbd; }
+    } finally { R.dry = false; R.render = render; R.renderBufferDirect = rbd; }
     for (const g of groups.values()) {
       compile(g);
       if (!g.scene) continue;

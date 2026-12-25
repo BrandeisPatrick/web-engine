@@ -11,6 +11,9 @@
 // console.error and passed to onFrameError, or takes the lost path when the context is gone; start() does nothing
 // after a loss; with adaptive resolution's scales the first warm frame is drawn below 1. Run: node test/engine-start.mjs
 import { Engine } from '../src/core/Engine.js';
+import { CloudMap } from '../src/render/CloudMap.js';
+import { DuskSky } from '../samples/miami-drive/sky.js';
+import { Vector3 } from 'three';
 import { CONTEXT_LOSS_KEY, contextLosses } from '../src/core/Quality.js';
 
 let failures = 0;
@@ -130,6 +133,33 @@ globalThis.cancelAnimationFrame = globalThis.cancelAnimationFrame || (() => {});
   check('linkAhead: the next warmUp compiles and draws as without it', r.frames === 4 && r.fence === 'signaled' && count(e.log, 'compile') === 4 && count(e.log, 'draw') === 5 && e._ahead === false);
   const old = fakeEngine(fakeGL(), { compileAsync: false }); old.linkAhead();
   check('linkAhead: nothing without compileAsync', old.log.length === 0);
+}
+{
+  // renderer.dry: true while the dry frames run, false in the warm ones and after; what bakes a map once waits for those
+  const e = fakeEngine(fakeGL()), seen = [];
+  e.systems = [{ __on: true, update: () => seen.push(!!e.renderer.dry) }];
+  e.linkAhead(); await e.warmUp();
+  check('renderer.dry: true in the dry frames only', seen.join() === [...Array(24).fill(true), ...Array(4).fill(false)].join() && e.renderer.dry === false, `${seen.filter(Boolean).length} dry, ${seen.filter((x) => !x).length} drawn`);
+
+  const renderer = { dry: true }, atmo = { sunDir: { y: 0 }, version: 1, sky: { visible: true } }, camera = { position: new Vector3() };
+  const sky = new DuskSky({ scene: null, renderer, atmo }), bakes = [];
+  sky.mesh = { visible: false, position: new Vector3() }; sky._bake = () => bakes.push(renderer.dry);
+  sky.update(camera); sky.update(camera);
+  const shown = sky.mesh.visible && !atmo.sky.visible && bakes.length === 0;
+  renderer.dry = false; sky.update(camera); sky.update(camera);
+  check("Miami's dusk sky: shown in a dry frame, its environment and haze baked in the first real one, once", shown && bakes.join() === 'false', bakes.join());
+  atmo.version++; atmo.sunDir.y = 0.9; sky.update(camera); const day = !sky.active && atmo.sky.visible; // noon and back, the last step in a dry frame (the city kit's start)
+  atmo.version++; atmo.sunDir.y = 0; renderer.dry = true; sky.update(camera); renderer.dry = false; sky.update(camera);
+  check("Miami's dusk sky: baked again after the warm-up of the other side of the day", day && bakes.join() === 'false,false', bakes.join());
+
+  const cloud = new CloudMap({ dry: true }, null, { slices: 4 }), marched = [];
+  cloud._march = (i, x0, x1) => marched.push([cloud.renderer.dry, x0, x1]);
+  const at = (x) => ({ x, z: 0, y: 0, thr: 0.5, sun: new Vector3(0, 1, 0) });
+  cloud.renderer.dry = false; cloud.bake(at(0)); cloud.renderer.dry = true;
+  for (let i = 0; i < 12; i++) cloud.update(at(400), 0); // (a car 400 m on: the next map is due)
+  cloud.renderer.dry = false;
+  for (let i = 0; i < 5; i++) cloud.update(at(400), 0);
+  check('CloudMap: no column marched in a dry frame; all of them after', marched.length === 5 && marched.every((x) => !x[0]) && marched.at(-1)[2] === cloud.width, JSON.stringify(marched));
 }
 {
   const e = fakeEngine(fakeGL());

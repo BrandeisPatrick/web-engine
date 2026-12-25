@@ -202,6 +202,7 @@ export class CloudMap {
 
   /** Per frame: carry on with the next map, or start one when it is due. Costs nothing while neither is needed. */
   update(now, dt) {
+    if (this.renderer.dry) return; // (Engine warmUp's dry frames issue no draws: the columns marched in them would stay empty)
     if (!this.ready) { this.bake(now); return; }
     const back = 1 - this.front;
     if (this.column >= 0) {

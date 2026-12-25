@@ -26,6 +26,10 @@
   less): 556 to 538 MB at the airport view.
 - A building site in New York no longer wears the shop fronts, sign and lights of the building it replaces, and a market's keepers
   stand between their table and the cartons.
+- Miami at dusk has its haze over the far shore, its shining water and its sky's light on the streets again as played. They had been
+  missing on both tiers since the start-up warms both sides of the day (the bench pages were right): the sky was baked in a
+  warm-up frame that records its draws without issuing them. `renderer.dry` is true in such a frame, for whatever draws a
+  map once and remembers it; the cloud map and the Miami car's reflections wait for a real frame too.
 - The pictures of the demos weigh 11 % less with the same pixels: 512 JPEG files packed again without loss, 56.2 to 49.9 MB.
 - Atlanta with all of this entry's detail fits its 600 MB: 616 to 654 MB at the bench views to 564 to 595. A field of instances kept
   the arrays it was made from (`InstanceField`: its draw hooks shared the constructor's scope), the street scenes' models

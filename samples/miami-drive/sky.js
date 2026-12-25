@@ -156,7 +156,10 @@ export class DuskSky {
     this.active = on;
     this.mesh.visible = on;
     if (this.atmo.sky) this.atmo.sky.visible = !on;
-    if (!on) return;
+  }
+
+  /** What the dome lights: the environment, the haze's colour cube, the fill and the haze. */
+  _bake() {
     // the environment: a PMREM of the graded dome (the car, glass and every PBR surface see the same sky)
     const pm = new THREE.PMREMGenerator(this.renderer);
     const envScene = new THREE.Scene(); const dome = this.mesh.clone(); dome.material = this.mesh.material.clone(); dome.material.uniforms = this.uniforms; dome.material.depthTest = false; dome.position.set(0, 0, 0); dome.visible = true; envScene.add(dome);
@@ -179,7 +182,12 @@ export class DuskSky {
   update(camera) {
     if (!this.mesh) return;
     const want = this.wantActive();
-    if (want !== this.active || (want && this.atmo.version !== this._ver)) { this._ver = this.atmo.version; this._apply(want); }
+    if (want !== this.active || (want && this.atmo.version !== this._ver)) {
+      this._apply(want);
+      // (Engine warmUp's dry frames issue no draws: baked in one, the environment and the haze stayed black in play)
+      if (this.renderer?.dry) this._ver = -1;
+      else { this._ver = this.atmo.version; if (want) this._bake(); }
+    }
     if (this.active) this.mesh.position.copy(camera.position);
   }
 }

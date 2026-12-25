@@ -106,7 +106,8 @@ engine.start();
   lit material). `systems: false` draws `renderFn` only: the demos use it under `?bench=1`, where the poses' state must
   stay as loaded. The precompile compiles every program the frames will use at once, so the driver links them in
   parallel off the main thread (`KHR_parallel_shader_compile`): 12 dry frames record each draw (material, object, the
-  bound target, the shadow and post passes) without issuing it, then one `renderer.compileAsync` per target, plus the
+  bound target, the shadow and post passes) without issuing it (`renderer.dry` is true in them: a system that draws a map
+  once and remembers it, as a sky's environment, must wait for a real frame), then one `renderer.compileAsync` per target, plus the
   whole scene under each target a scene pass draws into, so objects off screen or hidden (every level of a model)
   compile too; once all are linked, each program's first use (three's info-log check, which would otherwise block a
   frame in play for a program no warm frame drew) happens there too. Then every mesh, line and points object of each

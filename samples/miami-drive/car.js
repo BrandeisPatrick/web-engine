@@ -271,7 +271,7 @@ export class HeroCar {
   /** Render `faces` probe faces (round-robin; 6 = all, e.g. after a teleport or for a bench pose). */
   updateProbe(faces = 1) {
     const P = this.probe; if (!P || P.on === false) return;
-    if (!P.full) { P.full = true; faces = 6; } // the first time all of it (engine.warmUp(), behind the loading screen): the paint is black until every face is drawn
+    if (!P.full && !this.renderer.dry) { P.full = true; faces = 6; } // the first time all of it (engine.warmUp(), behind the loading screen): the paint is black until every face is drawn; not in its dry frames, which draw nothing
     // shadow maps: the main pass already rendered this frame's (call this after it); the lights that update every
     // frame are held so the probe pass does not render them again
     const R = this.renderer, held = [];
