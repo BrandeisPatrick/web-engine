@@ -11,13 +11,15 @@
 //           game starts with a tap, and the on-screen controls move it
 //   web     (embedded scenes) a picture first, a label for screen readers, a pause button that works, still with reduced
 //           motion, stopped off screen, and the page still whole where there is no WebGL
+//   built   (in a project folder) `vite build`, and the finished site opens and its controls work: a build renames files
+//           and leaves out what it cannot find, which the dev server never shows
 // A check that does not fit the page is skipped and says why.
 import fs from 'node:fs';
 import path from 'node:path';
 import { CliError } from './cli.mjs';
-import { serve, browser, open, measure, softwareGPU, changes, show, tidy, picture, fingers, touchNames, pilot, keyCodes, PHONE } from './page.mjs';
+import { serve, serveBuilt, isAddress, browser, open, measure, softwareGPU, changes, show, tidy, picture, fingers, touchNames, pilot, keyCodes, PHONE } from './page.mjs';
 
-const ALL = ['loads', 'looks', 'works', 'plays', 'speed', 'phone', 'web'];
+const ALL = ['loads', 'looks', 'works', 'plays', 'speed', 'phone', 'web', 'built'];
 
 /** Runs in the page before anything else: a browser without WebGL. */
 const noWebGL = () => { const get = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (t, ...a) { return /webgl/.test(t) ? null : get.call(this, t, ...a); }; };
@@ -49,6 +51,7 @@ export async function run({ args, flags, log, warn }) {
     await p.context.close();
     if (want('phone')) await phone();
     if (want('web')) { if (kind === 'web') await web(); else add('web', 'embedded scenes', null, 'no element with an embedded scene on the page'); }
+    if (want('built')) await built();
   } finally { await b.close(); await s.close(); }
 
   async function looks({ page }) {
@@ -113,6 +116,22 @@ export async function run({ args, flags, log, warn }) {
       else if (c.does === 'the scene' && f && f.does !== 'the scene') add('works', `'${c.name}'`, false, 'changes the scene, but where there is no 3D the picture stays as it was', 'swap the picture too (web-engine poster --page="?colour=blue" makes one per choice), or hide the control until handle.scene is there');
       else add('works', `'${c.name}'`, true, `changes ${c.does}${f ? '' : ' (not there without 3D)'}`);
     }
+  }
+
+  async function built() {
+    if (isAddress(args[0])) { add('built', 'the finished site', null, 'an address: run the test in the project folder to check its build too'); return; }
+    const pkg = path.join(folder, 'package.json');
+    if (fs.existsSync(pkg) && JSON.parse(fs.readFileSync(pkg, 'utf8')).name === '@vibe/engine') { add('built', 'the finished site', null, 'the engine\'s own repository: npm run build'); return; }
+    log('building the project');
+    let host;
+    try { host = await serveBuilt(folder, flags.page); } catch (e) { add('built', 'vite build', false, e.message, 'npx vite build prints all of it'); return; }
+    try {
+      const p = await open(b, host.url, { timeout }), used = p.ready && p.kind === 'web' ? await useControls(p) : [];
+      const files = [...new Set(p.missing)], errors = [...new Set(p.errors)];
+      add('built', 'the finished site opens', p.ready && !errors.length, p.ready ? errors.slice(0, 3).join(' | ') : p.note, 'npx vite build, then npx vite preview: the browser console says what is different');
+      add('built', `no file missing in it${used.length ? ', its controls used' : ''}`, !files.length, files.slice(0, 5).join(' | '), "name a file in code with new URL('./photo.webp', import.meta.url), or put it in public/: a build renames files and leaves out those it cannot find");
+      await p.context.close();
+    } finally { await host.close(); }
   }
 
   async function plays({ page }) {

@@ -30,7 +30,7 @@ Code that compiles says little about a game. After a change, run it and look at 
 
 | Command | What it tells you |
 |---|---|
-| `npx web-engine test` | Opens the page in a real browser: `loads` (errors, missing files), `looks` (not blank), `works` (each control of a web page does something, also without 3D), `plays` (every key does something; the same keys give the same run; your `pilot.mjs` gets to the end), `speed`, `phone` (both ways up; a tap starts the game, the on-screen controls move it), `web` (picture first, pause button, reduced motion, no WebGL). Exit code 3 when a check fails, each with what to try |
+| `npx web-engine test` | Opens the page in a real browser: `loads` (errors, missing files), `looks` (not blank), `works` (each control of a web page does something, also without 3D), `plays` (every key does something; the same keys give the same run; your `pilot.mjs` gets to the end), `speed`, `phone` (both ways up; a tap starts the game, the on-screen controls move it), `web` (picture first, pause button, reduced motion, no WebGL), `built` (in a project: the finished site opens, no file left out of the build). Exit code 3 when a check fails, each with what to try |
 | `npx web-engine play drive:2 drive+left:1` | Presses keys for seconds of game time; after each move the game's state, what changed, and a picture. `--phone GAS:2` puts fingers on the on-screen controls; `--pilot=pilot.mjs` lets a function of yours play to the end (HOWTO "Let a pilot play the game to its end") |
 | `npx web-engine poster --selector="#car"` | The still picture an embedded scene starts from |
 

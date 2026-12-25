@@ -24,11 +24,15 @@ const road = embedScene(document.getElementById('road'), {
 // is one. (Not by starting the scene: a visitor with data saver or reduced motion asked for a colour, not for 3D.)
 // #region howto:embed-controls
 const paint = document.getElementById('paint'), picture = document.querySelector('#car img');
+const PICTURES = { // new URL(...): a build renames files, and finds only the ones written like this
+  red: new URL('./car-red.webp', import.meta.url).href, blue: new URL('./car-blue.webp', import.meta.url).href,
+  chalk: new URL('./car-chalk.webp', import.meta.url).href, moss: new URL('./car-moss.webp', import.meta.url).href,
+};
 const wish = new URLSearchParams(location.search).get('paint'); // ?paint=blue: a link to one colour, and how its picture is made
 if (wish) for (const i of paint.querySelectorAll('input')) i.checked = i.id === wish;
 const apply = () => {
   const now = paint.querySelector(':checked');
-  if (!picture.src.endsWith(`car-${now.id}.webp`)) picture.src = `./car-${now.id}.webp`;
+  if (picture.src !== PICTURES[now.id]) picture.src = PICTURES[now.id];
   for (const s of [car, road]) if (s.scene) { s.scene.setPaint(now.value); s.draw(); } // draw(): one frame, for a scene that is paused
 };
 paint.addEventListener('change', apply);

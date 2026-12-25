@@ -27,6 +27,7 @@ ${t === 'web' ? '' : `- See what the game does: \`npx web-engine play ${t === 'd
   The whole guide, with conventions and traps: \`node_modules/@vibe/engine/AGENTS.md\`.
 - Metres, seconds, radians, Y up. Heading 0 faces -Z, positive turns left. Model files (GLB) usually face +Z: turn them by Math.PI.
 - Move things in \`fixedUpdate\` (120 a second) or \`update\` (once a frame), never in a loop of your own.
+- Name a file in code with \`new URL('./photo.webp', import.meta.url).href\`, or put it in \`public/\`: \`npm run build\` leaves out what it cannot find. \`npm test\` checks the built site too.
 - After a change: \`npm test\`, and look at the pictures in \`engine-test/\`.
 `;
 

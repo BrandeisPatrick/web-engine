@@ -2,7 +2,8 @@
 // page and on the web page starter (a picture first, the pause button, off screen, reduced motion, no WebGL, both ways up
 // on a phone), and `play` drives the car starter: the state changes, a wrong page is told apart from a broken one, fingers
 // on a phone's buttons drive it too, a pilot drives it to a goal, and one that never gets there is reported as such.
-//   node test/browser/web-page.mjs [--only=home|starter-web|play]
+// `built`: a new web project passes once built, and a picture that only the dev server finds is reported.
+//   node test/browser/web-page.mjs [--only=home|starter-web|play|built]
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -38,6 +39,20 @@ try {
     check(lost.code === 3 && !lost.a.data.stopped, `play --pilot: not there after 2 s: exit code ${lost.code}, ${lost.a.error?.message}`);
     const web = await call('play', `${vite.base}/starter-web/`, 'KeyW:1');
     check(web.code === 5 && /__sample/.test(web.a.error.message), 'play: on a page that is not a game it says so, and what to add');
+  }
+  if (!only || only === 'built') {
+    const dir = path.join(out, 'shop'), repo = path.resolve(import.meta.dirname, '../..'), modules = path.join(dir, 'node_modules');
+    await main(['new', dir, '--template=web', '--json'], { out: () => {}, log: () => {} });
+    fs.mkdirSync(path.join(modules, '@vibe'), { recursive: true }); // what npm install would put there
+    fs.symlinkSync(repo, path.join(modules, '@vibe/engine'));
+    for (const m of ['three', 'vite', 'playwright']) fs.symlinkSync(path.join(repo, 'node_modules', m), path.join(modules, m));
+    const test = async () => { const { a } = await call('test', dir, '--only=built'); return a.data?.results.map((r) => `${r.result}: ${r.what}${r.detail ? `: ${r.detail}` : ''}`) || [a.error.message]; };
+    const good = await test();
+    check(good.length === 2 && good.every((r) => r.startsWith('pass')), `built: a new web project: ${good.join('; ')}`);
+    const file = path.join(dir, 'main.js'), src = fs.readFileSync(file, 'utf8');
+    fs.writeFileSync(file, src.replace("new URL('./car-blue.webp', import.meta.url).href", "'./car-blue.webp'"));
+    const bad = await test();
+    check(bad.some((r) => /^fail: no file missing.*car-blue\.webp/.test(r)), `built: a picture the build leaves out: ${bad.join('; ')}`);
   }
 } finally { await vite.close(); fs.rmSync(out, { recursive: true, force: true }); }
 console.log(problems.length ? `${problems.length} failed` : 'web-page: passed');

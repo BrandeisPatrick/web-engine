@@ -64,6 +64,7 @@ own play the game to its end.
 | `speed` | At least 30 frames a second (judged only on a real GPU) |
 | `phone` | Upright and sideways: nothing too wide, no control on top of another, a tap starts the game, the on-screen controls move it |
 | `web` | A picture first, a pause button, still with reduced motion, stopped off screen, whole without 3D |
+| `built` | The finished site, as a host serves it: no file left out, its controls work |
 
 A failed check says what to try:
 

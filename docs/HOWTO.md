@@ -911,11 +911,15 @@ one:
 <!-- from: samples/starter-web/main.js#embed-controls -->
 ```js
 const paint = document.getElementById('paint'), picture = document.querySelector('#car img');
+const PICTURES = { // new URL(...): a build renames files, and finds only the ones written like this
+  red: new URL('./car-red.webp', import.meta.url).href, blue: new URL('./car-blue.webp', import.meta.url).href,
+  chalk: new URL('./car-chalk.webp', import.meta.url).href, moss: new URL('./car-moss.webp', import.meta.url).href,
+};
 const wish = new URLSearchParams(location.search).get('paint'); // ?paint=blue: a link to one colour, and how its picture is made
 if (wish) for (const i of paint.querySelectorAll('input')) i.checked = i.id === wish;
 const apply = () => {
   const now = paint.querySelector(':checked');
-  if (!picture.src.endsWith(`car-${now.id}.webp`)) picture.src = `./car-${now.id}.webp`;
+  if (picture.src !== PICTURES[now.id]) picture.src = PICTURES[now.id];
   for (const s of [car, road]) if (s.scene) { s.scene.setPaint(now.value); s.draw(); } // draw(): one frame, for a scene that is paused
 };
 paint.addEventListener('change', apply);
@@ -925,7 +929,11 @@ apply(); car.ready.then(apply); road.ready.then(apply);
 Make the pictures by letting the page read the choice from its address:
 `npx web-engine poster . --page="?paint=blue" --selector="#car" --out=car-blue.webp`. Do not call `car.play()` when a
 choice changes: with reduced motion it would start movement, and with data saver a download. `web-engine test` uses every
-control once, with and without 3D (`works`).
+control once, with and without 3D (`works`), and once more in the finished site (`built`).
+
+Write a file's name in code as `new URL('./car-blue.webp', import.meta.url).href`, the whole name in quotes, or put the
+file in `public/`. A plain `'./car-blue.webp'` works with `npm run dev` and is missing from the built site: the build
+renames the files it finds and leaves out the rest.
 
 ## Show one object to turn and look at
 

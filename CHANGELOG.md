@@ -6,7 +6,7 @@
   keeps the picture when anything fails. `createStage` (`@vibe/engine/stage`) is a ready studio for one object. A third
   starter, `samples/starter-web/`, is a product page with both.
 - A command line for coding agents, `web-engine`: `new` makes a project from a starter, `test` opens the page in a real browser
-  and checks that it loads, shows something, that every key and control does something, that it fits a phone and plays there, and that it behaves as a web page, `play` presses keys and
+  and checks that it loads, shows something, that every key and control does something, that it fits a phone and plays there, that it behaves as a web page, and that the built site works as well, `play` presses keys and
   returns the game's state, what changed and a picture (`--phone` with fingers on the on-screen controls, `--pilot` with a function that plays to the end), `poster` makes a scene's first picture, `docs` finds the lines about a
   task. JSON answers and fixed exit codes. The page contract gains `state`, `keys`, `reset` and `step(seconds)`.
 - The engine installs from a file on the project's site (`engine-<version>.tgz`), a few MB in place of the repository's history.

@@ -1,11 +1,13 @@
 // The page under test, for test.mjs, play.mjs and poster.mjs: the project's server, a browser, a page that is ready.
 import fs from 'node:fs';
 import path from 'node:path';
+import os from 'node:os';
+import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import { CliError } from './cli.mjs';
 
-const isAddress = (s) => /^https?:\/\//.test(s || '');
+export const isAddress = (s) => /^https?:\/\//.test(s || '');
 /** A package from the project's own node_modules, or from where the engine sits. */
 async function fromProject(name, dir) {
   for (const base of [path.join(dir, 'package.json'), import.meta.url]) {
@@ -27,6 +29,22 @@ export async function serve(target, page = '') {
   const server = await createServer({ root: undefined, ...(fs.existsSync(path.join(dir, 'vite.config.js')) ? { configFile: path.join(dir, 'vite.config.js') } : { root: dir }), logLevel: 'error', clearScreen: false, server: { host: '127.0.0.1', port: 5230, strictPort: false, open: false, hmr: false, watch: null } });
   await server.listen();
   return { url: `http://127.0.0.1:${server.httpServer.address().port}/${page.replace(/^\//, '')}`, close: () => server.close() };
+}
+
+/**
+ * The project as a host would serve it: `vite build` into a temporary folder, and Vite's preview server on it.
+ * @returns {Promise<{ url: string, close: () => Promise<void> }>}
+ */
+export async function serveBuilt(dir, page = '') {
+  const { preview } = await fromProject('vite', dir), out = fs.mkdtempSync(path.join(os.tmpdir(), 'web-engine-built-'));
+  const config = path.join(dir, 'vite.config.js'), clean = () => fs.rmSync(out, { recursive: true, force: true });
+  const bases = [path.join(dir, 'package.json'), import.meta.url];
+  const cli = bases.map((b) => { try { return path.join(path.dirname(createRequire(b).resolve('vite/package.json')), 'bin/vite.js'); } catch { return ''; } }).find(Boolean);
+  const env = { ...process.env }; delete env.NODE_ENV; // (this process's dev server has set it to 'development')
+  const r = spawnSync(process.execPath, [cli, 'build', '--outDir', out, '--emptyOutDir', '--logLevel', 'error'], { cwd: dir, env, encoding: 'utf8' });
+  if (r.status) { clean(); throw new Error((r.stderr || r.stdout || 'vite build failed').replace(/\x1b\[[\d;]*m/g, '').trim().split('\n').slice(0, 4).join(' | ').slice(0, 500)); }
+  const server = await preview({ root: dir, configFile: fs.existsSync(config) ? config : false, logLevel: 'error', build: { outDir: out }, preview: { host: '127.0.0.1', port: 5330, strictPort: false, open: false } });
+  return { url: new URL(page.replace(/^\//, ''), server.resolvedUrls.local[0]).href, close: async () => { await server.close(); clean(); } };
 }
 
 /** A headless browser: the installed Chrome, else Playwright's own; CHROME_PATH names another one. */
@@ -54,7 +72,10 @@ export async function open(b, url, { context: options = {}, timeout = 90, before
   const page = await context.newPage(), errors = [], missing = [], t0 = Date.now();
   page.on('console', (m) => { if (m.type() === 'error' && !/favicon\.ico|Failed to load resource/.test(m.text() + m.location().url)) errors.push(m.text().slice(0, 400)); });
   page.on('pageerror', (e) => errors.push(`${e.message}`.slice(0, 400)));
-  page.on('response', (r) => { if (r.status() >= 400 && !/favicon/.test(r.url())) missing.push(`${r.status()} ${r.url()}`); });
+  page.on('response', (r) => {
+    if (r.status() >= 400 && !/favicon/.test(r.url())) missing.push(`${r.status()} ${r.url()}`);
+    else if (r.request().resourceType() === 'image' && /text\/html/.test(r.headers()['content-type'] || '')) missing.push(`not a picture: ${r.url()}`); // (Vite answers a wrong path with the page itself)
+  });
   page.on('requestfailed', (r) => { if (!/ERR_ABORTED/.test(r.failure()?.errorText || '')) missing.push(`${r.failure()?.errorText} ${r.url()}`); });
   if (before) await page.addInitScript(before);
   try { await page.goto(testing(url, card), { waitUntil: 'load', timeout: timeout * 1000 }); } catch (e) {
@@ -75,7 +96,8 @@ export async function open(b, url, { context: options = {}, timeout = 90, before
     await page.waitForTimeout(200);
     s = await look();
   }
-  missing.push(...await page.evaluate(() => [...document.images].filter((i) => i.complete && i.getAttribute('src') && !i.naturalWidth).map((i) => `not a picture: ${i.src}`))); // (a dev server answers a wrong path with the page itself)
+  const broken = await page.evaluate(() => [...document.images].filter((i) => i.complete && i.getAttribute('src') && !i.naturalWidth).map((i) => i.src));
+  missing.push(...broken.filter((u) => !missing.some((m) => m.endsWith(u))).map((u) => `not a picture: ${u}`));
   return { page, context, kind: s.game ? 'game' : s.embeds.length ? 'web' : 'plain', errors, missing, readyMs: Date.now() - t0, ready, note };
 }
 
