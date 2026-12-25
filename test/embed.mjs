@@ -65,8 +65,17 @@ await test("start: 'click', data saver and 2G wait for the button", async () => 
 });
 await test('no WebGL2, a processor that draws, a failed download, an exception: the picture stays, no button', async () => {
   for (const [o, env, state] of [[{}, { gl: null }, 'skipped'], [{}, { gl: 'SwiftShader' }, 'skipped'], [{ scene: async () => { throw new Error('404'); } }, {}, 'failed'], [{ scene: async () => ({ default: () => ({}) }) }, {}, 'failed'], [{ scene: async () => ({}) }, {}, 'failed']]) {
-    const t = put(o, env); t.come(true); await settle(); assert.equal(t.h.state, state); assert.ok(t.h.reason); assert.equal(t.h.scene, null); assert.deepEqual(t.host.children.map((c) => c.tag), ['img', 'button']); assert.equal(t.button().hidden, true);
+    const t = put(o, env); t.come(true); await settle(); assert.equal(t.h.state, state); assert.ok(t.h.reason); assert.equal(t.h.scene, null); assert.deepEqual(t.host.children.map((c) => c.tag), ['img', 'button', 'p']); assert.equal(t.button().hidden, true);
   }
+});
+await test('pressed, and there will be no 3D: it says so; not pressed: silence', async () => {
+  for (const [o, env, words] of [[{ start: 'click' }, { gl: null }, /cannot show/], [{ start: 'click', scene: async () => { throw new Error('404'); } }, {}, /Reload/]]) {
+    const t = put(o, env); t.button().on.click(); await settle(); const note = t.host.children.find((c) => c.tag === 'p'); assert.match(note.textContent, words); assert.equal(t.button().hidden, true);
+  }
+  const quiet = put({}, { gl: null }); quiet.come(true); await settle(); assert.ok(!quiet.host.children.find((c) => c.tag === 'p').textContent);
+});
+await test('onState never runs before embedScene has returned, and gets the handle', async () => {
+  const seen = []; let h = null; const t = put({ start: 'click', onState: (s, why, given) => { seen.push([s, given === h]); } }); h = t.h; assert.equal(seen.length, 0); await tick(); assert.deepEqual(seen, [['poster', true]]);
 });
 await test('disposed while loading: the scene is thrown away', async () => {
   const t = put(); t.come(true); await tick(); t.h.dispose(); await settle(); assert.equal(t.h.state, 'disposed'); assert.equal(t.h.scene, null); assert.deepEqual(t.host.children.map((c) => c.tag), ['img']);

@@ -23,8 +23,11 @@ const S = Q.settings;
 // #endregion howto:quality
 // ---- loading bar, start card, pause with volume and quality (saved). The start click also starts the audio
 // #region howto:game-shell
-const shell = new GameShell({ title: 'Starter Walk', quality: Q, storageKey: 'starter-walk',
-  controls: [['W A S D', 'Walk'], ['Right-drag', 'Look'], ['Space', 'Jump'], ['Shift', 'Run']] });
+const shell = new GameShell({ title: 'Evening park', quality: Q, storageKey: 'starter-walk',
+  controls: [['W A S D', 'Walk'], ['Right-drag', 'Look'], ['Space', 'Jump'], ['Shift', 'Run']],
+  touchHelp: 'Left thumb walks. Drag on the right to look around',
+  back: { href: `${import.meta.env.BASE_URL}#games`, label: 'All games' }, // of the demo site: take it out
+});
 // #endregion howto:game-shell
 
 async function boot() {
@@ -131,7 +134,7 @@ async function boot() {
   // ---- HUD (one readout; the quality tiers are in the pause card) and sound (it starts with the start click)
   // #region howto:hud
   const panel = new Panel({ parent: new UILayer(), corner: 'tl' });
-  const distance = panel.add(new Readout({ label: 'WALKED', value: '0', unit: 'm' }));
+  const distance = panel.add(new Readout({ label: 'Walked', value: '0', unit: ' m', size: 'lg' }));
   // #endregion howto:hud
   // #region howto:sound
   const audio = new AudioBus({ master: 'safe', volume: 0.7 }); // compressor + soft clipper: nothing can clip

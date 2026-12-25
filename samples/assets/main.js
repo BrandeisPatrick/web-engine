@@ -74,7 +74,7 @@ const FACT_LABELS = { triangles: 'Triangles', lod1Triangles: 'Triangles (LOD 1)'
 function factRows(e) {
   const rows = [];
   const add = (k, v) => { if (v != null && v !== '' && !(Array.isArray(v) && !v.length)) rows.push([k, v]); };
-  add('Kind', `${e.kind === 'file' ? 'File' : 'Made in code'}, ${e.scope === 'engine' ? 'in the engine package' : `in a demo (${cat.demos[e.demo] || e.demo || e.usedBy.map((d) => cat.demos[d]).join(', ')})`}`);
+  add('Kind', `${e.kind === 'file' ? 'File' : 'Made in code'}, ${e.scope === 'engine' ? 'in the engine package' : ['in a demo', cat.demos[e.demo] || e.demo || (e.usedBy || []).map((d) => cat.demos[d] || d).join(', ')].filter(Boolean).join(': ')}`);
   if (e.kind === 'file') {
     const files = e.where.files;
     add('Files', el('span', {}, ...files.slice(0, 4).flatMap((f, i) => [i ? el('br') : null, el('a', { href: REPO + f, textContent: f.replace('samples/public/', ''), target: '_blank', rel: 'noopener' })]), files.length > 4 ? ` and ${files.length - 4} more` : null));
@@ -189,7 +189,7 @@ async function boot() {
   cat = await (await fetch(`${BASE}catalog/catalog.json`)).json();
   for (const e of cat.entries) { e._words = words(e); byId.set(e.id, e); }
   const c = cat.counts;
-  $('intro').textContent = `${c.total} assets in the repository: ${c.byKind.file} downloaded files and ${c.byKind.code} made in code, ${c.byScope.engine} of them part of the engine package. Pick one for its credit, a 3D preview and the code that loads or creates it.`;
+  $('intro').textContent = `${c.total} cars, buildings, trees, people, textures and skies, each with its licence. Pick one to turn it round and copy the code that puts it in your scene.`;
   $('q').value = state.q;
   renderChips(); renderGrid(); renderSources();
   let t = 0;

@@ -59,7 +59,7 @@ export const BOOT_MARKER_MAX_AGE = 600;
  */
 export const QUALITY_TIERS = {
   desktop: {
-    label: 'Mac / desktop', blurb: 'Full detail and lighting at a steady 30 frames a second: reflections, light shafts, soft shadows.',
+    label: 'Full detail', blurb: 'Reflections, light shafts and soft shadows.',
     engine: { maxPixelRatio: 2, adaptiveResolution: true, renderScales: [1, 0.87, 0.75], frameRate: 30 }, // scales: TAA upscaling; frameRate: the standard, a steady 30 (Engine "Frame rate")
     shadows: { cascades: 3, kernel: 'pcss', nearMapSize: 2048, skipUnlit: true },
     postfx: { gbuffer: true, aa: 'taa', ssr: true, volumetric: true, motionBlur: 0 },
@@ -71,7 +71,7 @@ export const QUALITY_TIERS = {
     lod: { error: 2 }, // 1 px measured 0.05 ms slower than the three levels over Atlanta's views, 2 px the same
   },
   mobile: {
-    label: 'Phone / tablet', blurb: 'Lighter: fewer lit lamps, simpler shadows, no screen-space reflections. Saves battery.',
+    label: 'Lighter', blurb: 'For phones and small laptops. Saves battery.',
     engine: { maxPixelRatio: 1.5, adaptiveResolution: true, frameRate: 30 }, // the standard 30, as desktop
     shadows: { cascades: 1, kernel: 'fast', singleMapSize: 1024, skipUnlit: true },
     postfx: { gbuffer: false, aa: 'fxaa', ssr: false, volumetric: false, motionBlur: 0 },

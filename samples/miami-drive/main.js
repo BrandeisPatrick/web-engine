@@ -47,7 +47,7 @@ startCity({
   shell: {
     title: 'Neon Coast', subtitle: 'Miami at dusk, from the beach to Little Havana.', loading: 'Loading Miami…',
     controls: [['W S', 'Drive, brake / reverse'], ['A D', 'Steer'], ['Space', 'Handbrake'], ['R', 'Back on the road'], ['H', 'Help']],
-    touchHelp: 'Left thumb steers; GAS, BRK and HB on the right',
+    touchHelp: 'Left thumb steers. Right thumb: GAS, BRK (brake) and HB (handbrake)',
   },
   theme: applyTheme,
   // ---------------------------------------------------------------- quality tiers (this demo's budgets as overrides)

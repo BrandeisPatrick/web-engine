@@ -402,6 +402,7 @@ export class VehicleController {
     this.braking = false;
     this.reversing = false;
     this.impact = 0;         // largest impact speed in the last step (m/s)
+    this.hit = null;         // the collider of that impact (its `kind`: 'post', 'tree', 'fence', 'vehicle', ...), or null
     this.landingImpact = 0;  // vertical speed at last touchdown (m/s, positive)
     this.landedThisStep = false;
     this.bodyContact = false;
@@ -495,7 +496,7 @@ export class VehicleController {
     const boostReq = !!c.boost;
 
     _prevPos.copy(p); _prevVel.copy(v);
-    this.impact = 0;
+    this.impact = 0; this.hit = null;
     this.landedThisStep = false;
     this.bottomed = false;
 
@@ -1033,7 +1034,7 @@ export class VehicleController {
         const impact = bounceVelocity(v, _n, e, muW);
         if (moving) { v.x += bvx; v.z += bvz; }
         if (impact > 0) {
-          this.impact = Math.max(this.impact, impact);
+          if (impact > this.impact) { this.impact = impact; this.hit = b; }
           if (impact > S.wallDamageSpeed) this.damage = Math.min(1, this.damage + (impact - S.wallDamageSpeed) * S.wallDamagePerMs);
           // yaw kick from an off-centre hit: arm = closest point of the box to the vehicle centre; the step's kicks turn
           // the car no faster than to the wall's line in GLANCE_T (the angle between its heading and the wall)
@@ -1183,7 +1184,7 @@ export class VehicleController {
     const S = this.spec, p = this.position, q = this.quaternion, W = this.wheels, sup = this._supports;
     this.velocity.set(0, 0, 0);
     this.angularVelocity.set(0, 0, 0);
-    this.impact = 0; this.landedThisStep = false; this.bottomed = false;
+    this.impact = 0; this.hit = null; this.landedThisStep = false; this.bottomed = false;
     this._colliders = queryColliders(world, p.x, p.z, S.colliderRadius, this._colOut) || EMPTY;
     this._world = world;
     // heading measured under the current tilt (so holding on a side slope does not drift), then rest on the supports

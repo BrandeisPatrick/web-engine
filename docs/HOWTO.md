@@ -5,8 +5,8 @@ Short recipes for the things a small game needs. Every code block here is a copy
 
 - `samples/starter-walk/`, `samples/starter-drive/` and `samples/starter-web/`, the starters (headless Chrome:
   `npm run smoke`, `test/browser/check-page.mjs`, `test/browser/web-page.mjs`);
-- `test/howto/recipes.js`, run in Node by `test/howto.mjs` (part of `npm test`) and in headless Chrome by
-  `test/browser/howto.mjs`;
+- `test/howto/recipes.js` and `pilot.mjs`, run in Node by `test/howto.mjs` (part of `npm test`) and in headless Chrome
+  by `test/browser/howto.mjs`;
 - `test/browser/check-page.mjs`.
 
 The fastest start is to copy a starter folder (see [AGENTS.md](../AGENTS.md)); the recipes show the same code one task at
@@ -23,10 +23,13 @@ Contents: [Engine and quality tiers](#engine-and-quality-tiers) · [Start withou
 [Lamps without MapWorld](#lamps-without-mapworld) · [Clustered lights](#clustered-lights) · [Headlights](#headlights) ·
 [A textured mesh from a texture set](#a-textured-mesh-from-a-texture-set) · [HUD text](#hud-text) ·
 [Loading, a start screen and pause](#loading-a-start-screen-and-pause) ·
+[A race: gates, clock, end card, best time](#a-race-gates-clock-end-card-best-time) ·
+[Let a pilot play the game to its end](#let-a-pilot-play-the-game-to-its-end) ·
 [Play a sound](#play-a-sound) · [Vehicle sound](#vehicle-sound) · [Car sounds](#car-sounds) · [GPU particles](#gpu-particles) ·
 [Static and loose physics bodies](#static-and-loose-physics-bodies) ·
 [A small track without the world layer](#a-small-track-without-the-world-layer) ·
 [Put a 3D scene in a web page](#put-a-3d-scene-in-a-web-page) ·
+[Let the page's own controls drive a scene](#let-the-pages-own-controls-drive-a-scene) ·
 [Show one object to turn and look at](#show-one-object-to-turn-and-look-at) ·
 [Add a sample page](#add-a-sample-page) · [Test a page headlessly](#test-a-page-headlessly)
 
@@ -280,12 +283,12 @@ follow:
 
 <!-- from: samples/starter-drive/main.js#drive-controls -->
 ```js
-const input = new VehicleInput(renderer.domElement, { touch: 'auto', assist: true }); // assist: lock at the grip limit, catches slides
+const input = new VehicleInput(renderer.domElement, { touchLayout: CAR_TOUCH_LAYOUT, touchOptions: { safeArea: true }, assist: true }); // assist: lock at the grip limit, catches slides
 const controls = { throttle: 0, brake: 0, steer: 0, handbrake: false }; // what car.step() reads
 const state = { velocity: car.velocity, speedKmh: 0, grounded: true, wheelSlip: 0, accel: car.localAccel };
 const tyres = new TyreFx({ scene, atmosphere, lift: 0.04 }); // skid marks + thin smoke from wheels[i].slideHeat
 // feel: 'road': the camera eases back under acceleration, closes in under braking and leans out in corners
-const rig = new ChaseRig(camera, renderer.domElement, { physics, canopyFromCollider: null, thinKinds: ['post'], flightFraming: false, feel: 'road' });
+const rig = new ChaseRig(camera, renderer.domElement, { physics, canopyFromCollider: null, thinKinds: ['post', 'fence'], flightFraming: false, feel: 'road' });
 rig.setTarget(body, () => state);
 ```
 
@@ -346,7 +349,7 @@ input (`VehicleInput`, `CharacterInput`) and camera rig (`ChaseRig`, `ThirdPerso
   gets the handbrake, not the brake: brake at a standstill is reverse.
 
 `car`, `carBody`, `cc` and `player` are made as in the starters. Imports: `CharacterInput`, `CHARACTER_ACTIONS`,
-`VehicleInput`, `VEHICLE_ACTIONS`, `VEHICLE_TOUCH_LAYOUT` (input), `ChaseRig`, `ThirdPersonRig` (camera),
+`VehicleInput`, `VEHICLE_ACTIONS`, `CAR_TOUCH_LAYOUT` (input), `ChaseRig`, `ThirdPersonRig` (camera),
 `PoseInterpolator` (core). The whole loop:
 
 <!-- from: test/howto/recipes.js#get-in-out -->
@@ -356,7 +359,7 @@ input (`VehicleInput`, `CharacterInput`) and camera rig (`ChaseRig`, `ThirdPerso
 const walkInput = new CharacterInput({ element: renderer.domElement, actions: { ...CHARACTER_ACTIONS, interact: { ...CHARACTER_ACTIONS.interact, alwaysOn: true } } });
 const carInput = new VehicleInput(renderer.domElement, {
   actions: { ...VEHICLE_ACTIONS, getOut: { type: 'button', bindings: [{ virtual: 'out' }] } },
-  touchLayout: [...VEHICLE_TOUCH_LAYOUT, { type: 'button', id: 'out', label: 'OUT', side: 'right', x: 36, y: 238, size: 46, top: true, fontSize: 10 }],
+  touchLayout: [...CAR_TOUCH_LAYOUT, { type: 'button', id: 'out', label: 'OUT', side: 'right', x: 96, y: 36, size: 46, top: true, fontSize: 10 }],
 });
 const touch = !!carInput.touch;                            // touch: 'auto' built the car's overlay: a touch-first device
 const carState = { velocity: car.velocity, speedKmh: 0, grounded: true, wheelSlip: 0 }, walkState = { facing: 0 };
@@ -605,7 +608,7 @@ Sets with `.ktx2` files (`samples/public/miami/road/`) also need the Basis trans
 <!-- from: samples/starter-walk/main.js#hud -->
 ```js
 const panel = new Panel({ parent: new UILayer(), corner: 'tl' });
-const distance = panel.add(new Readout({ label: 'WALKED', value: '0', unit: 'm' }));
+const distance = panel.add(new Readout({ label: 'Walked', value: '0', unit: ' m', size: 'lg' }));
 ```
 
 Update it per frame with `distance.set(walked.toFixed(0))`.
@@ -618,8 +621,10 @@ error can reach it:
 
 <!-- from: samples/starter-walk/main.js#game-shell -->
 ```js
-const shell = new GameShell({ title: 'Starter Walk', quality: Q, storageKey: 'starter-walk',
-  controls: [['W A S D', 'Walk'], ['Right-drag', 'Look'], ['Space', 'Jump'], ['Shift', 'Run']] });
+const shell = new GameShell({ title: 'Evening park', quality: Q, storageKey: 'starter-walk',
+  controls: [['W A S D', 'Walk'], ['Right-drag', 'Look'], ['Space', 'Jump'], ['Shift', 'Run']],
+  touchHelp: 'Left thumb walks. Drag on the right to look around',
+});
 ```
 
 Then, as in the starters: `shell.setProgress(p, label)` around the loads (`engine.load((p, label) =>
@@ -635,6 +640,72 @@ button at the top right (`pauseCorner`), shown on every device while playing so 
 away (`pauseButton: 'auto'` keeps it to touch screens); `shell.onPause((paused) =>
 ...)` to react, `shell.onStart(fn)` to start the run. The touch sticks hide while a card is up. Load the page with
 `?autostart=1` to skip the card in tests that press keys.
+
+## A race: gates, clock, end card, best time
+
+Gates driven through in order, a clock, two seconds for a post hit, `shell.end(...)` for the card at the end (button,
+Enter or R to go again) and the best time in `localStorage`. The same shape fits any game with a goal: count it in
+`fixedUpdate`, put the count in `state`, end with a card. `car.hit` is what the car ran into in the last step (its
+`kind`: 'post', 'tree', 'fence', 'vehicle'), and `car.impact` how fast. Time messages with `dt`, not with CSS animations:
+the test commands run the game's clock faster than the page's.
+
+<!-- from: test/howto/recipes.js#race -->
+```js
+const GATES = [[1.75, -60], [-3, -120], [1.75, -180], [-1, -240]], HALF = 2.4; // x and z of each gate's middle; half its width
+const posts = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.08, 0.08, 2.2, 10).translate(0, 1.1, 0), new THREE.MeshStandardMaterial({ color: 0xff8a1f }), GATES.length * 2);
+GATES.forEach(([x, z], i) => [-HALF, HALF].forEach((dx, k) => {
+  posts.setMatrixAt(i * 2 + k, new THREE.Matrix4().makeTranslation(x + dx, 0, z));
+  physics.addStaticBox({ center: [x + dx, 1.1, z], size: [0.16, 2.2, 0.16], kind: 'post' });
+}));
+scene.add(posts);
+const race = { gate: 0, seconds: 0, hits: 0, finished: false, best: Number(globalThis.localStorage?.getItem('my-race.best')) || 0 };
+let before = car.position.z, cool = 0;
+const reset = () => { resetCar(); Object.assign(race, { gate: 0, seconds: 0, hits: 0, finished: false }); before = car.position.z; shell.again(); };
+engine.addSystem({ // after the system that steps the car: it reads where the car is now
+  fixedUpdate(dt) {
+    if (race.finished) return;
+    race.seconds += dt; cool -= dt;
+    if (car.hit?.kind === 'post' && cool <= 0) { race.hits++; cool = 1; } // one bump, not one per step it lasts
+    const [x, z] = GATES[race.gate], now = car.position.z;
+    if (before > z && now <= z && Math.abs(car.position.x - x) < HALF) race.gate++; // over the line, between the posts
+    before = now;
+    if (race.gate < GATES.length) return;
+    const total = race.seconds + 2 * race.hits, record = !race.best || total < race.best;
+    race.finished = true;
+    if (record) { race.best = total; globalThis.localStorage?.setItem('my-race.best', total); }
+    shell.end({ title: `${total.toFixed(2)} s`, lines: [race.hits ? `${race.hits} posts hit, 2 s each` : 'No post hit', record ? 'New best time' : `Best ${race.best.toFixed(2)} s`], button: 'Go again', again: reset });
+  },
+});
+// for createBenchHarness: the race, and how far left of the car's nose the next gate is (radians), which a pilot steers by
+const state = () => {
+  const [x, z] = GATES[Math.min(race.gate, GATES.length - 1)], turn = Math.atan2(car.position.x - x, car.position.z - z) - car.heading;
+  return { ...race, x: car.position.x, z: car.position.z, speed: car.speed, gateLeft: Math.atan2(Math.sin(turn), Math.cos(turn)) };
+};
+```
+
+Hand `state` and `reset` to `createBenchHarness` ([page contract](#add-a-sample-page)); the next recipe plays it.
+
+## Let a pilot play the game to its end
+
+`web-engine test` presses each key once; that shows the keys work, not that the game can be won. A pilot does: a file
+`pilot.mjs` beside your `index.html` whose default export gets the page's `state` ten times per second of game time and
+answers with the keys to hold (the page's own names), `'wait'`, or `'stop'`.
+
+<!-- from: test/howto/pilot.mjs#pilot -->
+```js
+// pilot.mjs, beside index.html: plays the game by its state, for `web-engine play --pilot` and `web-engine test`
+export default (s) => {
+  if (s.finished) return 'stop';
+  const keys = s.speed < 14 ? ['drive'] : [];                     // m/s: slow enough to turn in time
+  if (s.gateLeft > 0.04) keys.push('left'); else if (s.gateLeft < -0.04) keys.push('right');
+  return keys.join('+') || 'wait';
+};
+```
+
+`npx web-engine play --pilot=pilot.mjs` runs it and prints the last state, a picture and the same run as a list of moves
+(`play drive:2.4 drive+left:0.3 ...` repeats it exactly). `npx web-engine test` runs a `pilot.mjs` it finds and fails when
+the pilot does not get to `'stop'` in 180 s of game time. On a phone's controls: `npx web-engine play --phone GAS:2
+GAS+left:1` puts fingers on the buttons by their words, and on the stick by direction.
 
 ## Play a sound
 
@@ -819,16 +890,42 @@ is downloaded before that, and the page works the same without it. From `samples
 ```js
 const car = embedScene(document.getElementById('car'), {
   scene: () => import('./car.js'),
-  label: 'The hatchback, turning slowly. Drag it or use the arrow keys to turn it.',
+  label: 'The hatchback. Drag it or use the arrow keys to turn it.',
 });
 ```
 
 In the HTML, the element has a size and holds the picture; width, height and alt text matter:
-`<div id="car"><img src="./car.webp" width="1600" height="800" alt="..."></div>`. Make the picture from the scene itself:
-`npx web-engine poster --selector="#car" --out=car.webp`. `embedScene` adds a Pause / Play button (class
-`vibe-embed-button`), stops the scene off screen, draws one still frame with reduced motion, and leaves the picture alone
-with data saver, on 2G, without WebGL2 or when anything fails (`car.state`, `car.reason`). `start: 'click'` loads a heavy
-scene only when asked. The page talks to the scene through `car.scene`: null until it is there, and it may stay null.
+`<div id="car"><img src="./car-red.webp" width="1600" height="800" alt="..."></div>`. Make the picture from the scene
+itself, once the page runs: `npx web-engine poster --selector="#car" --out=car-red.webp` (the shape is the element's own in
+a 1280x720 window; `--window=390x844` for a phone's). `embedScene` adds a Pause / Play button (class `vibe-embed-button`),
+stops the scene off screen, draws one still frame with reduced motion, and leaves the picture alone with data saver, on
+2G, without WebGL2 or when anything fails (`car.state`, `car.reason`). `start: 'click'` loads a heavy scene only when
+asked; `invite` is what its button says. All options: `web-engine docs "EmbedOptions"`.
+
+## Let the page's own controls drive a scene
+
+A colour picker, a light switch, a tab. `car.scene` is what your scene function returned: null until it is there, and it
+may stay null, so a control must do its job on the picture as well. One picture per choice, and the scene when there is
+one:
+
+<!-- from: samples/starter-web/main.js#embed-controls -->
+```js
+const paint = document.getElementById('paint'), picture = document.querySelector('#car img');
+const wish = new URLSearchParams(location.search).get('paint'); // ?paint=blue: a link to one colour, and how its picture is made
+if (wish) for (const i of paint.querySelectorAll('input')) i.checked = i.id === wish;
+const apply = () => {
+  const now = paint.querySelector(':checked');
+  if (!picture.src.endsWith(`car-${now.id}.webp`)) picture.src = `./car-${now.id}.webp`;
+  for (const s of [car, road]) if (s.scene) { s.scene.setPaint(now.value); s.draw(); } // draw(): one frame, for a scene that is paused
+};
+paint.addEventListener('change', apply);
+apply(); car.ready.then(apply); road.ready.then(apply);
+```
+
+Make the pictures by letting the page read the choice from its address:
+`npx web-engine poster . --page="?paint=blue" --selector="#car" --out=car-blue.webp`. Do not call `car.play()` when a
+choice changes: with reduced motion it would start movement, and with data saver a download. `web-engine test` uses every
+control once, with and without 3D (`works`).
 
 ## Show one object to turn and look at
 
@@ -849,6 +946,14 @@ export default function ({ container, still }) {
 ```
 
 Return the stage (it has the `engine` and `dispose` that `embedScene` needs) with whatever the page should be able to call.
+
+- Look at it another way, or closer: `stage.show(object, { azimuth, elevation, distance, at: [0, 1.2, 0] })`, later
+  `stage.view({ ... })`. The frame is kept through a resize; setting `stage.camera` yourself is undone by the next one.
+- Darker room: `stage.scene.environmentIntensity` (0.9) and `stage.key.intensity` (2.4). `exposure` changes everything.
+- A lamp of your own: light falls with the square of the distance, so a desk lamp 0.3 m above the table needs an intensity
+  of about 1, not the 8 to 12 of a garden lamp. If it casts a shadow, the floor shows that shadow even at intensity 0:
+  set `lamp.shadow.intensity` to 0 too while it is off, or hide `stage.floor`.
+- All options with their defaults: `web-engine docs "StageOptions"`.
 
 ## Add a sample page
 

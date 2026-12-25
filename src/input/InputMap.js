@@ -266,13 +266,13 @@ export class InputMap {
     if ((e.metaKey || e.ctrlKey || e.altKey) && !MODIFIER_CODES.has(e.code)) return;
     if (this._capture && !e.repeat) { e.preventDefault(); this._capture.done({ key: e.code }); return; }
     const bound = this._boundKeys.has(e.code);
-    if (bound && this.preventDefault) e.preventDefault();
+    if (bound && this.preventDefault && this.enabled) e.preventDefault(); // (off behind a card: Space must press the card's buttons)
     if (!e.repeat) this._keyEdges.add(e.code);
     this._keys.add(e.code);
   }
   _onKeyUp(e) {
     this._keys.delete(e.code);
-    if (this._boundKeys.has(e.code) && this.preventDefault && !isTypingTarget(e.target)) e.preventDefault();
+    if (this._boundKeys.has(e.code) && this.preventDefault && this.enabled && !isTypingTarget(e.target)) e.preventDefault();
   }
 
   // ------------------------------------------------------------------ per frame
@@ -366,6 +366,12 @@ export class InputMap {
     this._keyEdges.clear();
     this._mouseEdges = 0;
     this._virtualEdges.clear();
+    return this;
+  }
+
+  /** Every pedal and stick back to rest at once (a restart: else the last press fades out into the new run). */
+  rest() {
+    for (const a of this.actions.values()) { a.smoothed = 0; if (a.type !== 'button') a.value = 0; }
     return this;
   }
 

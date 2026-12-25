@@ -3,13 +3,14 @@
 //   name  the card's title;  line  one line about the drive
 //   mb    the first-play download in MB, desktop tier, written by `node tools/city-cards.mjs` (do not type it);
 //         null: the city has no page yet, its card says "Coming soon" and is not a link
+//   shot  the card's picture is the drive itself: at this hour (else the city's own), after so many seconds of throttle (else its first bench pose)
 // A new city: add a line here, run the command, and the card, its picture and its size appear.
 // FOCUS: null shows the picker. A city's id here makes it the one city in focus: the landing page opens it directly and
 // its pause card has no "Change city"; the other cities' pages still build and run at their own URLs.
 export const FOCUS = null;
 export const CITIES = [
-  { id: 'atlanta-drive', name: 'Atlanta', line: 'Explore Atlanta from Peachtree Street to Stone Mountain.', mb: 34.7 },
-  { id: 'nyc-night', name: 'New York', line: 'Manhattan after dark: avenues, lit signs and street lamps.', mb: 35.5 },
   { id: 'miami-drive', name: 'Miami', line: 'Palms and a pink sky along the Miami waterfront.', mb: 39.2 },
-  { id: 'chicago-drive', name: 'Chicago', line: 'A clear cold day by the river, under the elevated trains.', mb: 23.4 },
+  { id: 'atlanta-drive', name: 'Atlanta', line: 'From Peachtree Street to Stone Mountain.', shot: { time: 11, seconds: 5.7 }, mb: 34.7 },
+  { id: 'nyc-night', name: 'New York', line: 'Manhattan after dark: avenues, lit signs and street lamps.', shot: { seconds: 9.9 }, mb: 35.5 },
+  { id: 'chicago-drive', name: 'Chicago', line: 'A clear day in the Loop, under the elevated trains.', shot: { time: 13, seconds: 9.9 }, mb: 23.4 },
 ];

@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
+import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { main, EXIT } from '../tools/agent/cli.mjs';
 import { changes, keyCodes, tidy } from '../tools/agent/page.mjs';
@@ -42,7 +43,13 @@ await test('new: each template is a whole project, with every file the page load
     const html = fs.readFileSync(path.join(dir, 'index.html'), 'utf8');
     for (const [, src] of html.matchAll(/(?:src|href)="\.\/([^"#]+)"/g)) if (src !== '') assert.ok(fs.existsSync(path.join(dir, src)), `${t}: index.html names ${src}`);
     for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.js'))) for (const [, m] of fs.readFileSync(path.join(dir, f), 'utf8').matchAll(/from '([^']+)'/g)) assert.ok(/^(three(\/.*)?|@vibe\/engine(\/\w+)?|\.\/.+)$/.test(m), `${t}/${f} imports ${m}`);
-    assert.ok(fs.readFileSync(path.join(dir, 'AGENTS.md'), 'utf8').length < 2500, 'a short guide');
+    assert.ok(fs.readFileSync(path.join(dir, 'AGENTS.md'), 'utf8').length < 3000, 'a short guide');
+    assert.match(html, new RegExp(`<title>${t[0].toUpperCase()}${t.slice(1)}</title>`), `${t}: its own title`);
+    for (const f of fs.readdirSync(dir).filter((x) => /\.(js|html)$/.test(x))) {
+      const s = fs.readFileSync(path.join(dir, f), 'utf8'), left = /howto:|test\/docs|starter-|[Cc]opy this folder|the demo site/.exec(s);
+      assert.ok(!left, `${t}/${f} still says '${left?.[0]}'`);
+      if (f.endsWith('.js')) execFileSync(process.execPath, ['--input-type=module', '--check'], { input: s }); // still JavaScript
+    }
   }
 });
 await test('new never writes into a folder that has something in it', async () => {

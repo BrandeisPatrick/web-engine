@@ -4,27 +4,33 @@
 // (car.js, road.js) that is downloaded when it is needed. Without 3D the page still says everything.
 //   car    loads when the page is idle and the picture is near the screen; drag or use the arrow keys to turn it
 //   road   loads when the visitor presses "View in 3D"
-// New pictures after changing a scene:  npx web-engine poster <page address> --selector="#car" --out=car.webp
+// New pictures after changing a scene, one per colour (the page reads ?paint= below):
+//   npx web-engine poster . --page="?paint=red" --selector="#car" --out=car-red.webp
 import { embedScene } from '@vibe/engine/web';
 
 // #region howto:embed
 const car = embedScene(document.getElementById('car'), {
   scene: () => import('./car.js'),
-  label: 'The hatchback, turning slowly. Drag it or use the arrow keys to turn it.',
+  label: 'The hatchback. Drag it or use the arrow keys to turn it.',
 });
 // #endregion howto:embed
-embedScene(document.getElementById('road'), {
+const road = embedScene(document.getElementById('road'), {
   scene: () => import('./road.js'),
-  start: 'click',
+  start: 'click', invite: 'Drive it down the lane',
   label: 'The hatchback driving down a country road in low evening sun.',
 });
 
-// the page's own controls drive the scene (and still work while it is only a picture: the choice is applied once it loads)
-const paint = document.getElementById('paint');
+// The page's own controls work with and without the scene: they swap the picture under it, and paint the car once there
+// is one. (Not by starting the scene: a visitor with data saver or reduced motion asked for a colour, not for 3D.)
+// #region howto:embed-controls
+const paint = document.getElementById('paint'), picture = document.querySelector('#car img');
+const wish = new URLSearchParams(location.search).get('paint'); // ?paint=blue: a link to one colour, and how its picture is made
+if (wish) for (const i of paint.querySelectorAll('input')) i.checked = i.id === wish;
 const apply = () => {
-  const color = paint.querySelector(':checked').value;
-  document.documentElement.style.setProperty('--paint', color);
-  if (car.scene) { car.scene.setPaint(color); car.draw(); }
+  const now = paint.querySelector(':checked');
+  if (!picture.src.endsWith(`car-${now.id}.webp`)) picture.src = `./car-${now.id}.webp`;
+  for (const s of [car, road]) if (s.scene) { s.scene.setPaint(now.value); s.draw(); } // draw(): one frame, for a scene that is paused
 };
-paint.addEventListener('change', () => { if (!car.scene) car.play().then(apply); else apply(); });
-car.ready.then(apply);
+paint.addEventListener('change', apply);
+apply(); car.ready.then(apply); road.ready.then(apply);
+// #endregion howto:embed-controls

@@ -3,7 +3,7 @@
 export { InputMap, approach as inputApproach, ramp as inputRamp, normalizeBinding } from './InputMap.js';
 export { GamepadState, PAD_BUTTONS, PAD_AXES, applyDeadzone } from './Gamepad.js';
 export { TouchControls, isTouchDevice, isPortrait, resolveTouchEntry, touchEdge } from './TouchControls.js';
-export { VehicleInput, VehicleInput as Input, VEHICLE_ACTIONS, VEHICLE_TOUCH_LAYOUT } from './VehicleInput.js';
+export { VehicleInput, VehicleInput as Input, VEHICLE_ACTIONS, VEHICLE_TOUCH_LAYOUT, CAR_TOUCH_LAYOUT } from './VehicleInput.js';
 // steering assist (opt-in): lock held at the front tyres' grip limit, self-steer that catches slides
 export { SteeringAssist } from './SteeringAssist.js';
 /** @typedef {import('./SteeringAssist.js').SteeringAssistOptions} SteeringAssistOptions */

@@ -20,6 +20,8 @@ export class OrbitRig extends CameraRig {
    * @param {number} [o.rotateSpeed=0.005] [o.panSpeed=1] [o.zoomSpeed=1]
    * @param {boolean} [o.wheel=true]    wheel and pinch zoom
    * @param {boolean} [o.pan=true]      right-drag / shift-drag pan
+   * @param {boolean} [o.touchScroll=false]  a finger moving up or down scrolls the page (give the element
+   *   `touch-action: pan-y pinch-zoom`): it only turns the camera sideways
    */
   constructor(camera, domElement, o = {}) {
     super(camera, o);
@@ -35,6 +37,7 @@ export class OrbitRig extends CameraRig {
     this.rotateSpeed = o.rotateSpeed ?? 0.005; this.panSpeed = o.panSpeed ?? 1; this.zoomSpeed = o.zoomSpeed ?? 1;
     this.pan = new THREE.Vector3();              // user pan added to the target position
     this._wheel = o.wheel !== false; this._canPan = o.pan !== false;
+    this._scrolls = !!o.touchScroll;
     // smoothed state
     this._az = this.azimuth; this._el = this.elevation; this._dist = this.distance;
     this._center = new THREE.Vector3();
@@ -80,7 +83,7 @@ export class OrbitRig extends CameraRig {
         return;
       }
       if (p.button === 2 || p.button === 1 || p.shift) { if (this._canPan) this.panBy(dx, dy); }
-      else this.rotate(-dx * this.rotateSpeed, dy * this.rotateSpeed);
+      else this.rotate(-dx * this.rotateSpeed, this._scrolls && e.pointerType === 'touch' ? 0 : dy * this.rotateSpeed);
     };
     this._onUp = (e) => { this._pointers.delete(e.pointerId); this._pinch = 0; };
     this._onWheel = (e) => { if (!this.enabled) return; e.preventDefault(); this.zoom(Math.exp(e.deltaY * 0.001 * this.zoomSpeed)); };

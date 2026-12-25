@@ -21,8 +21,11 @@ Made with \`@vibe/engine\` (three.js, WebGL2, plain ES modules) from the \`${t}\
 - \`npm run dev\` runs it. \`npm test\` opens it in a real browser and checks it (add \`-- --only=loads,plays\` for part of it).
 ${t === 'web' ? '' : `- See what the game does: \`npx web-engine play ${t === 'drive' ? 'drive:2 drive+left:1' : 'walk:2 jump:0.5'}\` prints the state after each move and saves a picture.
   Keep \`state\`, \`keys\` and \`reset\` in the \`createBenchHarness\` call at the end of main.js up to date: the checks read them.
+- The checks press each key; they do not know whether the game can be won. Write a \`pilot.mjs\` that plays it (\`npx web-engine docs pilot\`) and \`npm test\` runs that too.
+  \`npx web-engine play --phone GAS:2\` puts a finger on the on-screen buttons.
 `}- Look a task up instead of guessing: \`npx web-engine docs "car sounds"\`. Every command takes \`--json\`.
-- Metres, seconds, radians, Y up. Heading 0 faces -Z, positive turns left. Files models (GLB) usually face +Z: turn them by Math.PI.
+  The whole guide, with conventions and traps: \`node_modules/@vibe/engine/AGENTS.md\`.
+- Metres, seconds, radians, Y up. Heading 0 faces -Z, positive turns left. Model files (GLB) usually face +Z: turn them by Math.PI.
 - Move things in \`fixedUpdate\` (120 a second) or \`update\` (once a frame), never in a loop of your own.
 - After a change: \`npm test\`, and look at the pictures in \`engine-test/\`.
 `;
@@ -36,6 +39,13 @@ export async function run({ args, flags }) {
   const src = path.join(root, 'samples', T.from), missing = T.files.find((f) => !fs.existsSync(path.join(root, 'samples/public', f)));
   if (missing) throw new CliError('NOT_FOUND', `the package has no samples/public/${missing}`, 'install the engine again');
   fs.cpSync(src, dir, { recursive: true });
+  const title = name.replace(/[._-]+/g, ' ').replace(/^./, (c) => c.toUpperCase());
+  for (const f of fs.readdirSync(dir).filter((x) => /\.(html|js)$/.test(x))) { // its own name, and nothing only the demo site or the docs need
+    const file = path.join(dir, f), s = fs.readFileSync(file, 'utf8');
+    fs.writeFileSync(file, s.split('\n').filter((l) => !/of the demo site: take it out|\/\/ #(end)?region howto:|`\/\/ #region howto:` markers/.test(l)).join('\n')
+      .replace(/^\/\/ Starter: (.)/, (_, c) => `// ${c.toUpperCase()}`).replace(/ Copy this folder to start( one| a game)?:/, ' What it starts with:').replace(/ Copy this folder to start a product page, a landing page or a\n\/\/ portfolio:/, ' For a product page, a landing page or a portfolio:')
+      .replaceAll(T.from, name).replace(/<title>[^<]*<\/title>/, `<title>${title}</title>`).replace(/(new GameShell\(\{ title: ')[^']*'/, (_, a) => `${a}${title}'`));
+  }
   for (const f of T.files) fs.cpSync(path.join(root, 'samples/public', f), path.join(dir, 'public', f), { recursive: true });
   const engine = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
   const write = (f, s) => fs.writeFileSync(path.join(dir, f), s);

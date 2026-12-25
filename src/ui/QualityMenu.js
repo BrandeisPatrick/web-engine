@@ -31,6 +31,7 @@ const CSS = `
 .ui-q-tier{display:block;width:100%;text-align:left;padding:12px 14px;margin:0 0 8px;border-radius:12px;cursor:pointer;
   background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.1);color:inherit;font:inherit}
 .ui-q-tier[aria-checked="true"]{border-color:var(--ui-accent);background:rgba(var(--ui-accent-rgb),.14)}
+@media (forced-colors:active){.ui-q-tier[aria-checked="true"]{border:3px solid Highlight}}
 .ui-q-tier b{font-weight:600;font-size:15px}
 .ui-q-tier span{display:block;color:var(--ui-mute);font-size:13px;margin-top:3px}
 .ui-q-tag{display:inline-block;margin-left:8px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:500;
@@ -63,8 +64,15 @@ export function buildTierRows(quality, onPick) {
     if (id === quality.recommended) { const tag = document.createElement('i'); tag.className = 'ui-q-tag'; tag.style.fontStyle = 'normal'; tag.textContent = 'Recommended'; b.append(tag); }
     const blurb = document.createElement('span'); blurb.textContent = t.blurb; b.append(blurb);
     b.addEventListener('click', () => onPick(id));
+    b.tabIndex = id === quality.tier ? 0 : -1; // one Tab stop; the arrow keys move inside, Space or Enter picks (a pick reloads the page)
     group.append(b); buttons.push(b);
   }
+  group.addEventListener('keydown', (e) => {
+    const d = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key], i = buttons.indexOf(/** @type {any} */ (document.activeElement));
+    if (!d || i < 0) return;
+    e.preventDefault(); e.stopPropagation();
+    buttons[(i + d + buttons.length) % buttons.length].focus();
+  });
   return { group, buttons };
 }
 

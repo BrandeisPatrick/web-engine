@@ -193,7 +193,7 @@ try {
       row.warm_draws = st.drawsAtHide; row.label = st.label;
       row.long_ms = Math.max(0, ...st.long); row.gap_ms = Math.max(0, ...st.gaps);
       if (!(st.drawsAtHide > 0 && st.firstDrawAt > 0 && st.firstDrawAt < st.hideAt)) fail(`no frame reached the canvas before the loading screen started to hide (draws ${st.drawsAtHide}, first draw ${Math.round(st.firstDrawAt)} ms, hide ${Math.round(st.hideAt)} ms)`);
-      if (!/Compiling shaders/.test(st.label)) fail(`loading label while it hid: '${st.label}'`);
+      if (!/Getting ready/.test(st.label)) fail(`loading label while it hid: '${st.label}'`);
       if (row.long_ms > LONG_MS) fail(`a rAF callback of ${row.long_ms} ms after the loading screen went (limit ${LONG_MS})`);
       if (row.gap_ms > LONG_MS) fail(`a ${row.gap_ms} ms gap between frames after the loading screen went (limit ${LONG_MS})`);
       if (!(st.gaps.length > 10)) fail(`the loop did not run after the loading screen went (${st.gaps.length} frames)`);

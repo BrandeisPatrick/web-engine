@@ -341,7 +341,8 @@ function finish(B, group, trees, rocks, extra = {}) {
  * lay-by), gravel verges (as `paths` for groundCover), a timber fence on both sides, utility poles with sagging wires on
  * the right, a gravel side track with a name sign, trees near the start, field trees and a tree line on both sides.
  * @param {object} [o]
- * @param {PhysicsWorld} [o.physics]  static colliders for the poles, the sign and the near tree trunks
+ * @param {PhysicsWorld} [o.physics]  static colliders for the poles, the sign, the near tree trunks (kinds 'post', 'tree') and
+ *   the fences ('fence'): `car.hit?.kind` says which
  * @param {number} [o.width=10]  asphalt width (two 3.5 m lanes and two hard shoulders)
  * @param {number} [o.from=100]
  * @param {number} [o.to=-900]
@@ -387,6 +388,8 @@ export function countryRoad(o = {}) {
   const fz = (z) => z < from - 10 && z > to;
   let posts = fenceInto(B, [[-15, from - 10], [-15, to]], rnd).length;
   posts += fenceInto(B, [[15, from - 10], [15, to]], rnd, { skip: (x, z) => Math.abs(z - (tz - 8)) < 7 }).length;
+  const rail = (x, z0, z1) => { for (let z = z0; z > z1; z -= 30) { const e = Math.max(z - 30, z1); physics.addStaticBox({ center: [x, 0.55, (z + e) / 2], size: [0.12, 1.1, z - e], kind: 'fence' }); } }; // (in pieces: a box is looked up by the cells it covers)
+  if (physics) { rail(-15, from - 10, to); rail(15, from - 10, tz - 1); rail(15, tz - 15, to); }
   // utility poles on the right with three wires and a lower one (the poles are colliders)
   const att = FURNITURE_META.utilityPole.wires, poles = [];
   for (let z = from - 30; z > to; z -= 44) if (fz(z) && Math.abs(z - tz) > 8) poles.push([11, z + (rnd() - 0.5) * 3, (rnd() - 0.5) * 0.08]);

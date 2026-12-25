@@ -30,8 +30,8 @@ Code that compiles says little about a game. After a change, run it and look at 
 
 | Command | What it tells you |
 |---|---|
-| `npx web-engine test` | Opens the page in a real browser: `loads` (errors, missing files), `looks` (not blank), `plays` (every key does something; the same keys give the same run), `speed`, `phone` (both ways up), `web` (picture first, pause button, reduced motion, no WebGL). Exit code 3 when a check fails, each with what to try |
-| `npx web-engine play drive:2 drive+left:1` | Presses keys for seconds of game time; after each move the game's state, what changed, and a picture |
+| `npx web-engine test` | Opens the page in a real browser: `loads` (errors, missing files), `looks` (not blank), `works` (each control of a web page does something, also without 3D), `plays` (every key does something; the same keys give the same run; your `pilot.mjs` gets to the end), `speed`, `phone` (both ways up; a tap starts the game, the on-screen controls move it), `web` (picture first, pause button, reduced motion, no WebGL). Exit code 3 when a check fails, each with what to try |
+| `npx web-engine play drive:2 drive+left:1` | Presses keys for seconds of game time; after each move the game's state, what changed, and a picture. `--phone GAS:2` puts fingers on the on-screen controls; `--pilot=pilot.mjs` lets a function of yours play to the end (HOWTO "Let a pilot play the game to its end") |
 | `npx web-engine poster --selector="#car"` | The still picture an embedded scene starts from |
 
 All take an address or a folder, `--page=<path>` and `--json` (one object: `ok, command, data, error{code, message,
@@ -50,7 +50,7 @@ window.__sample = createBenchHarness(engine, {
 }).setReady();
 ```
 
-Without `state` and `keys` nobody can check that the game plays. Extra fields added with `Object.assign` are copied once,
+Without `state` and `keys` nobody can check that the game plays; `test` does not know whether it can be won: write a pilot. Extra fields added with `Object.assign` are copied once,
 by value: expose state that changes through a function.
 
 ## In a web page
@@ -115,7 +115,7 @@ marker (core/Quality.js, set by `resolveQuality()`, cleared after 15 s of frames
   the real ones.
 - Lamp intensity is three.js `PointLight` intensity: 8 to 12 for a garden lamp (reach 12 m, decay 1.5; 12 over dark
   gravel and earth, as starter-walk), up to 260 for a city street lamp (reach 48 m, decay 2). At 1 the lamp is invisible
-  and nothing warns you. The lamp's glass needs `emissiveIntensity` about 8 to glow through the dusk bloom.
+  and nothing warns you (on a desk, 0.3 m away, 1 is right: light falls with the square of the distance). The lamp's glass needs `emissiveIntensity` about 8 to glow through the dusk bloom.
 - Clustered lights need five calls in three places (HOWTO "Clustered lights"); skip one and lamps silently do not
   light. `lights: { clustered: true }` is a `MapWorld` option only.
 - `loadTextureSet` needs `base`: the default folder does not exist in this repository. The sets live in

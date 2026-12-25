@@ -14,7 +14,8 @@
 // Gamepad (standard mapping): left stick X steer/roll, left stick Y pitch (push = nose down),
 //           RT throttle, LT brake, A thrust, B boost, Y camera, X reset, right stick X / LB-RB yaw,
 //           right-stick click handbrake, Back/Select help, D-pad down look back.
-// Touch (phones, or touch: true): left stick steer/pitch, GAS / BRAKE / LIFT / BOOST buttons, CAM / RESET / HELP.
+// Touch (phones, or touch: true): left stick steer/pitch, GAS / BRAKE / LIFT / BOOST buttons, CAM / RESET / HELP. A road
+// car does not lift: give it `touchLayout: CAR_TOUCH_LAYOUT` (GAS, BRK, HB, RST), or its players press dead buttons.
 // `touchOptions` (opt-in) is passed to TouchControls, e.g. { safeArea: true }: the controls clear the notch and the
 // home indicator (as CharacterInput's).
 // A custom `actions` map may leave any of these actions out (e.g. no flight actions for a ground vehicle):
@@ -54,23 +55,36 @@ export const VEHICLE_ACTIONS = {
     { padAxis: AX.RX }, { padButton: B.RB, value: 1, binary: true }, { padButton: B.LB, value: -1, binary: true }] },
   thrust: { type: 'axis', range: [0, 1], smoothing: THRUST, bindings: ['Space', { padButton: B.A }, { virtual: 'lift' }] },
   boost: { type: 'button', bindings: ['ShiftLeft', 'ShiftRight', { padButton: B.B }, { virtual: 'boost' }] },
-  handbrake: { type: 'button', bindings: ['KeyX', { padButton: B.RS }] },
+  handbrake: { type: 'button', bindings: ['KeyX', { padButton: B.RS }, { virtual: 'hb' }] },
   lookBack: { type: 'button', bindings: ['KeyB', { padButton: B.DOWN }] },
   toggleCamera: { type: 'button', bindings: ['KeyC', { padButton: B.Y }, { virtual: 'cam' }] },
   reset: { type: 'button', bindings: ['KeyR', { padButton: B.X }, { virtual: 'reset' }] },
   toggleHelp: { type: 'button', bindings: ['KeyH', { padButton: B.BACK }, { padButton: B.START }, { virtual: 'help' }] },
 };
 
-/** Default touch layout (landscape phone; clear of the HUD corner panels at phone scale). */
+/**
+ * Touch layout for a car on the ground: a floating stick, GAS / BRK / HB (handbrake) under the right thumb, and RST high
+ * on the right under the pause button, so a thumb on GAS (or one reaching for pause) does not reset the car. Use it with
+ * `touchOptions: { safeArea: true }`. No two controls overlap on a phone held either way (`web-engine test` checks it).
+ */
+export const CAR_TOUCH_LAYOUT = [
+  { type: 'stick', id: 'stick', side: 'left', x: 112, y: 112, radius: 62, floating: true },
+  { type: 'button', id: 'gas', label: 'GAS', side: 'right', x: 78, y: 112, size: 84 },
+  { type: 'button', id: 'brake', label: 'BRK', side: 'right', x: 178, y: 86, size: 62 },
+  { type: 'button', id: 'hb', label: 'HB', side: 'right', x: 178, y: 168, size: 52 },
+  { type: 'button', id: 'reset', label: 'RST', side: 'right', x: 36, y: 120, size: 46, top: true, fontSize: 11 },
+];
+
+/** Default touch layout, for a car that flies (LIFT, BST: the Roadster). A road car: CAR_TOUCH_LAYOUT. */
 export const VEHICLE_TOUCH_LAYOUT = [
-  { type: 'stick', id: 'stick', side: 'left', x: 120, y: 220, radius: 66 },
-  { type: 'button', id: 'gas', label: 'GAS', side: 'right', x: 70, y: 230, size: 76 },
-  { type: 'button', id: 'brake', label: 'BRK', side: 'right', x: 162, y: 200, size: 60 },
-  { type: 'button', id: 'lift', label: 'LIFT', side: 'right', x: 70, y: 326, size: 66 },
-  { type: 'button', id: 'boost', label: 'BST', side: 'right', x: 160, y: 290, size: 54 },
-  { type: 'button', id: 'cam', label: 'CAM', side: 'right', x: 36, y: 130, size: 46, top: true, fontSize: 10 },
-  { type: 'button', id: 'reset', label: 'RST', side: 'right', x: 36, y: 184, size: 46, top: true, fontSize: 10 },
-  { type: 'button', id: 'help', label: '?', side: 'left', x: 36, y: 150, size: 40, top: true },
+  { type: 'stick', id: 'stick', side: 'left', x: 120, y: 120, radius: 66 },
+  { type: 'button', id: 'gas', label: 'GAS', side: 'right', x: 70, y: 100, size: 76 },
+  { type: 'button', id: 'brake', label: 'BRK', side: 'right', x: 156, y: 72, size: 60 },
+  { type: 'button', id: 'lift', label: 'LIFT', side: 'right', x: 70, y: 186, size: 66 },
+  { type: 'button', id: 'boost', label: 'BST', side: 'right', x: 152, y: 146, size: 54 },
+  { type: 'button', id: 'cam', label: 'CAM', side: 'right', x: 36, y: 90, size: 46, top: true, fontSize: 10 },
+  { type: 'button', id: 'reset', label: 'RST', side: 'right', x: 92, y: 36, size: 46, top: true, fontSize: 10 },
+  { type: 'button', id: 'help', label: '?', side: 'left', x: 36, y: 100, size: 40, top: true },
 ];
 
 // missing actions read as 0 / false (custom maps need not define every vehicle action)
@@ -113,6 +127,8 @@ export class VehicleInput {
     if (typeof document !== 'undefined' && (t === true || (t === 'auto' && isTouchDevice()))) this.enableTouch(true);
   }
 
+  /** Pedals and steering back to rest at once: call it when the game puts the car back at the start. */
+  rest() { this.map.rest(); return this; }
   /** False silences every action (the InputMap's `enabled`), e.g. while the player walks; as CharacterInput. */
   get enabled() { return this.map.enabled; }
   set enabled(v) { this.map.enabled = !!v; }

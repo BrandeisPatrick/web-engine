@@ -10,7 +10,7 @@ import * as THREE from 'three';
 import { Engine, PoseInterpolator, resolveQuality, createBenchHarness } from '@vibe/engine/core';
 import { PhysicsWorld, VehicleController, Gearbox } from '@vibe/engine/physics';
 import { Atmosphere, PostFX, TyreFx, loadTextureManifest, loadTextureSet, applyPatches, weathering } from '@vibe/engine/render';
-import { VehicleInput } from '@vibe/engine/input';
+import { VehicleInput, CAR_TOUCH_LAYOUT } from '@vibe/engine/input';
 import { ChaseRig } from '@vibe/engine/camera';
 import { createCarVisual, countryRoad, groundCover } from '@vibe/engine/world';
 import { AudioBus, SoundBank, EngineAudio } from '@vibe/engine/audio';
@@ -31,8 +31,11 @@ const SPEC = visual.spec; // ROAD_CAR_SPEC with this body's size, axles, track a
 // #endregion howto:road-car-spec
 
 // ---- loading bar, start card, pause with volume, the assist toggle and quality (saved in localStorage)
-const shell = new GameShell({ title: 'Starter Drive', quality: Q, storageKey: 'starter-drive', defaults: { assist: true },
-  controls: [['W S', 'Drive, brake'], ['A D', 'Steer'], ['X', 'Handbrake'], ['C', 'Camera'], ['R', 'Reset']] });
+const shell = new GameShell({ title: 'Country road', quality: Q, storageKey: 'starter-drive', defaults: { assist: true },
+  controls: [['W S', 'Drive, brake'], ['A D', 'Steer'], ['X', 'Handbrake'], ['C', 'Camera'], ['R', 'Reset']],
+  touchHelp: 'Left thumb steers. Right thumb: GAS, BRK (brake) and HB (handbrake)',
+  back: { href: `${import.meta.env.BASE_URL}#games`, label: 'All games' }, // of the demo site: take it out
+});
 
 async function boot() {
   // ---- engine + physics. PhysicsWorld() is flat ground at y = 0; PhysicsWorld({ heightfield: (x, z) => y }) for hills
@@ -108,12 +111,12 @@ async function boot() {
 
   // ---- input, tyre marks and the chase camera. The rig reads `state` each frame (ChaseTargetState: velocity, accel, ...)
   // #region howto:drive-controls
-  const input = new VehicleInput(renderer.domElement, { touch: 'auto', assist: true }); // assist: lock at the grip limit, catches slides
+  const input = new VehicleInput(renderer.domElement, { touchLayout: CAR_TOUCH_LAYOUT, touchOptions: { safeArea: true }, assist: true }); // assist: lock at the grip limit, catches slides
   const controls = { throttle: 0, brake: 0, steer: 0, handbrake: false }; // what car.step() reads
   const state = { velocity: car.velocity, speedKmh: 0, grounded: true, wheelSlip: 0, accel: car.localAccel };
   const tyres = new TyreFx({ scene, atmosphere, lift: 0.04 }); // skid marks + thin smoke from wheels[i].slideHeat
   // feel: 'road': the camera eases back under acceleration, closes in under braking and leans out in corners
-  const rig = new ChaseRig(camera, renderer.domElement, { physics, canopyFromCollider: null, thinKinds: ['post'], flightFraming: false, feel: 'road' });
+  const rig = new ChaseRig(camera, renderer.domElement, { physics, canopyFromCollider: null, thinKinds: ['post', 'fence'], flightFraming: false, feel: 'road' });
   rig.setTarget(body, () => state);
   // #endregion howto:drive-controls
 
@@ -134,11 +137,11 @@ async function boot() {
 
   // ---- HUD: one readout (the quality tiers are in the pause card)
   const panel = new Panel({ parent: new UILayer(), corner: 'bl' });
-  const speed = panel.add(new Readout({ label: 'SPEED', value: '0', unit: 'km/h' }));
+  const speed = panel.add(new Readout({ label: 'Speed', value: '0', unit: ' km/h', size: 'lg' }));
 
   // ---- the game loop: input per frame, simulation per fixed step, drawing per frame
   let hitCool = 0;
-  const reset = () => { car.reset(START, 0, physics); smooth.snap(); rig.snap(); tyres.clear(); gearbox.reset(); };
+  const reset = () => { car.reset(START, 0, physics); input.rest(); smooth.snap(); rig.snap(); tyres.clear(); gearbox.reset(); };
   engine.addSystem({
     // #region howto:drive-input
     earlyUpdate(dt) {

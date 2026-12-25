@@ -158,6 +158,18 @@ try {
     check('?autostart=1: the pause button shows (no card told the player about Esc)', s.pauseBtn);
     await page.click('.ui-shell-pause'); await sleep(300);
     check('?autostart=1: the pause button opens the pause card with the quality tiers', await page.evaluate(() => window.__shell.state === 'paused' && !!document.querySelector('.ui-shell-card.show .ui-shell-q')));
+    await page.keyboard.press('Escape'); await sleep(200);
+    // the end card (shell.end): the clock stops, the card says how it went, its button has the focus; R goes again, once
+    const END = `(() => { const s = window.__shell, c = document.querySelector('.ui-shell-card.show'); return { state: s.state, paused: s.engine.clock.paused, input: s.inputs[0].enabled, text: c ? c.innerText : '', focus: document.activeElement?.textContent, again: window.__again }; })()`;
+    const ended = await page.evaluate(() => { window.__again = 0; return window.__shell.end({ title: '18.61 s', lines: ['New best time'], button: 'Go again', again: () => { window.__again++; } }); });
+    await sleep(200);
+    const e1 = await page.evaluate(END);
+    check('end(): the clock stops, the input is off, the card says how it went, its button has the focus', ended && e1.state === 'ended' && e1.paused && !e1.input && /18\.61 s/.test(e1.text) && /New best time/i.test(e1.text) && e1.focus === 'Go again', JSON.stringify(e1));
+    await page.keyboard.press('Escape'); await sleep(100);
+    check('end(): Esc does not close it', (await page.evaluate(END)).state === 'ended');
+    await page.keyboard.press('KeyR'); await sleep(300);
+    const e2 = await page.evaluate(END);
+    check('end(): R calls again once and the game goes on', e2.state === 'playing' && !e2.paused && e2.input && e2.again === 1 && !e2.text, JSON.stringify(e2));
     check('autostart: no errors', errors.length === 0, errors.slice(0, 3).join(' | '));
     await page.close();
   }
@@ -339,6 +351,7 @@ try {
       check(`${tag}: RST at least 30 px from GAS and from the pause button`, gap(c.RST, c.GAS) >= 30 && gap(c.RST, c.pause) >= 30, `${gap(c.RST, c.GAS).toFixed(0)} / ${gap(c.RST, c.pause).toFixed(0)} px`);
       check(`${tag}: HUD text at least 7 px`, s.font >= 7, `${s.font.toFixed(1)} px`);
       await page.tap('.ui-shell-pause'); await sleep(700);
+      await page.evaluate(() => Promise.all(document.querySelector('.ui-shell-card.show')?.getAnimations().map((x) => x.finished) || [])); // slid into place (0.45 s, longer on a machine without a GPU)
       s = await page.evaluate(PHONE);
       check(`${tag}: Resume shows without scrolling`, s.state === 'paused' && s.main.b <= s.card.b && inside(s.card, s.safe), JSON.stringify({ card: s.card, resume: s.main }));
       const tiny = s.targets.filter((t) => t.h < 44).map((t) => `${t.id} ${t.w.toFixed(0)}x${t.h.toFixed(0)}`);

@@ -1,7 +1,8 @@
-/* Asset library: the look of samples/index.html (dark, one accent, Avenir Next), wider for a grid. */
+/* Asset library: the look of samples/index.html (its green, its typeface), wider for a grid. */
+@font-face { font-family: Overpass; src: url('../home/overpass.woff2') format('woff2'); font-weight: 100 900; font-display: swap; }
 :root {
-  --bg: #0f1115; --panel: #151820; --line: #262b35; --text: #d6dbe3; --muted: #8e97a6; --accent: #4b7bec;
-  --font: "Avenir Next", system-ui, sans-serif; --mono: ui-monospace, "SF Mono", Menlo, monospace;
+  --bg: #e6e9ea; --panel: #fff; --line: #bcc5c7; --text: #14201d; --muted: #4d5a58; --accent: #00634a;
+  --font: Overpass, system-ui, sans-serif; --mono: ui-monospace, "SF Mono", Menlo, monospace;
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--font); font-size: 15px; line-height: 1.5; }
@@ -9,9 +10,9 @@ a { color: inherit; }
 main { max-width: 1180px; margin: 0 auto; padding: 48px 24px 64px; }
 code { font-family: var(--mono); font-size: 0.88em; }
 
-.top .back { color: var(--muted); text-decoration: none; font-size: 13px; }
+.top .back { color: var(--accent); font-size: 16px; display: inline-block; padding: 8px 0; }
 .top .back:hover { color: var(--text); }
-h1 { font-weight: 600; font-size: 22px; margin: 10px 0 6px; }
+h1 { font-weight: 700; font-size: clamp(30px, 5vw, 42px); line-height: 1.15; margin: 14px 0 10px; }
 .intro { color: var(--muted); margin: 0 0 28px; max-width: 640px; }
 
 .controls { display: flex; flex-wrap: wrap; gap: 12px 16px; align-items: center; margin-bottom: 14px; }
@@ -66,11 +67,11 @@ dialog::backdrop { background: rgba(5, 6, 8, 0.72); }
 .d-body { padding: 26px 28px 28px; overflow-y: auto; }
 .d-cat { color: var(--muted); font-size: 12.5px; margin: 0; }
 .d-body h2 { font-size: 19px; font-weight: 600; margin: 2px 0 10px; padding-right: 24px; }
-#d-download { margin: 1px 0 14px; padding: 7px 13px; border-radius: 7px; border: 1px solid #4977cd; font: 600 13px var(--font); color: #eef4ff; background: #224c90; cursor: pointer; }
-#d-download:hover { background: #2c5cb0; }
+#d-download { margin: 1px 0 14px; padding: 7px 13px; border-radius: 7px; border: 1px solid var(--accent); font: 600 13px var(--font); color: #fff; background: var(--accent); cursor: pointer; }
+#d-download:hover { background: #004f3b; }
 #d-download:disabled { opacity: .65; cursor: progress; }
-.d-desc { margin: 0 0 14px; color: #c3c9d3; }
-.d-warn { margin: 0 0 14px; padding: 10px 12px; border: 1px solid #4a3d22; border-radius: 8px; color: #e0c48a; font-size: 13.5px; }
+.d-desc { margin: 0 0 14px; color: var(--text); }
+.d-warn { margin: 0 0 14px; padding: 10px 12px; border: 1px solid #b98a1a; border-radius: 8px; color: #6b4c00; font-size: 13.5px; }
 .d-facts { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; margin: 0 0 18px; font-size: 13.5px; }
 .d-facts dt { color: var(--muted); }
 .d-facts dd { margin: 0; overflow-wrap: anywhere; }
@@ -78,7 +79,7 @@ dialog::backdrop { background: rgba(5, 6, 8, 0.72); }
 .d-code { border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
 .d-code-head { display: flex; justify-content: space-between; align-items: center; padding: 6px 10px; border-bottom: 1px solid var(--line); font-size: 12.5px; color: var(--muted); }
 .d-code-head button { font: inherit; font-size: 12.5px; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 2px 10px; cursor: pointer; }
-.d-code pre { margin: 0; padding: 12px; overflow-x: auto; font-size: 12px; line-height: 1.55; background: #0b0d11; }
+.d-code pre { margin: 0; padding: 12px; overflow-x: auto; font-size: 12px; line-height: 1.55; background: #eef1f1; }
 
 @media (max-width: 760px) {
   main { padding: 28px 16px 48px; }
@@ -92,5 +93,5 @@ dialog::backdrop { background: rgba(5, 6, 8, 0.72); }
   .d-wrap { grid-template-columns: minmax(0, 1fr); max-height: 100dvh; overflow-y: auto; }
   .d-view { width: 100%; min-height: 0; max-height: 68dvh; aspect-ratio: 3 / 2; }
   .d-body { padding: 18px 16px 28px; overflow: visible; }
-  .close { background: rgba(15, 17, 21, 0.7); border-radius: 8px; top: 8px; right: 8px; }
+  .close { background: rgba(255, 255, 255, 0.85); border-radius: 8px; top: 8px; right: 8px; }
 }

@@ -2,8 +2,10 @@
 // recipe says: the van spec is heavier and slower, PoseInterpolator blends between steps, static boxes and loose bodies collide, a car drives a small
 // track over a heightfield with a surface provider. The browser-only recipes run in test/browser/howto.mjs.
 import * as THREE from 'three';
-import { vanSpec, poseInterpolator, physicsBodies, smallTrack, weatheredProps } from './howto/recipes.js';
+import { vanSpec, poseInterpolator, physicsBodies, smallTrack, weatheredProps, gateRace } from './howto/recipes.js';
+import pilot from './howto/pilot.mjs';
 import { PhysicsWorld, VehicleController, ROAD_CAR_SPEC } from '@vibe/engine/physics';
+import { ShellState } from '@vibe/engine/ui';
 
 let failures = 0;
 function check(name, ok, detail = '') {
@@ -86,6 +88,32 @@ const DT = 1 / 120;
   wallMat.onBeforeCompile(sh, null);
   check('weathering: the wall shader calls wxWeather', sh.fragmentShader.includes('wxWeather('));
   check('weathering: each material has its own program key', wallMat.customProgramCacheKey().includes('weather') && postMat.customProgramCacheKey().includes('weather'));
+}
+
+// --- race: the pilot recipe drives the race recipe to its end; a post costs two seconds, once; the better time is kept
+{
+  const saved = new Map(); globalThis.localStorage = /** @type {any} */ ({ getItem: (k) => saved.get(k) ?? null, setItem: (k, v) => saved.set(k, String(v)) });
+  const systems = [], physics = new PhysicsWorld(), car = new VehicleController(ROAD_CAR_SPEC), start = new THREE.Vector3(1.75, 0, 0), fsm = new ShellState(), cards = [];
+  car.reset(start, 0, physics); fsm.go('playing');
+  const shell = { end: (o) => { cards.push(o); return fsm.go('ended'); }, again: () => fsm.state === 'ended' && fsm.go('playing') };
+  const { state, reset } = gateRace({ engine: { addSystem: (s) => systems.push(s) }, scene: new THREE.Scene(), physics, car, shell, resetCar: () => car.reset(start, 0, physics) });
+  const drive = (think, limit) => {
+    for (let t = 0; t < limit; t += 0.1) {
+      const say = think(state()); if (say === 'stop') return true;
+      const c = { throttle: +say.includes('drive'), brake: +say.includes('brake'), steer: say.includes('left') ? -1 : say.includes('right') ? 1 : 0, handbrake: false };
+      for (let i = 0; i < 12; i++) { car.step(DT, c, physics); for (const s of systems) s.fixedUpdate(DT); }
+    }
+    return false;
+  };
+  check('race: the pilot takes the gates in order to the end', drive(pilot, 90) && state().gate === 4 && state().finished, `${state().seconds.toFixed(1)} s, ${state().hits} hits`);
+  check('race: the end card says the time and that it is the best one', cards.length === 1 && /^\d+\.\d\d s$/.test(cards[0].title) && cards[0].lines[1] === 'New best time' && fsm.state === 'ended', JSON.stringify(cards[0]));
+  const best = state().best;
+  cards[0].again();
+  check('race: going again puts everything back and keeps the best time', state().gate === 0 && state().seconds === 0 && !state().finished && state().best === best && fsm.state === 'playing' && Math.abs(car.position.z) < 0.01);
+  check('race: straight ahead misses the second gate', !drive((s) => (s.speed < 14 ? 'drive' : 'wait'), 30) && state().gate === 1, `gate ${state().gate}`);
+  reset(); car.reset(new THREE.Vector3(1.75 + 2.4, 0, -50), 0, physics); drive(() => 'drive', 3);
+  check('race: driving into a post costs one hit, not one per step', state().hits >= 1 && state().hits <= 3 && car.position.z > -75, `${state().hits} hits`);
+  delete globalThis.localStorage;
 }
 
 console.log(failures ? `\n${failures} howto check(s) failed` : '\nhowto recipes: all checks passed');

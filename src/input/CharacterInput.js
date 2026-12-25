@@ -76,10 +76,10 @@ export const CHARACTER_ACTIONS = {
  */
 export const CHARACTER_TOUCH_LAYOUT = [
   { type: 'touchpad', id: 'look', side: 'right', width: 0.5, top: 96, bottom: 0 },
-  { type: 'stick', id: 'stick', side: 'left', x: 120, y: 200, radius: 66 },
-  { type: 'button', id: 'jump', label: 'JUMP', side: 'right', x: 74, y: 190, size: 76, fontSize: 12 },
-  { type: 'button', id: 'sprint', label: 'RUN', side: 'right', x: 168, y: 160, size: 60 },
-  { type: 'button', id: 'interact', label: 'USE', side: 'right', x: 74, y: 290, size: 58 },
+  { type: 'stick', id: 'stick', side: 'left', x: 112, y: 112, radius: 62 },
+  { type: 'button', id: 'jump', label: 'JUMP', side: 'right', x: 74, y: 104, size: 76, fontSize: 12 },
+  { type: 'button', id: 'sprint', label: 'RUN', side: 'right', x: 166, y: 74, size: 60 },
+  { type: 'button', id: 'interact', label: 'USE', side: 'right', x: 74, y: 190, size: 58 },
 ];
 
 // missing actions read as 0 / false (custom maps need not define every character action)

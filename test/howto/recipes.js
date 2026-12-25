@@ -14,7 +14,7 @@ import {
   ClusteredLights, installClusteredChunks, syncClustered, NearestLights, GpuParticleSystem, applyPatches, weathering,
 } from '@vibe/engine/render';
 import { VehicleAudio } from '@vibe/engine/audio';
-import { CharacterInput, CHARACTER_ACTIONS, VehicleInput, VEHICLE_ACTIONS, VEHICLE_TOUCH_LAYOUT } from '@vibe/engine/input';
+import { CharacterInput, CHARACTER_ACTIONS, VehicleInput, VEHICLE_ACTIONS, CAR_TOUCH_LAYOUT } from '@vibe/engine/input';
 import { ChaseRig, ThirdPersonRig } from '@vibe/engine/camera';
 
 /** A van from the road car: heavier, less power, a lower top speed (the VehicleController JSDoc's example). */
@@ -213,7 +213,7 @@ export function getInOut({ engine, camera, renderer, physics, car, carBody, cc, 
   const walkInput = new CharacterInput({ element: renderer.domElement, actions: { ...CHARACTER_ACTIONS, interact: { ...CHARACTER_ACTIONS.interact, alwaysOn: true } } });
   const carInput = new VehicleInput(renderer.domElement, {
     actions: { ...VEHICLE_ACTIONS, getOut: { type: 'button', bindings: [{ virtual: 'out' }] } },
-    touchLayout: [...VEHICLE_TOUCH_LAYOUT, { type: 'button', id: 'out', label: 'OUT', side: 'right', x: 36, y: 238, size: 46, top: true, fontSize: 10 }],
+    touchLayout: [...CAR_TOUCH_LAYOUT, { type: 'button', id: 'out', label: 'OUT', side: 'right', x: 96, y: 36, size: 46, top: true, fontSize: 10 }],
   });
   const touch = !!carInput.touch;                            // touch: 'auto' built the car's overlay: a touch-first device
   const carState = { velocity: car.velocity, speedKmh: 0, grounded: true, wheelSlip: 0 }, walkState = { facing: 0 };
@@ -267,4 +267,44 @@ export function getInOut({ engine, camera, renderer, physics, car, carBody, cc, 
   }, 'get-in-out');
   // #endregion howto:get-in-out
   return { walkInput, carInput, isDriving: () => driving };
+}
+
+/**
+ * A race: gates in order against the clock, two seconds for a post hit, an end card, the best time kept. `resetCar` puts
+ * the car back at the start. Returns what the page's `state` and `reset` need.
+ */
+export function gateRace({ engine, scene, physics, car, shell, resetCar }) {
+  // #region howto:race
+  const GATES = [[1.75, -60], [-3, -120], [1.75, -180], [-1, -240]], HALF = 2.4; // x and z of each gate's middle; half its width
+  const posts = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.08, 0.08, 2.2, 10).translate(0, 1.1, 0), new THREE.MeshStandardMaterial({ color: 0xff8a1f }), GATES.length * 2);
+  GATES.forEach(([x, z], i) => [-HALF, HALF].forEach((dx, k) => {
+    posts.setMatrixAt(i * 2 + k, new THREE.Matrix4().makeTranslation(x + dx, 0, z));
+    physics.addStaticBox({ center: [x + dx, 1.1, z], size: [0.16, 2.2, 0.16], kind: 'post' });
+  }));
+  scene.add(posts);
+  const race = { gate: 0, seconds: 0, hits: 0, finished: false, best: Number(globalThis.localStorage?.getItem('my-race.best')) || 0 };
+  let before = car.position.z, cool = 0;
+  const reset = () => { resetCar(); Object.assign(race, { gate: 0, seconds: 0, hits: 0, finished: false }); before = car.position.z; shell.again(); };
+  engine.addSystem({ // after the system that steps the car: it reads where the car is now
+    fixedUpdate(dt) {
+      if (race.finished) return;
+      race.seconds += dt; cool -= dt;
+      if (car.hit?.kind === 'post' && cool <= 0) { race.hits++; cool = 1; } // one bump, not one per step it lasts
+      const [x, z] = GATES[race.gate], now = car.position.z;
+      if (before > z && now <= z && Math.abs(car.position.x - x) < HALF) race.gate++; // over the line, between the posts
+      before = now;
+      if (race.gate < GATES.length) return;
+      const total = race.seconds + 2 * race.hits, record = !race.best || total < race.best;
+      race.finished = true;
+      if (record) { race.best = total; globalThis.localStorage?.setItem('my-race.best', total); }
+      shell.end({ title: `${total.toFixed(2)} s`, lines: [race.hits ? `${race.hits} posts hit, 2 s each` : 'No post hit', record ? 'New best time' : `Best ${race.best.toFixed(2)} s`], button: 'Go again', again: reset });
+    },
+  });
+  // for createBenchHarness: the race, and how far left of the car's nose the next gate is (radians), which a pilot steers by
+  const state = () => {
+    const [x, z] = GATES[Math.min(race.gate, GATES.length - 1)], turn = Math.atan2(car.position.x - x, car.position.z - z) - car.heading;
+    return { ...race, x: car.position.x, z: car.position.z, speed: car.speed, gateLeft: Math.atan2(Math.sin(turn), Math.cos(turn)) };
+  };
+  // #endregion howto:race
+  return { state, reset, race };
 }

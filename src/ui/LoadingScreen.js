@@ -48,6 +48,8 @@ export class LoadingScreen {
       this.titleEl = document.createElement('h2');
       this.titleEl.textContent = o.title ?? 'LOADING';
       const bar = document.createElement('div'); bar.className = 'bar';
+      bar.setAttribute('role', 'progressbar'); bar.setAttribute('aria-label', 'Loading'); bar.setAttribute('aria-valuemin', '0'); bar.setAttribute('aria-valuemax', '100');
+      this.meter = bar;
       this.barEl = document.createElement('div');
       bar.appendChild(this.barEl);
       if (o.compositor) {
@@ -78,6 +80,8 @@ export class LoadingScreen {
    */
   setProgress(p, label) {
     this.progress = Math.min(1, Math.max(0, p || 0));
+    const percent = String(Math.round(this.progress * 10) * 10); // (in tens: it is read aloud)
+    if (this.meter && this.meter.getAttribute('aria-valuenow') !== percent) this.meter.setAttribute('aria-valuenow', percent);
     if (this.barEl) {
       if (this.compositor) this.barEl.style.transform = `scaleX(${this.progress.toFixed(3)})`;
       else this.barEl.style.width = `${Math.round(this.progress * 100)}%`;

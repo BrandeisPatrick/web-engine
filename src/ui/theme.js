@@ -29,6 +29,7 @@ export const THEME_CSS = `
 .ui-glass{background:var(--ui-glass);border:1px solid var(--ui-glass-border);border-radius:var(--ui-radius);
   box-shadow:0 10px 40px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.05);
   -webkit-backdrop-filter:blur(14px) saturate(130%);backdrop-filter:blur(14px) saturate(130%)}
+:where(.ui-panel.ui-glass){padding:10px 14px}
 .ui-corner{position:absolute;transform:scale(var(--ui-scale))}
 .ui-br{right:max(var(--ui-gutter),env(safe-area-inset-right,0px));bottom:max(var(--ui-gutter),env(safe-area-inset-bottom,0px));transform-origin:100% 100%}
 .ui-bl{left:max(var(--ui-gutter),env(safe-area-inset-left,0px));bottom:max(var(--ui-gutter),env(safe-area-inset-bottom,0px));transform-origin:0 100%}

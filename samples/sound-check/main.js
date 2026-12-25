@@ -17,7 +17,7 @@ let last = null, lastWav = null;
 
 function drawWave(canvas, x) {
   const w = canvas.width = 520, h = canvas.height = 112, g = canvas.getContext('2d');
-  g.fillStyle = '#4b7bec';
+  g.fillStyle = '#00634a';
   const per = x.length / w;
   for (let c = 0; c < w; c++) {
     let lo = 0, hi = 0;
@@ -32,11 +32,12 @@ function renderCards() {
     const s = SOUND_PRESETS[name], x = sfx.render(name, 0), m = dsp.measure(x, PRESET_SAMPLE_RATE);
     const canvas = el('canvas');
     drawWave(canvas, x);
-    const nums = `peak ${m.peak.toFixed(2)} · centroid ${m.centroid.toFixed(0)} Hz (${s.centroid[0]}–${s.centroid[1]})\n`
+    const measured = `peak ${m.peak.toFixed(2)} · centroid ${m.centroid.toFixed(0)} Hz (${s.centroid[0]}–${s.centroid[1]})\n`
       + `${m.seconds.toFixed(2)} s · ${s.variants} variant${s.variants > 1 ? 's' : ''} · bus ${s.bus} · ${dsp.hashSamples(x)}`;
-    const btn = el('button', { type: 'button', className: 'card' },
-      el('div', { className: 'row' }, el('b', { textContent: name }), el('span', { className: 'kind', textContent: s.kind === 'loop' ? 'loop' : 'one-shot' })),
-      canvas, el('div', { className: 'nums', textContent: nums, style: 'white-space: pre-line' }));
+    const nums = s.kind === 'loop' ? 'Click to start and stop' : `${m.seconds.toFixed(1)} s${s.variants > 1 ? `, ${s.variants} versions` : ''}`;
+    const btn = el('button', { type: 'button', className: 'card', title: measured },
+      el('div', { className: 'row' }, el('b', { textContent: name }), el('span', { className: 'kind', textContent: s.kind === 'loop' ? 'loop' : 'once' })),
+      canvas, el('div', { className: 'nums', textContent: nums }));
     btn.addEventListener('click', async () => {
       await bus.start();
       if (s.kind === 'loop') {
@@ -64,12 +65,12 @@ function showReport(r) {
   $('table').hidden = false;
   const c = $('chart'), g = c.getContext('2d'), n = r.loudness.length, bw = c.width / n, y = (db) => c.height * (1 - (db + 60) / 60);
   g.clearRect(0, 0, c.width, c.height);
-  g.fillStyle = '#262b35'; g.fillRect(0, y(r.median), c.width, 1);
+  g.fillStyle = '#bcc5c7'; g.fillRect(0, y(r.median), c.width, 1);
   r.loudness.forEach((db, i) => {
-    g.fillStyle = db - r.median > 12 || db < -60 ? '#e0745f' : '#4b7bec';
+    g.fillStyle = db - r.median > 12 || db < -60 ? '#a3281b' : '#00634a';
     g.fillRect(i * bw + 2, y(db), bw - 4, c.height - y(db));
   });
-  g.fillStyle = '#8e97a6'; g.font = '12px system-ui'; g.fillText('loudness per 0.5 s, -60..0 dBFS; line: median', 6, 14);
+  g.fillStyle = '#4d5a58'; g.font = '12px system-ui'; g.fillText('loudness per 0.5 s, -60..0 dBFS; line: median', 6, 14);
   c.hidden = false;
   const st = $('status');
   st.textContent = r.ok ? 'Pass: every limit holds.' : `Fail: ${r.failures.join('; ')}`;

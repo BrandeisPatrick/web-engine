@@ -163,7 +163,7 @@ function region(file, id) {
   const s = L.findIndex((l) => l.trim() === `// #region howto:${id}`);
   const e = L.findIndex((l, i) => i > s && l.trim() === `// #endregion howto:${id}`);
   if (s < 0 || e < 0) return { error: `no region howto:${id} in ${file}` };
-  const body = L.slice(s + 1, e).filter((l) => !/^\s*\/\/ #(end)?region howto:/.test(l));
+  const body = L.slice(s + 1, e).filter((l) => !/^\s*\/\/ #(end)?region howto:|of the demo site: take it out/.test(l));
   const ind = Math.min(...body.filter((l) => l.trim()).map((l) => l.match(/^\s*/)[0].length));
   return { text: body.map((l) => l.slice(ind).trimEnd()).join('\n').trim() };
 }

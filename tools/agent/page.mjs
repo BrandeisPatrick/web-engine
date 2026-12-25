@@ -40,16 +40,16 @@ export async function browser(dir = '.') {
   throw new CliError('MISSING_TOOL', `no browser started: ${String(last.message).split('\n')[0]}`, 'npx playwright install chromium   (or set CHROME_PATH to an installed Chrome)');
 }
 
-/** The address with the start card skipped and embedded scenes allowed on a machine without a GPU. */
-const testing = (url) => { const u = new URL(url); u.searchParams.set('autostart', '1'); u.searchParams.set('embed', 'force'); return u.href; };
+/** The address with the start card skipped (unless it is wanted: `card`) and embedded scenes allowed on a machine without a GPU. */
+const testing = (url, card) => { const u = new URL(url); if (!card) u.searchParams.set('autostart', '1'); u.searchParams.set('embed', 'force'); return u.href; };
 
 /**
  * Open the page and wait until it says it is ready: a game through window.__sample.ready, a web page through its
- * embedded scenes ([data-embed]); a page with neither is ready when it has loaded
- * (one with a canvas gets 45 s to show that it is a game).
+ * embedded scenes ([data-embed]); a page with neither is ready when it has loaded.
+ * A canvas without either is never called ready: it may still be loading.
  * @returns {Promise<{ page: any, context: any, kind: 'game' | 'web' | 'plain', errors: string[], missing: string[], readyMs: number, ready: boolean, note: string }>}
  */
-export async function open(b, url, { context: options = {}, timeout = 90, before, wait = true } = {}) {
+export async function open(b, url, { context: options = {}, timeout = 90, before, wait = true, card = false } = {}) {
   const context = await b.newContext({ viewport: { width: 1280, height: 720 }, ...options });
   const page = await context.newPage(), errors = [], missing = [], t0 = Date.now();
   page.on('console', (m) => { if (m.type() === 'error' && !/favicon\.ico|Failed to load resource/.test(m.text() + m.location().url)) errors.push(m.text().slice(0, 400)); });
@@ -57,7 +57,7 @@ export async function open(b, url, { context: options = {}, timeout = 90, before
   page.on('response', (r) => { if (r.status() >= 400 && !/favicon/.test(r.url())) missing.push(`${r.status()} ${r.url()}`); });
   page.on('requestfailed', (r) => { if (!/ERR_ABORTED/.test(r.failure()?.errorText || '')) missing.push(`${r.failure()?.errorText} ${r.url()}`); });
   if (before) await page.addInitScript(before);
-  try { await page.goto(testing(url), { waitUntil: 'load', timeout: timeout * 1000 }); } catch (e) {
+  try { await page.goto(testing(url, card), { waitUntil: 'load', timeout: timeout * 1000 }); } catch (e) {
     await context.close();
     throw new CliError(/Timeout/.test(e.message) ? 'TIMEOUT' : 'NOT_FOUND', `${url} did not open: ${e.message.split('\n')[0]}`, 'is the address right and the server running?');
   }
@@ -69,8 +69,8 @@ export async function open(b, url, { context: options = {}, timeout = 90, before
   let s = await look(), ready = false, note = '';
   const until = t0 + timeout * 1000;
   while (wait) {
-    if (s.game ? s.ready : s.embeds.length ? s.embeds.every((e) => !['poster', 'loading'].includes(e.state) || (e.state === 'poster' && (e.asks || s.embeds.some((o) => o !== e && o.state !== 'poster' && o.state !== 'loading')))) : Date.now() - t0 > (s.canvas ? Math.min(45, timeout) * 1000 : 4000)) { ready = true; break; }
-    if (Date.now() > until) { note = `not ready after ${timeout} s`; break; }
+    if (s.game ? s.ready : s.embeds.length ? s.embeds.every((e) => !['poster', 'loading'].includes(e.state) || (e.state === 'poster' && (e.asks || s.embeds.some((o) => o !== e && o.state !== 'poster' && o.state !== 'loading')))) : !s.canvas && Date.now() - t0 > 4000) { ready = true; break; }
+    if (Date.now() > until) { note = s.game || s.embeds.length ? `not ready after ${timeout} s` : `there is a canvas, but the page never said it is ready (no window.__sample after ${timeout} s): still loading, or without the page contract`; break; }
     if (s.game && errors.length && Date.now() - t0 > 15000) { note = 'not ready, and there are errors'; break; }
     await page.waitForTimeout(200);
     s = await look();
@@ -101,9 +101,66 @@ export const measure = (page, png) => page.evaluate(async (src) => {
 /** The numbers and words of `b` that differ from `a`: { speed: [0, 12.4] }. */
 export function changes(a, b) {
   const out = {}, skip = new Set(['frame', 'time']);
-  const near = (x, y) => (typeof x === 'number' && typeof y === 'number' ? Math.abs(x - y) <= 1e-3 * Math.max(1, Math.abs(x)) : JSON.stringify(x) === JSON.stringify(y));
+  const near = (x, y) => (typeof x === 'number' && typeof y === 'number' ? Math.abs(x - y) <= 1e-3 * Math.max(1, Math.abs(x))
+    : x && y && typeof x === 'object' && typeof y === 'object' ? [...new Set([...Object.keys(x), ...Object.keys(y)])].every((k) => near(x[k], y[k])) : x === y);
   for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) if (!skip.has(k) && !near(a[k], b[k])) out[k] = [tidy(a[k]), tidy(b[k])];
   return out;
+}
+/** A value of the state in one line. */
+export const show = (v) => (v && typeof v === 'object' ? JSON.stringify(v) : String(v));
+/** A picture of the page as it will settle: the game's clock ran on by itself, so fades and slides in CSS are finished first. */
+export async function picture(page, file, options = {}) {
+  await page.evaluate(() => { for (const a of document.getAnimations()) { try { a.finish(); } catch { /* one that never ends */ } } });
+  return page.screenshot({ path: file, ...options });
+}
+/** Fingers on the glass (real touches, several at once): await touch.hold(['GAS', 'left']), then touch.hold([]) lifts them. */
+export async function fingers(page) {
+  const cdp = await page.context().newCDPSession(page);
+  let down = false;
+  return { async hold(names) {
+    if (down) { await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); down = false; }
+    if (!names.length) return;
+    const at = await page.evaluate((list) => list.map((n) => { // a button by its words, or the stick's direction
+      const seen = (e) => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden', mid = (e) => { const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, w: r.width }; };
+      const dir = { left: [-1, 0], right: [1, 0], up: [0, -1], forward: [0, -1], down: [0, 1], back: [0, 1] }[n.toLowerCase()], stick = [...document.querySelectorAll('.ui-touch-stick')].find(seen);
+      if (dir && stick) { const m = mid(stick); return { x: m.x, y: m.y, to: { x: m.x + dir[0] * m.w * 0.48, y: m.y + dir[1] * m.w * 0.48 } }; }
+      const b = [...document.querySelectorAll('.ui-touch-btn,button,[role=button]')].filter(seen).find((e) => (e.textContent || e.getAttribute('aria-label') || '').trim().toLowerCase() === n.toLowerCase());
+      return b ? mid(b) : null;
+    }), names);
+    const lost = names.find((_, i) => !at[i]);
+    if (lost) throw new CliError('BAD_ARGUMENTS', `nothing on the screen is called '${lost}'`, `on this screen: ${(await touchNames(page)).join(', ') || 'no buttons'}`);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at.map((p, id) => ({ x: p.x, y: p.y, id })) });
+    if (at.some((p) => p.to)) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at.map((p, id) => ({ ...(p.to || { x: p.x, y: p.y }), id })) });
+    down = true;
+  } };
+}
+/** What a finger can press in the game: the touch buttons' words, and the stick's directions. */
+export const touchNames = (page) => page.evaluate(() => {
+  const seen = (e) => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden';
+  return [...[...document.querySelectorAll('.ui-touch-btn')].filter(seen).map((e) => e.textContent.trim()), ...([...document.querySelectorAll('.ui-touch-stick')].some(seen) ? ['left', 'right', 'up', 'down'] : [])];
+});
+export const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, userAgent: 'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36' };
+
+/**
+ * Let a pilot play: a module of the project whose default export looks at the state and says what to press next, e.g.
+ *   export default (s) => (s.finished ? 'stop' : s.gateLeft > 0.05 ? 'drive+left' : s.gateLeft < -0.05 ? 'drive+right' : 'drive');
+ * It is asked every `every` seconds of game time (its own `export const every`, 0.1) until it says 'stop' or `seconds` are over.
+ */
+export async function pilot(page, file, { seconds = 180, keys = {}, press, onState } = {}) {
+  const m = await import(pathToFileURL(file).href), think = m.default, every = +m.every || 0.1;
+  if (typeof think !== 'function') throw new CliError('BAD_ARGUMENTS', `${file} has no default export function`, "export default (state) => (state.finished ? 'stop' : 'drive')");
+  let t = 0, last = '', since = 0; const moves = [];
+  let state = await page.evaluate(() => { window.__sample.reset(); return window.__sample.step(0.1, { draw: 'none' }); });
+  while (t < seconds) {
+    const say = String(await think(tidy(state)) || 'wait');
+    if (say === 'stop') { await press([]); if (last) moves.push(`${last}:${tidy(t - since)}`); return { stopped: true, seconds: tidy(t), state, moves }; }
+    if (say !== last) { await press(say === 'wait' ? [] : say.split('+'), keys); if (last) moves.push(`${last}:${tidy(t - since)}`); last = say; since = t; }
+    state = await page.evaluate((x) => window.__sample.step(x, { draw: 'none' }), every); t += every;
+    if (onState) await onState(state, t);
+  }
+  await press([]);
+  if (last) moves.push(`${last}:${tidy(t - since)}`);
+  return { stopped: false, seconds: tidy(t), state, moves };
 }
 /** Numbers to three decimals, so an answer stays short. */
 export const tidy = (v) => (typeof v === 'number' ? Math.round(v * 1000) / 1000 : Array.isArray(v) ? v.map(tidy) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, tidy(x)])) : v);

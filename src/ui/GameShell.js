@@ -8,7 +8,8 @@
 //   shell.setProgress(0.4, 'Textures');                                     // around your loads
 //   shell.use({ engine, audio: bus, inputs: [input] });                    // once they exist (or pass them above)
 //   await shell.ready();     // the warm-up under the bar, engine.start(), a live frame, then the card (no click wait)
-//   shell.onStart(() => { ... }); shell.onPause((paused) => { ... }); shell.state;  // 'loading'|'title'|'playing'|'paused'
+//   shell.onStart(() => { ... }); shell.onPause((paused) => { ... }); shell.state;  // 'loading'|'title'|'playing'|'paused'|'ended'
+//   shell.end({ title: '0:44.80', lines: ['New best time'], again: reset });  // the end card; its button (or R) calls reset
 //   boot().catch((e) => shell.error(`Failed to start: ${e.message}`));      // a boot error on the loading screen
 //   shell.settings.get('volume'); shell.settings.on('assist', (on) => { input.assist.enabled = on; });
 //   shell.addToggle('assist', 'Steering assist'); shell.addSlider('fov', 'Field of view', { min: 50, max: 90, step: 1 });
@@ -21,7 +22,7 @@
 //     samples, which made the start click or the first key stall for 170-240 ms).
 //   - inputs: each one's `enabled` is false while the card or the pause card is up (CharacterInput, VehicleInput and
 //     InputMap all have it). A key that started the game re-enables them only once it is released (no jump on start).
-//   - engine: ready() runs engine.warmUp() under the loading bar, labelled 'Compiling shaders…' (core Engine,
+//   - engine: ready() runs engine.warmUp() under the loading bar, labelled 'Getting ready…' (core Engine,
 //     "Start-up": the first frames drawn at dt 0 and finished on the GPU, so the first live frame does not stall on a
 //     phone; ?bench=1 warms up as the demos' bench pages do, { systems: false, frames: 12 }; use({ states }) passes
 //     warmUp's `states` on), then engine.start(), and
@@ -76,6 +77,8 @@ const CSS = `
 .ui-shell-card h1,.ui-shell-card h2{margin:0;font-weight:500;letter-spacing:.14em;text-transform:uppercase;color:#fff}
 .ui-shell-card h1{font-size:26px;line-height:1.2}
 .ui-shell-card h2{font-size:15px;letter-spacing:.24em}
+.ui-shell-card #ui-shell-end-title{font-size:34px;font-weight:300;letter-spacing:.04em;text-transform:none;line-height:1.2}
+#ui-shell-end-lines{margin-bottom:20px}
 .ui-shell-sub{margin:8px 0 0;font-size:14px;font-weight:300;color:var(--ui-mute)}
 .ui-shell-help{display:flex;flex-wrap:wrap;justify-content:center;gap:6px 14px;margin:18px 0 0;font-size:13px;
   line-height:20px;font-weight:300;color:var(--ui-mute)}
@@ -109,6 +112,7 @@ const CSS = `
   pointer-events:auto}
 .ui-shell-pause.show{display:grid}
 body.ui-shell-carded .ui-touch{display:none}
+@media (max-height:500px){body.ui-shell-carded .ui-root{visibility:hidden}}
 .ui-shell-pause.tr{top:max(14px,env(safe-area-inset-top));right:max(14px,env(safe-area-inset-right))}
 .ui-shell-pause.tl{top:max(14px,env(safe-area-inset-top));left:max(14px,env(safe-area-inset-left))}
 .ui-shell-pause.tc{top:max(14px,env(safe-area-inset-top));left:calc(50% - 22px)}
@@ -121,9 +125,15 @@ canvas.ui-shell-veil.paused{filter:blur(.6vmax) brightness(.55);transform:scale(
   gap:14px;padding:24px;background:#06080c;color:var(--ui-text);font-family:var(--ui-font);text-align:center;touch-action:none}
 .ui-shell-rotate svg{width:56px;height:56px;animation:ui-shell-turn 2.4s ease-in-out infinite}
 .ui-shell-rotate h2{margin:0;font-size:17px;font-weight:500;letter-spacing:.06em;color:#fff}
-.ui-shell-rotate p{margin:0;font-size:14px;font-weight:300;color:var(--ui-mute)}
+.ui-shell-rotate p{margin:0;max-width:34ch;font-size:14px;line-height:1.45;font-weight:300;color:var(--ui-mute)}
+.ui-shell-rotate progress{width:200px;height:4px;accent-color:var(--ui-accent)}
+.ui-shell-back{display:block;padding:12px 0;font-size:13px;line-height:20px;text-align:center;color:inherit;text-underline-offset:3px}
 @keyframes ui-shell-turn{0%,30%{transform:rotate(0)}60%,100%{transform:rotate(-90deg)}}
 @media (orientation:portrait) and (pointer:coarse){.ui-shell-rotate{display:flex}}
+@media (forced-colors:active){
+  .ui-shell-sw::after{background:ButtonText}
+  .ui-shell-sw[aria-checked="true"]{outline:2px solid Highlight;outline-offset:2px}.ui-shell-sw[aria-checked="true"]::after{background:Highlight}
+}
 @media (prefers-reduced-motion:reduce){
   .ui-shell-rotate svg{animation:none;transform:rotate(-90deg)}
   canvas.ui-shell-canvas,.ui-shell-card,.ui-shell-card.show,.ui-shell-sw,.ui-shell-sw::after{transition:none}
@@ -138,7 +148,7 @@ canvas.ui-shell-veil.paused{filter:blur(.6vmax) brightness(.55);transform:scale(
   .ui-shell-row input[type=range]{height:44px}
   .ui-shell-sw::before{content:"";position:absolute;inset:-11px -6px}
 }
-@media (orientation:landscape) and (max-height:500px){
+@media (orientation:landscape) and (max-height:500px) and (min-width:560px){
   .ui-shell-card{padding:18px 22px}
   .ui-shell-card h1{font-size:22px}
   .ui-shell-help{margin-top:12px}
@@ -162,6 +172,8 @@ const PAUSE_ICON = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="tr
  * @property {Array<[string, string]>} [controls]  [key, action] pairs for the help line, e.g. [['W A S D', 'Drive']];
  *   ['Esc', 'Pause'] is added unless a pair already names Esc
  * @property {string} [touchHelp]  the help line on touch screens instead of the key list
+ * @property {{ href: string, label: string }} [back]  a link out of the game (all games, the shop's page) on the start and
+ *   pause cards and under the "turn your phone" notice
  * @property {string} [startLabel='Play']  the start button's text
  * @property {any} [engine]  the Engine (warmUp, start, frameCount, contextLost, clock, renderer, scene, camera are used)
  * @property {any} [audio]  an AudioBus or anything with start() / setVolume(v) / setPaused(on)
@@ -245,7 +257,7 @@ export class GameShell {
     this._fsm.on((to, from, reason) => this._onState(to, from, reason));
   }
 
-  /** @returns {import('./shellState.js').ShellStateName} 'loading' | 'title' | 'playing' | 'paused' */
+  /** @returns {import('./shellState.js').ShellStateName} 'loading' | 'title' | 'playing' | 'paused' | 'ended' */
   get state() { return this._fsm.state; }
 
   /**
@@ -268,7 +280,12 @@ export class GameShell {
    * @param {number} p
    * @param {string} [label]
    */
-  setProgress(p, label) { if (this.loading) this.loading.setProgress(p, label); return this; }
+  setProgress(p, label) {
+    if (this.loading) this.loading.setProgress(p, label);
+    const bar = this.rotateNotice && this.rotateNotice.querySelector('progress'); // (it covers the loading screen)
+    if (bar) { bar.value = p; bar.hidden = p >= 1; }
+    return this;
+  }
 
   /**
    * Show a boot error: on the loading screen while it is up (the bar turns red and stops), else as the engine's
@@ -295,7 +312,7 @@ export class GameShell {
     if (parts) this.use(parts);
     if (this._readyP) return this._readyP;
     this._readyP = (async () => {
-      this.setProgress(1, 'Compiling shaders…');
+      this.setProgress(1, 'Getting ready…');
       const e = this.engine, r = e && e.renderer, a = this.audio;
       // the audio's slow parts under the bar too (audio.prepare(): the context, a SoundBank's loop samples), so neither
       // the start click nor the first key stalls on them. Begun a frame and two tasks into the warm-up, when the shaders
@@ -353,6 +370,24 @@ export class GameShell {
     if (this.state === 'playing') this.pause(reason); else if (this.state === 'paused') this.resume(reason);
     return this.state === 'paused';
   }
+
+  /**
+   * The game is over (won, lost, a lap done): the clock stops as in a pause, and a card says how it went, with one
+   * button. The button, Enter, Space or R close it and call `again`, which puts the game back at its start. From
+   * playing only; returns false otherwise.
+   * @param {{ title: string, lines?: string[], button?: string, again: () => void }} o
+   * @returns {boolean}
+   */
+  end({ title, lines = [], button = 'Play again', again }) {
+    if (this.lost || this.state !== 'playing') return false;
+    const c = this.endCard;
+    this._endTitle.textContent = title; this.againButton.textContent = button; this._again = again;
+    this._endLines.replaceChildren(...lines.map((t) => { const p = document.createElement('p'); p.className = 'ui-shell-sub'; p.textContent = t; return p; }));
+    c.setAttribute('aria-describedby', this._endLines.id);
+    return this._fsm.go('ended', 'end');
+  }
+  /** Close the end card and play on; the card's button does it after `again()`. Nothing in any other state, so a game's reset may call it. */
+  again(reason = 'api') { return !this.lost && this.state === 'ended' && this._fsm.go('playing', reason); }
 
   /**
    * Run fn when the game starts (the start click, or ready() with the card skipped); at once if it already started.
@@ -442,7 +477,7 @@ export class GameShell {
     row.querySelector('label').htmlFor = id;
     val.className = 'val'; val.setAttribute('aria-hidden', 'true');
     input.addEventListener('input', () => this.settings.set(key, +input.value));
-    this.settings.on(key, (v) => { input.value = String(v); val.textContent = fmt(+v); });
+    this.settings.on(key, (v) => { input.value = String(v); val.textContent = fmt(+v); input.setAttribute('aria-valuetext', min === 0 && max === 1 && !o.format ? `${fmt(+v)}%` : fmt(+v)); });
     row.append(input, val);
     return this;
   }
@@ -473,6 +508,7 @@ export class GameShell {
     this.startButton = this._button(o.startLabel || 'Play', () => this.start('click'));
     card.append(this.startButton);
     if (o.soundNote) card.append(this._soundNote(o.soundNote));
+    if (o.back) card.append(this._back(o.back));
     // pause card: Resume, settings rows, quality tiers, the help line
     const pc = this.pauseCard = this._card('Paused');
     const h2 = document.createElement('h2'); h2.textContent = 'Paused';
@@ -486,11 +522,21 @@ export class GameShell {
       const q = document.createElement('div'); q.className = 'ui-shell-q';
       const t = document.createElement('p'); t.className = 'ui-q-title'; t.textContent = 'Graphics quality';
       const { group } = buildTierRows(this.quality, (tier) => chooseTier(/** @type {any} */ (this.quality), tier, o.onQualityChange || null));
-      const note = document.createElement('p'); note.className = 'ui-q-note'; note.textContent = 'Changing quality reloads the page.';
+      const note = document.createElement('p'); note.className = 'ui-q-note'; note.textContent = 'Changing quality reloads the page.'; note.id = 'ui-shell-quality-note';
+      group.setAttribute('aria-describedby', note.id);
       q.append(t, group, note); side.append(q);
     }
     pc.append(this._help(o));
-    root.append(card, pc);
+    if (o.back) pc.append(this._back(o.back));
+    // end card (shell.end): how it went, one button
+    const ec = this.endCard = this._card('Finished');
+    this._endTitle = document.createElement('h2'); this._endTitle.id = 'ui-shell-end-title'; ec.setAttribute('aria-labelledby', this._endTitle.id);
+    this._endLines = document.createElement('div'); this._endLines.id = 'ui-shell-end-lines';
+    /** @type {(() => void) | null} */ this._again = null;
+    this.againButton = this._button('Play again', () => this._playAgain('click'));
+    ec.append(this._endTitle, this._endLines, this.againButton);
+    if (o.back) ec.append(this._back(o.back));
+    root.append(card, pc, ec);
     // the round pause button (while playing; see pauseButton)
     const pb = this.pauseButton = document.createElement('button');
     pb.type = 'button'; pb.className = `ui-shell-pause ui-glass ${o.pauseCorner || 'tr'}`; pb.innerHTML = PAUSE_ICON;
@@ -504,7 +550,9 @@ export class GameShell {
     if (o.landscape && !this.bench) {
       const r = this.rotateNotice = document.createElement('div');
       r.className = 'ui-shell-rotate'; r.setAttribute('role', 'alert');
-      r.innerHTML = `${PHONE_ICON}<h2>Turn your phone sideways</h2><p>The game is played in landscape.</p>`;
+      r.innerHTML = `${PHONE_ICON}<h2>Turn your phone sideways</h2><p>Nothing happens? Turn off the rotation lock of your phone.</p>
+        <progress max="1" value="0" aria-label="Loading" hidden></progress>`;
+      if (o.back) r.append(this._back(o.back));
       parent.append(r);
     }
   }
@@ -534,6 +582,10 @@ export class GameShell {
     }
     if (!list.length) p.hidden = true;
     return p;
+  }
+
+  _back({ href, label }) {
+    return Object.assign(document.createElement('a'), { className: 'ui-shell-back', href, textContent: label });
   }
 
   _soundNote(text) {
@@ -572,7 +624,7 @@ export class GameShell {
   _onLost() {
     if (this.lost) return;
     this.lost = true;
-    this._show(this.startCard, false); this._show(this.pauseCard, false);
+    this._show(this.startCard, false); this._show(this.pauseCard, false); this._show(this.endCard, false);
     this.root.classList.remove('open');
     this.pauseButton.classList.remove('show');
     this._setInputs(false);
@@ -584,14 +636,21 @@ export class GameShell {
     if (typeof document !== 'undefined' && this.root.contains(document.activeElement)) /** @type {HTMLElement} */ (document.activeElement).blur();
   }
 
+  _playAgain(reason) {
+    if (this.state !== 'ended') return;
+    if (this._again) this._again();
+    this.again(reason); // (unless `again` did it)
+  }
+
   _show(card, on) {
     card.classList.toggle('show', on); card.inert = !on;
   }
 
   _onState(to, from, reason) {
-    const title = to === 'title', paused = to === 'paused', playing = to === 'playing';
+    const title = to === 'title', ended = to === 'ended', paused = to === 'paused' || ended, playing = to === 'playing';
     this._show(this.startCard, title);
-    this._show(this.pauseCard, paused);
+    this._show(this.pauseCard, to === 'paused');
+    this._show(this.endCard, ended);
     this.root.classList.toggle('open', title || paused);
     if (typeof document !== 'undefined') document.body.classList.toggle('ui-shell-carded', title || paused); // touch sticks hide behind the cards
     const c = this._canvas;
@@ -605,7 +664,7 @@ export class GameShell {
       if (clock && !clock.paused) { clock.pause(); this._pausedClock = true; }
       if (a && typeof a.setPaused === 'function') { try { a.setPaused(true); } catch { /* not started */ } }
       if (typeof document !== 'undefined' && document.pointerLockElement && document.exitPointerLock) document.exitPointerLock();
-    } else if (from === 'paused') {
+    } else if (from === 'paused' || from === 'ended') {
       if (clock && this._pausedClock) clock.resume();
       this._pausedClock = false;
       if (a && typeof a.setPaused === 'function') { try { a.setPaused(false); } catch { /* not started */ } }
@@ -623,11 +682,11 @@ export class GameShell {
     this._holdKey = null;
     // focus: the card's button; leaving a card drops focus from it (Space must not press a hidden button)
     if (title) this.startButton.focus({ preventScroll: true });
-    else if (paused) this.resumeButton.focus({ preventScroll: true });
+    else if (paused) (ended ? this.againButton : this.resumeButton).focus({ preventScroll: true });
     else if (this.root.contains(document.activeElement)) /** @type {HTMLElement} */ (document.activeElement).blur();
     // callbacks
-    if (playing && from !== 'paused') for (const fn of this._startCbs.splice(0)) fn();
-    if (paused || from === 'paused') for (const fn of this._pauseCbs) fn(paused);
+    if (playing && from !== 'paused' && from !== 'ended') for (const fn of this._startCbs.splice(0)) fn();
+    if (paused || from === 'paused' || from === 'ended') for (const fn of this._pauseCbs) fn(paused);
     if (playing && this._portrait) queueMicrotask(() => this._rotate()); // a game started (or resumed) upright
     if (playing && reason === 'click') this._fullscreen();
   }
@@ -666,7 +725,8 @@ export class GameShell {
         if (isTyping(e.target) && e.code === 'KeyP') return;
         e.preventDefault(); this.toggle('key'); return;
       }
-      if (e.code === 'Tab' && (st === 'title' || st === 'paused')) this._trapTab(e);
+      if (st === 'ended' && e.code === 'KeyR' && !isTyping(e.target)) { e.preventDefault(); this._holdKey = e.code; this._playAgain('key'); return; }
+      if (e.code === 'Tab' && (st === 'title' || st === 'paused' || st === 'ended')) this._trapTab(e);
     });
     this._portrait = null; this._rotatePaused = false;
     if (this.rotateNotice && typeof matchMedia === 'function') {
@@ -703,13 +763,14 @@ export class GameShell {
     const down = bits & ~this._padPrev; this._padPrev = bits;
     if (down) {
       if (this.state === 'title') this.start('pad');
+      else if (this.state === 'ended') this._playAgain('pad');
       else if (down & 1) this.toggle('pad');
     }
     if (any) this._padRaf = requestAnimationFrame(this._pollPad);
   };
 
   _trapTab(e) {
-    const card = this.state === 'title' ? this.startCard : this.pauseCard;
+    const card = this.state === 'title' ? this.startCard : this.state === 'ended' ? this.endCard : this.pauseCard;
     const f = /** @type {HTMLElement[]} */ ([...card.querySelectorAll('button,input,a[href]')]).filter((x) => !x.hidden && x.offsetParent !== null);
     if (!f.length) return;
     const first = f[0], last = f[f.length - 1], at = document.activeElement;

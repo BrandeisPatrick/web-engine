@@ -212,7 +212,8 @@ new VehicleAudio({ volume: 0.6, ambience: false, wind: false, tyres: false });
 import { GameShell, createSettings, LoadingScreen } from '@vibe/engine/ui';
 const shell = new GameShell({ title: 'T', controls: [['W', 'Go']], storageKey: 't', defaults: { volume: 0.5, assist: true }, pauseCorner: 'tl' });
 shell.setProgress(0.5, 'Loading').use({ engine, audio: kitBus, inputs: [{ enabled: true }] });
-const shellState: 'loading' | 'title' | 'playing' | 'paused' = shell.state; void shellState;
+const shellState: 'loading' | 'title' | 'playing' | 'paused' | 'ended' = shell.state; void shellState;
+shell.end({ title: '18.61 s', lines: ['New best time'], button: 'Go again', again: () => {} });
 void shell.ready().then(() => shell.pause());
 // ready() runs engine.warmUp() and engine.start(); a boot error on the loading screen; stepped aside after a lost context
 const shellLost: boolean = shell.lost, shellWarmFence: string | undefined = shell.warm?.fence; void shellLost; void shellWarmFence;

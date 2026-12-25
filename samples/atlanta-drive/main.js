@@ -44,7 +44,7 @@ startCity({
   shell: {
     title: 'Atlanta', subtitle: 'From Peachtree Street to Stone Mountain.', loading: history.state?.atlantaDrive ? 'Loading the next area…' : 'Planting the city in a forest…',
     controls: [['W S', 'Drive, brake'], ['A D', 'Steer'], ['Space', 'Handbrake'], ['R', 'Back on the street']],
-    touchHelp: 'Steer on the left. Use GAS, BRK and HB on the right.',
+    touchHelp: 'Left thumb steers. Right thumb: GAS, BRK (brake) and HB (handbrake)',
   },
   theme: applyTheme,
   // ---------------------------------------------------------------- quality tiers (this demo's budgets as overrides)

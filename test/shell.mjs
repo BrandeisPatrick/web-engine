@@ -24,7 +24,7 @@ function fakeStorage(init = {}) {
 // ---------------------------------------------------------------- state machine
 {
   const s = new ShellState();
-  check('states: four, in order', SHELL_STATES.join() === 'loading,title,playing,paused');
+  check('states: five, in order', SHELL_STATES.join() === 'loading,title,playing,paused,ended');
   check('starts in loading, not started', s.state === 'loading' && s.started === false);
   const log = [];
   const off = s.on((to, from, why) => log.push(`${from}>${to}:${why}`));
@@ -39,6 +39,10 @@ function fakeStorage(init = {}) {
   check('listeners see from, to and reason', log.join() === 'loading>title:ready,title>playing:click,playing>paused:key,paused>playing:key', log.join());
   off(); s.go('paused');
   check('off() removes the listener', log.length === 4);
+  s.go('playing');
+  check('playing -> ended -> playing (play again)', s.go('ended', 'end') && !s.can('paused') && !s.can('title') && s.go('playing', 'click'));
+  s.go('paused');
+  check('a paused game cannot end', s.go('ended') === false);
   const a = new ShellState();
   check('loading -> playing directly (card skipped)', a.go('playing', 'autostart') && a.started);
 }

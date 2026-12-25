@@ -3,17 +3,18 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Starter: an ordinary web page with 3D scenes in it, made with the Vibe Engine.">
+  <meta name="description" content="Starter: an ordinary web page with 3D scenes in it, made with web-engine.">
   <link rel="icon" href="data:,">
-  <title>Starter: web page · Vibe Engine</title>
+  <title>Starter: a web page with 3D · web-engine</title>
   <style>
-    :root { --paint: #b3261e; --ink: #1d2126; --soft: #5a636d; --page: #e9ebec; }
+    :root { --ink: #1d2126; --soft: #5a636d; --page: #e9ebec; }
     * { box-sizing: border-box; }
     body { margin: 0; background: var(--page); color: var(--ink); font: 400 18px/1.55 "Avenir Next", Avenir, "Segoe UI", system-ui, sans-serif; }
-    header, main, footer { max-width: 1200px; margin: 0 auto; padding: 0 24px; }
+    header, main { max-width: 1200px; margin: 0 auto; padding: 0 24px; }
+    aside { padding: 11px 24px 9px; background: var(--ink); color: #fff; font-size: 16px; text-align: center; } /* of the demo site: take it out */
     header { display: flex; justify-content: space-between; align-items: center; gap: 16px; min-height: 72px; }
     header b { font-size: 20px; } a { color: inherit; text-underline-offset: 4px; }
-    h1 { font-size: clamp(38px, 7vw, 84px); line-height: 1; letter-spacing: -.03em; margin: 3vh 0 12px; text-wrap: balance; }
+    h1 { font-size: clamp(38px, 7vw, 84px); line-height: 1; letter-spacing: -.03em; margin: 3vh 0 24px; text-wrap: balance; }
     h2 { font-size: clamp(28px, 4vw, 44px); line-height: 1.1; letter-spacing: -.02em; margin: 0 0 12px; text-wrap: balance; }
     p { max-width: 58ch; margin: 0 0 16px; color: var(--soft); }
     /* An embed needs a size of its own; the picture inside it is what shows until (or instead of) the 3D. */
@@ -25,31 +26,31 @@
     fieldset label { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 18px 0 12px; border: 1px solid #b9bfc4; border-radius: 22px; cursor: pointer; }
     fieldset label:has(:checked) { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
     fieldset label:has(:focus-visible) { outline: 3px solid var(--ink); outline-offset: 2px; }
-    fieldset input { appearance: none; width: 22px; height: 22px; margin: 0; border-radius: 50%; background: var(--c); outline: 0; }
-    section { margin: 0 0 80px; } footer { padding-bottom: 40px; color: var(--soft); font-size: 15px; }
-    @media (max-width: 640px) { #car { aspect-ratio: 4 / 3; } }
+    fieldset input { appearance: none; width: 22px; height: 22px; margin: 0; border-radius: 50%; background: var(--c); outline: 0; box-shadow: inset 0 0 0 1px #0004; }
+    section { margin: 0 0 80px; }
+    @media (forced-colors: active) { fieldset input { forced-color-adjust: none; } fieldset label:has(:checked) { outline: 3px solid Highlight; } } /* Windows high contrast */
   </style>
 </head>
 <body>
+  <aside>An example to copy: Fennmoor is made up. <a href="../#start">Get this page for your own thing</a></aside><!-- of the demo site: take it out -->
   <header><b>Fennmoor</b><a href="#on-the-road">On the road</a></header>
   <main>
     <h1>The small car that carries everything</h1>
     <p>Five doors, five seats, and a boot that swallows two bicycles. Turn it round and pick your colour.</p>
-    <div id="car" class="scene"><img src="./car.webp" width="1600" height="800" fetchpriority="high" alt="A small red hatchback seen from the front, a little to the side."></div>
+    <div id="car" class="scene"><img src="./car-red.webp" width="1600" height="800" fetchpriority="high" alt="A small red hatchback seen from the front, a little to the side."></div>
     <fieldset id="paint">
       <legend>Paint</legend>
-      <label style="--c:#b3261e"><input type="radio" name="paint" value="#b3261e" checked>Brick red</label>
-      <label style="--c:#2f5d7c"><input type="radio" name="paint" value="#2f5d7c">Harbour blue</label>
-      <label style="--c:#e2dfd6"><input type="radio" name="paint" value="#e2dfd6">Chalk</label>
-      <label style="--c:#3d4a3a"><input type="radio" name="paint" value="#3d4a3a">Moss</label>
+      <label style="--c:#b3261e"><input type="radio" name="paint" id="red" value="#b3261e" checked>Brick red</label>
+      <label style="--c:#2f5d7c"><input type="radio" name="paint" id="blue" value="#2f5d7c">Harbour blue</label>
+      <label style="--c:#e2dfd6"><input type="radio" name="paint" id="chalk" value="#e2dfd6">Chalk</label>
+      <label style="--c:#3d4a3a"><input type="radio" name="paint" id="moss" value="#3d4a3a">Moss</label>
     </fieldset>
     <section id="on-the-road">
       <h2>On the road</h2>
-      <p>A quiet lane at the end of the day. The scene loads when you ask for it.</p>
+      <p>A quiet road in the evening, in the colour you picked.</p>
       <div id="road" class="scene"><img src="./road.webp" width="1600" height="900" loading="lazy" alt="The hatchback driving down a country road in low evening sun, with trees and fences on both sides."></div>
     </section>
   </main>
-  <footer>Fennmoor is made up. This page is a starter: copy it and put your own thing on it.</footer>
   <script type="module" src="./main.js"></script>
 </body>
 </html>

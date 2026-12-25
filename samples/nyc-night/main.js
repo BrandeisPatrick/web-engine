@@ -71,7 +71,7 @@ startCity({
   shell: {
     title: 'Night NYC', subtitle: 'Manhattan after the rain. Pick a car.', loading: 'Baking the city…',
     controls: [['W S', 'Drive, brake'], ['A D', 'Steer'], ['Space', 'Handbrake'], ['R', 'Back on the street']],
-    touchHelp: 'Left thumb steers; GAS, BRK and HB on the right',
+    touchHelp: 'Left thumb steers. Right thumb: GAS, BRK (brake) and HB (handbrake)',
   },
   theme: applyTheme,
   // ---------------------------------------------------------------- quality tiers (this demo's budgets as overrides)

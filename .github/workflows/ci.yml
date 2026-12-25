@@ -21,7 +21,7 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 45 # (with the four cities' larger maps the Node tests no longer finish in 15 minutes on GitHub's machines)
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

@@ -1158,9 +1158,10 @@ mesh of your own that lies flat under other things can take the same value.
   - `VehicleInput`: W / S or ↑ / ↓ throttle / brake (brake from a standstill reverses), A / D or ← / → steer,
     X handbrake, C camera, R reset, H help, B look back; for the flying Roadster Space thrust, Shift boost, Q / E yaw,
     I / K pitch. Gamepad: RT / LT throttle / brake, left stick steer, A thrust, B boost, Y camera, X reset, right-stick
-    click handbrake, D-pad down look back. Touch: stick, GAS / BRK / LIFT / BST, CAM / RST / ?. The city games
-    (`DRIVE_TOUCH` in `samples/shared/city-game.js`): a floating stick, GAS / BRK / HB, and RST high on the right under
-    the pause button, clear of a thumb on GAS.
+    click handbrake, D-pad down look back. Touch: stick, GAS / BRK / LIFT / BST, CAM / RST / ? (the flying car's). A car on
+    the ground takes `touchLayout: CAR_TOUCH_LAYOUT`: a floating stick, GAS / BRK / HB, and RST high on the right under
+    the pause button, clear of a thumb on GAS (the driving starter, the city games). `rest()` puts pedals and steering
+    back at once, for a restart.
 
 ## Audio and UI
 
@@ -1238,13 +1239,15 @@ mesh of your own that lies flat under other things can take the same value.
   up over the whole screen: pan, zoom, the streets' names, the player's arrow, the map's starts; open, the game pauses.
 - `GameShell` (`src/ui/GameShell.js`): a game's front door in one object. `new GameShell({ title, controls, quality,
   storageKey })` shows a loading bar that keeps moving (`setProgress(p, label)`); `shell.use({ engine, audio, inputs })`
-  once they exist; `await shell.ready()` runs `engine.warmUp()` under the loading bar ("Compiling shaders…"; with
+  once they exist; `await shell.ready()` runs `engine.warmUp()` under the loading bar ("Getting ready…"; with
   `?bench=1` `{ systems: false, frames: 12 }`) and `audio.prepare()` beside it (when the audio has it: the
   AudioContext and the loop samples, so the start click does not stall), calls `engine.start()`, waits for a frame of
   the loop and shows the
   start card over the live scene, blurred and dimmed (it does not wait for the click: set `window.__sample` after it).
   So a game with a shell ends `boot()` with `await shell.ready()` and does not start the engine itself;
-  `shell.error(text)` shows a boot error on the loading screen. After a lost WebGL context the shell steps aside for
+  `shell.error(text)` shows a boot error on the loading screen. `shell.end({ title, lines, button, again })` ends a game:
+  the clock stops and a card says how it went; its button, Enter or R calls `again` (state `ended`; HOWTO "A race").
+  `touchHelp` replaces the key list on a touch screen, and `back: { href, label }` puts a way out on the cards. After a lost WebGL context the shell steps aside for
   the engine's Reload notice (cards, pause button and loading screen go, the inputs stay off, the bus is paused,
   `shell.lost` is true) and start / pause / resume do nothing; it never calls `engine.stop()`. `landscape: true`
   (the four city games): a touch screen held upright gets a "turn your phone sideways" notice over everything, play
@@ -1930,6 +1933,9 @@ idle and the host is within `margin` (200 px) of the screen, or on the button (`
 - Scene module: `export default ({ container, still, signal }) => ({ engine, setMotion?, dispose?, ...yours })`. Do not
   start the engine: `embedScene` does. `still` is true with reduced motion; `setMotion(true)` follows when the visitor
   presses Play.
+- A visitor is told what happens: a line under the picture (role `status`) says "Loading 3D", "3D ready" or why the picture
+  stays. `invite: 'Drive it down the lane'` is a big button in the middle of a scene that waits for a click.
+  `onState(state, reason, handle)` runs on every change.
 - Handle: `state` (`poster`, `loading`, `live`, `paused`, `still`, `skipped`, `failed`, `disposed`), `reason`, `scene`,
   `ready`, `play()`, `pause()`, `draw()` (one frame after a change), `dispose()`. The host has `data-embed="<state>"` and
   `host.embed`.
@@ -1937,10 +1943,10 @@ idle and the host is within `margin` (200 px) of the screen, or on the button (`
   renderer (`software: true`, or `?embed=force` in the address, for tests).
 - `label` is required: it is the `aria-label` of the canvas layer. The Pause / Play button is on unless `button: false`.
 
-`createStage(options)` (`src/stage/Stage.js`) is a studio for one object: a transparent canvas, a room's reflections, a key
-light with a soft shadow on an invisible floor, an `OrbitRig` that turns slowly, by drag and with the arrow keys (the wheel
-and vertical swipes stay the page's). `show(object, { height })` frames it from its bounds. It returns `{ engine, scene,
-camera, rig, key, object, show, setMotion, dispose }`.
+`createStage(options)` (`src/stage/Stage.js`) is a studio for one object: a transparent canvas, a soft light tent (its own,
+seen in the reflections), a key light with a soft shadow on an invisible floor, an `OrbitRig` that turns slowly, by drag and with the arrow keys (the wheel
+and vertical swipes stay the page's). `show(object, { height, at, distance, azimuth, elevation })` frames it from its bounds; `view({ ... })` moves the camera
+to another side or a detail. It returns `{ engine, scene, camera, rig, key, floor, object, show, view, setMotion, dispose }`.
 
 ## Command line
 

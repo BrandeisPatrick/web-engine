@@ -1,6 +1,7 @@
 // The GameShell's state machine, without any DOM (Node-testable). GameShell drives it; a game reads `shell.state`.
 //
 //   loading --ready--> title --start--> playing <--pause / resume--> paused
+//   playing --shell.end()--> ended --again--> playing
 //   loading --ready (card skipped: ?autostart=1, ?bench=1)--> playing
 //
 //   const s = new ShellState();
@@ -8,17 +9,18 @@
 //   s.go('title'); s.go('playing', 'click'); s.can('paused');   // go() returns false for a move the graph forbids
 //   skipStartCard('?autostart=1')   // true: the shell goes straight from loading to playing
 
-/** @typedef {'loading' | 'title' | 'playing' | 'paused'} ShellStateName */
+/** @typedef {'loading' | 'title' | 'playing' | 'paused' | 'ended'} ShellStateName */
 
 /** @type {ReadonlyArray<ShellStateName>} */
-export const SHELL_STATES = Object.freeze(['loading', 'title', 'playing', 'paused']);
+export const SHELL_STATES = Object.freeze(['loading', 'title', 'playing', 'paused', 'ended']);
 
 /** @type {Readonly<Record<ShellStateName, ReadonlyArray<ShellStateName>>>} allowed moves from each state */
 const MOVES = Object.freeze({
   loading: ['title', 'playing'],
   title: ['playing'],
-  playing: ['paused'],
+  playing: ['paused', 'ended'],
   paused: ['playing'],
+  ended: ['playing'],
 });
 
 export class ShellState {

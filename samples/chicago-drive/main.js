@@ -26,7 +26,7 @@ startCity({
   shell: {
     title: 'Chicago', subtitle: 'From Wrigleyville to Bronzeville on a clear cold morning.', loading: 'Raising the L…',
     controls: [['W S', 'Drive, brake'], ['A D', 'Steer'], ['Space', 'Handbrake'], ['R', 'Back on the street']],
-    touchHelp: 'Left thumb steers; GAS, BRK and HB on the right',
+    touchHelp: 'Left thumb steers. Right thumb: GAS, BRK (brake) and HB (handbrake)',
   },
   theme: applyTheme,
   // ---------------------------------------------------------------- quality tiers (this demo's budgets as overrides)

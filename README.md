@@ -31,21 +31,27 @@ The project has a short `AGENTS.md`, so the agent knows where to start and how t
 
 ## Testing
 
-`npx web-engine play` presses keys and tells what the game did. This is the driving starter:
+`npx web-engine play` presses keys and tells what the game did. This is the driving starter (shortened):
 
 ```text
-$ npx web-engine play drive:4 drive+left:1.5
-drive:4
-  z: 0 -> -32.825
-  speedKmh: 0 -> 58.243
-  gear: 1 -> 2
+$ npx web-engine play drive:3 handbrake+left:1.6 drive:3
+drive:3
+  z: 0 -> -18.5
+  speedKmh: 0 -> 44.948
   picture: engine-play/1.png
-drive+left:1.5
-  x: 1.75 -> -6.307
-  heading: 0 -> 0.783
-  speedKmh: 58.243 -> 73.184
+handbrake+left:1.6
+  x: 1.75 -> -0.786
+  heading: 0 -> 2.778
+  speedKmh: 44.948 -> -8.936
   picture: engine-play/2.png
+drive:3
+  z: -30.322 -> -17.564
+  speedKmh: -8.936 -> 39.8
+  picture: engine-play/3.png
 ```
+
+`--phone GAS:2 GAS+left:1` puts fingers on the on-screen controls instead. `--pilot=pilot.mjs` lets a few lines of your
+own play the game to its end.
 
 `npx web-engine test` opens the page in a real browser and checks it:
 
@@ -53,13 +59,21 @@ drive+left:1.5
 |---|---|
 | `loads` | Ready in time, no errors, no missing files |
 | `looks` | The picture is not blank |
-| `plays` | Every key does something; the same keys give the same run |
+| `works` | Each button and slider of a web page does something, also where there is no 3D |
+| `plays` | Every key does something; the same keys give the same run; your `pilot.mjs` gets to the end |
 | `speed` | At least 30 frames a second (judged only on a real GPU) |
-| `phone` | Works upright and sideways, nothing wider than the screen |
+| `phone` | Upright and sideways: nothing too wide, no control on top of another, a tap starts the game, the on-screen controls move it |
 | `web` | A picture first, a pause button, still with reduced motion, stopped off screen, whole without 3D |
 
-A failed check says what to try. `npx web-engine docs "car sounds"` finds the lines of the docs about a task. Every command
-takes `--json` and has fixed exit codes.
+A failed check says what to try:
+
+```text
+FAIL  phone  sideways: no control on top of another: GAS and RST, CAM and GAS, LIFT and Pause and settings
+             try: move them apart: a thumb presses the wrong one. A car on the ground: touchLayout: CAR_TOUCH_LAYOUT (input)
+```
+
+`npx web-engine docs "car sounds"` finds the lines of the docs about a task. Every command takes `--json` and has fixed
+exit codes.
 
 ## 3D in a web page
 
@@ -74,7 +88,8 @@ embedScene(document.getElementById('car'), {
 
 The page shows a picture first and loads the 3D once it is ready and near the screen. The scene stops when it is
 scrolled away, can be paused, turns with a finger, a mouse or the arrow keys, and leaves the picture alone on slow
-connections, old devices and when anything fails.
+connections, old devices and when anything fails. To show one model file and nothing else,
+[`<model-viewer>`](https://modelviewer.dev) is simpler; this is for scenes you build and change with code.
 [The recipe](docs/HOWTO.md#put-a-3d-scene-in-a-web-page) and [the starter](samples/starter-web/).
 
 ## What is in it
@@ -377,7 +392,7 @@ are not pages. Add a link in `samples/index.html`.
   synth voices, HUD widgets.
 - `src/world/`: `MapWorld` and its systems (terrain, roads, buildings, props, traffic, vegetation, water). The data
   contracts are in [ENGINE.md, "World"](ENGINE.md#world).
-- `samples/`: the demos and the two starters; `tools/`: the data bakers ([tools/README.md](tools/README.md)); `bench/`: the performance
+- `samples/`: the demos and the three starters; `tools/`: the data bakers ([tools/README.md](tools/README.md)); `bench/`: the performance
   budgets and runbook.
 
 </details>

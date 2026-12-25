@@ -6,10 +6,12 @@
   keeps the picture when anything fails. `createStage` (`@vibe/engine/stage`) is a ready studio for one object. A third
   starter, `samples/starter-web/`, is a product page with both.
 - A command line for coding agents, `web-engine`: `new` makes a project from a starter, `test` opens the page in a real browser
-  and checks that it loads, shows something, answers its keys, fits a phone and behaves as a web page, `play` presses keys and
-  returns the game's state, what changed and a picture, `poster` makes a scene's first picture, `docs` finds the lines about a
+  and checks that it loads, shows something, that every key and control does something, that it fits a phone and plays there, and that it behaves as a web page, `play` presses keys and
+  returns the game's state, what changed and a picture (`--phone` with fingers on the on-screen controls, `--pilot` with a function that plays to the end), `poster` makes a scene's first picture, `docs` finds the lines about a
   task. JSON answers and fixed exit codes. The page contract gains `state`, `keys`, `reset` and `step(seconds)`.
 - The engine installs from a file on the project's site (`engine-<version>.tgz`), a few MB in place of the repository's history.
+- `GameShell.end({ title, lines, button, again })`: a card for the end of a game (`shell.state` can now be `'ended'`). `car.hit`: what the car ran into. `CAR_TOUCH_LAYOUT`: on-screen
+  controls for a car on the ground (the default ones are a flying car's). `createStage` has a softer light and `stage.view()`.
 - The front page presents the engine; the four cities are the games made with it. AGENTS.md is a third of its length: the
   commands and the API by task have their own pages (`docs/COMMANDS.md`, `docs/API_BY_TASK.md`).
 - The starters' field and road are drawn in pieces: on a machine without a GPU the grass covered the road near the car.

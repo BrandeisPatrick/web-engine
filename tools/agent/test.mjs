@@ -2,23 +2,29 @@
 // about a game; these checks run it.
 //   loads   ready in time; no error in the console; no file missing
 //   looks   the picture is not blank
-//   plays   (games) every key the page names changes the game's state; the same keys give the same run again
+//   works   (web pages) the page's own controls beside a scene: none throws, each changes something, and one that
+//           changes the scene also does its job where there is no 3D
+//   plays   (games) every key the page names changes the game's state; the same keys give the same run again; a pilot.mjs
+//           in the project (page.mjs, pilot) plays it to the end
 //   speed   frame time, draw calls, triangles, memory, download; judged only on a real GPU
-//   phone   loads on a phone held upright and sideways; nothing wider than the screen
+//   phone   loads on a phone held upright and sideways; nothing wider than the screen; no control on top of another; a
+//           game starts with a tap, and the on-screen controls move it
 //   web     (embedded scenes) a picture first, a label for screen readers, a pause button that works, still with reduced
 //           motion, stopped off screen, and the page still whole where there is no WebGL
 // A check that does not fit the page is skipped and says why.
 import fs from 'node:fs';
 import path from 'node:path';
 import { CliError } from './cli.mjs';
-import { serve, browser, open, measure, softwareGPU, changes } from './page.mjs';
+import { serve, browser, open, measure, softwareGPU, changes, show, tidy, picture, fingers, touchNames, pilot, keyCodes, PHONE } from './page.mjs';
 
-const ALL = ['loads', 'looks', 'plays', 'speed', 'phone', 'web'];
-const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, userAgent: 'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36' };
+const ALL = ['loads', 'looks', 'works', 'plays', 'speed', 'phone', 'web'];
+
+/** Runs in the page before anything else: a browser without WebGL. */
+const noWebGL = () => { const get = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (t, ...a) { return /webgl/.test(t) ? null : get.call(this, t, ...a); }; };
 
 export async function run({ args, flags, log, warn }) {
   if (args.length > 1) throw new CliError('BAD_ARGUMENTS', `one address or folder, not ${args.length}`, 'web-engine test http://localhost:5173/');
-  const only = flags.only ? String(flags.only).split(',') : ALL, bad = only.find((c) => !ALL.includes(c));
+  const folder = args[0] && !/^https?:/.test(args[0]) ? path.resolve(args[0]) : process.cwd(), only = flags.only ? String(flags.only).split(',') : ALL, bad = only.find((c) => !ALL.includes(c));
   if (bad) throw new CliError('BAD_ARGUMENTS', `there is no check '${bad}'`, `--only takes: ${ALL.join(', ')}`);
   const timeout = +flags.timeout || 90, dir = path.resolve(typeof flags.out === 'string' ? flags.out : 'engine-test'), results = [];
   const add = (check, what, ok, detail = '', fix = '') => { results.push({ check, what, result: ok === null ? 'skipped' : ok ? 'pass' : 'fail', detail, fix: ok === false ? fix : '' }); };
@@ -30,15 +36,16 @@ export async function run({ args, flags, log, warn }) {
     const p = await open(b, s.url, { timeout });
     ({ kind } = p); software = await softwareGPU(p.page);
     if (want('loads')) {
-      add('loads', 'ready in time', p.ready, p.ready ? `${(p.readyMs / 1000).toFixed(1)} s` : p.note, kind === 'game' ? 'window.__sample.setReady() must run at the end of the start-up code' : 'see the errors below');
+      add('loads', 'ready in time', p.ready, p.ready ? `${(p.readyMs / 1000).toFixed(1)} s` : p.note, kind === 'game' ? 'window.__sample.setReady() must run at the end of the start-up code' : 'a slow machine: --timeout=300. A game: end its start-up code with the page contract (web-engine docs "page contract")');
       add('loads', 'no errors', !p.errors.length, p.errors.slice(0, 5).join(' | '), 'fix the first error first: the others often follow from it');
-      add('loads', 'no file missing', !p.missing.length, p.missing.slice(0, 5).join(' | '), 'check the path; files next to the page go through import.meta.env.BASE_URL');
+      add('loads', 'no file missing', !p.missing.length, p.missing.slice(0, 5).join(' | '), p.missing.every((m) => /^not a picture|\.(webp|png|jpe?g)$/.test(m)) ? 'a scene\'s first picture that is not made yet? web-engine poster --selector="#the-element" --out=<that file>. Else check the path' : 'check the path; files next to the page go through import.meta.env.BASE_URL');
     }
     if (p.ready) {
       if (want('looks')) await looks(p);
+      if (want('works')) await works(p);
       if (want('plays')) await plays(p);
       if (want('speed')) await speed(p);
-    } else for (const c of ['looks', 'plays', 'speed']) if (want(c)) add(c, c, null, 'the page did not get ready');
+    } else for (const c of ['looks', 'works', 'plays', 'speed']) if (want(c)) add(c, c, null, 'the page did not get ready');
     await p.context.close();
     if (want('phone')) await phone();
     if (want('web')) { if (kind === 'web') await web(); else add('web', 'embedded scenes', null, 'no element with an embedded scene on the page'); }
@@ -46,7 +53,7 @@ export async function run({ args, flags, log, warn }) {
 
   async function looks({ page }) {
     const file = path.join(dir, 'page.png');
-    if (kind === 'game') { const png = await page.screenshot({ path: file }), m = await measure(page, png); add('looks', 'the picture is not blank', m.spread > 6 && m.colours > 12, `brightness ${m.brightness}, spread ${m.spread}, ${m.colours} colours: ${file}`, `look at ${file}: is the camera inside something, or is there no light?`); return; }
+    if (kind === 'game') { const png = await picture(page, file), m = await measure(page, png); add('looks', 'the picture is not blank', m.spread > 6 && m.colours > 12, `brightness ${m.brightness}, spread ${m.spread}, ${m.colours} colours: ${file}`, `look at ${file}: is the camera inside something, or is there no light?`); return; }
     await page.screenshot({ path: file, fullPage: true });
     if (kind === 'plain') { add('looks', 'the picture is not blank', null, `no 3D found on the page: ${file}`); return; }
     const drawn = await page.evaluate(() => [...document.querySelectorAll('[data-embed]')].filter((h) => h.embed?.scene).map((h) => { // copied right after a draw, while the canvas still holds it
@@ -59,6 +66,53 @@ export async function run({ args, flags, log, warn }) {
     }));
     for (const d of drawn) add('looks', `scene '${d.name}' is not blank`, d.covers >= 3 && d.colours > 8, `covers ${d.covers} % of its frame, ${d.colours} colours: ${file}`, 'is the object in front of the camera, and is it lit?');
     if (!drawn.length) add('looks', 'the scenes are drawn', false, 'no scene was drawn', 'see loads; the browser console says why the picture stayed');
+  }
+
+  /** Use every control beside the scenes once: [{ name, does: 'the scene' | 'the page' | 'nothing', error }]. */
+  async function useControls(p) {
+    const { page, errors } = p, out = [];
+    await page.evaluate(() => { for (const h of document.querySelectorAll('[data-embed]')) if (h.embed.scene) h.embed.pause(); });
+    await page.addStyleTag({ content: '*,*::before,*::after{transition:none!important;animation:none!important;caret-color:transparent!important}html{scroll-behavior:auto!important}' });
+    const names = await page.evaluate(() => {
+      const list = [...document.querySelectorAll('button,[role=button],[role=switch],[role=tab],input[type=radio],input[type=checkbox],input[type=range],select')]
+        .filter((e) => !e.closest('form') && !e.matches('.vibe-embed-button') && !e.disabled && !(e.type === 'radio' && e.checked) && e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden').slice(0, 14);
+      list.forEach((e, i) => { e.dataset.testControl = i; });
+      return list.map((e) => (e.getAttribute('aria-label') || e.closest('label')?.textContent || e.labels?.[0]?.textContent || e.textContent || e.name || e.id || e.type).trim().replace(/\s+/g, ' ').slice(0, 40));
+    });
+    const scenes = () => page.evaluate(async () => { await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); return [...document.querySelectorAll('[data-embed]')].map((h) => { const r = h.getBoundingClientRect(); return { x: r.x + scrollX, y: r.y + scrollY, width: r.width, height: r.height }; }).filter((r) => r.width > 0 && r.height > 0); });
+    const shot = async () => { const boxes = await scenes(), all = []; for (const clip of boxes) all.push((await page.screenshot({ clip, fullPage: true })).toString('base64')); return all.join(); };
+    const words = () => page.evaluate(() => { // what the page says and how it is marked, without the scenes and without which box is ticked
+      const c = /** @type {HTMLElement} */ (document.body.cloneNode(true)); c.querySelectorAll('[data-embed],script,style').forEach((e) => e.remove()); return c.innerHTML + document.documentElement.style.cssText + location.href;
+    });
+    for (let i = 0; i < names.length; i++) {
+      const el = page.locator(`[data-test-control="${i}"]`), had = errors.length, before = [await shot(), await words()];
+      const kind = await el.evaluate((e) => (e.tagName === 'SELECT' ? 'select' : e.type));
+      try {
+        if (kind === 'select') await el.evaluate((e) => { e.selectedIndex = (e.selectedIndex + 1) % e.options.length; for (const t of ['input', 'change']) e.dispatchEvent(new Event(t, { bubbles: true })); });
+        else if (kind === 'range') await el.evaluate((e) => { const hi = +(e.max || 100), lo = +(e.min || 0); e.value = String(+e.value > (hi + lo) / 2 ? lo : hi); for (const t of ['input', 'change']) e.dispatchEvent(new Event(t, { bubbles: true })); });
+        else await el.evaluate((e) => e.click()); // (a script's click: a hover or a focus ring is not a change)
+      } catch (e) { errors.push(e.message.split('\n')[0]); }
+      await page.waitForTimeout(450);
+      const after = [await shot(), await words()];
+      out.push({ name: names[i], does: before[0] !== after[0] ? 'the scene' : before[1] !== after[1] ? 'the page' : 'nothing', error: errors.slice(had).join(' | ') });
+    }
+    return out;
+  }
+
+  async function works(p) {
+    if (kind !== 'web') { add('works', 'the page\'s own controls', null, kind === 'game' ? 'a game: see plays' : 'no embedded scene on the page'); return; }
+    const used = await useControls(p);
+    if (!used.length) { add('works', 'the page\'s own controls', null, 'none beside the scenes'); return; }
+    log('the controls without 3D');
+    const n = await open(b, s.url, { timeout: 20, before: noWebGL }), flat = await useControls(n);
+    await n.context.close();
+    for (const c of used) {
+      const f = flat.find((x) => x.name === c.name);
+      if (c.error || f?.error) add('works', `'${c.name}'`, false, (c.error || `without 3D: ${f.error}`).slice(0, 300), c.error ? 'use it in the browser with the console open' : 'the page must not need the scene: check handle.scene before using it');
+      else if (c.does === 'nothing') add('works', `'${c.name}'`, null, 'used, and nothing on the page changed: is that right? In a paused scene a change shows after handle.draw()');
+      else if (c.does === 'the scene' && f && f.does !== 'the scene') add('works', `'${c.name}'`, false, 'changes the scene, but where there is no 3D the picture stays as it was', 'swap the picture too (web-engine poster --page="?colour=blue" makes one per choice), or hide the control until handle.scene is there');
+      else add('works', `'${c.name}'`, true, `changes ${c.does}${f ? '' : ' (not there without 3D)'}`);
+    }
   }
 
   async function plays({ page }) {
@@ -74,18 +128,62 @@ export async function run({ args, flags, log, warn }) {
     };
     const names = Object.entries(g.keys), [mainName, main] = names[0];
     const idle = await go(null, null, 0, 1.5), moved = await go(null, main, 0, 1.5), did = changes(idle, moved);
-    add('plays', `${mainName} (${main})`, Object.keys(did).length > 0, Object.entries(did).slice(0, 4).map(([k, [f, t]]) => `${k} ${f} -> ${t}`).join(', ') || 'held for 1.5 s: nothing changed', 'is the input read in earlyUpdate, and is the page not behind a start card?');
+    add('plays', `${mainName} (${main})`, Object.keys(did).length > 0, Object.entries(did).slice(0, 4).map(([k, [f, t]]) => `${k} ${show(f)} -> ${show(t)}`).join(', ') || 'held for 1.5 s: nothing changed', 'is the input read in earlyUpdate, and is the page not behind a start card?');
     const rolling = await go(main, null, 1.5, 0.8);
     for (const [name, key] of names.slice(1)) {
       const d = changes(rolling, await go(main, key, 1.5, 0.8));
-      add('plays', `${name} (${key})`, Object.keys(d).length > 0, Object.entries(d).slice(0, 3).map(([k, [f, t]]) => `${k} ${f} -> ${t}`).join(', ') || `after ${mainName}, held for 0.8 s: nothing changed`, `does the game use '${name}'? if not, take it out of keys`);
+      add('plays', `${name} (${key})`, Object.keys(d).length > 0, Object.entries(d).slice(0, 3).map(([k, [f, t]]) => `${k} ${show(f)} -> ${show(t)}`).join(', ') || `after ${mainName}, held for 0.8 s: nothing changed`, `does the game use '${name}'? if not, take it out of keys`);
     }
     if (g.reset) {
       const again = changes(moved, await go(null, main, 0, 1.5));
       if (Object.keys(again).length) warn(`the same keys gave another run (${Object.keys(again).slice(0, 4).join(', ')}): something in the game uses the clock or Math.random, or reset() leaves something behind`);
       add('plays', 'the same keys give the same run', Object.keys(again).length ? null : true, Object.keys(again).length ? 'differs: see the note' : '');
     } else add('plays', 'the same keys give the same run', null, 'the page gives no reset()');
+    const file = path.join(folder, 'pilot.mjs');
+    if (fs.existsSync(file)) {
+      log('the pilot plays');
+      let held = [];
+      const press = async (n) => { const next = n.length ? keyCodes(n.join('+'), g.keys) : []; for (const c of held) if (!next.includes(c)) await page.keyboard.up(c); for (const c of next) if (!held.includes(c)) await page.keyboard.down(c); held = next; };
+      const r = await pilot(page, file, { press });
+      add('plays', 'the pilot plays it to the end', r.stopped, `${r.stopped ? 'done' : 'not done'} after ${r.seconds} s of game time: ${show(tidy(own(r.state))).slice(0, 300)}`, 'web-engine play --pilot=pilot.mjs shows how far it came');
+    } else add('plays', 'it can be played to the end', null, 'not checked: write a pilot.mjs that plays it (web-engine docs "pilot")');
     await page.evaluate(() => { window.__sample.reset(); window.__sample.resume(); });
+  }
+
+  /** The start card as a phone shows it, a tap on it, then every on-screen control for a moment. */
+  async function touches(p) {
+    const { page } = p, card = await page.evaluate(() => { const c = document.querySelector('.ui-shell-card:not([inert])'); return c ? c.textContent : ''; });
+    if (card) {
+      const file = path.join(dir, 'phone-start.png');
+      await picture(page, file);
+      const keys = card.match(/\b(W ?A ?S ?D|W S|A D|Shift|Space|Esc)\b/);
+      add('phone', 'the start card speaks of touch, not keys', !keys, keys ? `it says '${keys[0]}': ${file}` : file, "pass touchHelp to GameShell: 'Left thumb steers. Right thumb: GAS, BRK'");
+      await page.locator('.ui-shell-card:not([inert]) .ui-shell-btn').first().tap();
+      const on = await page.waitForFunction(() => !document.querySelector('.ui-shell-card:not([inert])'), null, { timeout: 15000 }).then(() => true, () => false);
+      add('phone', 'a tap starts the game', on, '', 'does something cover the button?');
+      if (!on) return;
+    }
+    const names = await touchNames(page), file = path.join(dir, 'phone-sideways.png');
+    await picture(page, file);
+    if (!names.length) { add('phone', 'the on-screen controls', null, 'none found: how does a phone play it?'); return; }
+    const touch = await fingers(page), own = ({ camera, ...rest }) => rest;
+    const go = async (first, name) => {
+      await page.evaluate(() => { window.__sample.reset(); window.__sample.step(0.25, { draw: 'none' }); });
+      if (first) { await touch.hold([first]); await page.evaluate(() => window.__sample.step(1.2, { draw: 'none' })); }
+      await touch.hold(name ? [name] : []);
+      const st = await page.evaluate(() => window.__sample.step(0.8, { draw: 'none' }));
+      await touch.hold([]);
+      return own(st);
+    };
+    const does = {}, rest = await go(null, null);
+    for (const n of names) does[n] = Object.keys(changes(rest, await go(null, n)));
+    const main = names.find((n) => /^(gas|go|drive|run|up)$/i.test(n) && does[n].length) || names.find((n) => does[n].length);
+    if (!main) { add('phone', 'the on-screen controls move the game', false, `held ${names.join(', ')} for 0.8 s each: nothing changed: ${file}`, 'does the game read them? A new VehicleInput or CharacterInput does it by itself'); return; }
+    const going = await go(main, null);
+    for (const n of names) if (!does[n].length) does[n] = Object.keys(changes(going, await go(main, n)));
+    const dead = names.filter((n) => !does[n].length);
+    add('phone', 'the on-screen controls move the game', true, names.filter((n) => does[n].length).join(', '));
+    if (dead.length) add('phone', `on-screen ${dead.join(', ')}`, null, 'pressed, and nothing in `state` changed: right for a view or a help button; else take it off the screen');
   }
 
   async function speed({ page }) {
@@ -105,10 +203,30 @@ export async function run({ args, flags, log, warn }) {
   async function phone() {
     for (const [name, viewport] of [['upright', PHONE.viewport], ['sideways', { width: 844, height: 390 }]]) {
       log(`phone, ${name}`);
-      const p = await open(b, s.url, { timeout, context: { ...PHONE, viewport } }), file = path.join(dir, `phone-${name}.png`);
+      const card = kind === 'game' && name === 'sideways', p = await open(b, s.url, { timeout, card, context: { ...PHONE, viewport } }), file = path.join(dir, `phone-${name}.png`);
+      if (card && p.ready) await touches(p);
       await p.page.screenshot({ path: file });
       const wide = await p.page.evaluate(() => ({ by: document.documentElement.scrollWidth - innerWidth, small: [...document.querySelectorAll('button,a,input,select')].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && (r.width < 24 || r.height < 24) && getComputedStyle(e).display !== 'inline' && !e.closest('label'); }).length }));
       add('phone', `${name}: loads without errors`, p.ready && !p.errors.length, [p.note, ...p.errors.slice(0, 3)].filter(Boolean).join(' | ') || file, 'does it need more memory or a finer texture format than a phone has? try ?quality=mobile on the desktop');
+      const on = await p.page.evaluate(() => { // a control whose drawn shape lies under another one: a thumb on it presses the wrong one
+        const all = [...document.querySelectorAll('button,[role=button],input,select,.ui-touch-btn')].filter((e) => { const s = getComputedStyle(e), r = e.getBoundingClientRect(); return r.width && r.height && s.visibility !== 'hidden' && s.pointerEvents !== 'none' && !e.closest('[inert]'); });
+        const name = (e) => (e.getAttribute('aria-label') || e.textContent || e.id || e.className).trim().slice(0, 24), found = new Map();
+        for (const e of all) {
+          const r = e.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2;
+          for (let i = 0; i < 24; i++) {
+            const a = i * Math.PI / 12, hit = document.elementFromPoint(x + Math.cos(a) * r.width * 0.46, y + Math.sin(a) * r.height * 0.46), o = hit && all.find((c) => c !== e && c.contains(hit) && !e.contains(c) && !c.contains(e));
+            if (o) found.set([name(e), name(o)].sort().join(' and '), 1);
+          }
+        }
+        return [...found.keys()];
+      });
+      add('phone', `${name}: no control on top of another`, !on.length, on.length ? `${on.slice(0, 4).join(', ')}: ${file}` : '', 'move them apart: a thumb presses the wrong one. A car on the ground: touchLayout: CAR_TOUCH_LAYOUT (input)');
+      if (name === 'upright' && kind !== 'game') { // the narrowest phone still sold
+        await p.page.setViewportSize({ width: 320, height: 640 }); await p.page.waitForTimeout(300);
+        const by = await p.page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+        await p.page.screenshot({ path: path.join(dir, 'phone-narrow.png'), fullPage: true });
+        add('phone', 'narrow (320 px): nothing wider than the screen', by <= 0, by > 0 ? `${by} px too wide: ${path.join(dir, 'phone-narrow.png')}` : '', 'look for a fixed width in the CSS; use max-width and flex-wrap');
+      }
       add('phone', `${name}: nothing wider than the screen`, wide.by <= 0, wide.by > 0 ? `${wide.by} px too wide: ${file}` : '', 'look for a fixed width in the CSS; use max-width and flex-wrap');
       if (wide.small) add('phone', `${name}: buttons big enough to tap`, false, `${wide.small} smaller than 24 px`, 'min-height: 44px on buttons and links that stand alone');
       await p.context.close();
@@ -133,7 +251,7 @@ export async function run({ args, flags, log, warn }) {
       for (const btn of await p.page.$$('.vibe-embed-button')) if ((await btn.textContent()) === 'Pause') await btn.evaluate((e) => e.focus()).then(() => p.page.keyboard.press('Enter'));
       await p.page.waitForTimeout(300);
       add('web', 'the pause button stops it (by keyboard)', (await runs()) === 0, '', 'your scene must leave starting and stopping the engine to embedScene');
-      await p.page.evaluate(() => { for (const h of document.querySelectorAll('[data-embed]')) if (h.embed.state === 'paused') h.embed.play(); window.scrollTo(0, document.body.scrollHeight); });
+      await p.page.evaluate(() => { for (const h of document.querySelectorAll('[data-embed]')) if (h.embed.state === 'paused') h.embed.play(); window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' }); });
       await p.page.waitForTimeout(500);
       const gone = await p.page.evaluate(() => [...document.querySelectorAll('[data-embed="live"]')].every((h) => { const r = h.getBoundingClientRect(); return r.bottom <= 0 || r.top >= innerHeight; }));
       add('web', 'stops when scrolled away', gone ? (await runs()) === 0 : null, gone ? '' : 'the page is too short to scroll it out of sight', 'your scene must leave starting and stopping the engine to embedScene');
@@ -143,7 +261,7 @@ export async function run({ args, flags, log, warn }) {
     const moves = await r.page.evaluate(async () => { const n = () => [...document.querySelectorAll('[data-embed]')].reduce((a, h) => a + (h.embed.scene?.engine.frameCount ?? 0), 0), a = n(); await new Promise((d) => setTimeout(d, 1200)); return n() - a; });
     add('web', 'stands still with reduced motion', moves === 0, moves ? `${moves} frames in 1.2 s` : '', 'do not start the engine in your scene function; use its `still`');
     await r.context.close();
-    const n = await open(b, s.url, { timeout: 20, before: () => { const get = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (t, ...a) { return /webgl/.test(t) ? null : get.call(this, t, ...a); }; } });
+    const n = await open(b, s.url, { timeout: 20, before: noWebGL });
     await n.page.screenshot({ path: path.join(dir, 'without-3d.png'), fullPage: true });
     add('web', 'whole without WebGL', !n.errors.length, n.errors.slice(0, 3).join(' | ') || path.join(dir, 'without-3d.png'), 'the page must not need the scene: check handle.scene before using it');
     await n.context.close();

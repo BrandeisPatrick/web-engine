@@ -1,15 +1,16 @@
-/* Sound check: the look of samples/index.html and the Asset library (dark, one accent, Avenir Next). */
+/* Sound check: the look of samples/index.html and the Asset library (its green, its typeface). */
+@font-face { font-family: Overpass; src: url('../home/overpass.woff2') format('woff2'); font-weight: 100 900; font-display: swap; }
 :root {
-  --bg: #0f1115; --panel: #151820; --line: #262b35; --text: #d6dbe3; --muted: #8e97a6; --accent: #4b7bec;
-  --ok: #5fb38a; --bad: #e0745f;
-  --font: "Avenir Next", system-ui, sans-serif; --mono: ui-monospace, "SF Mono", Menlo, monospace;
+  --bg: #e6e9ea; --panel: #fff; --line: #bcc5c7; --text: #14201d; --muted: #4d5a58; --accent: #00634a;
+  --ok: #00634a; --bad: #a3281b;
+  --font: Overpass, system-ui, sans-serif; --mono: ui-monospace, "SF Mono", Menlo, monospace;
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--font); font-size: 15px; line-height: 1.5; }
 main { max-width: 1180px; margin: 0 auto; padding: 48px 24px 64px; }
-.top .back { color: var(--muted); text-decoration: none; font-size: 13px; }
+.top .back { color: var(--accent); font-size: 16px; display: inline-block; padding: 8px 0; }
 .top .back:hover { color: var(--text); }
-h1 { font-weight: 600; font-size: 22px; margin: 10px 0 6px; }
+h1 { font-weight: 700; font-size: clamp(30px, 5vw, 42px); line-height: 1.15; margin: 14px 0 10px; }
 h2 { font-weight: 600; font-size: 16px; margin: 0; }
 .intro { color: var(--muted); margin: 0 0 28px; max-width: 680px; }
 
@@ -38,7 +39,7 @@ button:disabled { opacity: 0.5; cursor: default; }
 .card .row { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
 .card b { font-weight: 600; font-family: var(--mono); font-size: 13.5px; }
 .card .kind { color: var(--muted); font-size: 12px; }
-.card canvas { display: block; width: 100%; height: 56px; margin: 8px 0 6px; background: #12151b; border-radius: 6px; }
+.card canvas { display: block; width: 100%; height: 56px; margin: 8px 0 6px; background: #eef1f1; border-radius: 6px; }
 .card .nums { color: var(--muted); font-family: var(--mono); font-size: 11.5px; line-height: 1.45; }
 
 @media (max-width: 520px) { main { padding: 28px 16px 48px; } .st-table td, .st-table th { padding-right: 10px; } }

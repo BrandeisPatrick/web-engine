@@ -102,7 +102,7 @@
 import { Vector3 } from 'three';
 import { Engine, createBenchHarness, readBenchParams, resolveQuality, defineTier, loadJob, lateJob, loadJobsSettled, clearGarbage } from '@vibe/engine/core';
 import { DEFAULT_SUN, PostFX, TextureSets, TextureCompress, compressTextures } from '@vibe/engine/render';
-import { VehicleInput, VEHICLE_ACTIONS, PAD_BUTTONS as B } from '@vibe/engine/input';
+import { VehicleInput, VEHICLE_ACTIONS, CAR_TOUCH_LAYOUT, PAD_BUTTONS as B } from '@vibe/engine/input';
 import { ChaseRig } from '@vibe/engine/camera';
 import { GameShell, injectStyle, UIDom } from '@vibe/engine/ui';
 import { AudioBus, SoundBank, NoiseVoice } from '@vibe/engine/audio';
@@ -123,17 +123,10 @@ import { cityLife } from './street-life.js';
 // keyboard (W S / arrows, A D, Space or X handbrake, R back on the street, B look back), gamepad (RT / LT,
 // left stick, B / right-stick click handbrake, X reset) and touch: the engine's driving actions without the
 // flight ones (a ground car) and without the camera switch (one chase view; the owner found it caused trouble).
-// Touch is laid out for a phone held sideways, clear of the notch and the home indicator (safeArea): RST high on the
-// right, under the pause button, so a thumb on GAS (or one reaching for pause) does not reset the car
+// Touch is the engine's road car layout, clear of the notch and the home indicator (safeArea)
 const { throttle, brake, steer, lookBack, reset } = VEHICLE_ACTIONS;
 export const DRIVE_ACTIONS = { throttle, brake, steer, lookBack, reset, handbrake: { type: 'button', bindings: ['Space', 'KeyX', { padButton: B.B }, { padButton: B.RS }, { virtual: 'hb' }] } };
-export const DRIVE_TOUCH = [
-  { type: 'stick', id: 'stick', side: 'left', x: 112, y: 112, radius: 62, floating: true },
-  { type: 'button', id: 'gas', label: 'GAS', side: 'right', x: 78, y: 112, size: 84 },
-  { type: 'button', id: 'brake', label: 'BRK', side: 'right', x: 178, y: 86, size: 62 },
-  { type: 'button', id: 'hb', label: 'HB', side: 'right', x: 178, y: 168, size: 52 },
-  { type: 'button', id: 'reset', label: 'RST', side: 'right', x: 36, y: 120, size: 46, top: true, fontSize: 11 },
-];
+export const DRIVE_TOUCH = CAR_TOUCH_LAYOUT;
 
 /** The default car sound: the engine's sound kit on a 'safe' master; each engine car brings its own EngineAudio. */
 export function driveSound(game, { bus = new AudioBus({ master: 'safe', volume: 0.7 }), surfaces = false } = {}) {
@@ -243,15 +236,12 @@ export function startCity(city) {
   const clockKey = city.clock && city.clock(flag) ? 'runningClock' : 'clock'; // a clock running by default: a setting of its own
   const cars = typeof city.cars === 'function' ? city.cars({ desk, Q, S, params }) : city.cars, assist = !city.input || city.input.assist !== false;
   const shell = new GameShell({
-    landscape: true, soundNote: 'This game has sound', ...city.shell, quality: Q, storageKey: city.name,
+    landscape: true, soundNote: 'This game has sound',
+    ...(!FOCUS && { back: { href: `${import.meta.env.BASE_URL}#cities`, label: 'Change city' } }), // unless one city is in focus (cities.js)
+    ...city.shell, quality: Q, storageKey: city.name,
     ...(city.shell.controls && { controls: [...city.shell.controls, ['M', 'Map']] }),
     defaults: { ...(assist ? { assist: true } : {}), ...(cars.length > 1 ? { car: city.car || cars[0].id } : {}), time: 'city', [clockKey]: clockKey === 'runningClock' },
   });
-  if (!FOCUS) { // back to the picker, unless one city is in focus (cities.js)
-    const back = Object.assign(document.createElement('a'), { href: `${import.meta.env.BASE_URL}#cities`, textContent: 'Change city' });
-    back.style.cssText = 'display:block;margin-top:2px;padding:12px 0;font-size:13px;line-height:20px;text-align:center;color:inherit';
-    shell.pauseCard.append(back);
-  }
   // the hour: ?time= (or ?t=) wins over the saved "Time of day" (a bench page reads the link only; boot's hourOf)
   const T = params.get('time') ?? params.get('t'), bench = params.has('bench');
   // the clock: ?clock=<minutes a day> wins over the setting (never on a bench page without it)
