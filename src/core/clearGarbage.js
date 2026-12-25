@@ -11,11 +11,11 @@ const pause = () => new Promise((r) => setTimeout(r, 8)); // (V8 marks beside th
 
 /**
  * Make and drop arrays until the browser has collected its old garbage, at most `max` MB of them (half a second for
- * Atlanta). For a big load on a desktop, once, under the loading screen. Nothing happens without FinalizationRegistry.
+ * Atlanta; Chicago took 770 to 1,600 MB on a 16 GB MacBook Air, so 1,024 was too few). For a big load on a desktop, once, under the loading screen. Nothing happens without FinalizationRegistry.
  * @param {{ max?: number, make?: (n: number) => any, wait?: () => Promise<void> }} [o]  make, wait: for a test
  * @returns {Promise<{ done: boolean, mb: number }>}  done: a full collection ran; mb: what it took
  */
-export async function clearGarbage({ max = 1024, make = (n) => new Array(n).fill(0.5), wait = pause } = {}) {
+export async function clearGarbage({ max = 2560, make = (n) => new Array(n).fill(0.5), wait = pause } = {}) {
   if (typeof FinalizationRegistry === 'undefined') return { done: false, mb: 0 };
   const keep = [], each = CHUNK * 8 / 1e6;
   let mb = 0, done = false;

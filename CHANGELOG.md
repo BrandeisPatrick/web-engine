@@ -30,6 +30,8 @@
   missing on both tiers since the start-up warms both sides of the day (the bench pages were right): the sky was baked in a
   warm-up frame that records its draws without issuing them. `renderer.dry` is true in such a frame, for whatever draws a
   map once and remembers it; the cloud map and the Miami car's reflections wait for a real frame too.
+- Chicago starts to play with 0.7 GB in use in place of 2.6: `clearGarbage` may take up to 2,560 MB, not 1,024, which there ended
+  before the browser had collected (three loads of three on an M2 MacBook Air; the other cities stop as early as before).
 - Miami starts to play with 0.7 GB in use in place of 2.2: the load's garbage is cleared before the start card, as in the other
   cities (`clearLoad`; measured on an M2 MacBook Air, three loads, the load as long as before).
 - The pictures of the demos weigh 11 % less with the same pixels: 512 JPEG files packed again without loss, 56.2 to 49.9 MB.
