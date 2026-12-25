@@ -3,64 +3,112 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <link rel="icon" href="data:," />
-  <title>@vibe/engine samples</title>
-  <style>
-    html, body { margin: 0; background: #0f1115; color: #d6dbe3; font-family: "Avenir Next", system-ui, sans-serif; }
-    main { max-width: 960px; margin: 8vh auto; padding: 0 24px; }
-    h1 { font-weight: 600; font-size: 26px; margin: 0 0 6px; } p { color: #8e97a6; margin: 0 0 28px; }
-    h2 { font-weight: 600; font-size: 15px; margin: 44px 0 4px; color: #aab3c2; }
-    a { color: inherit; text-decoration: none; }
-    a:focus-visible { outline: 2px solid #4b7bec; outline-offset: 3px; }
-    #cities { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
-    .city { display: block; border: 1px solid #262b35; border-radius: 12px; overflow: hidden; }
-    .city .pic { aspect-ratio: 16 / 9; background: #171a21; }
-    .city img { display: block; width: 100%; height: 100%; object-fit: cover; }
-    .city .txt { padding: 14px 18px 16px; }
-    .city b { display: block; font-size: 18px; } .city span { display: block; color: #8e97a6; font-size: 14px; margin-top: 4px; }
-    .city small { display: block; color: #6c7585; font-size: 13px; margin-top: 10px; }
-    a.city:hover, a.city:focus-visible { border-color: #4b7bec; }
-    .city.soon { opacity: .55; }
-    .more a { display: block; padding: 10px 14px; margin: 8px 0; border: 1px solid #262b35; border-radius: 10px; }
-    .more a:hover { border-color: #4b7bec; } .more b { display: block; font-size: 14px; } .more span { color: #8e97a6; font-size: 12px; }
-    @media (max-width: 640px) { #cities { grid-template-columns: 1fr; } main { margin: 5vh auto; } }
-    /* a phone held sideways: the four cities in one row, on one screen */
-    @media (orientation: landscape) and (max-height: 500px) {
-      main { margin: 16px auto; padding: 0 max(24px, env(safe-area-inset-right)) 0 max(24px, env(safe-area-inset-left)); }
-      h1 { font-size: 22px; } p { margin-bottom: 14px; }
-      #cities { grid-template-columns: repeat(4, 1fr); gap: 12px; }
-      .city .txt { padding: 10px 12px 12px; } .city b { font-size: 16px; } .city span { font-size: 12px; } .city small { font-size: 11px; margin-top: 6px; }
-    }
-  </style>
+  <title>web-engine: a 3D engine your coding agent can test</title>
+  <meta name="description" content="Make browser games and 3D web pages with a coding agent. The engine comes with commands that open the page, play it and report what happened." />
+  <meta property="og:title" content="web-engine: a 3D engine your coding agent can test" />
+  <meta property="og:description" content="Make browser games and 3D web pages with a coding agent. The engine comes with commands that open the page, play it and report what happened." />
+  <meta property="og:image" content="https://brandeispatrick.github.io/web-engine/cities/atlanta-drive.jpg" />
+  <meta name="theme-color" content="#e6e9ea" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2300634a'/%3E%3Cpath d='M9 27 14 5h4l5 22h-5.500l-.8-5h-1.400l-.8 5z' fill='%23fff'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="./home/home.css" />
 </head>
 <body>
-  <main hidden>
-    <h1>Pick a city to drive</h1>
-    <p>Only the city you pick is downloaded; the browser keeps it for next time.</p>
-    <div id="cities"></div>
-    <div class="more">
-      <h2>More</h2>
-      <a href="./assets/"><b>Asset library</b><span>Every asset in the repository: credits, 3D previews and the code to use each one.</span></a>
-      <a href="./sound-check/"><b>Sound check</b><span>The sound kit's 18 named sounds, each with its waveform and numbers.</span></a>
-      <a href="./starter-walk/"><b>Starter: walk</b><span>A third-person walker to copy: animated character, camera rig, a lamp, a HUD readout.</span></a>
-      <a href="./starter-drive/"><b>Starter: drive</b><span>A road car on the vehicle controller, chase camera, a textured road and a speed readout.</span></a>
-    </div>
+  <a class="skip" href="#main">Skip to the content</a>
+  <header class="top">
+    <a class="mark" href="./">web-engine</a>
+    <nav aria-label="Main"><a href="#testing">Testing</a><a href="#pages">Web pages</a><a href="#cities">Games</a><a href="https://github.com/BrandeisPatrick/web-engine#readme">Docs</a></nav>
+  </header>
+
+  <main id="main">
+    <section class="hero">
+      <div class="say">
+        <h1>A 3D engine your coding agent can test</h1>
+        <p>Make browser games and 3D web pages. The engine opens what your agent built, plays it, and says what went wrong.</p>
+      </div>
+      <form class="sign" id="start">
+        <fieldset>
+          <legend>What do you want to make?</legend>
+          <label><input type="radio" name="kind" value="web" checked /><span>Web page</span></label>
+          <label><input type="radio" name="kind" value="drive" /><span>Driving game</span></label>
+          <label><input type="radio" name="kind" value="walk" /><span>Walking game</span></label>
+        </fieldset>
+        <p class="ask" id="ask" tabindex="0" aria-label="Text to give to your coding agent"></p>
+        <div class="row"><button type="submit" id="copy">Copy for your agent</button><a id="see" href="./starter-web/">See this starter run</a></div>
+        <p class="said" role="status" id="said"></p>
+      </form>
+      <div id="car" class="car"><img src="./home/coupe.webp" width="1600" height="736" alt="A yellow two-door sports car, seen from the front left" /></div>
+      <fieldset class="paint" id="paint">
+        <legend>Paint the car</legend>
+        <label><input type="radio" name="paint" value="#e8a800" checked /><span style="--c:#e8a800">Yellow</span></label>
+        <label><input type="radio" name="paint" value="#0b5c47" /><span style="--c:#0b5c47">Green</span></label>
+        <label><input type="radio" name="paint" value="#b3261e" /><span style="--c:#b3261e">Red</span></label>
+        <label><input type="radio" name="paint" value="#1f2a44" /><span style="--c:#1f2a44">Navy</span></label>
+      </fieldset>
+    </section>
+
+    <section id="testing">
+      <h2>One command plays the game</h2>
+      <p class="lead">Your agent names the keys. It gets back what changed in the game, and a picture after every move.</p>
+      <pre class="cmd" tabindex="0"><code>npx web-engine play drive:4 drive+left:1.5 handbrake:1</code></pre>
+      <ol class="moves">
+        <li><img src="./home/play-drive.webp" width="800" height="450" alt="The car from behind, driving straight down its lane" loading="lazy" /><h3>drive:4</h3><dl><dt>Speed</dt><dd>0 to 58 km/h</dd><dt>Gear</dt><dd>1 to 2</dd></dl></li>
+        <li><img src="./home/play-left.webp" width="800" height="450" alt="The car turning left across the middle of the road" loading="lazy" /><h3>drive+left:1.5</h3><dl><dt>Speed</dt><dd>58 to 73 km/h</dd><dt>Heading</dt><dd>0 to 45°</dd></dl></li>
+        <li><img src="./home/play-slide.webp" width="800" height="450" alt="The car has spun into the field, behind the fence" loading="lazy" /><h3>handbrake:1</h3><dl><dt>Speed</dt><dd>73 to −16 km/h</dd><dt>Heading</dt><dd>45 to 153°</dd></dl></li>
+      </ol>
+      <div class="split">
+        <div>
+          <h3 class="big">Then it checks the rest</h3>
+          <p><code>npx web-engine test</code> opens the page in a real browser. When something fails, it says what to try.</p>
+        </div>
+        <table>
+          <tbody>
+            <tr><th scope="row">Loads</th><td>Ready in time, no errors, no missing files</td></tr>
+            <tr><th scope="row">Looks</th><td>The picture is not blank</td></tr>
+            <tr><th scope="row">Plays</th><td>Every key does something; the same keys give the same run</td></tr>
+            <tr><th scope="row">Speed</th><td>At least 30 frames a second</td></tr>
+            <tr><th scope="row">Phone</th><td>Works upright and sideways, nothing cut off</td></tr>
+            <tr><th scope="row">Web</th><td>Still a whole page without 3D, and with motion turned off</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="pages">
+      <h2>3D that behaves like part of the page</h2>
+      <div class="split">
+        <div>
+          <a class="shot" href="./starter-web/"><img src="./home/starter-web.webp" width="1280" height="800" alt="The web page starter: a product page for a red hatchback, with paint choices beside it" loading="lazy" /></a>
+          <p><a href="./starter-web/">Open the web page starter</a></p>
+        </div>
+        <div>
+          <pre tabindex="0"><code>import { embedScene } from '@vibe/engine/web';
+
+embedScene(document.getElementById('car'), {
+  scene: () => import('./car.js'),
+  label: 'A car you can turn',
+});</code></pre>
+          <ul class="ticks">
+            <li>Shows a picture first, then the 3D once the page has loaded</li>
+            <li>Stops when it is scrolled away or paused</li>
+            <li>Turns with a finger, a mouse or the arrow keys</li>
+            <li>Keeps the picture on slow connections and old devices</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2>Games made with it</h2>
+      <p class="lead">Four real cities to drive, free in your browser. Only the city you open is downloaded.</p>
+      <div id="cities"></div>
+      <p class="also">Smaller, and made to be copied: <a href="./starter-drive/">a country road to drive</a> and <a href="./starter-walk/">a park to walk in</a>.</p>
+    </section>
   </main>
-  <script type="module">
-    import { CITIES, FOCUS } from './shared/cities.js'; // plain data: no engine on this page
-    if (FOCUS) location.replace(`./${FOCUS}/${location.search}`); // one city in focus: no picker
-    else document.querySelector('main').hidden = false;
-    const list = document.getElementById('cities');
-    for (const c of CITIES) {
-      const live = c.mb !== null, el = document.createElement(live ? 'a' : 'div');
-      el.className = live ? 'city' : 'city soon';
-      if (live) el.href = `./${c.id}/`;
-      const size = live ? `about ${c.mb < 10 ? c.mb.toFixed(1) : Math.round(c.mb)} MB to download` : 'Coming soon';
-      el.innerHTML = `<div class="pic">${live ? `<img src="./cities/${c.id}.jpg" width="640" height="360" alt="" loading="lazy">` : ''}</div>` +
-        '<div class="txt"><b></b><span></span><small></small></div>';
-      el.querySelector('b').textContent = c.name; el.querySelector('span').textContent = c.line; el.querySelector('small').textContent = size;
-      list.append(el);
-    }
-  </script>
+
+  <footer>
+    <nav aria-label="More"><a href="https://github.com/BrandeisPatrick/web-engine">Source code (MIT)</a><a href="https://github.com/BrandeisPatrick/web-engine/blob/main/docs/HOWTO.md">Recipes</a><a href="./assets/">3D models and textures</a><a href="./sound-check/">Sounds</a><a href="./llms.txt">For AI agents</a></nav>
+    <p>City maps © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a></p>
+  </footer>
+  <script type="module" src="./home/main.js"></script>
 </body>
 </html>

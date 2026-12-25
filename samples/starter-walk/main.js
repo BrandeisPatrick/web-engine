@@ -40,7 +40,7 @@ async function boot() {
   atmosphere.fogParams.haze = 0.004; // distance haze (PostFX's fog): the ground's far edge fades into the sky
 
   // ---- ground with a PBR texture set. `base` is the folder holding manifest.json and one folder per set id
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(6000, 6000).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x6f7a5a }));
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(6000, 6000, 60, 60).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x6f7a5a }));
   ground.receiveShadow = true; scene.add(ground);
   shell.setProgress(0.1, 'Textures');
   // #region howto:ground-texture
@@ -193,7 +193,14 @@ async function boot() {
   // #endregion howto:start
   // ---- page contract for the browser tests (npm run smoke): window.__sample with `ready`
   // #region howto:page-contract
-  window.__sample = Object.assign(createBenchHarness(engine, { name: 'starter-walk', quality: Q }), { cc, anim, shell, audio }).setReady();
+  const harness = createBenchHarness(engine, {
+    name: 'starter-walk', quality: Q,
+    // what a test or an AI agent reads and presses (npx web-engine test / play): plain values, read when asked
+    state: () => ({ x: cc.position.x, y: cc.position.y, z: cc.position.z, facing: state.facing, speed: cc.speed, grounded: cc.grounded, walked }),
+    keys: { walk: 'KeyW', back: 'KeyS', left: 'KeyA', right: 'KeyD', jump: 'Space' },
+    reset: () => { cc.teleport(0, 0, 0); state.facing = 0; walked = 0; smooth.snap(); rig.snap(); },
+  });
+  window.__sample = Object.assign(harness, { cc, anim, shell, audio }).setReady();
   // #endregion howto:page-contract
 }
 boot().catch((e) => { console.error('[starter-walk] boot failed', e); shell.error(`Failed to start: ${e.message}`); });

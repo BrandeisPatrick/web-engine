@@ -241,6 +241,9 @@ const SUITES = [
   { file: 'audio-dsp.mjs' },
   { file: 'audio-voices.mjs' },
   { file: 'audio-bank.mjs' },
+  // the command line for agents (tools/agent) and the scenes embedded in web pages (src/web), without a browser
+  { file: 'agent-tools.mjs' },
+  { file: 'embed.mjs' },
   // the docs (README.md, ENGINE.md, AGENTS.md, docs/HOWTO.md) name only paths, links and exports that exist
   { file: 'docs.mjs' },
   // the Node-capable recipes of docs/HOWTO.md (test/howto/recipes.js) run and do what they say

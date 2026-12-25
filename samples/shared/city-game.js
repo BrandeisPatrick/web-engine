@@ -248,7 +248,7 @@ export function startCity(city) {
     defaults: { ...(assist ? { assist: true } : {}), ...(cars.length > 1 ? { car: city.car || cars[0].id } : {}), time: 'city', [clockKey]: clockKey === 'runningClock' },
   });
   if (!FOCUS) { // back to the picker, unless one city is in focus (cities.js)
-    const back = Object.assign(document.createElement('a'), { href: import.meta.env.BASE_URL, textContent: 'Change city' });
+    const back = Object.assign(document.createElement('a'), { href: `${import.meta.env.BASE_URL}#cities`, textContent: 'Change city' });
     back.style.cssText = 'display:block;margin-top:2px;padding:12px 0;font-size:13px;line-height:20px;text-align:center;color:inherit';
     shell.pauseCard.append(back);
   }

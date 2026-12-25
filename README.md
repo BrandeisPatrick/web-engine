@@ -1,67 +1,83 @@
-# Atlanta Drive
+# web-engine
+
+**A 3D engine your coding agent can test.** Make browser games and 3D web pages with three.js and WebGL2. The engine opens
+what your agent built, plays it, and says what went wrong.
 
 [![CI](https://github.com/BrandeisPatrick/web-engine/actions/workflows/ci.yml/badge.svg)](https://github.com/BrandeisPatrick/web-engine/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/BrandeisPatrick/web-engine?include_prereleases&label=release)](https://github.com/BrandeisPatrick/web-engine/releases)
 [![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue.svg)](LICENSE)
 [![three.js 0.170+](https://img.shields.io/badge/three.js-0.170%2B-black.svg)](https://threejs.org)
 
-**[Play Atlanta Drive](https://brandeispatrick.github.io/web-engine/atlanta-full/)** ·
-[Metro map](#metro-atlanta) ·
-[Run locally](#run-atlanta-locally) ·
-[Engine reference](ENGINE.md)
+**[See it](https://brandeispatrick.github.io/web-engine/)** · [Start](#start) · [Testing](#testing) ·
+[3D in a web page](#3d-in-a-web-page) · [Games made with it](#games-made-with-it) · [Docs](#documentation)
 
-Start on Peachtree Street, take the Downtown Connector or head east to Stone Mountain.
-Drive in your browser with **WASD** or the on-screen controls.
+## Start
 
-[![A V8 coupe and pickup on wet I-85 at sunset near Buford Highway. Open this drive.](docs/atlanta/northeast-expressway.jpg)](https://brandeispatrick.github.io/web-engine/atlanta-full/?start=northeast&time=17.99&car=v8-coupe&surface=wet)
-
-[Drive I-85 at sunset](https://brandeispatrick.github.io/web-engine/atlanta-full/?start=northeast&time=17.99&car=v8-coupe&surface=wet) ·
-[Explore the neighborhoods around Emory](https://brandeispatrick.github.io/web-engine/atlanta-full/?start=emory-drive&to=emory&route=city)
-
-## Metro Atlanta
-
-Choose from **32 destinations** across **130.9 km²**, with all of I-285 and the
-freeways inside it. The highlighted route follows **14.4 km** of city streets
-from Downtown through Druid Hills to Stone Mountain. Select the map to drive it.
-
-[![Atlanta Drive map showing the route to Stone Mountain in teal, with Emory University, Buford Highway and Sandy Springs along the northern roads.](docs/atlanta/metro-map.jpg)](https://brandeispatrick.github.io/web-engine/atlanta-full/?start=downtown&to=stone&route=city)
-
-| Drive | In-game distance | Route |
-| --- | ---: | --- |
-| [Emory Drive to Emory University](https://brandeispatrick.github.io/web-engine/atlanta-full/?start=emory-drive&to=emory&route=city) | 0.5 km | City streets |
-| [Buford Highway to Doraville](https://brandeispatrick.github.io/web-engine/atlanta-full/?start=buford&to=doraville) | 1.8 km | Fastest |
-| [Sandy Springs to Buckhead](https://brandeispatrick.github.io/web-engine/atlanta-full/?start=sandy&to=buckhead) | 4.4 km | Fastest |
-| [Downtown to Stone Mountain](https://brandeispatrick.github.io/web-engine/atlanta-full/?start=downtown&to=stone&route=city) | 14.4 km | City streets |
-
-Press **M** or tap **Map** to choose a destination. **Route** gives directions from your car.
-**Start here** moves you there. On iPhone and iPad, long drives can pause to load
-the next area. Tap **Continue** to resume from rest with your route intact.
-
-The [map guide](docs/ATLANTA_METRO.md) lists every starting point. Roads outside the centre are shortened
-for play. Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright).
-
-## Run Atlanta locally
-
-With Node.js 20.19 or newer, run
+Give this to your coding agent, or run it yourself (Node.js 20.19 or newer):
 
 ```sh
-git clone https://github.com/BrandeisPatrick/web-engine.git
-cd web-engine
-npm ci
+npx https://brandeispatrick.github.io/web-engine/engine.tgz new my-page --template=web
+cd my-page
+npm install
 npm run dev
 ```
 
-Open [Peachtree Street](http://localhost:5190/atlanta-drive/) or
-[the Stone Mountain route](http://localhost:5190/atlanta-drive/?start=downtown&to=stone&route=city).
-The local game lives at `/atlanta-drive/`. Its public GitHub Pages address uses `/web-engine/atlanta-full/`.
+| Template | What you get |
+|---|---|
+| `web` | A product page with a car people can turn and paint, and a drive that loads on a click |
+| `drive` | A car on a country road: steering, skid marks, chase camera, sound, touch, pause |
+| `walk` | A person walking in a park at dusk: animation, camera, footsteps |
 
-## Inside web-engine
+The project has a short `AGENTS.md`, so the agent knows where to start and how to check its work.
 
-Atlanta Drive is built with **web-engine**, a Three.js and WebGL2 engine for the browser.
-[The game source](samples/atlanta-drive/) uses the engine's vehicle physics, street network,
-traffic, lighting and audio. The engine ships as `@vibe/engine` with `three` as its only dependency.
+## Testing
 
-[Engine reference](ENGINE.md) · [Build a game](AGENTS.md) · [Asset library](docs/ASSETS.md) · [Changelog](CHANGELOG.md)
+`npx web-engine play` presses keys and tells what the game did. This is the driving starter:
+
+```text
+$ npx web-engine play drive:4 drive+left:1.5
+drive:4
+  z: 0 -> -32.825
+  speedKmh: 0 -> 58.243
+  gear: 1 -> 2
+  picture: engine-play/1.png
+drive+left:1.5
+  x: 1.75 -> -6.307
+  heading: 0 -> 0.783
+  speedKmh: 58.243 -> 73.184
+  picture: engine-play/2.png
+```
+
+`npx web-engine test` opens the page in a real browser and checks it:
+
+| Check | What it proves |
+|---|---|
+| `loads` | Ready in time, no errors, no missing files |
+| `looks` | The picture is not blank |
+| `plays` | Every key does something; the same keys give the same run |
+| `speed` | At least 30 frames a second (judged only on a real GPU) |
+| `phone` | Works upright and sideways, nothing wider than the screen |
+| `web` | A picture first, a pause button, still with reduced motion, stopped off screen, whole without 3D |
+
+A failed check says what to try. `npx web-engine docs "car sounds"` finds the lines of the docs about a task. Every command
+takes `--json` and has fixed exit codes.
+
+## 3D in a web page
+
+```js
+import { embedScene } from '@vibe/engine/web';
+
+embedScene(document.getElementById('car'), {
+  scene: () => import('./car.js'),
+  label: 'A car you can turn',
+});
+```
+
+The page shows a picture first and loads the 3D once it is ready and near the screen. The scene stops when it is
+scrolled away, can be paused, turns with a finger, a mouse or the arrow keys, and leaves the picture alone on slow
+connections, old devices and when anything fails.
+[The recipe](docs/HOWTO.md#put-a-3d-scene-in-a-web-page) and [the starter](samples/starter-web/).
+
+## What is in it
 
 | Area | What it provides |
 |---|---|
@@ -75,22 +91,12 @@ traffic, lighting and audio. The engine ships as `@vibe/engine` with `three` as 
 
 The source is plain ES modules with JSDoc types. TypeScript declarations ship with the package.
 
-## Getting started
+## In a project you already have
 
-### Start a game from a starter
-
-The quickest way in is to copy a starter: `samples/starter-walk/` (a third-person walker with an animated character)
-or `samples/starter-drive/` (a car on a road). Each is one `main.js` of under 200 lines that uses only the public
-imports. Copy the folder to `samples/<name>/`, run `npm run dev` and open `http://localhost:5190/<name>/`.
-[AGENTS.md](AGENTS.md) is the short guide (commands, conventions, the API by task, known traps) and
-[docs/HOWTO.md](docs/HOWTO.md) has one tested recipe per task.
-
-### Use the engine in a project
-
-The package installs from GitHub; it is not on the npm registry.
+It installs from a file on the project's site; it is not on the npm registry.
 
 ```sh
-npm install three github:BrandeisPatrick/web-engine
+npm install three https://brandeispatrick.github.io/web-engine/engine-1.4.0.tgz
 ```
 
 ```js
@@ -117,12 +123,12 @@ await engine.load();
 engine.start();
 ```
 
-The API, layer by layer, is in [ENGINE.md](ENGINE.md). For a whole game to copy, start from a starter (above). The
+The API, layer by layer, is in [ENGINE.md](ENGINE.md). The city
 demos under `samples/` are full games spread over many modules each; read them for one technique at a time rather
 than as a template. Using the engine from another project, and which files to copy with it:
 [AGENTS.md](AGENTS.md#using-the-engine-from-another-project).
 
-### Entry points
+### What to import
 
 Import everything from `@vibe/engine`, or one layer at a time:
 
@@ -136,7 +142,58 @@ Import everything from `@vibe/engine`, or one layer at a time:
 | `@vibe/engine/camera` | `ChaseRig`, `OrbitRig`, `FreeFlyRig`, `ThirdPersonRig`, `FirstPersonRig` |
 | `@vibe/engine/audio` | `AudioBus`, synth voices (`playTone`, ...), `PositionalAudio`, `SamplePlayer`, `VehicleAudio`, `CityAmbience` |
 | `@vibe/engine/ui` | HUD widgets (`UILayer`, `Panel`, `Readout`, `Gauge`, ...), `QualityMenu` |
+| `@vibe/engine/web` | `embedScene`: a scene inside an ordinary web page |
+| `@vibe/engine/stage` | `createStage`: a studio for one object to turn and look at |
 | `@vibe/engine/world` | `MapWorld` and its systems: terrain, roads, buildings, props, traffic, vegetation, water, `TileStreamer` (and a re-export of `NearestLights`) |
+
+## Games made with it
+
+Four real cities, built from OpenStreetMap data, to drive in the browser:
+[Atlanta](https://brandeispatrick.github.io/web-engine/atlanta-drive/) ·
+[New York](https://brandeispatrick.github.io/web-engine/nyc-night/) ·
+[Miami](https://brandeispatrick.github.io/web-engine/miami-drive/) ·
+[Chicago](https://brandeispatrick.github.io/web-engine/chicago-drive/)
+
+Drive with **WASD** or the on-screen controls; **M** opens the map.
+
+[![A V8 coupe and pickup on wet I-85 at sunset near Buford Highway. Open this drive.](docs/atlanta/northeast-expressway.jpg)](https://brandeispatrick.github.io/web-engine/atlanta-full/?start=northeast&time=17.99&car=v8-coupe&surface=wet)
+
+[Drive I-85 at sunset](https://brandeispatrick.github.io/web-engine/atlanta-full/?start=northeast&time=17.99&car=v8-coupe&surface=wet) ·
+[Explore the neighborhoods around Emory](https://brandeispatrick.github.io/web-engine/atlanta-full/?start=emory-drive&to=emory&route=city)
+
+### Metro Atlanta
+
+Choose from **32 destinations** across **130.9 km²**, with all of I-285 and the
+freeways inside it. The highlighted route follows **14.4 km** of city streets
+from Downtown through Druid Hills to Stone Mountain. Select the map to drive it.
+
+[![Atlanta Drive map showing the route to Stone Mountain in teal, with Emory University, Buford Highway and Sandy Springs along the northern roads.](docs/atlanta/metro-map.jpg)](https://brandeispatrick.github.io/web-engine/atlanta-full/?start=downtown&to=stone&route=city)
+
+| Drive | In-game distance | Route |
+| --- | ---: | --- |
+| [Emory Drive to Emory University](https://brandeispatrick.github.io/web-engine/atlanta-full/?start=emory-drive&to=emory&route=city) | 0.5 km | City streets |
+| [Buford Highway to Doraville](https://brandeispatrick.github.io/web-engine/atlanta-full/?start=buford&to=doraville) | 1.8 km | Fastest |
+| [Sandy Springs to Buckhead](https://brandeispatrick.github.io/web-engine/atlanta-full/?start=sandy&to=buckhead) | 4.4 km | Fastest |
+| [Downtown to Stone Mountain](https://brandeispatrick.github.io/web-engine/atlanta-full/?start=downtown&to=stone&route=city) | 14.4 km | City streets |
+
+Press **M** or tap **Map** to choose a destination. **Route** gives directions from your car.
+**Start here** moves you there. On iPhone and iPad, long drives can pause to load
+the next area. Tap **Continue** to resume from rest with your route intact.
+
+The [map guide](docs/ATLANTA_METRO.md) lists every starting point. Roads outside the centre are shortened
+for play. Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright).
+
+### Run the games locally
+
+```sh
+git clone --depth 1 https://github.com/BrandeisPatrick/web-engine.git
+cd web-engine
+npm ci
+npm run dev
+```
+
+Open [the front page](http://localhost:5190/), [Atlanta](http://localhost:5190/atlanta-drive/) or
+[the Stone Mountain route](http://localhost:5190/atlanta-drive/?start=downtown&to=stone&route=city).
 
 ## Performance
 
@@ -188,14 +245,15 @@ how the flashing road was found, how the real map was used, how the subagents we
 
 ## Project status
 
-The current release is **1.3.0**; **1.2.0** was the release before. All are on the
+The engine on the site is version **1.4.0**; the last tagged release is **1.3.0**. Releases are on the
 [releases page](https://github.com/BrandeisPatrick/web-engine/releases), and [CHANGELOG.md](CHANGELOG.md) lists what
 changed in each.
 
 ## Documentation
 
 - [Atlanta Drive](docs/ATLANTA_METRO.md) covers the 32 destinations, route links, map sources and mobile graphics.
-- [AGENTS.md](AGENTS.md): the short guide for building a game, for people and coding agents.
+- [AGENTS.md](AGENTS.md): the short guide, for people and coding agents.
+- [docs/API_BY_TASK.md](docs/API_BY_TASK.md): what to import and call, a row per task.
 - [docs/HOWTO.md](docs/HOWTO.md): one recipe per task, each a checked copy of code that runs.
 - [ENGINE.md](ENGINE.md): the reference: what the engine provides today, layer by layer.
 - [docs/DESIGN-NOTES.md](docs/DESIGN-NOTES.md): design history, measurements and the record of decisions.

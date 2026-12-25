@@ -3,8 +3,8 @@
 Short recipes for the things a small game needs. Every code block here is a copy of a marked region
 (`// #region howto:<id>`) in code that runs, and `npm test` fails if a copy drifts from its source:
 
-- `samples/starter-walk/main.js` and `samples/starter-drive/main.js`, the two starters (headless Chrome:
-  `npm run smoke`, `test/browser/check-page.mjs`);
+- `samples/starter-walk/`, `samples/starter-drive/` and `samples/starter-web/`, the starters (headless Chrome:
+  `npm run smoke`, `test/browser/check-page.mjs`, `test/browser/web-page.mjs`);
 - `test/howto/recipes.js`, run in Node by `test/howto.mjs` (part of `npm test`) and in headless Chrome by
   `test/browser/howto.mjs`;
 - `test/browser/check-page.mjs`.
@@ -26,6 +26,8 @@ Contents: [Engine and quality tiers](#engine-and-quality-tiers) · [Start withou
 [Play a sound](#play-a-sound) · [Vehicle sound](#vehicle-sound) · [Car sounds](#car-sounds) · [GPU particles](#gpu-particles) ·
 [Static and loose physics bodies](#static-and-loose-physics-bodies) ·
 [A small track without the world layer](#a-small-track-without-the-world-layer) ·
+[Put a 3D scene in a web page](#put-a-3d-scene-in-a-web-page) ·
+[Show one object to turn and look at](#show-one-object-to-turn-and-look-at) ·
 [Add a sample page](#add-a-sample-page) · [Test a page headlessly](#test-a-page-headlessly)
 
 ## Engine and quality tiers
@@ -807,16 +809,64 @@ ground.computeVertexNormals();
 `mu` scales tyre grip and `crr` rolling resistance. A road mesh is your own ribbon along the path, a few centimetres
 above the ground.
 
+## Put a 3D scene in a web page
+
+For an ordinary page: a product, a header, a diagram. The element holds a picture, and `embedScene` puts the scene over
+it when the page has loaded and the element is near the screen. The scene is a module of its own, so nothing of three.js
+is downloaded before that, and the page works the same without it. From `samples/starter-web/`:
+
+<!-- from: samples/starter-web/main.js#embed -->
+```js
+const car = embedScene(document.getElementById('car'), {
+  scene: () => import('./car.js'),
+  label: 'The hatchback, turning slowly. Drag it or use the arrow keys to turn it.',
+});
+```
+
+In the HTML, the element has a size and holds the picture; width, height and alt text matter:
+`<div id="car"><img src="./car.webp" width="1600" height="800" alt="..."></div>`. Make the picture from the scene itself:
+`npx web-engine poster --selector="#car" --out=car.webp`. `embedScene` adds a Pause / Play button (class
+`vibe-embed-button`), stops the scene off screen, draws one still frame with reduced motion, and leaves the picture alone
+with data saver, on 2G, without WebGL2 or when anything fails (`car.state`, `car.reason`). `start: 'click'` loads a heavy
+scene only when asked. The page talks to the scene through `car.scene`: null until it is there, and it may stay null.
+
+## Show one object to turn and look at
+
+The scene module for a product viewer: a studio light, a soft shadow on a see-through background, drag and arrow keys to
+turn. `stage.show()` takes any `Object3D`, such as a loaded GLB:
+
+<!-- from: samples/starter-web/car.js#stage -->
+```js
+import { createStage } from '@vibe/engine/stage';
+import { createCarVisual } from '@vibe/engine/world';
+
+export default function ({ container, still }) {
+  const stage = createStage({ container, still, azimuth: Math.PI + 0.6, elevation: 0.16, turn: 0.2 });
+  const car = createCarVisual('hatchback', { color: '#b3261e' });
+  stage.show(car.root, { height: car.spec.height }); // (without the aerial)
+  return { ...stage, setPaint: (color) => car.setColor(color) }; // the page calls setPaint
+}
+```
+
+Return the stage (it has the `engine` and `dispose` that `embedScene` needs) with whatever the page should be able to call.
+
 ## Add a sample page
 
 Copy a starter folder to `samples/<name>/`. Every `samples/<name>/index.html` is a page: the dev server serves it at
 `/<name>/` and `npm run build` includes it (`vite.config.js` finds it; `public`, `shared` and `dev` are not pages).
-Add a link to `samples/index.html` so people can find it, and keep the page contract at the end of `boot()` so the
-browser tests can tell when it is ready:
+Keep the page contract at the end of `boot()`: it tells the tests and an AI agent when the page is ready, what the game
+is doing (`state`), which keys it takes (`keys`) and how to start over (`reset`):
 
 <!-- from: samples/starter-walk/main.js#page-contract -->
 ```js
-window.__sample = Object.assign(createBenchHarness(engine, { name: 'starter-walk', quality: Q }), { cc, anim, shell, audio }).setReady();
+const harness = createBenchHarness(engine, {
+  name: 'starter-walk', quality: Q,
+  // what a test or an AI agent reads and presses (npx web-engine test / play): plain values, read when asked
+  state: () => ({ x: cc.position.x, y: cc.position.y, z: cc.position.z, facing: state.facing, speed: cc.speed, grounded: cc.grounded, walked }),
+  keys: { walk: 'KeyW', back: 'KeyS', left: 'KeyA', right: 'KeyD', jump: 'Space' },
+  reset: () => { cc.teleport(0, 0, 0); state.facing = 0; walked = 0; smooth.snap(); rig.snap(); },
+});
+window.__sample = Object.assign(harness, { cc, anim, shell, audio }).setReady();
 ```
 
 `quality: Q` (optional) puts the resolved tier on the harness (`window.__sample.quality`) for the tests.

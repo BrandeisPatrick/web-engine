@@ -20,9 +20,9 @@ const SAMPLES = fs.readdirSync(here('./samples'), { withFileTypes: true })
 // demos share into many small chunks (with three demos each loaded 7 to 11 scripts instead of 4). Built apart, each
 // demo loads 2 (its own chunk and the one the two demos share); the extra pages get their own chunks next to theirs.
 const isExtra = (name) => name === 'assets' || name === 'sound-check' || name.startsWith('starter-');
-const input = { index: here('./samples/index.html') };
+const input = {};
 for (const s of SAMPLES) if (!isExtra(s)) input[s] = here(`./samples/${s}/index.html`);
-const extraInput = {};
+const extraInput = { index: here('./samples/index.html') }; // the front page: its 3D scene uses the engine too
 for (const s of SAMPLES) if (isExtra(s)) extraInput[s] = here(`./samples/${s}/index.html`);
 
 // Static hosts do not always negotiate HTTP compression. Use the same
@@ -98,7 +98,7 @@ export default defineConfig(({ mode }) => ({
   worker: { format: 'es' },
   resolve: {
     alias: [
-      { find: /^@vibe\/engine\/(core|physics|render|anim|input|camera|audio|ui|world)$/, replacement: `${here('./src')}/$1/index.js` },
+      { find: /^@vibe\/engine\/(core|physics|render|anim|input|camera|audio|ui|world|web|stage)$/, replacement: `${here('./src')}/$1/index.js` },
       { find: /^@vibe\/engine$/, replacement: here('./src/index.js') },
     ],
   },

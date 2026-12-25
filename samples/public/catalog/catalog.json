@@ -104,6 +104,10 @@
    "reason": "the stored light of the downtown districts (docs/LIGHT_VOLUME.md), baked from this repository's own scene by tools/checks/light-bake.mjs and fetched only with ?light"
   },
   {
+   "path": "samples/public/llms.txt",
+   "reason": "the front page for AI agents (llmstxt.org): what the engine is and where its guides are"
+  },
+  {
    "path": "samples/public/cities/",
    "reason": "the landing page's city card pictures, screenshots of the city pages written by tools/city-cards.mjs: not assets"
   },

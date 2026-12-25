@@ -1,5 +1,6 @@
 // OrbitRig — dev / free orbit around a point or an Object3D.
 //   left-drag rotate · right-drag (or shift+drag) pan · wheel / pinch zoom · optional auto-rotate.
+//   On a web page: { wheel: false, pan: false } leaves the wheel, pinching and the right button to the page.
 //   const rig = new OrbitRig(camera, canvas, { target: mesh, distance: 12, autoRotate: 0.3 });
 //   rig.update(dt) every frame. Ground clamp / collision via the CameraRig options (getGroundHeight, physics).
 import * as THREE from 'three';
@@ -17,6 +18,8 @@ export class OrbitRig extends CameraRig {
    * @param {number} [o.autoRotate=0]   rad/s
    * @param {number} [o.damping=12]     smoothing rate (higher = snappier)
    * @param {number} [o.rotateSpeed=0.005] [o.panSpeed=1] [o.zoomSpeed=1]
+   * @param {boolean} [o.wheel=true]    wheel and pinch zoom
+   * @param {boolean} [o.pan=true]      right-drag / shift-drag pan
    */
   constructor(camera, domElement, o = {}) {
     super(camera, o);
@@ -31,6 +34,7 @@ export class OrbitRig extends CameraRig {
     this.damping = o.damping ?? 12;
     this.rotateSpeed = o.rotateSpeed ?? 0.005; this.panSpeed = o.panSpeed ?? 1; this.zoomSpeed = o.zoomSpeed ?? 1;
     this.pan = new THREE.Vector3();              // user pan added to the target position
+    this._wheel = o.wheel !== false; this._canPan = o.pan !== false;
     // smoothed state
     this._az = this.azimuth; this._el = this.elevation; this._dist = this.distance;
     this._center = new THREE.Vector3();
@@ -71,11 +75,11 @@ export class OrbitRig extends CameraRig {
       p.x = e.clientX; p.y = e.clientY;
       if (this._pointers.size === 2) {
         const d = this._pinchDist();
-        if (this._pinch > 0 && d > 0) this.zoom(this._pinch / d);
+        if (this._wheel && this._pinch > 0 && d > 0) this.zoom(this._pinch / d);
         this._pinch = d;
         return;
       }
-      if (p.button === 2 || p.button === 1 || p.shift) this.panBy(dx, dy);
+      if (p.button === 2 || p.button === 1 || p.shift) { if (this._canPan) this.panBy(dx, dy); }
       else this.rotate(-dx * this.rotateSpeed, dy * this.rotateSpeed);
     };
     this._onUp = (e) => { this._pointers.delete(e.pointerId); this._pinch = 0; };
@@ -85,9 +89,11 @@ export class OrbitRig extends CameraRig {
     el.addEventListener('pointermove', this._onMove);
     el.addEventListener('pointerup', this._onUp);
     el.addEventListener('pointercancel', this._onUp);
-    el.addEventListener('wheel', this._onWheel, { passive: false });
-    el.addEventListener('contextmenu', this._onContext);
+    if (this._wheel) el.addEventListener('wheel', this._onWheel, { passive: false });
+    if (this._canPan) el.addEventListener('contextmenu', this._onContext);
   }
+  /** True while a pointer holds the picture. */
+  get dragging() { return this._pointers.size > 0; }
   _pinchDist() {
     const it = [...this._pointers.values()];
     return it.length < 2 ? 0 : Math.hypot(it[0].x - it[1].x, it[0].y - it[1].y);

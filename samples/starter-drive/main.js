@@ -46,7 +46,7 @@ async function boot() {
 
   // ---- the place: a field, and a quiet country road through it (z from +100 to -900) with a lay-by beside the start,
   // lane and edge lines, gravel verges, fences, utility poles, a side track with a sign and trees (world/Scenery.js)
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(6000, 6000).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x4d5a3a, roughness: 1 }));
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(6000, 6000, 60, 60).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x4d5a3a, roughness: 1 }));
   ground.receiveShadow = true;
   const ROAD_W = 10; // asphalt width: two 3.5 m lanes and hard shoulders
   const place = countryRoad({ physics, width: ROAD_W, from: 100, to: -900 });
@@ -189,7 +189,14 @@ async function boot() {
   shell.onStart(reset); // the run starts from the line
 
   // ---- page contract for the browser tests (npm run smoke): window.__sample with `ready`
-  window.__sample = Object.assign(createBenchHarness(engine, { name: 'starter-drive', quality: Q }), { car, body, visual, input, tyres, shell }).setReady();
+  const harness = createBenchHarness(engine, {
+    name: 'starter-drive', quality: Q,
+    // what a test or an AI agent reads and presses (npx web-engine test / play)
+    state: () => ({ x: car.position.x, z: car.position.z, heading: car.heading, speedKmh: car.forwardSpeed * 3.6, grounded: car.grounded, gear: gearbox.gear }),
+    keys: { drive: 'KeyW', brake: 'KeyS', left: 'KeyA', right: 'KeyD', handbrake: 'KeyX' },
+    reset,
+  });
+  window.__sample = Object.assign(harness, { car, body, visual, input, tyres, shell }).setReady();
 }
 
 boot().catch((e) => { console.error('[starter-drive] boot failed', e); shell.error(`Failed to start: ${e.message}`); });

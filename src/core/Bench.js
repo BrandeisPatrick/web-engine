@@ -26,6 +26,13 @@
 // set(path, value), get(path), run(plan) -> Promise<{ name, renderer, size, frames, warmup, ms, rows }>,
 // info() -> { renderer, size, drawCalls, triangles, memory }, resize(w, h), size, freeze(), resume().
 // readBenchParams(search) parses the bench query.
+// Seeing and driving a game from a script or an AI agent (`npx web-engine test`, `play`): pass
+//   state: () => ({ speed: car.speed, x: car.position.x, z: car.position.z, score }),   // plain numbers, strings, flags
+//   keys: { drive: 'KeyW', brake: 'KeyS' },                                            // what the player can press
+//   reset: () => { ... },                                                              // back to the start
+// and the harness gains state() -> { frame, time, camera, ...yours }, step(seconds, { draw }) -> state() (the loop stops
+// and exactly that much game time runs at 60 ticks a second: the same keys give the same run on a slow machine), reset()
+// and keys. step() draws only its last tick (draw: 'all' every one, 'none' none); resume() gives the loop back.
 //
 // Frames. Every harness frame is engine.renderFn(scene, camera, dt) with dt = options.dt (default 0): time-driven
 // render state (eye adaptation, film grain) then holds still, so a pose renders the same image on every call, while
@@ -287,6 +294,36 @@ export function createBenchHarness(engine, o = {}) {
     live,
     /** The sample's converge hook group, or null (see "Converged captures" in the header). */
     converge: conv,
+
+    /** The keys that do something, by what they do: { drive: 'KeyW' } (KeyboardEvent.code). */
+    keys: { ...(o.keys || {}) },
+    /** True when the page passed `state`: what state() returns is the game's, not only the camera. */
+    hasState: typeof o.state === 'function',
+    /** The game right now as plain data (header "Seeing and driving a game"). */
+    state() {
+      const p = E.camera.position, e = E.camera.matrixWorld.elements;
+      const own = typeof o.state === 'function' ? o.state() : {};
+      return { frame: E.frameCount, time: r2(E.time), camera: { x: r2(p.x), y: r2(p.y), z: r2(p.z), heading: r2(Math.atan2(e[8], e[10])) }, ...own };
+    },
+    /**
+     * Run exactly `seconds` of game time, whatever the machine's speed, then return state().
+     * @param {number} [seconds]
+     * @param {{ draw?: 'last' | 'all' | 'none' }} [o]
+     */
+    step(seconds = 1 / 60, { draw = 'last' } = {}) {
+      h.freeze();
+      const n = Math.max(1, Math.round(seconds * 60)), fn = E.renderFn, adaptive = E.adaptive;
+      E.adaptive = false; // the clock of these ticks is not the machine's: nothing to adapt to
+      try {
+        for (let i = 0; i < n; i++) {
+          E.renderFn = draw === 'all' || (draw === 'last' && i === n - 1) ? fn : () => {};
+          E.tick(1 / 60);
+        }
+      } finally { E.renderFn = fn; E.adaptive = adaptive; }
+      return h.state();
+    },
+    /** Back to the start of the game (the page's own `reset`); false without one. */
+    reset() { if (typeof o.reset !== 'function') return false; o.reset(); return true; },
 
     /** Mark the sample loaded: the smoke / bench scripts wait for this. */
     setReady() {

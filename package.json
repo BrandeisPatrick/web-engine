@@ -1,7 +1,7 @@
 {
   "name": "@vibe/engine",
-  "version": "1.3.0",
-  "description": "Browser game engine on Three.js/WebGL2: fixed-step core with services and a CPU/GPU profiler, deterministic pure-JS physics (query hub, vehicle and character controllers, unified XPBD rigid bodies / joints / cloth / ropes / soft bodies / buoyancy / fracture), a measured render pipeline (forward MSAA or G-buffer + TAA, clustered lights, cascaded shadows, SSR, volumetrics, water, motion blur, depth of field, LUTs, GPU particles), animation with IK and ragdolls, input, camera rigs, synth audio, DOM UI widgets and data-driven city worlds (OpenStreetMap + terrain, traffic AI)",
+  "version": "1.4.0",
+  "description": "A 3D engine for the web that coding agents can build with and test: browser games and 3D scenes inside ordinary web pages, on three.js and WebGL2. Starters, a command line that plays the page and reports what happened, physics, rendering, characters, cars, sound and whole cities.",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/BrandeisPatrick/web-engine.git"
@@ -55,8 +55,19 @@
       "types": "./types/world/index.d.ts",
       "default": "./src/world/index.js"
     },
+    "./web": {
+      "types": "./types/web/index.d.ts",
+      "default": "./src/web/index.js"
+    },
+    "./stage": {
+      "types": "./types/stage/index.d.ts",
+      "default": "./src/stage/index.js"
+    },
     "./tools/*": "./tools/*",
     "./package.json": "./package.json"
+  },
+  "bin": {
+    "web-engine": "./tools/agent/cli.mjs"
   },
   "files": [
     "src",
@@ -65,21 +76,29 @@
     "!tools/checks",
     "!tools/team",
     "!tools/map",
+    "!tools/blender/out",
     "README.md",
     "LICENSE",
     "CHANGELOG.md",
     "AGENTS.md",
     "ENGINE.md",
     "docs/HOWTO.md",
+    "docs/API_BY_TASK.md",
     "docs/ASSETS.md",
     "samples/starter-walk",
-    "samples/starter-drive"
+    "samples/starter-drive",
+    "samples/starter-web",
+    "samples/public/nyc/CREDITS.md",
+    "samples/public/nyc/textures/manifest.json",
+    "samples/public/nyc/textures/asphalt_02",
+    "samples/public/nyc/textures/leafy_grass",
+    "samples/public/nyc/models/ManInSuit.glb"
   ],
   "sideEffects": false,
   "scripts": {
     "dev": "vite",
     "build": "vite build && vite build --mode extras",
-    "build:pages": "BASE_PATH=/web-engine/ vite build && BASE_PATH=/web-engine/ vite build --mode extras",
+    "build:pages": "BASE_PATH=/web-engine/ vite build && BASE_PATH=/web-engine/ vite build --mode extras && node tools/agent/pack.mjs",
     "deploy": "npm run build:pages && node tools/deploy-pages.mjs",
     "preview": "vite preview --port 5191",
     "test": "node test/all.mjs",
@@ -103,23 +122,31 @@
     "game-engine",
     "threejs",
     "webgl2",
-    "browser",
+    "ai-agents",
+    "agent-tools",
+    "web-3d",
+    "embed",
+    "product-viewer",
+    "browser-testing",
     "physics",
-    "xpbd",
-    "rigid-body",
-    "cloth",
-    "soft-body",
-    "ragdoll",
-    "deferred",
-    "taa",
-    "clustered-lighting",
-    "procedural",
-    "openstreetmap",
+    "character-controller",
     "driving",
-    "character-controller"
+    "openstreetmap",
+    "procedural",
+    "audio"
   ],
   "peerDependencies": {
-    "three": ">=0.170"
+    "three": ">=0.170",
+    "playwright": ">=1.40",
+    "vite": ">=5"
+  },
+  "peerDependenciesMeta": {
+    "playwright": {
+      "optional": true
+    },
+    "vite": {
+      "optional": true
+    }
   },
   "devDependencies": {
     "@types/three": "^0.180.0",

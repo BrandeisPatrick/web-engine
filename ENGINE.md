@@ -12,12 +12,12 @@ with a header comment that documents its API; this file says what exists and whe
 
 Contents: [Layers](#layers) · [Conventions to know first](#conventions-to-know-first) · [Core](#core) ·
 [Physics](#physics) · [Render](#render) · [Animation, input and camera](#animation-input-and-camera) ·
-[Audio and UI](#audio-and-ui) · [World](#world) · [Engineering conventions](#engineering-conventions) ·
+[Audio and UI](#audio-and-ui) · [World](#world) · [Web pages](#web-pages) · [Command line](#command-line) · [Engineering conventions](#engineering-conventions) ·
 [Packaging](#packaging)
 
 ## Layers
 
-Order: core < physics < render < anim / input / camera / audio / ui < world. Lower layers never import higher ones.
+Order: core < physics < render < anim / input / camera / audio / ui < world; stage sits on core and camera, web on nothing. Lower layers never import higher ones.
 
 | Layer | Import | Main exports |
 |---|---|---|
@@ -30,6 +30,8 @@ Order: core < physics < render < anim / input / camera / audio / ui < world. Low
 | audio | `@vibe/engine/audio` | `AudioBus`, the synth voices (`playTone`, `playNoiseBurst`, `OscStack`, `NoiseVoice`, ...), `PositionalAudio`, `SamplePlayer`, `registerAudioLoader`, `EngineAudio` (a combustion engine), `VehicleAudio` (an electric car with thrusters), `CityAmbience`, the sound kit: `SoundBank` (named sounds, voice policy), `SOUND_PRESETS` (18), `Footsteps`, `VoicePool`, `audioSelfTest` / `analyseMix` / `MIX_LIMITS`, `encodeWav`, the `dsp` namespace; `AudioBus({ master: 'safe' })`, `SAFE_MASTER` |
 | ui | `@vibe/engine/ui` | `UILayer`, `Panel`, `Readout`, `Gauge`, `Bar`, `Badge`, `Segments`, `Minimap`, `Flash`, `GMeter`, `AttitudeIndicator`, `HelpOverlay`, `LoadingScreen`, `QualityMenu`, `GameShell`, `createSettings`, the theme (`setTheme`, `theme`) |
 | world | `@vibe/engine/world` | `MapWorld` and its systems (terrain, roads, buildings, props, vegetation, water, traffic), `TileStreamer`, `createCarVisual` / `carSpecFor`, `loadVehicleModel` (Blender cars as vehicle types), `countryRoad` / `parkCorner` / `groundCover` (Scenery), `LooseProps` / `roadworks` (props a car knocks over); `NearestLights` is re-exported from render |
+| web | `@vibe/engine/web` | `embedScene` (a scene inside an ordinary web page; imports nothing of three.js) |
+| stage | `@vibe/engine/stage` | `createStage` (a studio for one object: light, shadow, orbit camera) |
 
 ## Conventions to know first
 
@@ -189,7 +191,7 @@ unchanged).
   simulation code that must be bit-identical on every JS engine.
 - `createBenchHarness` (`core/Bench.js`): see "Bench harness and the page contract" below.
 - Tooling: `npm run check` (every change) and `npm run check:full` (before a deploy or a release) are the two test
-  levels (`test/check.mjs`, AGENTS.md "Commands"); `npm test` runs `test/all.mjs` (every headless suite, in
+  levels (`test/check.mjs`, docs/COMMANDS.md); `npm test` runs `test/all.mjs` (every headless suite, in
   parallel); `npm run types` emits `types/` from the JSDoc
   (`tsconfig.types.json`); `npm run smoke` / `npm run bench` drive the samples in Chrome through Playwright
   (`test/browser/`); `.github/workflows/ci.yml` runs test + build + types on every push and pull request.
@@ -284,6 +286,11 @@ browser scripts in `test/browser/` (through
 `test/browser/playwright.config.mjs`: `startVite`, `launchChrome`, `loadSample`, `watchErrors`) wait for it, so a page
 without it fails after the timeout. How to make captures reproduce across page loads, and the measured sweeps, are in
 [the design notes](docs/DESIGN-NOTES.md#measurement-protocol).
+
+A harness given `state`, `keys` and `reset` can also be played by a script or an agent: `state()` returns the frame, the
+time, the camera and the page's own values; `step(seconds, { draw: 'last' | 'all' | 'none' })` stops the loop and runs exactly
+that much game time at 60 ticks a second, so the same keys give the same run on any machine; `reset()` goes back to the
+start; `resume()` hands the loop back. `npx web-engine play` and `test` are built on it.
 
 ### Render interpolation
 
@@ -1912,6 +1919,38 @@ Measurements: [design notes, "From Streaming"](docs/DESIGN-NOTES.md#from-streami
   camera, grown in over `fade` (80 m), so none stands where the fleet drives: one InstancedMesh packed each frame
   with the cars in view (a body and a cabin, 24 triangles, the fleet's paint colours, head and tail lamps lit with
   the darkness, no shadow). `max` caps the cars (the spacing widens to fit).
+
+## Web pages
+
+`embedScene(host, options)` (`src/web/embed.js`) puts one scene into an element of an ordinary page. The element's own
+picture shows first and stays as the fallback. The scene's module is imported when the page has loaded, the browser is
+idle and the host is within `margin` (200 px) of the screen, or on the button (`start: 'click'`); it is drawn out of sight
+(`engine.warmUp()`) and fades in; the loop runs only while the host is on screen and nobody paused it.
+
+- Scene module: `export default ({ container, still, signal }) => ({ engine, setMotion?, dispose?, ...yours })`. Do not
+  start the engine: `embedScene` does. `still` is true with reduced motion; `setMotion(true)` follows when the visitor
+  presses Play.
+- Handle: `state` (`poster`, `loading`, `live`, `paused`, `still`, `skipped`, `failed`, `disposed`), `reason`, `scene`,
+  `ready`, `play()`, `pause()`, `draw()` (one frame after a change), `dispose()`. The host has `data-embed="<state>"` and
+  `host.embed`.
+- Not loaded by itself with data saver or on 2G (the button offers it); not loaded at all without WebGL2 or on a software
+  renderer (`software: true`, or `?embed=force` in the address, for tests).
+- `label` is required: it is the `aria-label` of the canvas layer. The Pause / Play button is on unless `button: false`.
+
+`createStage(options)` (`src/stage/Stage.js`) is a studio for one object: a transparent canvas, a room's reflections, a key
+light with a soft shadow on an invisible floor, an `OrbitRig` that turns slowly, by drag and with the arrow keys (the wheel
+and vertical swipes stay the page's). `show(object, { height })` frames it from its bounds. It returns `{ engine, scene,
+camera, rig, key, object, show, setMotion, dispose }`.
+
+## Command line
+
+`web-engine` (`tools/agent/cli.mjs`): `new`, `test`, `play`, `poster`, `docs`; `--help` prints the usage. Built for scripts
+and coding agents: `--json` gives one object (`ok, command, data, error { code, message, fix }, warnings, meta { exit_code,
+duration_ms, version }`), nothing asks a question, and the exit code says what kind of failure it was (0 done, 1 error,
+2 wrong arguments, 3 a check failed, 4 something to install, 5 not found, 6 already exists, 10 took too long). `test`, `play`
+and `poster` use the project's own Vite and Playwright and an installed Chrome (`CHROME_PATH` names another). They read
+games through the page contract above and web pages through `data-embed`. On a machine without a GPU everything works but
+slowly, and `speed` is reported, not judged.
 
 ## Engineering conventions
 

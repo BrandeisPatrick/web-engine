@@ -12,6 +12,8 @@ import { AudioBus, SoundBank, Footsteps, SOUND_PRESETS, audioSelfTest, encodeWav
 import type { SoundVoice, LoopHandle, SelfTestReport, SoundPreset } from '@vibe/engine/audio';
 import { Minimap } from '@vibe/engine/ui';
 import { MapWorld } from '@vibe/engine/world';
+import { embedScene } from '@vibe/engine/web';
+import { createStage } from '@vibe/engine/stage';
 
 const engine = new Engine({ container: document.body });
 const physics = new PhysicsWorld({});
@@ -304,3 +306,9 @@ const works: LooseSpot[] = roadworks({ x: 0, z: -40, heading: 0, width: 2.4, len
 const loose = new LooseProps({ scene: engine.scene, physics, spots: works, types: { ...LOOSE_TYPES, crate: { ...LOOSE_TYPES.drum, mass: 22 } } });
 const knock: number = loose.couple(car); loose.step(1 / 120); loose.render(0.5);
 const knockAt: THREE.Vector3 = loose.hitPosition; void knock; void knockAt; void loose.awake;
+
+// a scene in a web page: the embed's handle, the stage it holds, and a harness an agent can play
+const embed = embedScene(document.body, { scene: async () => ({ default: ({ container, still }: { container: HTMLElement; still: boolean }) => createStage({ container, still, turn: 0.2 }) }), label: 'a car', start: 'click' });
+const embedState: string = embed.state; void embedState; embed.pause(); embed.dispose();
+const played = createBenchHarness(engine, { name: 'game', state: () => ({ x: 1 }), keys: { go: 'KeyW' }, reset: () => {} });
+const after = played.step(1, { draw: 'none' }); void after;

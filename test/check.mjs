@@ -1,4 +1,4 @@
-// The two test levels (AGENTS.md "Commands"):
+// The two test levels (docs/COMMANDS.md):
 //   npm run check        quick, for every change: the Node suites, the type check, the build, and the quick browser
 //                        scripts (two starters, Chicago and Atlanta loaded, the Night NYC drive, the city picker, the sound kit, the game shell, the HOWTO recipes,
 //                        the texture block encoder)
@@ -22,6 +22,7 @@ const QUICK = [
   'node test/browser/check-page.mjs chicago-drive',
   'node test/browser/check-page.mjs atlanta-drive',
   'node test/browser/nyc-drive.mjs',
+  'node test/browser/web-page.mjs',
   'node test/browser/city-picker.mjs',
   'node test/browser/sound-check.mjs',
   'node test/browser/atlanta-sound.mjs',

@@ -5,7 +5,7 @@
 // Folders published on their own (KEEP: the public Atlanta game's address and the four-cities preview) stay as they are.
 // Optional argument: another build folder to publish instead of dist/. --dry: everything but the push, with what changes.
 import { execSync } from 'node:child_process';
-import { existsSync, writeFileSync, rmSync } from 'node:fs';
+import { copyFileSync, existsSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -24,7 +24,15 @@ sh('git init -q -b gh-pages');
 // stack this deploy on the published branch when it exists, so the push fast-forwards
 let hasRemote = false;
 try { execSync(`git fetch -q --depth 1 ${remote} gh-pages`, { stdio: 'ignore', cwd: dist }); hasRemote = true; } catch { /* first deploy */ }
-if (hasRemote) sh('git reset -q FETCH_HEAD'); // the published files into the index, so what KEEP leaves out of the add stays published
+if (hasRemote) {
+  sh('git reset -q FETCH_HEAD'); // the published files into the index, so what KEEP leaves out of the add stays published
+  // engine-<version>.tgz never changes once it is out (projects lock its checksum): the published one replaces this
+  // build's of the same version. To publish a changed engine, raise the version in package.json.
+  const version = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
+  const out = execSync('git ls-tree --name-only FETCH_HEAD', { encoding: 'utf8', cwd: dist }).split('\n').filter((f) => /^engine-[\w.-]+\.tgz$/.test(f));
+  for (const f of out) sh(`git checkout -q FETCH_HEAD -- ${f}`);
+  if (out.includes(`engine-${version}.tgz`)) { copyFileSync(`${dist}engine-${version}.tgz`, `${dist}engine.tgz`); console.log(`engine ${version} is already published and stays as it is`); }
+}
 sh(`git add -A -- . ${KEEP.map((d) => `":(exclude)${d}"`).join(' ')}`);
 if (hasRemote) {
   const folders = (rev) => execSync(`git ls-tree -r --name-only ${rev}`, { encoding: 'utf8', cwd: dist, maxBuffer: 1 << 26 }).split('\n').filter(Boolean).reduce((n, f) => { const k = f.split('/')[0]; n[k] = (n[k] || 0) + 1; return n; }, {});

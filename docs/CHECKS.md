@@ -74,7 +74,7 @@ system temp folder. Coordinates are the bake frame: metres from the map's centre
 | Does a Blender model keep the car contract? | `check_contract()` in `tools/blender/lib/export.py`, run by every export (`tools/blender/export_game.py`); `test/vehicle-model.mjs` in `npm test` | the export finishes; the suite passes | with the export; Blender, no browser | The first Blender car in traffic |
 | How much did the team do? | `node tools/team/agent-usage.mjs <folder of agent-*.jsonl>` | per agent: model, tool calls, output tokens, active minutes | 1 s; no | The build story's team table |
 | Did a merged change move the numbers that matter? | `python3 metric/metric.py measure` (the merger alone runs `record`) | the table in [metric/README.md](../metric/README.md) | about 20 min; GPU | The metric loop |
-| Everything before a change is merged | `npm run check` (quick), `npm run check:full` | `check quick: passed` | 1.5 and 9 min; GPU | [AGENTS.md](../AGENTS.md), "Commands" |
+| Everything before a change is merged | `npm run check` (quick), `npm run check:full` | `check quick: passed` | 1.5 and 9 min; GPU | [COMMANDS.md](COMMANDS.md) |
 
 ## The map checks
 

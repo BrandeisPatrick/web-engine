@@ -1,5 +1,5 @@
-// The city picker (samples/index.html): the landing page loads clean and shows four cards; it downloads no city data
-// and no engine code; opening New York downloads nothing of Miami and the reverse; the pause card's "Change city" leads
+// The cities on the front page (samples/index.html): it loads clean and shows four cards; it downloads no city data,
+// and no engine code before the page itself has loaded (its 3D car comes after); opening New York downloads nothing of Miami and the reverse; the pause card's "Change city" leads
 // back to the picker. While one city is in focus (FOCUS in samples/shared/cities.js) the landing page opens that city
 // instead and no pause card offers "Change city". Prints the landing page's own download. Run through the GPU lock when
 // other jobs share the machine:
@@ -40,7 +40,8 @@ try {
     check(cards.length === 4, 'four city cards');
     check(L.errors.length === 0, `no console error (${L.errors.join(' | ')})`);
     check(!hits(L.urls, new RegExp(`/(${CITY_DIRS.join('|')})/`)).length, 'no city data fetched');
-    check(!hits(L.urls, /\/src\/(core|render|physics|world|ui)\/|three/).length, 'no engine or three.js module fetched');
+    const early = await L.page.evaluate(() => { const t = performance.getEntriesByType('navigation')[0].loadEventStart; return performance.getEntriesByType('resource').filter((r) => r.startTime < t && /\/src\/(core|render|physics|world|ui|stage)\/|three/.test(new URL(r.name).pathname)).map((r) => r.name); });
+    check(!early.length, `no engine or three.js module fetched before the page has loaded (${early.slice(0, 3).join(', ')})`);
     const live = cards.filter((c) => c.tag === 'A');
     check(live.every((c) => /MB/.test(c.text)) && cards.filter((c) => c.tag !== 'A').every((c) => /Coming soon/.test(c.text)), 'a card is a link with its size, or says "Coming soon"');
     const { assetMB } = await L.page.evaluate(pageTotals);

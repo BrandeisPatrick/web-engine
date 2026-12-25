@@ -359,7 +359,7 @@ export function countryRoad(o = {}) {
   // off): a car's contact shadow (12 mm up) and the paint (10 mm) must sit above it, or the asphalt hides them
   const asphalt = new THREE.MeshStandardMaterial({ color: 0xb4b4b4, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
   // asphalt: the road (UVs 0..1 over w x l) and the lay-by, a tapered strip on the left (UVs in metres)
-  const road = new THREE.Mesh(new THREE.PlaneGeometry(W, from - to).rotateX(-Math.PI / 2), asphalt);
+  const road = new THREE.Mesh(new THREE.PlaneGeometry(W, from - to, 1, Math.ceil(Math.abs(from - to) / 50)).rotateX(-Math.PI / 2), asphalt);
   road.position.set(0, 0.006, (from + to) / 2);
   const s = new THREE.Shape([[-hw + 0.2, LB.from], [-hw - LB.width, LB.from - 20], [-hw - LB.width, LB.to + 20], [-hw + 0.2, LB.to]].map(([x, z]) => new THREE.Vector2(x, -z)));
   const layby = new THREE.Mesh(new THREE.ShapeGeometry(s).rotateX(-Math.PI / 2), asphalt.clone());

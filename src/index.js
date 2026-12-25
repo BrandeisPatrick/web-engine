@@ -13,3 +13,6 @@ export * from './anim/index.js';
 export * from './audio/index.js';
 export * from './ui/index.js';
 export * from './world/index.js';
+// 3D on ordinary web pages: embedScene (no three.js in it), and a studio for one object
+export * from './web/index.js';
+export * from './stage/index.js';
