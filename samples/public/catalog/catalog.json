@@ -108,6 +108,10 @@
    "reason": "the front page for AI agents (llmstxt.org): what the engine is and where its guides are"
   },
   {
+   "path": "samples/public/share.jpg",
+   "reason": "the picture shown with a shared link to the front page: not an asset"
+  },
+  {
    "path": "samples/public/cities/",
    "reason": "the landing page's city card pictures, screenshots of the city pages written by tools/city-cards.mjs: not assets"
   },

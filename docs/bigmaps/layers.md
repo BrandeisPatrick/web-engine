@@ -10,13 +10,14 @@ fails, and the list may only shrink.
 
 | Layer | Folders | May import | Rule in the output |
 |---|---|---|---|
-| L1 engine core | `src/{core,physics,render,anim,input,camera,audio,ui}` | its own folder and the layers below it: core < physics < render < anim, input, camera, audio, ui (siblings do not import each other) | `L1` |
+| L1 engine core | `src/{core,physics,render,anim,input,camera,audio,ui,stage}` | its own folder and the layers below it: core < physics < render < anim, input, camera, audio, ui < stage (siblings do not import each other) | `L1` |
+| Page embed | `src/web/` | nothing: a page loads it before it decides whether to load any 3D | `web` |
 | L2a map data | `src/map/` (does not exist yet) | nothing: no three, no DOM, no other folder | `L2a` |
 | L2b world framework | `src/world/` | L1 and L2a | `L2b` |
 | Package entry | `src/index.js` | anything in `src/` | `entry` |
 | L3 city kit | `samples/shared/` (later `samples/city-kit/`), shared files in `samples/public/` | the engine through its entries and itself | `L3`, `deep` |
 | L4 content | `samples/<city>-*/` and `samples/public/<city>/` | the engine entries, the kit and its own two folders; never another city | `L4`, `deep`, `cross-city` |
-| Demos | the starters, `samples/dev/`, `samples/sound-check/`, `samples/assets/` | the engine entries and their own folder; `dev/` and `assets/` also the kit | `demo`, `deep` |
+| Demos | the front page (`samples/home/`), the starters, `samples/dev/`, `samples/sound-check/`, `samples/assets/` | the engine entries and their own folder; `dev/` and `assets/` also the kit; one listed exception: the front page's cards, `samples/home/main.js` -> `samples/shared/cities.js` | `demo`, `deep` |
 | Toolchain | `tools/` except `tools/team/` | `src/map`, `src/world` and `tools/`; one listed exception: `tools/checks/lib.mjs` -> `test/browser/playwright.config.mjs` | `toolchain`, `look-file` |
 | Dev tooling | `test/`, `bench/`, `metric/`, `tools/team/` | anything but a city's look file | `look-file` |
 

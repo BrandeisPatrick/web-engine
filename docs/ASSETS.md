@@ -3803,6 +3803,7 @@ Files under `samples/public` that are not assets:
 - `samples/public/atlanta/jackson.webp`: a screenshot of Atlanta Drive from Jackson Street Bridge, shown only while the city loads
 - `samples/public/atlanta/light/`: the stored light of the downtown districts (docs/LIGHT_VOLUME.md), baked from this repository's own scene by tools/checks/light-bake.mjs and fetched only with ?light
 - `samples/public/llms.txt`: the front page for AI agents (llmstxt.org): what the engine is and where its guides are
+- `samples/public/share.jpg`: the picture shown with a shared link to the front page: not an asset
 - `samples/public/cities/`: the landing page's city card pictures, screenshots of the city pages written by tools/city-cards.mjs: not assets
 - `samples/public/miami/basis/`: Basis Universal transcoder (from three/examples/jsm/libs/basis, Apache-2.0): a runtime library for the KTX2 textures, not an asset
 - `samples/public/miami/textures-lite/manifest.json`: phone-tier texture manifest of the Miami drive: it lists no sets (procedural layers)

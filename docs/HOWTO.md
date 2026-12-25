@@ -673,7 +673,7 @@ engine.addSystem({ // after the system that steps the car: it reads where the ca
     const total = race.seconds + 2 * race.hits, record = !race.best || total < race.best;
     race.finished = true;
     if (record) { race.best = total; globalThis.localStorage?.setItem('my-race.best', total); }
-    shell.end({ title: `${total.toFixed(2)} s`, lines: [race.hits ? `${race.hits} posts hit, 2 s each` : 'No post hit', record ? 'New best time' : `Best ${race.best.toFixed(2)} s`], button: 'Go again', again: reset });
+    shell.end({ title: `${total.toFixed(2)} s`, lines: [race.hits ? `Posts hit: ${race.hits}, 2 s each` : 'No post hit', record ? 'New best time' : `Best ${race.best.toFixed(2)} s`], button: 'Go again', again: reset });
   },
 });
 // for createBenchHarness: the race, and how far left of the car's nose the next gate is (radians), which a pilot steers by

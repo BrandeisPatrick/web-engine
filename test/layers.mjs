@@ -22,14 +22,16 @@ import { fileURLToPath } from 'node:url';
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const BASELINE = 'test/fixtures/layer-baseline.json';
 const DIRS = ['src', 'samples', 'tools', 'test', 'bench', 'metric'];
-const ORDER = { core: 0, physics: 1, render: 2, anim: 3, input: 3, camera: 3, audio: 3, ui: 3 }; // ENGINE.md: core < physics < render < the rest
+const ORDER = { core: 0, physics: 1, render: 2, anim: 3, input: 3, camera: 3, audio: 3, ui: 3, stage: 4, web: 4 }; // ENGINE.md: core < physics < render < the rest; the ready studio and the page embed on top
 const ENTRIES = new Set(['src/index.js', ...[...Object.keys(ORDER), 'world', 'map'].map((l) => `src/${l}/index.js`)]);
 const DEV_PAGES = new Set(['dev', 'assets']);   // the demos that may also use the city kit
 const LOOK = /^(dress|look)\.js$/;              // a city's look file
-const EXCEPT = new Set(['tools/checks/lib.mjs -> test/browser/playwright.config.mjs']); // the toolchain row's listed exception
+const EXCEPT = new Set(['tools/checks/lib.mjs -> test/browser/playwright.config.mjs', // the toolchain row's listed exception
+  'samples/home/main.js -> samples/shared/cities.js']);                             // the demo row's: the front page's city cards
 const KIT_INDEX = 'samples/city-kit/index.js';  // once it exists, a city imports the kit only through it
 const ROWS = {
-  L1: 'an engine core layer imports only the layers below it (core < physics < render < anim, input, camera, audio, ui)',
+  L1: 'an engine core layer imports only the layers below it (core < physics < render < anim, input, camera, audio, ui < stage)',
+  web: 'the page embed (src/web) imports nothing: a page loads it before it decides whether to load any 3D',
   L2a: 'map data (src/map) imports nothing: no three, no DOM, no other folder',
   L2b: 'the world framework imports only src/ core layers and src/map',
   entry: 'the package entry (src/index.js) imports only src/',
@@ -82,9 +84,11 @@ function layerOf(f) {
 function verdict(file, target, kitIndex) {
   const a = layerOf(file), b = layerOf(target);
   if (a.layer === b.layer && a.unit === b.unit) return null; // its own folder
+  if (EXCEPT.has(`${file} -> ${target}`)) return null;
   const look = b.layer === 'L4' && LOOK.test(path.posix.basename(target));
   switch (a.layer) {
-    case 'L1': return b.layer === 'L1' && ORDER[b.unit] < ORDER[a.unit] ? null : 'L1';
+    case 'L1': if (a.unit === 'web') return 'web';
+      return b.layer === 'L1' && ORDER[b.unit] < ORDER[a.unit] ? null : 'L1';
     case 'L2a': return 'L2a';
     case 'L2b': return b.layer === 'L1' || b.layer === 'L2a' ? null : 'L2b';
     case 'entry': return target.startsWith('src/') ? null : 'entry';
@@ -96,7 +100,7 @@ function verdict(file, target, kitIndex) {
       return a.layer;
     case 'toolchain':
       if (look) return 'look-file';
-      return b.layer === 'L2a' || b.layer === 'L2b' || b.layer === 'toolchain' || EXCEPT.has(`${file} -> ${target}`) ? null : 'toolchain';
+      return b.layer === 'L2a' || b.layer === 'L2b' || b.layer === 'toolchain' ? null : 'toolchain';
     default: return look ? 'look-file' : null; // dev tooling: anything but a look file
   }
 }

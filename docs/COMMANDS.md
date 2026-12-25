@@ -49,7 +49,8 @@ expose state that changes through a function (`{ game: () => ({ mode, score }) }
 
 ## What nobody has verified
 
-- Touch controls (`touch: 'auto'`) are wired in both starters but have not been tested on a touch device.
+- Touch controls (`touch: 'auto'`) of the driving and walking starters are pressed with emulated touches (`web-engine
+  test`, `play --phone`), never by a person on a real phone.
 - Audio is measured, not listened to: every preset's peak, DC, loop seam and spectral band, and a ten-second mix
   (`samples/sound-check/`: no clipping, peak <= 0.85, no silent or over-loud half-second) are checked by machine, the
   car engine (`EngineAudio` on a `Gearbox`) is checked for its firing harmonics and a pitch drop at each upshift, and
@@ -59,11 +60,9 @@ expose state that changes through a function (`{ game: () => ({ mode, score }) }
   hand.
 - Night NYC's three cars, its pedestrians stepping clear and its map-edge wall were checked by scripted drives in the
   page and Node runs of the car specs; nobody has driven them by hand, and the page has not run on a real phone.
-- Neither starter has been run on a real phone; the mobile tier was checked only through `?quality=mobile`.
+- None of the three starters has been run on a real phone; the mobile tier was checked only through `?quality=mobile`.
 - No page has been run on a real phone since the start-up warm-up and the lost-context notice were added: both were
   checked in headless Chrome and in Playwright's WebKit with an iPhone profile on a Mac, whose GPU is far faster.
 - The four cities held sideways were checked at four phone sizes in headless Chrome with touch and a notched phone's
   safe-area insets emulated (`test/browser/shell.mjs` part 7); the fullscreen and landscape lock on the start tap have
   not run on a real Android phone, and nobody has driven with thumbs on the new control spots.
-- The "using from another project" steps above were checked against what `npm pack` ships, not by installing into a
-  fresh project.
