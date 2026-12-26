@@ -44,13 +44,21 @@ atlanta-drive/?set=engine.maxPixelRatio:2,shadows.singleMapSize:2048,passes.ao:t
   2.7 to 3.0 ms a view at 1280 x 720 on a Mac M4 (`bench/baseline/apple-m4.json`, before the bigger maps); a phone's
   graphics chip is slower, by how much was not measured.
 
+## What the desktop version has beyond that
+
+![Atlanta's downtown view on the desktop tier](mobile/desktop.webp)
+
+*The same place on the desktop tier, 23 December (before the last detail work).* Reflections in the wet road, more street furniture, about
+three times the triangles of the phone's view on that day (2.60 against 0.89 million). After sharpness this is what phones
+could gain, a piece at a time, each piece timed on a phone. Some buildings, trees and parked cars differ between the two tiers.
+
 ## How far the phone's hardware is used
 
 | | Today | Room in the browser | Only a native game gets |
 |---|---|---|---|
 | Graphics chip | 11 % of an iPhone's pixels, one shadow map, no reflections, no contact shadows | Large | Direct access to the chip |
 | Processor | Traffic has a worker of its own; the player's car, streaming the city and sending the draws share the page's thread | Medium: more work in workers | All cores, cheaper draw calls |
-| Memory | See the table in CHANGELOG.md, "The four cities with all of it"; the budget is 350 MB | Some. The real limit on an iPhone is not published | A higher limit |
+| Memory | See the table in CHANGELOG.md, "The four cities with all of it"; the budget is 350 MB | Some. Apple does not publish an iPhone's limit; one developer [logged](https://developer.apple.com/forums/thread/823061) a page ended at 2,048 MB on an iPhone 17 Pro, in Safari and in a wrapped app alike | A higher limit |
 
 Unity's manual says the same of its web games: near native on the graphics chip, slower at sending draw commands
 ([source](https://docs.unity.com/en-us/engine/7000.0/manual/platform-specific/webgl/develop/performance)).
@@ -70,9 +78,10 @@ phone on high settings; and an app can read the phone's heat and ease off before
 
 What a store asks, read in December 2026, to be checked again before any work:
 
-- Apple's guideline 4.2 wants more than "a repackaged website"; an app with the whole game inside it is the safer form
+- Apple's [guideline 4.2](https://developer.apple.com/app-store/review/guidelines/) wants more than "a repackaged website"; an app with the whole game inside it is the safer form
   *(a reading of the rule, not an answer from Apple)*.
-- A new personal Google Play account must first run a test with 12 people for 14 days.
+- A new personal Google Play account must first [run a test](https://support.google.com/googleplay/android-developer/answer/14151465) with 12 people for 14 days.
+- The whole build is about 190 MB with all four cities (the main pages, 26 December); Atlanta asked no outside server for anything in the test runs.
 - Safari on an iPhone has no full screen for a page unless it was added to the Home Screen.
 
 ## The plan proposed
