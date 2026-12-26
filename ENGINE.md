@@ -616,7 +616,7 @@ surface above.
   - `lowSunEnv: true | { intensity, warm, below }` (`DEFAULT_LOW_SUN_ENV`): at low sun the environment light rises
     and its horizon toward the sun warms (warm fill on sun-facing surfaces, cool sky fill on the rest).
   - `streetShade: 0..1`: by day the shade is lit less blue, as between buildings, where much of its light comes off
-    sunlit walls and paving; the sky keeps its colour. The city demos use 0.45. No cost per frame.
+    sunlit walls and paving; the sky keeps its colour. The city demos use 0.55. No cost per frame.
   - `PostFX({ look: { aoLit, aoTint, lift } })`: `aoLit` (0..1) keeps AO on the ambient only (pixels a light reaches
     lose it), `aoTint` colours what AO leaves (e.g. `[0, 0.03, 0.07]`), `lift` raises the floor black to a colour
     after the contrast curve (e.g. `[0.006, 0.0085, 0.011]`, about a third of it in a low-key look). Each adds its

@@ -52,6 +52,7 @@ startCity({
           buildingTile: 400, heightReach: 4, windowShadows: false, looseShadows: false, buildingCell: 350, farCull: { rails: 600, structures: 550, edges: 1000, lenses: 400, decals: 220 },
           trafficHd: { count: 0, midCount: 4, midRadius: 30, parked: false } },
       },
+      ultra: { postfx: { volumetric: { intensity: 0.6, density: 1.2 } } }, // the sun through the tracks of the L (off below Ultra)
     },
   },
   engine: { far: 3600, fov: 62 },

@@ -6,7 +6,7 @@ import { Atmosphere, applyPatches } from '@vibe/engine/render';
 import { countryRoad, createCarVisual, groundCover } from '@vibe/engine/world';
 
 export default function ({ container, still }) {
-  const engine = new Engine({ container, overlay: false, maxPixelRatio: 1.5, fov: 42, frameRate: 30 });
+  const engine = new Engine({ container, overlay: false, fov: 42, frameRate: 30 });
   const { scene, camera, renderer } = engine;
   const atmosphere = new Atmosphere({ scene, renderer, camera, timeOfDay: 'sunset', cloudStyle: 'lit', lowSunEnv: true });
   const field = new THREE.Mesh(new THREE.PlaneGeometry(6000, 6000, 60, 60).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x59663f, roughness: 1 }));

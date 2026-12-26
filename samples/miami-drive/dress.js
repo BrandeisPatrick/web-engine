@@ -40,11 +40,11 @@ export function miamiPostFX({ params, desk, lookName, S }) {
       ...g,
       aeS: OPEN ? 0.7 : 0,
       exp: dusk ? g.exp * exposure : g.exp,
-      sat: dusk ? (OPEN ? 0.93 : 0.85) : g.sat, con: dusk ? g.con + (OPEN ? 0.02 : 0.04) : g.con,
+      sat: dusk ? (OPEN ? 1.06 : 0.85) : g.sat, con: dusk ? g.con + 0.04 : g.con,
       wb: dusk ? (OPEN ? [1.015, 1.0, 0.975] : [1.04, 1.0, 0.94]) : g.wb, // (open: less pink-orange over the whole frame)
       sh: dusk ? (OPEN ? [-0.004, 0.0, 0.008] : [0.004, 0.001, -0.004]) : g.sh, hi: dusk ? [0.01, 0.004, -0.01] : g.hi, split: dusk ? 0.6 : g.split,
       bT: dusk ? 4.5 : g.bT, bS: dusk ? 0.2 : g.bS, bR: dusk ? 0.28 : g.bR,
-      vig: dusk ? (OPEN ? 0.42 : 0.5) : g.vig, grain: dusk ? 0.03 : g.grain,
+      vig: dusk ? (OPEN ? 0.32 : 0.5) : g.vig, grain: dusk ? 0.03 : g.grain,
     };
   });
   const lut = duskLut(OPEN);

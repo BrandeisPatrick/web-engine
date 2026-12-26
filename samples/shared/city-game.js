@@ -227,7 +227,7 @@ export function startCity(city) {
   defineTier('desktop', CITY_DESKTOP);
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, own = city.quality?.overrides || {};
   const Q = resolveQuality({ storageKey: city.quality?.storageKey, options: { ...CITY_OPTIONS, ...city.quality?.options },
-    overrides: { ...own, ultra: { ...(calm ? {} : CITY_ULTRA), ...own.ultra } } });
+    overrides: { ...own, ultra: { ...own.ultra, postfx: { ...(calm ? {} : CITY_ULTRA.postfx), ...own.ultra?.postfx } } } });
   city.quality?.adjust?.(Q);
   const area = city.map.area ? phoneArea(Q, { sizes: city.map.area, overrides: city.quality?.overrides, saved: history.state?.[city.name], phone: params.has('phone') }) : null;
   const S = Q.settings, desk = Q.tier === 'desktop';
@@ -415,7 +415,7 @@ async function boot(game, tag) {
     street: street ? { kit: street, city: streetCity } : undefined,
     ...(game.area && { filler: false }), // (no low-detail blocks round an area: the city goes on there, past what a phone draws)
     ...look,
-    atmosphere: { streetShade: 0.45, ...look.atmosphere }, // the shade between buildings is not lit by blue sky alone
+    atmosphere: { streetShade: 0.55, ...look.atmosphere }, // the shade between buildings is not lit by blue sky alone
     // the freeway kit with the city's own roadside options (look.roadside: e.g. dressed, Atlanta)
     roadside: kit ? { kit, near: game.desk, thin: !game.desk, ...look.roadside } : undefined,
     // the tier's streaming radii and the city's own streaming options (look.streaming: e.g. far, the far city's boxes)

@@ -38,6 +38,7 @@ try {
       if (c.shot) {
         await page.goto(`${vite.base}${path}?autostart=1&quality=ultra${c.shot.time ? `&time=${c.shot.time}` : ''}`, { waitUntil: 'commit' });
         await page.waitForFunction(() => window.__sample && window.__sample.ready, null, { timeout });
+        if (c.shot.at) await page.evaluate(([x, z, h]) => { const g = window.__sample.game, o = g.world.offset; g.placeCar(x - o.x, z - o.z, h); g.rig.snap(); }, c.shot.at);
         await page.keyboard.down('KeyW');
         await page.evaluate((t) => { window.__sample.step(t, { draw: 'none' }); window.__sample.step(0.2, { draw: 'all' }); }, c.shot.seconds);
       }

@@ -31,8 +31,8 @@ varying float vT; varying vec3 vN; varying vec3 vW; varying float vK;
 void main() {
   vec3 V = normalize(cameraPosition - vW);
   float facing = abs(dot(normalize(vN), V));
-  float rim = pow(facing, 2.2);                          // soft at the silhouette (thin path through the haze)
-  float along = (1.0 - smoothstep(0.55, 0.98, vT)) * (0.35 + 0.65 * exp(-vT * 2.2)); // bright under the head, gone at the ground
+  float rim = pow(facing, 3.6);                          // soft at the silhouette (thin path through the haze)
+  float along = (1.0 - smoothstep(0.35, 0.98, vT)) * (0.25 + 0.55 * exp(-vT * 2.6)); // bright under the head, gone at the ground
   float dc = length(cameraPosition - vW);
   float near = smoothstep(2.5, 9.0, dc);                 // no haze wall in the walker's face
   float far = 1.0 - smoothstep(70.0, 120.0, dc);
