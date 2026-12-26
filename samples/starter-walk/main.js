@@ -62,6 +62,7 @@ async function boot() {
   const LAWN = [2.5, 1.5, 1.45]; // the grass: a dry summer green (a colour times the engine's lawn)
   const fine = Q.tier !== 'mobile', micro = fine ? createMicroDetail(renderer) : null; // millimetres of bark, grass and grit
   const [sheet, kit, gravel] = await Promise.all([loadPlantSheet(`${BASE}nyc/plants/sheet.webp`), loadParkKit(`${BASE}park/kit.glb`), loadGravel(`${BASE}park/`)]);
+  kit.materials.Stone.color.setRGB(1.3, 1.42, 1.5); // paler, cooler stones than the file's: this dusk would turn them brown
   const place = parkCorner({ physics, lamp: [3, -6], kit, fine, plants: { sheet, hero: fine, micro, camera } });
   scene.add(place.group);
   applyPatches(ground.material, [ // a lawn's green with bare patches, the path in real gravel, blades and grit close up
@@ -75,7 +76,7 @@ async function boot() {
   // ---- the lamp's light: NearestLights (a pool of real lights that follow the player; give it many positions). The bulb is
   // emissive over the dusk bloom threshold, so it glows; the light on the ground comes from the point light
   const lampAt = place.lamp.position;
-  const lamps = new NearestLights({ count: 1, color: 0xffb070, distance: 14, decay: 1.5, parent: scene });
+  const lamps = new NearestLights({ count: 1, color: 0xffc58a, distance: 14, decay: 1.5, parent: scene });
   lamps.setPositions([[lampAt.x, lampAt.y - 0.55, lampAt.z]]); // (just under the lantern, or its glass takes all of it)
   place.lamp.bulb.emissiveIntensity = 9;
   // #endregion howto:lamp
@@ -93,6 +94,7 @@ async function boot() {
   // world/Person.js: 1.8 m tall with the feet at y = 0, shadows, lit as cloth and skin (light wraps past the terminator,
   // a soft rim against the dusk). Works on any skinned GLB; a low-poly one also gets smooth normals
   finishPerson(model, { height: 1.8, hair: S.postfx.aa === 'taa' ? 'hash' : 'test' });
+  model.traverse((o) => { if (o.isMesh && o.material.name === 'person') o.material.color.setRGB(0.7, 1.03, 1.4); }); // a camera's white balance: this pink dusk would turn skin orange
   model.rotation.y = Math.PI; // this GLB faces +Z; the engine's forward is -Z
   const player = new THREE.Group().add(model); // the game moves and turns this group
   scene.add(player);

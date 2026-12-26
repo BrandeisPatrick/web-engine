@@ -11,13 +11,13 @@ import { embedScene } from '@vibe/engine/web';
 // #region howto:embed
 const car = embedScene(document.getElementById('car'), {
   scene: () => import('./car.js'),
-  label: 'The hatchback. Drag it or use the arrow keys to turn it.',
+  label: 'The car. Drag it or use the arrow keys to turn it.',
 });
 // #endregion howto:embed
 const road = embedScene(document.getElementById('road'), {
   scene: () => import('./road.js'),
   start: 'click', invite: 'Drive it down the lane',
-  label: 'The hatchback driving down a country road in low evening sun.',
+  label: 'The car driving down a country road in late sun.',
 });
 
 // The page's own controls work with and without the scene: they swap the picture under it, and paint the car once there

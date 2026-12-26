@@ -201,6 +201,7 @@ const model = gltf.instantiate(); // an Object3D (a skinning-safe clone)
 // world/Person.js: 1.8 m tall with the feet at y = 0, shadows, lit as cloth and skin (light wraps past the terminator,
 // a soft rim against the dusk). Works on any skinned GLB; a low-poly one also gets smooth normals
 finishPerson(model, { height: 1.8, hair: S.postfx.aa === 'taa' ? 'hash' : 'test' });
+model.traverse((o) => { if (o.isMesh && o.material.name === 'person') o.material.color.setRGB(0.7, 1.03, 1.4); }); // a camera's white balance: this pink dusk would turn skin orange
 model.rotation.y = Math.PI; // this GLB faces +Z; the engine's forward is -Z
 const player = new THREE.Group().add(model); // the game moves and turns this group
 scene.add(player);
@@ -488,7 +489,7 @@ nearest the view. Give it every lamp position; it spends the pool where you can 
 // ---- the lamp's light: NearestLights (a pool of real lights that follow the player; give it many positions). The bulb is
 // emissive over the dusk bloom threshold, so it glows; the light on the ground comes from the point light
 const lampAt = place.lamp.position;
-const lamps = new NearestLights({ count: 1, color: 0xffb070, distance: 14, decay: 1.5, parent: scene });
+const lamps = new NearestLights({ count: 1, color: 0xffc58a, distance: 14, decay: 1.5, parent: scene });
 lamps.setPositions([[lampAt.x, lampAt.y - 0.55, lampAt.z]]); // (just under the lantern, or its glass takes all of it)
 place.lamp.bulb.emissiveIntensity = 9;
 ```
@@ -611,6 +612,7 @@ real gravel and grass stands round the camera.
 const LAWN = [2.5, 1.5, 1.45]; // the grass: a dry summer green (a colour times the engine's lawn)
 const fine = Q.tier !== 'mobile', micro = fine ? createMicroDetail(renderer) : null; // millimetres of bark, grass and grit
 const [sheet, kit, gravel] = await Promise.all([loadPlantSheet(`${BASE}nyc/plants/sheet.webp`), loadParkKit(`${BASE}park/kit.glb`), loadGravel(`${BASE}park/`)]);
+kit.materials.Stone.color.setRGB(1.3, 1.42, 1.5); // paler, cooler stones than the file's: this dusk would turn them brown
 const place = parkCorner({ physics, lamp: [3, -6], kit, fine, plants: { sheet, hero: fine, micro, camera } });
 scene.add(place.group);
 applyPatches(ground.material, [ // a lawn's green with bare patches, the path in real gravel, blades and grit close up
@@ -934,7 +936,7 @@ is downloaded before that, and the page works the same without it. From `samples
 ```js
 const car = embedScene(document.getElementById('car'), {
   scene: () => import('./car.js'),
-  label: 'The hatchback. Drag it or use the arrow keys to turn it.',
+  label: 'The car. Drag it or use the arrow keys to turn it.',
 });
 ```
 
@@ -987,11 +989,12 @@ turn. `stage.show()` takes any `Object3D`, such as a loaded GLB:
 <!-- from: samples/starter-web/car.js#stage -->
 ```js
 import { createStage } from '@vibe/engine/stage';
-import { createCarVisual } from '@vibe/engine/world';
+import { createCarVisual, loadVehicleModel } from '@vibe/engine/world';
 
-export default function ({ container, still }) {
+export default async function ({ container, still }) {
+  await loadVehicleModel('crossover', { base: `${import.meta.env.BASE_URL}vehicles/`, player: true, hero: false }); // (hero true: the lighter level)
   const stage = createStage({ container, still, azimuth: Math.PI + 0.6, elevation: 0.16, turn: 0.2 });
-  const car = createCarVisual('hatchback', { color: '#b3261e' });
+  const car = createCarVisual('crossover', { color: '#b3261e' });
   stage.show(car.root, { height: car.spec.height }); // (without the aerial)
   return { ...stage, setPaint: (color) => car.setColor(color) }; // the page calls setPaint
 }

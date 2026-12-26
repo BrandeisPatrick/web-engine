@@ -9,8 +9,8 @@ if (FOCUS) location.replace(`./${FOCUS}/${location.search}`); // one city in foc
 const SITE = 'https://brandeispatrick.github.io/web-engine/engine.tgz';
 const KINDS = {
   web: { make: 'a web page with a 3D product people can turn. My model is product.glb (leave this out if you have none)', dir: 'my-page', name: 'The web page starter', line: 'A product page with a car to turn and four paints. See it run.', picture: new URL('./starter-web.webp', import.meta.url).href },
-  drive: { make: 'a driving game', dir: 'my-game', name: 'The driving starter', line: 'A car on a country road, about 4 MB. Play it.', picture: new URL('./play-2.webp', import.meta.url).href },
-  walk: { make: 'a walking game', dir: 'my-game', name: 'The walking starter', line: 'A person, a lamp and an evening park, about 3 MB. Play it.', picture: new URL('./walk.webp', import.meta.url).href },
+  drive: { make: 'a driving game', dir: 'my-game', name: 'The driving starter', line: 'A car on a country road, about 7 MB. Play it.', picture: new URL('./play-2.webp', import.meta.url).href },
+  walk: { make: 'a walking game', dir: 'my-game', name: 'The walking starter', line: 'A person, a lamp and an evening park, about 5 MB. Play it.', picture: new URL('./walk.webp', import.meta.url).href },
 };
 const $ = (id) => document.getElementById(id), form = $('prompt');
 const show = () => {

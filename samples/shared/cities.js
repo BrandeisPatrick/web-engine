@@ -10,8 +10,8 @@
 // its pause card has no "Change city"; the other cities' pages still build and run at their own URLs.
 export const FOCUS = null;
 export const CITIES = [
-  { id: 'miami-drive', name: 'Miami', line: 'Palms and a pink sky along the Miami waterfront.', size: '90 km², 38,000 buildings', shot: { at: [585, -190, -0.19], seconds: 4 }, mb: 39.2 },
+  { id: 'miami-drive', name: 'Miami', line: 'Palms and a pink sky along the Miami waterfront.', size: '90 km², 38,000 buildings', shot: { seconds: 2.5 }, mb: 39.2 },
   { id: 'atlanta-drive', name: 'Atlanta', line: 'From Peachtree Street to Stone Mountain.', size: '254 km²', shot: { time: 18.3, at: [2100, -46, 2.05], seconds: 3.5 }, mb: 34.7 },
-  { id: 'nyc-night', name: 'New York', line: 'Manhattan after dark: avenues, lit signs and street lamps.', size: '42 km², 47,500 buildings', shot: { at: [-139.9, 245, 2.64], seconds: 4 }, mb: 35.5 },
+  { id: 'nyc-night', name: 'New York', line: 'Manhattan after dark: avenues, lit signs and street lamps.', size: '42 km², 47,500 buildings', shot: { at: [-146.5, 252.6, 2.64], seconds: 7.7 }, mb: 35.5 },
   { id: 'chicago-drive', name: 'Chicago', line: 'A clear morning on Michigan Avenue and round the Loop.', size: '81 km², 79,000 buildings', shot: { time: 9.6, at: [435, -400, 0], seconds: 4 }, mb: 23.4 },
 ];
