@@ -82,6 +82,7 @@ check('every option has a label', Object.values(GRAPHICS_OPTIONS).every((o) => o
   check('setPreset drops single options and applies what it can', eq(g.picks, {}) && postfx.aoPass.enabled && calls.some(([k, v]) => k === 'ssr' && v.steps === 40) && eq(calls.find(([k]) => k === 'ratio'), ['ratio', 2, 1.5]) && eq(g.pending(), ['Shadows']));
   calls.length = 0; g.setPreset('low');
   check('the other tier: all of it after a reload, the picture untouched', eq(g.pending(), ['Graphics']) && !calls.length && storedTier() === 'mobile');
+  check('its levels start at Standard, not at Medium', g.list()[0].levels.map((l) => l.label).join() === 'Low,Standard,High');
   check('its menu has the options of that tier', eq(g.list().map((r) => r.id), ['resolution', 'shadows', 'bloom']));
   off(); g.setPreset('high'); check('on() returns its off switch', heard > 5 && (() => { const n = heard; g.setPreset('ultra'); return heard === n; })());
   check('unknown names throw and list the real ones', throws(() => g.set('fog', 'off'), /reflections/) && throws(() => g.set('shadows', 'off'), /medium/) && throws(() => g.setPreset('max'), /ultra/));

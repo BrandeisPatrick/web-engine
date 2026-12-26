@@ -61,9 +61,9 @@ export async function chicagoWorld({ camera, S, params, desk, area, flag = (k) =
   };
 }
 
-/** The grade: cool and crisp. The day keyframes with a cooler white balance, a little more contrast, less vignette. */
+/** The grade: clear and crisp. The day keyframes a touch cooler, a little more contrast, less vignette. */
 export function chicagoPostFX({ S }) {
-  const grade = DEFAULT_GRADE.map((g) => (g.el < 10 ? g : { ...g, wb: [0.975, 0.995, 1.035], con: g.con + 0.03, sat: g.sat * 0.97, vig: 0.2, sh: [-0.006, 0.0, 0.01] }));
+  const grade = DEFAULT_GRADE.map((g) => (g.el < 10 ? g : { ...g, wb: [1.0, 1.0, 1.0], con: g.con + 0.04, vig: 0.2, sh: [-0.002, 0.001, 0.004] }));
   return {
     grade, ao: { radius: 1.2, thickness: 1.2, samples: 6, maxPixels: 0.3e6 },
     look: { aoLit: 0.75, aoTint: [0, 0.02, 0.05] },

@@ -415,6 +415,7 @@ async function boot(game, tag) {
     street: street ? { kit: street, city: streetCity } : undefined,
     ...(game.area && { filler: false }), // (no low-detail blocks round an area: the city goes on there, past what a phone draws)
     ...look,
+    atmosphere: { streetShade: 0.45, ...look.atmosphere }, // the shade between buildings is not lit by blue sky alone
     // the freeway kit with the city's own roadside options (look.roadside: e.g. dressed, Atlanta)
     roadside: kit ? { kit, near: game.desk, thin: !game.desk, ...look.roadside } : undefined,
     // the tier's streaming radii and the city's own streaming options (look.streaming: e.g. far, the far city's boxes)

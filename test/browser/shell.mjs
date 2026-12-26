@@ -157,7 +157,7 @@ try {
     check('?autostart=1: input on, the bus waits for the first gesture', s.input === true && s.bus.armed && !s.bus.started, JSON.stringify(s.bus));
     check('?autostart=1: the pause button shows (no card told the player about Esc)', s.pauseBtn);
     await page.click('.ui-shell-pause'); await sleep(300);
-    check('?autostart=1: the pause button opens the pause card with the quality tiers', await page.evaluate(() => window.__shell.state === 'paused' && !!document.querySelector('.ui-shell-card.show .ui-shell-q')));
+    check('?autostart=1: the pause button opens the pause card with the Graphics row', await page.evaluate(() => window.__shell.state === 'paused' && !!document.querySelector('.ui-shell-card.show .ui-shell-open')));
     await page.keyboard.press('Escape'); await sleep(200);
     // the end card (shell.end): the clock stops, the card says how it went, its button has the focus; R goes again, once
     const END = `(() => { const s = window.__shell, c = document.querySelector('.ui-shell-card.show'); return { state: s.state, paused: s.engine.clock.paused, input: s.inputs[0].enabled, text: c ? c.innerText : '', focus: document.activeElement?.textContent, again: window.__again }; })()`;

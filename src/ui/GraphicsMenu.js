@@ -106,7 +106,7 @@ export class GraphicsMenu {
     this._rows(g.list());
     const wait = g.pending();
     this.foot.hidden = !wait.length;
-    this.note.textContent = wait.length ? `${list(wait)}: after a reload.` : '';
+    this.note.textContent = !wait.length ? '' : wait[0] === 'Graphics' ? 'These graphics start after a reload.' : `${list(wait)}: after a reload.`;
   }
 
   // the rows are built again only when the options or their levels differ (another tier): a select being used stays

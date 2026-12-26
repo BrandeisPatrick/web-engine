@@ -146,7 +146,7 @@ uniform float uStars, uTime;
 uniform vec3 uMoonDir, uMoonCol;
 uniform vec3 uHorizonTint;
 uniform float uSkySat;
-uniform float uCloudStyle, uEnvWarm, uCloudMix, uCloudMid;
+uniform float uCloudStyle, uEnvWarm, uStreetShade, uCloudMix, uCloudMid;
 uniform sampler2D tCloudMap0, tCloudMap1;
 uniform vec3 uCloudShift0, uCloudShift1;
 uniform vec3 uEnvWarmCol;
@@ -272,6 +272,7 @@ const SKY_MAIN = /* glsl */`
 		float ts = clamp( dot( normalize( direction.xz + vec2( 1e-5 ) ), normalize( vSunDirection.xz + vec2( 1e-5 ) ) ) * 0.5 + 0.5, 0.0, 1.0 );
 		col += uEnvWarmCol * uEnvWarm * pow( ts, 3.0 ) * exp( -abs( direction.y ) * 4.0 );
 	}
+	if ( uStreetShade > 0.0 ) col = mix( col, dot( col, vec3( 0.2126, 0.7152, 0.0722 ) ) * vec3( 1.05, 1.0, 0.92 ), uStreetShade ); // environment capture only
 	gl_FragColor = vec4( col, 1.0 );`;
 
 function makeSkyUniforms(cloudTex) {
@@ -294,7 +295,7 @@ function makeSkyUniforms(cloudTex) {
     uStars: { value: 0 }, uTime: { value: 0 },
     uHorizonTint: { value: new THREE.Color(0.8, 0.93, 1.15) }, uSkySat: { value: 1.3 },
     uCloudStyle: { value: 0 }, uCloudMix: { value: 0 }, uCloudMid: { value: 1600 },
-    tCloudMap0: { value: null }, tCloudMap1: { value: null }, uCloudShift0: { value: new THREE.Vector3(0, 0, 1600) }, uCloudShift1: { value: new THREE.Vector3(0, 0, 1600) }, uEnvWarm: { value: 0 }, uEnvWarmCol: { value: new THREE.Color(0, 0, 0) },
+    tCloudMap0: { value: null }, tCloudMap1: { value: null }, uCloudShift0: { value: new THREE.Vector3(0, 0, 1600) }, uCloudShift1: { value: new THREE.Vector3(0, 0, 1600) }, uEnvWarm: { value: 0 }, uStreetShade: { value: 0 }, uEnvWarmCol: { value: new THREE.Color(0, 0, 0) },
     uMoonDir: { value: new THREE.Vector3(0, 1, 0) }, uMoonCol: { value: new THREE.Color(1.6, 1.55, 1.45) },
   };
 }
@@ -409,6 +410,8 @@ const DEFAULT_SHADOWS = {
  * @property {{ width?: number, height?: number, steps?: number, lights?: number, slices?: number, fade?: number }} [cloudMap]
  *   'cumulus': the map's size, the march's steps, the frames a bake is spread over (CloudMap.js); setClouds({ base,
  *   deep, tile }) sets the layer's height, depth and the pattern's size (m)
+ * @property {number} [streetShade]  0 (default) .. 1: by day the shade is lit less blue, as between buildings, where
+ *   much of its light comes off sunlit walls and paving (the sky itself keeps its colour; no cost per frame)
  * @property {boolean|object} [lowSunEnv]  opt-in brighter, warmer environment light at low sun: true or
  *   { intensity (environmentIntensity at the horizon), warm (0..1 warmth of the sunward horizon), below (deg) }
  *   (DEFAULT_LOW_SUN_ENV); off by default
@@ -453,6 +456,7 @@ export class Atmosphere {
     this.twilightKeyAmount = 0;
     this.cloudStyle = opts.cloudStyle === 'lit' || opts.cloudStyle === 'cumulus' ? opts.cloudStyle : 'classic';
     this.cloudMap = opts.cloudMap || null; // 'cumulus': CloudMap options (size, steps, frames per bake)
+    this.streetShade = opts.streetShade || 0;
     this.lowSunEnv = opts.lowSunEnv ? { ...DEFAULT_LOW_SUN_ENV, ...(opts.lowSunEnv === true ? {} : opts.lowSunEnv) } : null;
     this.nearHalf = sh.near;                                   // near cascade half size (m), 2048 map
     this.farHalfSteps = Array.isArray(sh.far) ? sh.far.slice() : [sh.far]; // far cascade half size by camera height, 4096 map
@@ -924,7 +928,9 @@ export class Atmosphere {
     // environment from the sky (with clouds, without stars)
     if (this.pmrem && o.env !== false) {
       if (this.envRT) this.envRT.dispose();
+      eu0.uStreetShade.value = this._shade();
       this.envRT = this.pmrem.fromScene(this.envScene, 0, 0.1, 1000);
+      eu0.uStreetShade.value = 0; // (the horizon's own colour is sampled from this sky too)
       this.scene.environment = this.envRT.texture;
       this.scene.environmentIntensity = lse ? L.env + (Math.max(L.env, lse.intensity) - L.env) * lowK : L.env;
     }
@@ -964,7 +970,12 @@ export class Atmosphere {
     this.fogPost.color.copy(hor);
     const hn = hor.clone().multiplyScalar(1 / Math.max(0.03, Math.max(hor.r, hor.g, hor.b)));
     this.hemi.color.copy(hn).lerp(new THREE.Color(0.5, 0.66, 1.0), 0.5 + 0.3 * this.darkness);
+    const k = this._shade();
+    if (k) { const c = this.hemi.color, l = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b; c.lerp(new THREE.Color(l * 1.05, l, l * 0.92), k); }
   }
+
+  /** `streetShade` at this hour: all of it by day, none of it once the sun is down. */
+  _shade() { return this.streetShade * smoothstep(-2, 12, this.sunEl / DEG); }
 
   /**
    * The horizon of every `step` hours of the day in one read back (the clock's setTime({ async }) interpolates it):

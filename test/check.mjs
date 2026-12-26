@@ -23,6 +23,7 @@ const QUICK = [
   'node test/browser/check-page.mjs atlanta-drive',
   'node test/browser/nyc-drive.mjs',
   'node test/browser/web-page.mjs',
+  'node test/browser/graphics.mjs',
   'node test/browser/city-picker.mjs',
   'node test/browser/sound-check.mjs',
   'node test/browser/atlanta-sound.mjs',

@@ -198,9 +198,10 @@ unchanged).
 
 ### Quality tiers
 
-`src/core/Quality.js`. `resolveQuality()` returns `{ tier, recommended, source, settings }` for the tier `desktop` or
-`mobile`: `?quality=desktop|mobile` first, then the stored choice (localStorage `vibe.quality`), then
-`recommendTier()`. `settings` is plain data in groups (`QUALITY_TIERS`); nothing reads it for you:
+`src/core/Quality.js`. `resolveQuality()` returns `{ tier, preset, recommended, source, settings, graphics }` for the tier
+`desktop` or `mobile`: `?quality=low|medium|high|ultra` first (`desktop` is high, `mobile` is low), then the stored choice
+(localStorage `vibe.quality`), then `recommendTier()` and `recommendPreset()`. `settings` is plain data in groups
+(`QUALITY_TIERS`, changed by the player's graphics level: "Graphics levels" below); nothing reads it for you:
 
 | Group | Goes to |
 |---|---|
@@ -227,6 +228,7 @@ What each tier sets (`QUALITY_TIERS` in `src/core/Quality.js`; `test/docs.mjs` f
 | `postfx.gbuffer` | `true` | `false` | G-buffer pipeline instead of forward (SSR and motion blur need it) |
 | `postfx.aa` | `'taa'` | `'fxaa'` | anti-aliasing |
 | `postfx.ssr` | `true` | `false` | screen-space reflections |
+| `postfx.ao` | `{ samples: 12, resolutionScale: 0.5, maxPixels: 600000 }` | - | ambient occlusion: samples a pixel, its size against the drawing buffer, its largest size (px) |
 | `postfx.volumetric` | `true` | `false` | light shafts / volumetric fog |
 | `postfx.motionBlur` | `0` | `0` | motion blur strength (0 = off) |
 | `passes.ao` | `true` | `false` | ambient occlusion (the game sets postfx.aoPass.enabled) |
@@ -246,7 +248,37 @@ What each tier sets (`QUALITY_TIERS` in `src/core/Quality.js`; `test/docs.mjs` f
 | `effects.decals` | `1` | `0.5` | decal budget (0..1) |
 
 A game may add its own groups (`resolveQuality({ overrides })`, `defineTier`). `new QualityMenu({ quality })` (ui
-layer) is the gear button; a change stores the tier and reloads the page.
+layer) is the gear button for a page without a `GameShell`.
+
+### Graphics levels
+
+`src/core/Graphics.js`. Over the two tiers the player has four presets and single options:
+
+| Preset | Tier | What it draws | Picked for |
+|---|---|---|---|
+| `low` | mobile | the mobile tier | phones, and after a lost context |
+| `medium` | desktop | one or two shadow cascades, reflections and shafts at a quarter size, fewer pixels | Intel and AMD graphics built into the processor |
+| `high` | desktop | the desktop tier, as the game set it | everything else, an unknown GPU |
+| `ultra` | desktop | the drawing buffer at 1.5 times the screen's pixels (up to 2), finer shadow maps, full-size contact shadows, reflections and shafts every frame, a longer view | Apple M4 and later, Pro / Max / Ultra, GeForce RTX, Radeon RX 5700 and later |
+
+The options (`GRAPHICS_OPTIONS`): `resolution`, `shadows`, `reflections`, `lightShafts`, `ambientOcclusion`, `bloom`,
+`motionBlur`. Each has the levels that mean something for it (`low`, `medium`, `high`, `ultra`, `off`, `on`) and each level is
+a patch over the tier's settings. An option a game has off (`postfx: { volumetric: false }`) stays off in every preset
+until the player, or `overrides.ultra`, turns it on.
+
+- `overrides: { desktop, mobile, medium, ultra }` in `resolveQuality`: a game's own settings, the last two over
+  `desktop` for that preset only.
+- `options: { viewDistance: { medium, ultra }, traffic: { low, medium, ultra }, rain: { label, off, high }, bloom: null }`: a game
+  gives levels to `viewDistance` and `traffic` (the engine has none for them), adds options of its own, or takes one out.
+  A level is a patch or `(settings) => patch`.
+- `q.graphics` (`GraphicsControl`): `use({ engine, postfx })` once both exist (`shell.use` and `QualityMenu.use` do it).
+  Then `set('reflections', 'off')` and `setPreset('ultra')` change the running game and store the choice; they return false
+  when something waits for a reload (`pending()`: shadow cascades, everything a game reads at load, the other tier).
+  `list()` is what a menu shows; `on(fn)` runs after a change.
+- A preset the engine recommended eases off by itself: when frames stay late with the resolution at its lowest step
+  (`engine.onTooSlow`), one effect goes a level down at a time, never under medium, and the next visit is recommended a
+  preset lower for 30 days. What the player picked is never changed.
+- For one load: `?quality=ultra&graphics=shadows:medium,reflections:off`.
 
 Lighter after a lost context: the Engine counts each lost WebGL context of the browser session (sessionStorage
 `vibe.contextLost`; `recordContextLoss()`, `contextLosses()`, `clearContextLosses()`). While the tier comes from the
@@ -583,6 +615,8 @@ surface above.
     runs: the light no longer jumps when the afterglow takes over, and its shadows fade by up to `soft` (Atlanta 0.7).
   - `lowSunEnv: true | { intensity, warm, below }` (`DEFAULT_LOW_SUN_ENV`): at low sun the environment light rises
     and its horizon toward the sun warms (warm fill on sun-facing surfaces, cool sky fill on the rest).
+  - `streetShade: 0..1`: by day the shade is lit less blue, as between buildings, where much of its light comes off
+    sunlit walls and paving; the sky keeps its colour. The city demos use 0.45. No cost per frame.
   - `PostFX({ look: { aoLit, aoTint, lift } })`: `aoLit` (0..1) keeps AO on the ambient only (pixels a light reaches
     lose it), `aoTint` colours what AO leaves (e.g. `[0, 0.03, 0.07]`), `lift` raises the floor black to a colour
     after the contrast curve (e.g. `[0.006, 0.0085, 0.011]`, about a third of it in a low-key look). Each adds its
@@ -1265,7 +1299,9 @@ mesh of your own that lies flat under other things can take the same value.
   to touch screens) pause: `engine.clock.pause()`, `audio.setPaused(true)` when the bus has
   it, inputs off; it also pauses when the tab is hidden or the pointer lock is lost. On-screen touch controls are
   hidden while a card is up. The pause card has the volume, `addToggle(key, label)` / `addSlider(key, label, { min,
-  max, step })` rows and the quality tiers. Settings are saved (`shell.settings.get(k)`, `shell.settings.on(k, fn)`
+  max, step })` rows, and Graphics: a card with the presets and options ("Graphics levels"; also from the start card,
+  the picture left clear beside it on a wide screen; `shell.use({ engine, postfx })` lets it change the running game,
+  `onReload(graphics)` runs before a reload it needs). Settings are saved (`shell.settings.get(k)`, `shell.settings.on(k, fn)`
   runs fn now and on change); `createSettings(key, defaults, { version })` is the store on its own. `?autostart=1` and
   `?bench=1` skip the card. `shell.state` is `'loading' | 'title' | 'playing' | 'paused'`; `onStart(fn)`,
   `onPause(fn(paused))`.

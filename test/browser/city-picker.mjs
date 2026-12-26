@@ -1,4 +1,4 @@
-// The games on the front page (samples/index.html): it loads clean and shows a card for each city and each small game; it downloads no city data,
+// The games on the front page (samples/index.html): it loads clean and shows a card for each city and a link to each starter; it downloads no city data,
 // and no engine code before the page itself has loaded (its 3D car comes after); opening New York downloads nothing of Miami and the reverse; the pause card's "Change city" leads
 // back to the picker. While one city is in focus (FOCUS in samples/shared/cities.js) the landing page opens that city
 // instead and no pause card offers "Change city". Prints the landing page's own download. Run through the GPU lock when
@@ -37,7 +37,9 @@ try {
     const L = await open(vite.base + '/', async (page, errors, url) => { await page.goto(url, { waitUntil: 'load' }); await page.waitForSelector('#cities > *'); });
     const cards = await L.page.$$eval('#cities > *', (els) => els.map((e) => ({ tag: e.tagName, text: e.innerText.replace(/\s+/g, ' '), href: e.getAttribute('href') })));
     console.log(cards.map((c) => `  ${c.text}`).join('\n'));
-    check(CITIES.every((c) => cards.some((x) => x.href === `./${c.id}/` && x.text.includes(c.name))) && ['starter-drive', 'starter-walk'].every((id) => cards.some((x) => x.href === `./${id}/`)) && cards.length === CITIES.length + 2, `a card for each of the ${CITIES.length} cities and the two small games`);
+    check(CITIES.every((c) => cards.some((x) => x.href === `./${c.id}/` && x.text.includes(c.name))) && cards.length === CITIES.length, `a card for each city (${cards.length})`);
+    const links = await L.page.$$eval('a[href]', (els) => els.map((e) => e.getAttribute('href')));
+    check(['starter-web', 'starter-drive', 'starter-walk'].every((id) => links.includes(`./${id}/`)), 'a link to each starter');
     check(L.errors.length === 0, `no console error (${L.errors.join(' | ')})`);
     check(!hits(L.urls, new RegExp(`/(${CITY_DIRS.join('|')})/`)).length, 'no city data fetched');
     const early = await L.page.evaluate(() => { const t = performance.getEntriesByType('navigation')[0].loadEventStart; return performance.getEntriesByType('resource').filter((r) => r.startTime < t && /\/src\/(core|render|physics|world|ui|stage)\/|three/.test(new URL(r.name).pathname)).map((r) => r.name); });

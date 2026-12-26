@@ -97,7 +97,7 @@ connections, old devices and when anything fails. To show one model file and not
 
 | Area | What it provides |
 |---|---|
-| **Core** | 120 Hz fixed step with render interpolation, a systems registry, adaptive resolution, asset loading (glTF with KTX2, Draco and meshopt), a CPU / GPU profiler and quality tiers |
+| **Core** | 120 Hz fixed step with render interpolation, a systems registry, adaptive resolution, asset loading (glTF with KTX2, Draco and meshopt), a CPU / GPU profiler, quality tiers and graphics levels from Low to Ultra |
 | **Physics** | Deterministic and pure JavaScript. Rigid bodies, joints, cloth, ropes, soft bodies, buoyancy and fracture share one XPBD solver; vehicle and character controllers sit on top |
 | **Rendering** | Forward MSAA or G-buffer + TAA, clustered lights, cascaded shadows, ambient occlusion, screen-space reflections, volumetric light, water, bloom, motion blur, depth of field, colour LUTs and GPU particles |
 | **Animation** | State machine with blend trees, two-bone and CCD inverse kinematics, ragdolls |
@@ -112,7 +112,7 @@ The source is plain ES modules with JSDoc types. TypeScript declarations ship wi
 It installs from a file on the project's site; it is not on the npm registry.
 
 ```sh
-npm install three https://brandeispatrick.github.io/web-engine/engine-1.4.0.tgz
+npm install three https://brandeispatrick.github.io/web-engine/engine-1.5.0.tgz
 ```
 
 ```js
@@ -157,7 +157,7 @@ Import everything from `@vibe/engine`, or one layer at a time:
 | `@vibe/engine/input` | `InputMap`, `TouchControls`, `VehicleInput`, `CharacterInput`, `PointerLock` |
 | `@vibe/engine/camera` | `ChaseRig`, `OrbitRig`, `FreeFlyRig`, `ThirdPersonRig`, `FirstPersonRig` |
 | `@vibe/engine/audio` | `AudioBus`, synth voices (`playTone`, ...), `PositionalAudio`, `SamplePlayer`, `VehicleAudio`, `CityAmbience` |
-| `@vibe/engine/ui` | HUD widgets (`UILayer`, `Panel`, `Readout`, `Gauge`, ...), `QualityMenu` |
+| `@vibe/engine/ui` | HUD widgets (`UILayer`, `Panel`, `Readout`, `Gauge`, ...), `GameShell` with its graphics menu, `QualityMenu` |
 | `@vibe/engine/web` | `embedScene`: a scene inside an ordinary web page |
 | `@vibe/engine/stage` | `createStage`: a studio for one object to turn and look at |
 | `@vibe/engine/world` | `MapWorld` and its systems: terrain, roads, buildings, props, traffic, vegetation, water, `TileStreamer` (and a re-export of `NearestLights`) |
@@ -261,7 +261,7 @@ how the flashing road was found, how the real map was used, how the subagents we
 
 ## Project status
 
-The engine on the site is version **1.4.0**; the last tagged release is **1.3.0**. Releases are on the
+The engine on the site is version **1.5.0**; the last tagged release is **1.3.0**. Releases are on the
 [releases page](https://github.com/BrandeisPatrick/web-engine/releases), and [CHANGELOG.md](CHANGELOG.md) lists what
 changed in each.
 
@@ -315,8 +315,8 @@ Installed as a git submodule listed in a game's `workspaces`, the engine resolve
 ### Demo flags
 
 - Atlanta accepts `?start=downtown&to=stone` for the fastest route. Add `&route=city` to avoid freeways.
-- `?quality=desktop|mobile` requests a graphics tier for one visit. Atlanta can still lower it during mobile
-  recovery. The old `low|high` options also work. See `resolveQuality` in `src/core/Quality.js`.
+- `?quality=low|medium|high|ultra` sets the graphics for one visit (`desktop` is high, `mobile` is low), and
+  `?graphics=reflections:off,shadows:ultra` single options. Atlanta can still lower them during mobile recovery.
 - `window.__sample` is the bench harness (poses, settings, `run(plan)`; `createBenchHarness` in `src/core/Bench.js`):
   always on in the demos and the starters. `?bench=1&size=WxH` freezes the loop at load and pins the drawing buffer
   size.

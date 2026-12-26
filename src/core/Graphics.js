@@ -246,7 +246,7 @@ export class GraphicsControl {
     return Object.keys(this.levels).map((id) => {
       const def = this.options[id], own = ownLevel(def, this.tier, base);
       const levels = LEVEL_ORDER.filter((l) => def[this.tier][l] || l === own);
-      return { id, label: def.label, live: !!def.live, level: this.levels[id], levels: levels.map((l) => ({ id: l, label: LEVEL_LABELS[l] || l })) };
+      return { id, label: def.label, live: !!def.live, level: this.levels[id], levels: levels.map((l) => ({ id: l, label: this.tier === 'mobile' && l === 'medium' ? 'Standard' : LEVEL_LABELS[l] || l })) }; // (Low draws every option at its standard)
     });
   }
 

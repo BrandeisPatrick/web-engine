@@ -1,6 +1,6 @@
 {
   "name": "@vibe/engine",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "A 3D engine for the web that coding agents can build with and test: browser games and 3D scenes inside ordinary web pages, on three.js and WebGL2. Starters, a command line that plays the page and reports what happened, physics, rendering, characters, cars, sound and whole cities.",
   "repository": {
     "type": "git",

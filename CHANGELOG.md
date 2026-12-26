@@ -1,6 +1,16 @@
 # Changelog
 
 ## Unreleased
+- Graphics levels for players: Low, Medium, High and Ultra, and single options (resolution, shadows, reflections, light shafts,
+  contact shadows, glow, motion blur; in the cities also view distance, and traffic and people), on a Graphics card opened from
+  the start and pause cards of every demo and starter. Most changes show at once; a city reloads for the others and comes back to the same
+  place. The level is picked by the graphics card's name and eases off by itself when the frames do not hold 30 a second.
+  `resolveQuality()` gives `preset` and `graphics`; new `GraphicsControl`, `GraphicsMenu`, `engine.setMaxPixelRatio`, `engine.onTooSlow`,
+  `postfx.set('ao', ...)`. The tiers and the page flags are as they were.
+- `Atmosphere({ streetShade })`: by day the shade between buildings is lit less blue. On in the four cities; Chicago's roads were
+  blue at noon.
+- The front page is new: one picture and two buttons first, the prompt for an agent and the starter it begins from, the test commands, the four
+  cities, 3D in a page beside its code, and what is in the engine.
 - 3D scenes in ordinary web pages: `embedScene` (`@vibe/engine/web`) shows a picture first, loads the scene once the page has
   loaded and it is near the screen, stops it off screen, has a pause button, respects reduced motion and data saver, and
   keeps the picture when anything fails. `createStage` (`@vibe/engine/stage`) is a ready studio for one object. A third

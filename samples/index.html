@@ -3,134 +3,180 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>web-engine: 3D games and web pages your coding agent can test</title>
-  <meta name="description" content="A free 3D engine built on three.js, for browser games and 3D web pages made with a coding agent. Its commands open the page, play it and say what went wrong." />
-  <meta property="og:title" content="web-engine: 3D games and web pages your coding agent can test" />
-  <meta property="og:description" content="A free 3D engine built on three.js, for browser games and 3D web pages made with a coding agent. Its commands open the page, play it and say what went wrong." />
+  <title>web-engine: the 3D engine for coding agents</title>
+  <meta name="description" content="Build browser games and 3D web pages on three.js. One command opens the result in a real browser, plays it, and tells your agent what to fix. Free, MIT licence." />
+  <meta property="og:title" content="web-engine: the 3D engine for coding agents" />
+  <meta property="og:description" content="Build browser games and 3D web pages on three.js. One command opens the result in a real browser, plays it, and tells your agent what to fix. Free, MIT licence." />
   <meta property="og:image" content="https://brandeispatrick.github.io/web-engine/share.jpg" />
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="theme-color" content="#e6e9ea" />
+  <meta name="theme-color" content="#0d1412" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2300634a'/%3E%3Cpath d='M9 27 14 5h4l5 22h-5.500l-.8-5h-1.400l-.8 5z' fill='%23fff'/%3E%3C/svg%3E" />
+  <link rel="preload" as="font" type="font/woff2" href="./home/overpass.woff2" crossorigin />
   <link rel="stylesheet" href="./home/home.css" />
 </head>
 <body>
   <a class="skip" href="#main">Skip to the content</a>
   <header class="top">
-    <a class="mark" href="./">web-engine</a>
-    <nav aria-label="Main"><a href="#testing">Testing</a><a href="#pages">Web pages</a><a href="#games">Play</a><a href="https://github.com/BrandeisPatrick/web-engine#readme">Docs</a></nav>
+    <div class="wrap">
+      <a class="mark" href="./"><svg viewBox="0 0 32 32" width="28" height="28" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#00805f"/><path d="M9 27 14 5h4l5 22h-5.500l-.8-5h-3.400l-.8 5z" fill="#fff"/></svg>web-engine</a>
+      <nav class="wide" aria-label="Main"><a href="#engine">Features</a><a href="#games">Demos</a><a href="https://github.com/BrandeisPatrick/web-engine/blob/main/docs/HOWTO.md">Docs</a></nav>
+      <a class="gh" href="https://github.com/BrandeisPatrick/web-engine"><svg viewBox="0 0 16 16" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M8 0a8 8 0 0 0-2.530 15.590c.4.070.550-.170.550-.380v-1.490c-2.230.480-2.700-.950-2.700-.950-.360-.920-.890-1.170-.890-1.170-.730-.500.050-.490.050-.490.800.060 1.230.830 1.230.830.710 1.230 1.870.870 2.330.660.070-.520.280-.870.510-1.070-1.780-.200-3.640-.890-3.640-3.950 0-.870.310-1.590.820-2.150-.080-.200-.360-1.020.080-2.120 0 0 .670-.210 2.200.820a7.600 7.600 0 0 1 4 0c1.530-1.040 2.200-.820 2.200-.820.440 1.100.160 1.920.080 2.120.510.560.820 1.270.820 2.150 0 3.070-1.870 3.750-3.650 3.950.290.250.540.730.540 1.480v2.200c0 .210.150.460.550.380A8 8 0 0 0 8 0z"/></svg><span>GitHub</span></a>
+      <a class="btn small" href="#start">Get started</a>
+      <details class="menu"><summary>Menu</summary><nav aria-label="Main"><a href="#engine">Features</a><a href="#games">Demos</a><a href="https://github.com/BrandeisPatrick/web-engine/blob/main/docs/HOWTO.md">Docs</a><a href="#start">Get started</a></nav></details>
+    </div>
   </header>
 
   <main id="main">
     <section class="hero">
-      <div class="say">
-        <h1>3D games and web pages your coding agent can test</h1>
-        <p>A free engine built on three.js. It opens what your agent made, plays it, and says what went wrong.</p>
-        <p class="play"><a href="#games">Just want to play? Drive a city</a></p>
+      <picture><source media="(max-width: 700px)" srcset="./home/hero-phone.webp" width="900" height="1200" /><img src="./home/hero.webp" srcset="./home/hero.webp 1920w, ./home/hero-2x.webp 2880w" sizes="100vw" width="1920" height="1080" alt="A red sports car driving along the Miami waterfront at dusk, between palms and lit hotels" fetchpriority="high" /></picture>
+      <div class="wrap">
+        <h1>The 3D engine for coding agents</h1>
+        <p>Build browser games and 3D web pages on three.js. One command opens the result in a real browser, plays it, and tells your agent what to fix.</p>
+        <p class="go"><a class="btn" href="#start">Get started</a><a class="btn ghost" href="./miami-drive/">Drive Miami</a></p>
+        <p class="facts">Free, MIT licence <i></i> Built on three.js <i></i> No account, no editor</p>
       </div>
-      <form class="sign" id="start">
-        <fieldset>
-          <legend>What should your agent make?</legend>
-          <label><input type="radio" name="kind" value="web" checked /><span>Web page</span></label>
-          <label><input type="radio" name="kind" value="drive" /><span>Driving game</span></label>
-          <label><input type="radio" name="kind" value="walk" /><span>Walking game</span></label>
-        </fieldset>
-        <p class="ask" id="ask" tabindex="0" role="group" aria-label="Text to give to your coding agent">Make me a web page with a 3D product people can turn. Start with <code class="long">npx https://brandeispatrick.github.io/web-engine/engine.tgz new my-page --template=web</code> then run <code>npm install</code> in my-page and read its <code>AGENTS.md</code>. Check your work with <code>npm test</code>.</p>
-        <div class="row"><button type="submit" id="copy" hidden>Copy for your agent</button><a id="see" href="./starter-web/">See this starter run</a></div>
-        <p class="said" role="status" id="said"></p>
-        <p class="terms">Free for any project, client work too (MIT licence). Needs Node.js 20.19 or newer. You get an ordinary website that any host can serve.</p>
-      </form>
-      <div id="car" class="car"><picture><source media="(max-width: 860px)" srcset="./home/coupe-phone.webp" width="900" height="540" /><img src="./home/coupe.webp" width="1600" height="704" alt="A yellow two-door sports car, seen from the front left" /></picture></div>
-      <fieldset class="paint" id="paint" hidden>
-        <legend>Paint the car</legend>
-        <label><input type="radio" name="paint" value="#ffbe0a" checked /><span style="--c:#f2b10c">Yellow</span></label>
-        <label><input type="radio" name="paint" value="#0b5c47" /><span style="--c:#0b5c47">Green</span></label>
-        <label><input type="radio" name="paint" value="#b3261e" /><span style="--c:#b3261e">Red</span></label>
-        <label><input type="radio" name="paint" value="#1f2a44" /><span style="--c:#1f2a44">Navy</span></label>
-        <p>Drag to turn</p>
-      </fieldset>
+      <p class="shotby">Captured in the Miami demo</p>
     </section>
 
-    <section id="testing">
-      <h2>One command plays the game</h2>
-      <p class="lead">Your agent names the keys. It gets back what changed in the game, and a picture after every move.</p>
-      <pre class="cmd" tabindex="0"><code>npx web-engine play drive:3 <span>handbrake+left:1.6 drive:3</span></code></pre>
-      <ol class="moves">
-        <li><img src="./home/play-1.webp" width="960" height="540" alt="A red hatchback from behind, driving straight down its lane" loading="lazy" /><h3>It drives off</h3><dl><dt>Speed</dt><dd>0 to 45 km/h</dd></dl></li>
-        <li><img src="./home/play-2.webp" width="960" height="540" alt="The car sideways on the road, with skid marks and smoke behind it" loading="lazy" /><h3>It turns round on the handbrake</h3><dl><dt>Heading</dt><dd>0 to 159°</dd></dl></li>
-        <li><img src="./home/play-3.webp" width="960" height="540" alt="The car driving back the way it came" loading="lazy" /><h3>It drives back</h3><dl><dt>Speed</dt><dd>−9 to 40 km/h</dd></dl></li>
-      </ol>
-      <div class="split">
-        <div>
-          <h3 class="big">Then it checks the rest</h3>
-          <p><code>npx web-engine test</code> opens the page in a real browser. When something fails, it says what to try.</p>
-          <pre class="report" tabindex="0" aria-label="A test report"><code>pass  loads  no errors
+    <section id="start">
+      <div class="wrap">
+        <h2>Start with one prompt</h2>
+        <p class="lead">Choose what to make and paste the prompt into your coding agent. It starts from a project that already runs.</p>
+        <form class="prompt" id="prompt">
+          <div class="bar">
+            <fieldset>
+              <legend>What should your agent make?</legend>
+              <label><input type="radio" name="kind" value="web" checked /><span>Web page</span></label>
+              <label><input type="radio" name="kind" value="drive" /><span>Driving game</span></label>
+              <label><input type="radio" name="kind" value="walk" /><span>Walking game</span></label>
+            </fieldset>
+            <button type="submit" class="btn small" id="copy" hidden>Copy</button>
+          </div>
+          <div class="ask" id="ask" tabindex="0" role="group" aria-label="Text to give to your coding agent">Make me a web page with a 3D product people can turn. Start with <code class="long">npx https://brandeispatrick.github.io/web-engine/engine.tgz new my-page --template=web</code> then run <code>npm install</code> in my-page and read its <code>AGENTS.md</code>. Check your work with <code>npm test</code>.</div>
+          <p class="said" role="status" id="said"></p>
+        </form>
+        <a class="starter" id="see" href="./starter-web/"><img id="seepic" src="./home/starter-web.webp" width="1280" height="720" alt="" loading="lazy" /><span><b id="seename">The web page starter</b><small id="seeline">A product page with a car to turn and four paints. See it run.</small></span></a>
+        <noscript><p class="note">The other two starters: <a href="./starter-drive/">a country road to drive</a>, <a href="./starter-walk/">a park to walk in</a>.</p></noscript>
+        <p class="note">Needs Node.js 20.19 or newer. You get an ordinary website that any host can serve. The package is called <code>@vibe/engine</code> and installs from this site.</p>
+      </div>
+    </section>
+
+    <section id="testing" class="tint">
+      <div class="wrap">
+        <h2>It plays what your agent built</h2>
+        <p class="lead">Your agent names the keys. It gets back what changed in the game, and a picture after every move.</p>
+        <div class="term">
+          <pre tabindex="0"><code><i>$</i> npx web-engine play drive:3 <span>handbrake+left:1.6 drive:3</span></code></pre>
+          <ol class="moves">
+            <li><img src="./home/play-1.webp" width="960" height="540" alt="A red hatchback from behind, driving straight down its lane" loading="lazy" /><h3>It drives off</h3><p>speed <b>0 to 45 km/h</b></p></li>
+            <li><img src="./home/play-2.webp" width="960" height="540" alt="The car sideways on the road, with skid marks and smoke behind it" loading="lazy" /><h3>It turns round on the handbrake</h3><p>heading <b>0 to 159°</b></p></li>
+            <li><img src="./home/play-3.webp" width="960" height="540" alt="The car driving back the way it came" loading="lazy" /><h3>It drives back</h3><p>speed <b>−9 to 40 km/h</b></p></li>
+          </ol>
+        </div>
+        <div class="two">
+          <div>
+            <h3 class="big">Then it checks the rest</h3>
+            <p><code>npx web-engine test</code> opens the page in a real browser. When something fails, it says what to try.</p>
+            <pre class="report" tabindex="0" aria-label="A test report"><code>pass  loads  no errors
 pass  plays  handbrake: speed 22 -> 13 km/h
 <b>FAIL  phone  no control on top of another:</b>
 <b>             GAS and RST, CAM and GAS</b>
       try: move them apart: a thumb presses
            the wrong one</code></pre>
-          <p class="note">From our own driving starter: on a phone held sideways, a thumb on the gas reset the car. It is fixed now.</p>
+            <p class="note">From our own driving starter: on a phone held sideways, a thumb on the gas reset the car. It is fixed now.</p>
+          </div>
+          <dl class="checks">
+            <div><dt>Loads</dt><dd>Ready in time, no errors, no missing files</dd></div>
+            <div><dt>Looks</dt><dd>The picture is not blank</dd></div>
+            <div><dt>Works</dt><dd>Every button on a web page does its job, also without 3D</dd></div>
+            <div><dt>Plays</dt><dd>Every key does something, and the same keys give the same run</dd></div>
+            <div><dt>Speed</dt><dd>At least 30 frames a second, on a computer with a graphics card</dd></div>
+            <div><dt>Phone</dt><dd>Both ways up: a tap starts the game and no button covers another</dd></div>
+            <div><dt>Web</dt><dd>Still a whole page without 3D, and with motion turned off</dd></div>
+            <div><dt>Built</dt><dd>The finished site works too, with no file left out</dd></div>
+          </dl>
         </div>
-        <table>
-          <tbody>
-            <tr><th scope="row">Loads</th><td>Ready in time, no errors, no missing files</td></tr>
-            <tr><th scope="row">Looks</th><td>The picture is not blank</td></tr>
-            <tr><th scope="row">Works</th><td>Every button and colour choice on a web page does its job, also without 3D</td></tr>
-            <tr><th scope="row">Plays</th><td>Every key does something, the same keys give the same run, and your agent's own player gets to the end</td></tr>
-            <tr><th scope="row">Speed</th><td>At least 30 frames a second, on a computer with a graphics card</td></tr>
-            <tr><th scope="row">Phone</th><td>Upright and sideways: a tap starts the game, its buttons move it, nothing is cut off or on top of another button</td></tr>
-            <tr><th scope="row">Web</th><td>Still a whole page without 3D, and with motion turned off</td></tr>
-            <tr><th scope="row">Built</th><td>The finished site works too, with no file left out</td></tr>
-          </tbody>
-        </table>
+      </div>
+    </section>
+
+    <section id="games" class="dark">
+      <div class="wrap">
+        <h2>Four cities, made with it</h2>
+        <p class="lead">Real streets to drive, free in your browser, on a computer or a phone. Graphics go from Low to Ultra.</p>
+        <div id="cities"></div>
+        <noscript><p class="lead">The games need JavaScript: <a href="./miami-drive/">Miami</a>, <a href="./nyc-night/">New York</a>, <a href="./atlanta-drive/">Atlanta</a>, <a href="./chicago-drive/">Chicago</a>.</p></noscript>
       </div>
     </section>
 
     <section id="pages">
-      <h2>3D that behaves like part of the page</h2>
-      <div class="split">
-        <div>
-          <a class="shot" href="./starter-web/"><img src="./home/starter-web.webp" width="1280" height="860" alt="The web page starter: a product page for a blue hatchback, with four paints to choose from" loading="lazy" /></a>
-          <p><a href="./starter-web/">Open the web page starter</a></p>
-          <h3 class="big">Use your own product</h3>
-          <p>Give your agent its 3D model, a <code>.glb</code> file. No model yet? Start with <a href="./assets/">one of ours</a>.</p>
-        </div>
-        <div>
-          <pre tabindex="0"><code>import { embedScene } from '@vibe/engine/web';
+      <div class="wrap">
+        <h2>3D inside an ordinary page</h2>
+        <p class="lead">A picture shows first. The 3D takes its place once the page has loaded, and stops when it is scrolled away.</p>
+        <div class="embed">
+          <div class="stage">
+            <div id="car" class="car"><picture><source media="(max-width: 700px)" srcset="./home/coupe-phone.webp" width="900" height="540" /><img src="./home/coupe.webp" width="1600" height="704" alt="A yellow two-door sports car, seen from the front left" loading="lazy" /></picture></div>
+            <fieldset class="paint" id="paint" hidden>
+              <legend>Paint the car</legend>
+              <label><input type="radio" name="paint" value="#ffbe0a" checked /><span style="--c:#f2b10c">Yellow</span></label>
+              <label><input type="radio" name="paint" value="#0b5c47" /><span style="--c:#0b5c47">Green</span></label>
+              <label><input type="radio" name="paint" value="#b3261e" /><span style="--c:#b3261e">Red</span></label>
+              <label><input type="radio" name="paint" value="#1f2a44" /><span style="--c:#1f2a44">Navy</span></label>
+            </fieldset>
+          </div>
+          <pre tabindex="0"><code>import { embedScene }
+  from '@vibe/engine/web';
 
-embedScene(document.getElementById('car'), {
+const host = document.getElementById('car');
+
+embedScene(host, {
   scene: () => import('./car.js'),
   label: 'A car you can turn',
 });</code></pre>
-          <ul class="ticks">
-            <li>Shows a picture first, then the 3D once the page has loaded</li>
-            <li>Stops when it is scrolled away or paused</li>
-            <li>Turns with a finger, a mouse or the arrow keys</li>
-            <li>Keeps the picture on slow connections and old devices</li>
-          </ul>
+        </div>
+        <ul class="three">
+          <li><h3>Made for every visitor</h3><p>Turns with a finger, a mouse or the arrow keys. Slow connections and old devices keep the picture.</p></li>
+          <li><h3>Your own product</h3><p>Give your agent its 3D model, a <code>.glb</code> file. No model yet? Start with <a href="./assets/">one of ours</a>.</p></li>
+          <li><h3>A whole page to copy</h3><p>The <a href="./starter-web/">web page starter</a> is a product page with a paint picker and a drive that loads on a click.</p></li>
+        </ul>
+      </div>
+    </section>
+
+    <section id="engine" class="tint">
+      <div class="wrap">
+        <h2>What is in the engine</h2>
+        <ul class="parts">
+          <li><h3>Cars and physics</h3><p>Grip, gears, skid marks and smoke, traffic that brakes for you, and cones you can knock over.</p></li>
+          <li><h3>People and cameras</h3><p>Characters that walk, run and jump, with chase and follow cameras that stay out of walls.</p></li>
+          <li><h3>Light and weather</h3><p>Sun, sky and clouds for any hour, soft shadows, reflections, and streets with hundreds of lamps.</p></li>
+          <li><h3>Graphics levels</h3><p>Low to Ultra with single options, picked for the device and changed while the game runs.</p></li>
+          <li><h3>Sound</h3><p>Engines, tyres, footsteps, wind and street life, all made in code. <a href="./sound-check/">Listen to them</a>.</p></li>
+          <li><h3>Controls</h3><p>Keyboard, gamepad and on-screen buttons, with start and pause cards that work with each.</p></li>
+          <li><h3>City maps</h3><p>Streets and buildings from OpenStreetMap, on real ground heights, loaded as you drive.</p></li>
+          <li><h3>Models and textures</h3><p>Cars, trees, street furniture and buildings to use, each with its licence. <a href="./assets/">See them all</a>.</p></li>
+        </ul>
+        <div class="two still">
+          <div><h3 class="big">It is still three.js</h3><p>Your scene, camera and models stay plain three.js, and so does everything you already know about it.</p></div>
+          <div><h3 class="big">When to use something else</h3><p>For 2D games, multiplayer servers and native apps. To show one ready-made model on a page, Google's <a href="https://modelviewer.dev/">model-viewer</a> is smaller.</p></div>
         </div>
       </div>
     </section>
 
-    <section id="three">
-      <h2>It is still three.js</h2>
-      <div class="split">
-        <p>Your scene, camera and models stay plain three.js. The engine adds what goes around them: a game loop with physics, cars and people that walk, touch and gamepad controls, sound, 3D inside ordinary pages, and the commands that test it all.</p>
-        <p>Use something else for 2D games, multiplayer servers and native apps. To show one ready-made model on a page, Google's <a href="https://modelviewer.dev/">model-viewer</a> is smaller.</p>
+    <section class="dark close">
+      <div class="wrap">
+        <h2>Give your agent an engine it can test</h2>
+        <p class="go"><a class="btn" href="#start">Get started</a><a class="btn ghost" href="https://github.com/BrandeisPatrick/web-engine"><svg viewBox="0 0 16 16" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M8 0a8 8 0 0 0-2.530 15.590c.4.070.550-.170.550-.380v-1.490c-2.230.480-2.700-.950-2.700-.950-.360-.920-.890-1.170-.890-1.170-.730-.500.050-.490.050-.490.800.060 1.230.830 1.230.830.710 1.230 1.870.870 2.330.660.070-.520.280-.870.510-1.070-1.780-.200-3.640-.890-3.640-3.950 0-.870.310-1.590.820-2.150-.080-.200-.360-1.020.080-2.120 0 0 .670-.210 2.200.820a7.600 7.600 0 0 1 4 0c1.530-1.040 2.200-.820 2.200-.820.440 1.100.160 1.920.080 2.120.510.560.820 1.270.820 2.150 0 3.070-1.870 3.750-3.650 3.950.290.250.540.730.540 1.480v2.200c0 .210.150.460.550.380A8 8 0 0 0 8 0z"/></svg>See the source</a></p>
       </div>
-    </section>
-
-    <section id="games">
-      <h2>Play what it can do</h2>
-      <p class="lead">Free, in your browser, on a computer or a phone. Only the game you open is downloaded.</p>
-      <div id="cities"></div>
-      <noscript><p class="lead">The games need JavaScript: <a href="./miami-drive/">Miami</a>, <a href="./nyc-night/">New York</a>, <a href="./atlanta-drive/">Atlanta</a>, <a href="./chicago-drive/">Chicago</a>, <a href="./starter-drive/">a country road</a>, <a href="./starter-walk/">a park</a>.</p></noscript>
     </section>
   </main>
 
-  <footer>
-    <nav aria-label="More"><a href="https://github.com/BrandeisPatrick/web-engine">Source code (MIT)</a><a href="https://github.com/BrandeisPatrick/web-engine/blob/main/docs/HOWTO.md">Recipes</a><a href="./assets/">3D models and textures</a><a href="./sound-check/">Sounds</a><a href="./llms.txt">For AI agents</a></nav>
-    <p>City maps © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a></p>
+  <footer class="dark">
+    <div class="wrap">
+      <p class="mark"><svg viewBox="0 0 32 32" width="28" height="28" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#00805f"/><path d="M9 27 14 5h4l5 22h-5.500l-.8-5h-3.400l-.8 5z" fill="#fff"/></svg>web-engine</p>
+      <nav aria-label="Learn"><h2>Learn</h2><a href="https://github.com/BrandeisPatrick/web-engine#readme">Read me</a><a href="https://github.com/BrandeisPatrick/web-engine/blob/main/docs/HOWTO.md">Recipes</a><a href="https://github.com/BrandeisPatrick/web-engine/blob/main/ENGINE.md">Reference</a><a href="./llms.txt">For AI agents</a></nav>
+      <nav aria-label="Starters"><h2>Starters</h2><a href="./starter-web/">Web page</a><a href="./starter-drive/">Country road</a><a href="./starter-walk/">Park walk</a></nav>
+      <nav aria-label="Library"><h2>Library</h2><a href="./assets/">3D models and textures</a><a href="./sound-check/">Sounds</a><a href="https://github.com/BrandeisPatrick/web-engine/releases">Releases</a></nav>
+      <p class="legal">MIT licence. City maps © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>.</p>
+    </div>
   </footer>
   <script type="module" src="./home/main.js"></script>
 </body>

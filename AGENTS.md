@@ -87,7 +87,8 @@ marker (core/Quality.js, set by `resolveQuality()`, cleared after 15 s of frames
 - **The standard is a steady 30.** Both tiers set `engine.frameRate: 30` (a cap; the player does not choose), and the
   desktop budgets are 20 ms of the 33 ms frame. Headless scripts run uncapped (`navigator.webdriver`), so they measure
   what a frame costs; pass `?fps=30` to run the cap (`played-frame --route --fps=30`).
-- **Quality tiers are data.** `resolveQuality().settings` has groups (`engine`, `shadows`, `postfx`, `passes`,
+- **Quality tiers are data.** Over the two tiers (`desktop`, `mobile`) the player picks Low, Medium, High or Ultra and single
+  options: `shell.use({ engine, postfx })` lets the shell's Graphics card change them in play. `resolveQuality().settings` has groups (`engine`, `shadows`, `postfx`, `passes`,
   `lights`, `world`, `textures`, `effects`). Nothing applies them for you: spread `engine` into `Engine`, `shadows`
   into `Atmosphere`, `postfx` into `PostFX`, and set `postfx.aoPass.enabled` / `postfx.bloomPass.enabled` from
   `passes` yourself. Add your own groups freely. The city demos raise the desktop tier with the kit's detail block
@@ -156,7 +157,7 @@ Use only what is in `samples/public/`. Each demo folder lists every file, author
 
 ## Using the engine from another project
 
-`npm install three https://brandeispatrick.github.io/web-engine/engine-1.4.0.tgz` (a file on the project's site, a few MB;
+`npm install three https://brandeispatrick.github.io/web-engine/engine-1.5.0.tgz` (a file on the project's site, a few MB;
 `github:BrandeisPatrick/web-engine` also works but downloads this whole repository). The package has `src/`, `types/`,
 `tools/`, this file, `ENGINE.md`, the docs named above, the three starters and the files they load. Any bundler that
 handles `import.meta.env.BASE_URL` works; the starters use Vite. Other assets: copy them from `samples/public/` of the

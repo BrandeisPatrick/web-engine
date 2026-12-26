@@ -1,7 +1,7 @@
 // The city picker's pictures and download sizes, from the pages themselves (samples/shared/cities.js lists the cities):
 //   node tools/city-cards.mjs [--timeout=90] [--only=<id>]    (s a page may take to load: more without a GPU)
 // For every city whose page exists: opens it in headless Chrome (desktop tier, ?bench=1), writes
-// samples/public/cities/<id>.jpg (960 x 540, under 130 KB: its first bench pose, or with `shot` in cities.js the drive
+// samples/public/cities/<id>.webp (1280 x 720, under 170 KB, graphics at Ultra: its first bench pose, or with `shot` in cities.js the drive
 // itself, the player's car on the road after so many seconds of throttle) and the first-play download in MB (the same measure as
 // `assetMB` in npm run perf: pageTotals) into the city's `mb` in cities.js. A city without a page is skipped and keeps
 // mb: null (its card says "Coming soon"). Run it through the machine's GPU lock when other jobs share the machine.
@@ -36,25 +36,25 @@ try {
       await page.evaluate(async () => { const h = window.__sample; h.pose(h.poses[0]); await h.settle(); });
       const { assetMB } = await page.evaluate(pageTotals);
       if (c.shot) {
-        await page.goto(`${vite.base}${path}?autostart=1&quality=desktop${c.shot.time ? `&time=${c.shot.time}` : ''}`, { waitUntil: 'commit' });
+        await page.goto(`${vite.base}${path}?autostart=1&quality=ultra${c.shot.time ? `&time=${c.shot.time}` : ''}`, { waitUntil: 'commit' });
         await page.waitForFunction(() => window.__sample && window.__sample.ready, null, { timeout });
         await page.keyboard.down('KeyW');
         await page.evaluate((t) => { window.__sample.step(t, { draw: 'none' }); window.__sample.step(0.2, { draw: 'all' }); }, c.shot.seconds);
       }
       await page.addStyleTag({ content: 'body *{visibility:hidden}#app canvas{visibility:visible}' }); // the picture is the road, not the HUD
       const png = await page.screenshot({ type: 'png', timeout });
-      // 1280 x 720 -> 960 x 540 JPEG in a blank page's canvas, quality lowered until under 130 KB
+      // PNG -> WebP in a blank page's canvas, quality lowered until under 170 KB
       const shot = await context.newPage();
       const b64 = await shot.evaluate(async (data) => {
         const img = new Image(); img.src = 'data:image/png;base64,' + data; await img.decode();
-        const cv = Object.assign(document.createElement('canvas'), { width: 960, height: 540 });
-        cv.getContext('2d').drawImage(img, 0, 0, 960, 540);
-        for (let q = 0.85; q > 0.3; q -= 0.05) { const u = cv.toDataURL('image/jpeg', q); if (u.length * 0.75 < 130000) return u.split(',')[1]; }
-        throw new Error('picture will not fit 130 KB');
+        const cv = Object.assign(document.createElement('canvas'), { width: 1280, height: 720 });
+        cv.getContext('2d').drawImage(img, 0, 0, 1280, 720);
+        for (let q = 0.85; q > 0.3; q -= 0.05) { const u = cv.toDataURL('image/webp', q); if (u.length * 0.75 < 170000) return u.split(',')[1]; }
+        throw new Error('picture will not fit 170 KB');
       }, png.toString('base64'));
       await shot.close();
       const jpg = Buffer.from(b64, 'base64');
-      fs.writeFileSync(`${outDir}${c.id}.jpg`, jpg);
+      fs.writeFileSync(`${outDir}${c.id}.webp`, jpg);
       const mb = Math.round(assetMB * 10) / 10;
       src = src.replace(new RegExp(`(id: '${c.id}'[^\\n]*mb: )[^ ]+( \\})`), `$1${mb}$2`);
       console.log(`${c.id}: ${mb} MB, picture ${(jpg.length / 1024).toFixed(1)} KB`);

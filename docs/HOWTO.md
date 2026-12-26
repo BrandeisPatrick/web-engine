@@ -35,8 +35,9 @@ Contents: [Engine and quality tiers](#engine-and-quality-tiers) · [Start withou
 
 ## Engine and quality tiers
 
-Pick the tier once, at the top of the module. `resolveQuality` (`@vibe/engine/core`) returns `{ tier, settings, ... }`:
-`?quality=desktop|mobile` first, then the player's stored choice, then a guess from the device.
+Pick the settings once, at the top of the module. `resolveQuality` (`@vibe/engine/core`) returns `{ tier, preset, settings, ... }`:
+`?quality=low|medium|high|ultra` first, then the player's stored choice, then a guess from the device. `tier` stays
+`'desktop'` or `'mobile'` (low): branch on that.
 
 <!-- from: samples/starter-walk/main.js#quality -->
 ```js
@@ -76,8 +77,12 @@ engine.onResize = (w, h, pr) => postfx.setSize(w, h, pr);
 engine.onRenderScale = (s) => postfx.set('renderScale', s); // frames too long: fewer pixels under TAA first (S.engine.renderScales)
 ```
 
-The starters put the tiers in the `GameShell` pause card ("Loading, a start screen and pause"); without a shell the
-gear button is `new QualityMenu({ quality: Q, corner: 'tr' })` (ui). A change stores the tier and reloads the page. `S.lights`, `S.world`, `S.textures` and `S.effects` are for the game to read.
+**The player's graphics menu** comes with `GameShell({ quality: Q })` ("Loading, a start screen and pause"): Low to Ultra and
+single options, on the start and pause cards. Give it the parts with `shell.use({ engine, postfx })` and a change shows
+at once; without `postfx` every change needs a reload. Without a shell the gear button is
+`new QualityMenu({ quality: Q, corner: 'tr' }).use({ engine, postfx })` (ui). A game's own levels, for example how far a city is
+drawn, go into `resolveQuality({ options })` (ENGINE.md "Graphics levels").
+`S.lights`, `S.world`, `S.textures` and `S.effects` are for the game to read.
 
 ## Start without a stall
 
@@ -603,7 +608,7 @@ Sets with `.ktx2` files (`samples/public/miami/road/`) also need the Basis trans
 
 ## HUD text
 
-`UILayer`, `Panel`, `Readout` (ui); a page without a `GameShell` adds `new QualityMenu({ quality: Q })` for the tiers:
+`UILayer`, `Panel`, `Readout` (ui); a page without a `GameShell` adds `new QualityMenu({ quality: Q })` for the graphics levels:
 
 <!-- from: samples/starter-walk/main.js#hud -->
 ```js
@@ -725,7 +730,7 @@ const sfx = new SoundBank(audio, { listener: camera });        // the named soun
 const steps = new Footsteps(sfx, { surface: 'grass', at: player, gain: 2.4 }); // gain: footfalls and landings over the bed
 sfx.loop('amb.dusk', { gain: 0.1 });                           // a quiet dusk bed
 sfx.loop('lamp.hum', { at: lampAt, gain: 0.2 });               // the lamp hums when you are near it
-shell.use({ engine, audio, inputs: [input] }); // the start click calls audio.start(); pause mutes, Esc / P pause
+shell.use({ engine, postfx, audio, inputs: [input] }); // the start click calls audio.start(); pause mutes, Esc / P pause
 ```
 
 ## Vehicle sound
