@@ -15,7 +15,7 @@ is cheap.
 Both starts run the clock by default. Pick an hour on the start or pause card. Add `&clock=0` for a fixed hour,
 `&t=noon` or `&t=night` to override a saved hour, and `&quality=mobile` to try the phone graphics on a PC.
 The optional `&light` study loads extra data. See [the lighting comparison](stories/15-street-light.md) and
-[the earlier handoff](HANDOFF.md). The owner reviews the pilot before any wider rollout.
+the earlier handoff (`git show 6512a384:docs/HANDOFF.md`). The owner reviews the pilot before any wider rollout.
 
 **The bar.** The region looks as good as a good phone game and runs at a steady 30 frames a second on both tiers, a
 phone and a PC from the same link. Techniques a phone cannot run (hardware ray tracing, AI upscaling) are out. The
