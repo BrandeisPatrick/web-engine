@@ -141,15 +141,15 @@ globalThis.cancelAnimationFrame = globalThis.cancelAnimationFrame || (() => {});
   e.linkAhead(); await e.warmUp();
   check('renderer.dry: true in the dry frames only', seen.join() === [...Array(24).fill(true), ...Array(4).fill(false)].join() && e.renderer.dry === false, `${seen.filter(Boolean).length} dry, ${seen.filter((x) => !x).length} drawn`);
 
-  const renderer = { dry: true }, atmo = { sunDir: { y: 0 }, version: 1, sky: { visible: true } }, camera = { position: new Vector3() };
+  const renderer = { dry: true }, atmo = { sunDir: { y: 0 }, version: 1, sky: { visible: true } };
   const sky = new DuskSky({ scene: null, renderer, atmo }), bakes = [];
   sky.mesh = { visible: false, position: new Vector3() }; sky._bake = () => bakes.push(renderer.dry);
-  sky.update(camera); sky.update(camera);
+  sky.update(); sky.update();
   const shown = sky.mesh.visible && !atmo.sky.visible && bakes.length === 0;
-  renderer.dry = false; sky.update(camera); sky.update(camera);
+  renderer.dry = false; sky.update(); sky.update();
   check("Miami's dusk sky: shown in a dry frame, its environment and haze baked in the first real one, once", shown && bakes.join() === 'false', bakes.join());
-  atmo.version++; atmo.sunDir.y = 0.9; sky.update(camera); const day = !sky.active && atmo.sky.visible; // noon and back, the last step in a dry frame (the city kit's start)
-  atmo.version++; atmo.sunDir.y = 0; renderer.dry = true; sky.update(camera); renderer.dry = false; sky.update(camera);
+  atmo.version++; atmo.sunDir.y = 0.9; sky.update(); const day = !sky.active && atmo.sky.visible; // noon and back, the last step in a dry frame (the city kit's start)
+  atmo.version++; atmo.sunDir.y = 0; renderer.dry = true; sky.update(); renderer.dry = false; sky.update();
   check("Miami's dusk sky: baked again after the warm-up of the other side of the day", day && bakes.join() === 'false,false', bakes.join());
 
   const cloud = new CloudMap({ dry: true }, null, { slices: 4 }), marched = [];

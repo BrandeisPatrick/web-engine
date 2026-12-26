@@ -10,12 +10,13 @@
 // moon light, fog and shadows; its own sky mesh is hidden while the dome is on (dusk only).
 //
 //   const sky = new DuskSky({ scene, renderer, atmo, glowAzimuth });  await sky.load();
-//   per frame: sky.update(camera)  (follows the camera; re-applies itself after an Atmosphere time change)
+//   per frame: sky.update()  (re-applies itself after an Atmosphere time change)
 import * as THREE from 'three';
 
 const VS = /* glsl */`
 varying vec3 vDir;
-void main() { vDir = position; vec4 p = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_Position = p.xyww; }`;
+// by direction only: right for every camera, also the car's reflection probe, which stands metres from the player's camera
+void main() { vDir = position; vec4 p = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0); gl_Position = p.xyww; }`;
 const HASH_N = 1024; // the h2 table covers lattice cells -512..511 on both axes (the lit deck reaches |p| < 400)
 const HASH_FS = /* glsl */`
 float h2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -179,7 +180,7 @@ export class DuskSky {
     if (this.atmo.fogParams) this.atmo.fogParams.haze = Math.max(this.atmo.fogParams.haze, 0.0022);
   }
 
-  update(camera) {
+  update() {
     if (!this.mesh) return;
     const want = this.wantActive();
     if (want !== this.active || (want && this.atmo.version !== this._ver)) {
@@ -188,6 +189,5 @@ export class DuskSky {
       if (this.renderer?.dry) this._ver = -1;
       else { this._ver = this.atmo.version; if (want) this._bake(); }
     }
-    if (this.active) this.mesh.position.copy(camera.position);
   }
 }

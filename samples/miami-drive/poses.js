@@ -78,7 +78,7 @@ export function miamiBench(game) {
       if (roadside) roadside.update(cam, atmo.darkness, 0);
       if (nearPalms) nearPalms.update(cam, 0);
       game.hud.update(0, game); // the corner map and the speedo show the posed car
-      if (sky) sky.update(cam);
+      if (sky) sky.update();
       car().updateProbe(6);
       if (plugin.refractionAt) plugin.refractionAt(cam.position);
       neonT = plugin.time;
@@ -93,7 +93,7 @@ export function miamiBench(game) {
         face = car().probe ? car().probe.face : 0;
       },
       frame(dt) {
-        if (sky) sky.update(camera);
+        if (sky) sky.update();
         if (nearPalms) nearPalms.update(camera, dt);
         if (roadside) roadside.update(camera, atmo.darkness, 0);
         if (game.loose) game.loose.render();

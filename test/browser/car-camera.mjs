@@ -1,6 +1,6 @@
 // createCarVisual and ChaseRig's road feel on the running starter-drive page in headless Chrome with real WebGL. The
 // starter is not edited: the script imports the engine modules through /@fs (as test/browser/howto.mjs does), switches
-// the starter's own game system off, hides its box car, and drives a createCarVisual hatchback on the page's
+// the starter's own game system off, hides its car, and drives a createCarVisual hatchback on the page's
 // VehicleController with its own loop (PoseInterpolator, ChaseRig { feel: 'road' }, trauma on impacts, visual.update).
 // Checks: the brake-lamp region brightens under braking (and a control region beside it does not), the reverse lamps
 // light while reversing, the visual sits on its wheels (hub heights), no console or page errors. Screenshots go to
@@ -111,12 +111,13 @@ async function setup([U]) {
 
 const set = (page, o) => page.evaluate((o) => Object.assign(window.__cc.ctl, { throttle: 0, brake: 0, steer: 0, handbrake: false }, o), o);
 const info = (page) => page.evaluate(() => window.__cc.info());
-const wait = (page, ms) => page.waitForTimeout(ms);
+// the game's own time, stepped: a machine without a GPU draws a few frames a second and would hardly drive at all
+const wait = async (page, ms) => { await page.evaluate((s) => { window.__sample.step(s, { draw: 'last' }); }, ms / 1000); await page.waitForTimeout(100); };
 
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   const errors = watchErrors(page);
-  const session = await loadSample(page, vite.base + (await resolvePage(vite, 'starter-drive')) + '?quality=desktop', errors);
+  const session = await loadSample(page, vite.base + (await resolvePage(vite, 'starter-drive')) + '?quality=desktop&autostart=1', errors);
   if (session.status !== 'ready') throw new Error(`starter-drive not ready: ${session.note}`);
   await page.evaluate(setup, [urls]);
   await wait(page, 1500);

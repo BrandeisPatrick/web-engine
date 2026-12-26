@@ -36,17 +36,17 @@ The project has a short `AGENTS.md`, so the agent knows where to start and how t
 ```text
 $ npx web-engine play drive:3 handbrake+left:1.6 drive:3
 drive:3
-  z: 0 -> -18.5
-  speedKmh: 0 -> 44.948
+  z: 0 -> -14.143
+  speedKmh: 0 -> 34.387
   picture: engine-play/1.png
 handbrake+left:1.6
-  x: 1.75 -> -0.786
-  heading: 0 -> 2.778
-  speedKmh: 44.948 -> -8.936
+  x: 1.75 -> -0.699
+  heading: 0 -> 2.585
+  speedKmh: 34.387 -> -0.851
   picture: engine-play/2.png
 drive:3
-  z: -30.322 -> -17.564
-  speedKmh: -8.936 -> 39.8
+  z: -21.122 -> -9.438
+  speedKmh: -0.851 -> 33.164
   picture: engine-play/3.png
 ```
 

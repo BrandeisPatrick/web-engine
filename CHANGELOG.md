@@ -14,13 +14,17 @@
 - `finishPerson`, `PersonFace`, `ContactShadows` (world/Person.js), `loadParkKit` (world/ParkKit.js), `loadGravel`, `loadPlantSheet`;
   `parkCorner` and `countryRoad` take `plants`, `kit` and `fine` and return `grassAt`; `groundCover` takes `lawn` and `gravel`;
   `LawnBlades` takes `stripes`, `tall` and `tint`. `tools/bake-avatars.mjs` bakes people, `tools/blender/park/` the park.
+- The web page starter shows the Blender crossover (`loadVehicleModel('crossover')`), and its road the same trees, fences, gravel and
+  asphalt as the driving starter's, with the desktop picture's settings.
+- Fixed: dark specks round far trees. The haze skipped the sky between their leaves (`PostFX`, at every level).
+- Fixed: at dusk, Miami's sky was displaced in the player's car's reflections: the dome was drawn from where the camera stands.
 - `createStage`: up to two pixels per point, and softer, finer shadows.
 - Fixed: the player's car in Miami could turn black. Single pavement and road pixels at the horizon came out as not-a-number (0 / 0 in
   the relief), and the car's live reflection spread them over all of it. The same fault is fixed in every shader that had it.
 - `Atmosphere({ streetShade })`: by day the shade between buildings is lit less blue. On in the four cities; Chicago's roads were
   blue at noon.
-- The front page is new: one picture and two buttons first, the prompt for an agent and the starter it begins from, the test commands, the four
-  cities, 3D in a page beside its code, and what is in the engine.
+- The front page is new: one picture and two buttons first, the prompt for an agent and the starter it begins from, a car to turn beside
+  its code, the test commands, the four cities and the two small demos, and what is in the engine.
 - 3D scenes in ordinary web pages: `embedScene` (`@vibe/engine/web`) shows a picture first, loads the scene once the page has
   loaded and it is near the screen, stops it off screen, has a pause button, respects reduced motion and data saver, and
   keeps the picture when anything fails. `createStage` (`@vibe/engine/stage`) is a ready studio for one object. A third

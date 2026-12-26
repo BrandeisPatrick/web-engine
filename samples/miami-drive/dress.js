@@ -147,7 +147,7 @@ export async function dressMiami(game) {
   const dir = game.start.dir;
   const sky = await new DuskSky({ scene, renderer, atmo, glowAzimuth: dir ? Math.atan2(dir[0], -dir[1]) : 0, exposure: 0.84 }).load()
     .catch((e) => { console.warn('[miami] dusk sky unavailable', e); return null; });
-  if (sky) { sky.update(camera); engine.addSystem({ lateUpdate: () => sky.update(camera) }, 'sky'); }
+  if (sky) { sky.update(); engine.addSystem({ lateUpdate: () => sky.update() }, 'sky'); }
   // the roadside from free scans (roadside.js): gravel ground, scanned pebbles / rocks, scrub and grass impostors
   const roadside = plugin.duneRoad && !flag('noroadside') ? await buildRoadside({ road: plugin.duneRoad, base: `${BASE}miami/roadside/`, roadBase: `${BASE}miami/road/`, renderer, scene, lod: S.car.lod })
     .catch((e) => { console.warn('[miami] roadside scans unavailable', e); return null; }) : null;

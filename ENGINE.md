@@ -454,7 +454,7 @@ within one JS engine only.
 package. For an ordinary car use `ROAD_CAR_SPEC` (1350 kg, 4.3 x 1.8 x 1.45 m, about 110 kW rear drive, `vMax` 56 m/s,
 `flight: false`: no thrusters, `mode` always `'ground'`), and tune it by spreading: `{ ...ROAD_CAR_SPEC, motorPower:
 200e3, vMax: 70 }`. The full field list with comments is `ROADSTER_SPEC` in the source; the type is `VehicleSpec`.
-`samples/starter-drive/main.js` drives `createCarVisual('hatchback').spec`, `ROAD_CAR_SPEC` resized to the body; `samples/miami-drive/spec.js` is the Miami demo's own spec,
+`samples/starter-drive/main.js` drives `createCarVisual('crossover').spec`, `ROAD_CAR_SPEC` resized to the body; `samples/miami-drive/spec.js` is the Miami demo's own spec,
 checked by `test/miami-car.mjs`. Per fixed step: `vc.step(dt, controls, world)` with a controls object
 `{ throttle, brake, steer, handbrake, thrust, pitch, yaw, boost }` and a `PhysicsWorld`; `VehicleInput` outputs those
 values as fields and the game copies them in once per frame (`samples/starter-drive/main.js`); `vc.reset(position, heading,
