@@ -34,7 +34,7 @@ const CSS = `
 .ui-gfx-sw[aria-checked="true"]{background:rgba(var(--ui-accent-rgb),.8);border-color:rgba(var(--ui-accent-rgb),.9)}
 .ui-gfx-sw[aria-checked="true"]::after{transform:translateX(18px);opacity:1}
 .ui-gfx-row.changed select{border-color:rgba(var(--ui-accent-rgb),.95)}
-.ui-gfx-foot{margin:12px 2px 0;font-size:13px;color:var(--ui-mute)}
+.ui-gfx-foot{margin:12px 2px 0;font-size:13px;line-height:1.4;text-align:left;color:var(--ui-mute)}
 .ui-gfx-foot[hidden]{display:none}
 .ui-gfx-foot p{margin:0}
 .ui-gfx-foot button{margin:10px 0 0;width:100%;min-height:44px;border:1px solid rgba(255,255,255,.4);border-radius:10px;background:none;color:#fff;font:inherit;font-weight:500;cursor:pointer}

@@ -233,7 +233,7 @@ export function startCity(city) {
   const S = Q.settings, desk = Q.tier === 'desktop';
   if (!desk && Q.graphics.tier !== 'mobile') { Q.graphics.rebuild('low'); Q.preset = 'low'; } // (a phone after a crash: adjust / phoneArea took the lighter tier)
   if (area) Q.graphics.remove('resolution', 'shadows'); // a phone's area counts on the memory of its own sizes
-  const back = desk && !params.has('bench') ? placeBefore(city.name) : null;
+  const back = !area && !params.has('bench') ? placeBefore(city.name) : null; // (an area may not hold the place: it has its own way back)
   // the city's traffic on this tier (fleet.js): cars per lane-km of freeway and street, the area, the far cars
   const CT = (CITY_TRAFFIC[city.name] || {})[Q.tier];
   if (CT) S.world.traffic = CT.density;
@@ -268,7 +268,7 @@ export function startCity(city) {
     ...city.shell, quality: Q, storageKey: city.name,
     onReload: (g) => { // the Graphics card's reload: back at the same place
       const { player, world } = game, p = player && player.vc.position;
-      try { if (p && desk) sessionStorage.setItem(PLACE + city.name, JSON.stringify({ at: Date.now(), x: p.x + world.offset.x, z: p.z + world.offset.z, y: p.y, h: player.vc.heading, hours: world.atmo.hours })); } catch { /* the start again */ }
+      try { if (p) sessionStorage.setItem(PLACE + city.name, JSON.stringify({ at: Date.now(), x: p.x + world.offset.x, z: p.z + world.offset.z, y: p.y, h: player.vc.heading, hours: world.atmo.hours })); } catch { /* the start again */ }
       g.reload();
     },
     ...(city.shell.controls && { controls: [...city.shell.controls, ['M', 'Map']] }),

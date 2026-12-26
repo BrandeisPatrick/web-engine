@@ -93,9 +93,14 @@ export async function open(b, url, { context: options = {}, timeout = 90, before
     if (s.game ? s.ready : s.embeds.length ? s.embeds.every((e) => !['poster', 'loading'].includes(e.state) || (e.state === 'poster' && (e.asks || s.embeds.some((o) => o !== e && o.state !== 'poster' && o.state !== 'loading')))) : !s.canvas && Date.now() - t0 > 4000) { ready = true; break; }
     if (Date.now() > until) { note = s.game || s.embeds.length ? `not ready after ${timeout} s` : `there is a canvas, but the page never said it is ready (no window.__sample after ${timeout} s): still loading, or without the page contract`; break; }
     if (s.game && errors.length && Date.now() - t0 > 15000) { note = 'not ready, and there are errors'; break; }
+    if (!s.game && s.embeds.length) await page.evaluate(() => { // a scene further down loads when it comes near the screen: go there, as a visitor does
+      const e = [...document.querySelectorAll('[data-embed]')].find((h) => ['poster', 'loading'].includes(h.dataset.embed) && !h.querySelector('.vibe-embed-button:not([hidden]):not([disabled])'));
+      if (e && (e.getBoundingClientRect().top > innerHeight || e.getBoundingClientRect().bottom < 0)) e.scrollIntoView({ block: 'center', behavior: 'instant' });
+    });
     await page.waitForTimeout(200);
     s = await look();
   }
+  if (!s.game && s.embeds.length) await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
   await page.evaluate(async () => { // the pictures further down the page load too, as they do for a visitor who scrolls
     for (const i of document.images) i.loading = 'eager';
     for (let t = 0; t < 100 && [...document.images].some((i) => i.getAttribute('src') && !i.complete); t++) await new Promise((r) => setTimeout(r, 100));

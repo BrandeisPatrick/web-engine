@@ -116,6 +116,9 @@ const CSS = `
 .ui-shell-card.gfx{padding-top:22px}
 .ui-shell-card.gfx h2{margin:0 0 16px}
 .ui-shell-card.gfx .ui-shell-btn{margin-top:16px}
+.ui-shell-card.gfx{display:flex;flex-direction:column} /* the options scroll; the reload and Done stay in view */
+.ui-shell-card.gfx>*{flex:0 0 auto}
+.ui-shell-card.gfx>.ui-shell-side{flex:0 1 auto;min-height:0;overflow:auto;margin:-4px;padding:4px}
 @media (min-width:900px){.ui-shell-card.gfx{justify-self:end;margin-right:8px}}
 .ui-shell-q{margin:14px 0 0;padding-top:14px;border-top:1px solid rgba(255,255,255,.08);text-align:left}
 .ui-shell-q .ui-q-title{margin:0 0 10px}
@@ -172,6 +175,7 @@ canvas.ui-shell-veil.paused{filter:blur(.6vmax) brightness(.55);transform:scale(
   .ui-shell-card>.ui-shell-side{grid-column:2;grid-row:1/-1;min-height:0;overflow:auto;margin:0;padding-right:6px}
   .ui-shell-side>.ui-shell-rows{margin-top:0}
   .ui-shell-card.gfx h2{margin:0}
+  .ui-shell-card.gfx>.ui-shell-side{margin:0;padding:3px 6px 3px 3px}
   .ui-shell-card.gfx .ui-gfx-presets{grid-template-columns:repeat(4,1fr)}
 }
 `;
@@ -566,7 +570,7 @@ export class GameShell {
       gc.classList.add('gfx'); h.textContent = 'Graphics';
       this.graphicsMenu = new GraphicsMenu({ graphics: g, onReload: o.onReload });
       const body = document.createElement('div'); body.className = 'ui-shell-side'; body.append(this.graphicsMenu.el);
-      gc.append(h, body, this._button('Done', () => this.closeGraphics()));
+      gc.append(h, body, this.graphicsMenu.foot, this._button('Done', () => this.closeGraphics())); // (the reload stands by Done, out of what scrolls)
       this._graphicsRow(this.rows);
       g.on(() => this._graphicsName());
     } else if (this.quality) {

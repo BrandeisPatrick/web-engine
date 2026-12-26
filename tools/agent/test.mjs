@@ -253,6 +253,10 @@ export async function run({ args, flags, log, warn }) {
   }
 
   async function web() {
+    const show = async (page) => { // a scene off the screen stands still: these checks look at one that is on it
+      await page.evaluate(() => [...document.querySelectorAll('[data-embed]')].find((h) => h.embed.scene)?.scrollIntoView({ block: 'center', behavior: 'instant' }));
+      await page.waitForTimeout(500);
+    };
     log('embedded scenes');
     const p = await open(b, s.url, { timeout });
     const hosts = await p.page.evaluate(() => [...document.querySelectorAll('[data-embed]')].map((h) => {
@@ -267,6 +271,7 @@ export async function run({ args, flags, log, warn }) {
     if (live.length) {
       const frames = () => p.page.evaluate(() => [...document.querySelectorAll('[data-embed]')].map((h) => h.embed.scene?.engine.frameCount ?? 0).reduce((a, x) => a + x, 0));
       const runs = async () => { const a = await frames(); await p.page.waitForTimeout(1500); return (await frames()) - a; };
+      await show(p.page);
       for (const btn of await p.page.$$('.vibe-embed-button')) if ((await btn.textContent()) === 'Pause') await btn.evaluate((e) => e.focus()).then(() => p.page.keyboard.press('Enter'));
       await p.page.waitForTimeout(300);
       add('web', 'the pause button stops it (by keyboard)', (await runs()) === 0, '', 'your scene must leave starting and stopping the engine to embedScene');
@@ -277,6 +282,7 @@ export async function run({ args, flags, log, warn }) {
     }
     await p.context.close();
     const r = await open(b, s.url, { timeout, context: { reducedMotion: 'reduce' } });
+    await show(r.page);
     const moves = await r.page.evaluate(async () => { const n = () => [...document.querySelectorAll('[data-embed]')].reduce((a, h) => a + (h.embed.scene?.engine.frameCount ?? 0), 0), a = n(); await new Promise((d) => setTimeout(d, 1200)); return n() - a; });
     add('web', 'stands still with reduced motion', moves === 0, moves ? `${moves} frames in 1.2 s` : '', 'do not start the engine in your scene function; use its `still`');
     await r.context.close();
