@@ -9,10 +9,10 @@
 import * as THREE from 'three';
 import { Engine, PoseInterpolator, resolveQuality, createBenchHarness } from '@vibe/engine/core';
 import { PhysicsWorld, VehicleController, Gearbox } from '@vibe/engine/physics';
-import { Atmosphere, PostFX, TyreFx, loadTextureManifest, loadTextureSet, applyPatches, weathering } from '@vibe/engine/render';
+import { Atmosphere, PostFX, TyreFx, loadTextureManifest, loadTextureSet, createMicroDetail, microDetail, applyPatches, weathering } from '@vibe/engine/render';
 import { VehicleInput, CAR_TOUCH_LAYOUT } from '@vibe/engine/input';
 import { ChaseRig } from '@vibe/engine/camera';
-import { createCarVisual, countryRoad, groundCover } from '@vibe/engine/world';
+import { loadVehicleModel, createCarVisual, countryRoad, groundCover, loadPlantSheet, loadParkKit, loadGravel, LawnBlades } from '@vibe/engine/world';
 import { AudioBus, SoundBank, EngineAudio } from '@vibe/engine/audio';
 import { UILayer, Panel, Readout, GameShell } from '@vibe/engine/ui';
 
@@ -22,14 +22,6 @@ const BASE = import.meta.env.BASE_URL; // asset URLs go through it, so the page 
 const Q = resolveQuality();
 const S = Q.settings;
 
-// #region howto:road-car-spec
-// ---- the car: an HD hatchback body and its physics, ROAD_CAR_SPEC resized to that body (wheels where the body has them).
-// Other bodies: 'sedan', 'suv', 'pickup', 'minivan', 'taxi', 'police'. Tune by spreading: { ...visual.spec, motorPower: 200e3 }.
-// (Without a spec VehicleController is the Roadster, a 400 km/h car that flies on the thrust input.)
-const visual = createCarVisual('hatchback', { color: 0x8a1418, shadowOpacity: 0.9 });
-const SPEC = visual.spec; // ROAD_CAR_SPEC with this body's size, axles, track and wheel radius
-// #endregion howto:road-car-spec
-
 // ---- loading bar, start card, pause with volume, the assist toggle and quality (saved in localStorage)
 const shell = new GameShell({ title: 'Country road', quality: Q, storageKey: 'starter-drive', defaults: { assist: true },
   controls: [['W S', 'Drive, brake'], ['A D', 'Steer'], ['X', 'Handbrake'], ['C', 'Camera'], ['R', 'Reset']],
@@ -38,6 +30,18 @@ const shell = new GameShell({ title: 'Country road', quality: Q, storageKey: 'st
 });
 
 async function boot() {
+  // #region howto:road-car-spec
+  // ---- the car: a body modelled in Blender (samples/public/vehicles/) and its physics, ROAD_CAR_SPEC resized to that body
+  // (wheels where the body has them). Other bodies with a `player` level: 'saloon', 'coupe', 'pickup-crew'. The engine also
+  // has plainer ones made in code, with nothing to load: 'hatchback', 'sedan', 'suv', 'pickup', 'taxi', 'police'.
+  // Tune by spreading: { ...visual.spec, motorPower: 200e3 }.
+  // (Without a spec VehicleController is the Roadster, a 400 km/h car that flies on the thrust input.)
+  shell.setProgress(0.05, 'Car');
+  await loadVehicleModel('crossover', { base: `${BASE}vehicles/`, player: Q.tier !== 'mobile', hero: Q.tier === 'mobile' }); // a phone draws the lighter level
+  const visual = createCarVisual('crossover', { color: 0x8a1418, shadowOpacity: 0.9 });
+  const SPEC = visual.spec; // ROAD_CAR_SPEC with this body's size, axles, track and wheel radius
+  // #endregion howto:road-car-spec
+
   // ---- engine + physics. PhysicsWorld() is flat ground at y = 0; PhysicsWorld({ heightfield: (x, z) => y }) for hills
   const physics = new PhysicsWorld();
   const engine = new Engine({ container: document.getElementById('app'), physics, renderer: { antialias: false }, ...S.engine });
@@ -45,17 +49,26 @@ async function boot() {
 
   // ---- sky, sun, fog and shadows. timeOfDay: hours 0..24 or 'dawn' | 'noon' | 'golden' | 'dusk' | 'night'
   // cloudStyle 'lit': soft clouds lit by the low sun; lowSunEnv: a warmer, brighter fill while the sun is low (opt-in)
-  const atmosphere = new Atmosphere({ scene, renderer, camera, timeOfDay: 'golden', shadows: S.shadows, cloudStyle: 'lit', lowSunEnv: true });
+  const atmosphere = new Atmosphere({ scene, renderer, camera, timeOfDay: 'golden', shadows: S.shadows, cloudStyle: 'lit', lowSunEnv: true, streetShade: 0.4 }); // streetShade: shade less blue
 
   // ---- the place: a field, and a quiet country road through it (z from +100 to -900) with a lay-by beside the start,
   // lane and edge lines, gravel verges, fences, utility poles, a side track with a sign and trees (world/Scenery.js)
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(6000, 6000, 60, 60).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x4d5a3a, roughness: 1 }));
   ground.receiveShadow = true;
   const ROAD_W = 10; // asphalt width: two 3.5 m lanes and hard shoulders
-  const place = countryRoad({ physics, width: ROAD_W, from: 100, to: -900 });
+  // `plants`: trees with limbs, sprays and single leaves near the camera; phones draw the simpler level of them, no grass blades
+  const FIELD = [1.4, 1.05, 0.8]; // the grass: a dry meadow (a colour times the engine's lawn)
+  const fine = Q.tier !== 'mobile', micro = fine ? createMicroDetail(renderer) : null; // millimetres of bark, grass and grit
+  const [sheet, kit, gravel] = await Promise.all([loadPlantSheet(`${BASE}nyc/plants/sheet.webp`), loadParkKit(`${BASE}park/kit.glb`), loadGravel(`${BASE}park/`)]); // kit: split timber and boulders
+  const place = countryRoad({ physics, width: ROAD_W, from: 100, to: -900, kit, fine, plants: { sheet, hero: fine, micro, camera } });
   scene.add(ground, place.group);
-  // broad patches of dry and lush grass on the field, and the gravel verges and track
-  applyPatches(ground.material, [groundCover({ paths: place.paths })]);
+  // the field's green and dry patches, the verges and the track in real gravel, blades of grass round the camera
+  applyPatches(ground.material, [
+    groundCover({ paths: place.paths, lawn: FIELD, gravel }),
+    ...(micro ? [microDetail(micro, { layer: 'grass' })] : []),
+  ]);
+  const blades = fine ? new LawnBlades({ kindAt: place.grassAt, heightAt: () => 0, radius: 16, stripes: 0, tint: FIELD }) : null;
+  if (blades) scene.add(blades.mesh);
   shell.setProgress(0.2, 'Road');
   // PBR sets: `base` is the folder holding manifest.json and one folder per set id; repeat = metres / tile size
   const texBase = `${BASE}nyc/textures/`, manifest = await loadTextureManifest(texBase);
@@ -65,7 +78,7 @@ async function boot() {
     if (!set) continue; // a set that did not load leaves the plain colour
     const maps = [set.map, set.normalMap, set.roughnessMap].map((t) => t && t.clone());
     for (const t of maps) if (t) t.repeat.set(w / set.size, l / set.size);
-    Object.assign(mesh.material, { map: maps[0], normalMap: maps[1], roughnessMap: maps[2], color: new THREE.Color(set === asphalt ? 0x9a9a9a : 0xffffff) });
+    Object.assign(mesh.material, { map: maps[0], normalMap: maps[1], roughnessMap: maps[2], color: new THREE.Color(set === asphalt ? 0xbdb9b0 : 0xffffff) });
   }
   // distance haze (PostFX's fog): the far road and the field fade into the sky instead of meeting it at a hard line
   atmosphere.fogParams.haze = 0.002;
@@ -182,6 +195,7 @@ async function boot() {
       // #endregion howto:drive-sound-update
       atmosphere.update(camera.position, dt);
       place.update(dt, camera.position, atmosphere.darkness); // tree wind and the near / far tree split
+      if (blades) blades.update(camera.position, engine.time);
       speed.set(Math.round(Math.abs(car.forwardSpeed) * 3.6));
     },
   }, 'game');

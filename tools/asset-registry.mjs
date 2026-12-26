@@ -34,6 +34,7 @@ export const CATEGORIES = {
 
 /** Files under samples/public that are not catalogue entries, with the reason. A path ending in / covers a folder. */
 export const IGNORE = [
+  { path: 'samples/public/avatars/LICENSE-Rocketbox.md', reason: 'the licence of the avatars there; it must go wherever they go' },
   { path: 'samples/public/catalog/', reason: 'the catalogue itself (catalog.json and the thumbnails)' },
   { path: 'samples/public/atlanta/jackson.webp', reason: 'a screenshot of Atlanta Drive from Jackson Street Bridge, shown only while the city loads' },
   { path: 'samples/public/atlanta/light/', reason: 'the stored light of the downtown districts (docs/LIGHT_VOLUME.md), baked from this repository\'s own scene by tools/checks/light-bake.mjs and fetched only with ?light' },
@@ -304,7 +305,7 @@ scene.add(gltf.scene);`,
   },
   ...[
     ['BusinessMan', 'Business Man', 'business', 'JFrLIKqvCH', 'One of the Night NYC drive\'s pedestrians before the people kit.', "c.name === 'CharacterArmature|Walk'"],
-    ['ManInSuit', 'Man in Suit', 'suit', 'mQnGoME1ez', 'The walker of starter-walk.', "c.name === 'HumanArmature|Man_Walk'"],
+    ['ManInSuit', 'Man in Suit', 'suit', 'mQnGoME1ez', 'A light one for crowds; the walker of starter-walk until it had a realistic person.', "c.name === 'HumanArmature|Man_Walk'"],
     ['Woman', 'Animated Woman', 'woman', '9kF7eTDbhO', 'One of the Night NYC drive\'s pedestrians before the people kit.', "c.name === 'Armature|Walking'"],
   ].map(([file, name, key, pp, use, walkRe]) => gltfModel({
     base: 'nyc/', key, url: `models/${file}.glb`, walk: walkRe,
@@ -316,6 +317,41 @@ scene.add(gltf.scene);`,
       preview: { az: 30, el: 10, frames: 20, result: 'gltf' },
     },
   })),
+  gltfModel({
+    base: 'avatars/', key: 'man', url: 'man-grey-jacket.glb', walk: "c.name === 'Walk'",
+    rest: {
+      id: 'avatar-man-grey-jacket', name: 'Man in a grey jacket (Rocketbox)', category: 'character', usedBy: ['starter-walk'], files: ['samples/public/avatars/man-grey-jacket.glb'],
+      credit: { file: 'samples/public/avatars/CREDITS.md', row: '`man-grey-jacket.glb`', author: 'Rocketbox, Microsoft Research', licence: 'MIT (Copyright (c) 2020 Microsoft; keep LICENSE-Rocketbox.md with it)', source: 'Microsoft Rocketbox Avatar Library', url: 'https://github.com/microsoft/Microsoft-Rocketbox' },
+      tags: ['character', 'person', 'rigged', 'animated', 'glb', 'realistic', 'rocketbox', 'face'],
+      description: 'A realistic adult in a jacket and jeans: the walker of starter-walk. 1K atlas for body and head, a packed normal and roughness map, 60 joints with fingers, eyes, eyelids and jaw, clips Idle, Walk (1.35 m/s) and Run. finishPerson (world) fits and lights him, PersonFace makes him blink and look. Baked by tools/bake-avatars.mjs, which lists 21 more people of the library.',
+      preview: { az: 30, el: 10, frames: 20, result: 'gltf' },
+    },
+  }),
+  {
+    id: 'park-kit', name: 'Park kit: lamp, bench, fence, stones (Blender)', category: 'prop', usedBy: ['starter-walk', 'starter-drive'], files: ['samples/public/park/kit.glb'],
+    credit: { file: 'samples/public/park/CREDITS.md', row: '`kit.glb`', author: 'the repository', licence: 'MIT (the repository licence)', source: 'made for this repository', url: 'https://github.com/BrandeisPatrick/web-engine' },
+    tags: ['blender', 'park', 'lantern', 'lamp', 'bench', 'fence', 'boulder', 'rock', 'stones', 'litter bin', 'signpost', 'mushrooms', 'leaves', 'timber', 'cast iron'],
+    facts: { pieces: 'lantern, bench, fencePost, fenceRailA / B, boulderA / B / C, edgeA / B / C, litterBin, signpost, pebbles, leaves, mushrooms; the larger ones at two levels', bakedWith: 'python tools/blender/park/park_kit.py' },
+    description: 'The furniture and stones of a park corner modelled in Blender from code: a cast-iron lantern with a glowing bulb, a slatted bench, a split-rail fence, boulders, edging stones and small things on the ground. parkCorner and countryRoad place them (`kit`), or place them yourself.',
+    snippet: `import { loadParkKit } from '@vibe/engine/world';
+const kit = await loadParkKit(${B} + 'park/kit.glb');
+scene.add(kit.build([['lantern', -1.3, 0], ['bench', 0.2, 0.1, Math.PI], ['litterBin', 1.5, 0], ['boulderB', 2.3, 0.1, 0.8, 0.9]])); // piece, x, z, yaw, scale
+scene.add(kit.build(kit.fence([[-2, -0.9], [2.8, -0.9]])));
+kit.lit.emissiveIntensity = 6;   // the lantern's bulb`,
+    preview: { az: 20, el: 10 },
+  },
+  {
+    id: 'park-gravel', name: 'Path gravel', category: 'texture', usedBy: ['starter-walk', 'starter-drive'], files: ['samples/public/park/gravel_diff.webp', 'samples/public/park/gravel_nor.webp'],
+    credit: { file: 'samples/public/park/CREDITS.md', row: '`gravel_diff.webp`', author: 'Rob Tuytel (Poly Haven), sewn anew for this repository', licence: 'CC0 1.0', source: 'Poly Haven', url: 'https://polyhaven.com/a/coral_gravel' },
+    tags: ['gravel', 'path', 'ground', 'stones', 'pbr', 'tileable'],
+    facts: { size: '1024 x 1024, 1.6 m', maps: 'colour, normal (OpenGL)', bakedWith: 'python tools/blender/park/gravel.py' },
+    description: 'Plain gravel for paths and verges, sewn from the stony parts of the Coral Gravel photograph (image quilting), so that no pale crust gives the repeat away. loadGravel (world) loads both maps for groundCover({ gravel }).',
+    snippet: `import * as THREE from 'three';
+import { loadGravel } from '@vibe/engine/world';
+const { map, normalMap } = await loadGravel(${B} + 'park/');   // or groundCover({ paths, gravel: await loadGravel(...) })
+scene.add(new THREE.Mesh(new THREE.PlaneGeometry(1.6, 1.6), new THREE.MeshStandardMaterial({ map, normalMap, roughness: 0.95 })));`,
+    preview: { mode: 'flat' },
+  },
   ...STREET_KIT.map(streetKit),
   ...NYC_ENV.map(envEntry),
   ...LUTS.map(lutEntry),
@@ -505,7 +541,7 @@ scene.add(sheet);`,
     preview: { mode: 'flat', studio: false },
   },
   {
-    id: 'north-plants', name: 'Northern street plant sheet (Blender)', category: 'texture', usedBy: ['nyc-night', 'chicago-drive'], files: ['samples/public/nyc/plants/sheet.webp'],
+    id: 'north-plants', name: 'Northern street plant sheet (Blender)', category: 'texture', usedBy: ['nyc-night', 'chicago-drive', 'starter-walk', 'starter-drive'], files: ['samples/public/nyc/plants/sheet.webp'],
     credit: { file: 'samples/public/nyc/CREDITS.md', row: '`plants/sheet.webp`', author: 'the repository', licence: 'MIT (the repository licence)', source: 'made for this repository', url: 'https://github.com/BrandeisPatrick/web-engine' },
     tags: ['leaves', 'atlas', 'blender', 'trees', 'hedge', 'flowers', 'grass', 'bark', 'plane', 'new york', 'chicago'],
     facts: { size: '2048 x 2048', tiles: 'honey locust, London plane, pin oak, linden, ginkgo, elm, hydrangea, salvia and coneflowers, privet hedge, feather reed grass, four barks', bakedWith: 'python tools/blender/vegetation/plant_sheet.py -- --set north' },

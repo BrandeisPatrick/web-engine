@@ -27,6 +27,7 @@ export { Walls, loadWallKit, wallSite } from './WallKit.js';
 export { BuildingKit, loadBuildingKit, parseBuildingKit, KitPlan, kitTint, KIT_LEVELS, KIT_FAR, KIT_STRIDE } from './BuildingKit.js';
 export { SHOP_KINDS, SHOP_ATLAS, SHOP_LOBBY, SHOP_NONE, shopKind, shopCode } from './ShopWindows.js';
 export { loadStreetKit, parseStreetKit } from './StreetKit.js';
+export { ParkKit, loadParkKit } from './ParkKit.js';
 export { planStreetLife } from './StreetLifePlan.js';
 export { StreetLife, demoLife } from './StreetLife.js';
 export { loadWorksKit, parseWorksKit, WorksBatch, createWorksMaterial, fromVehicle, CODES as WORKS_CODES } from './WorksKit.js';
@@ -47,9 +48,10 @@ export { loadSigns, Signs, screenSpots, SIGN_MODES } from './Signs.js';
 /** @typedef {import('./CarVisual.js').CarVisualOptions} CarVisualOptions */
 /** @typedef {import('./CarVisual.js').CarVisualUpdateOptions} CarVisualUpdateOptions */
 // a small believable place to start in: a country road, a park corner, ground cover, road paint (the starters use them)
-export { countryRoad, parkCorner, groundCover, paintedLines, COVER_MAX_SEGMENTS } from './Scenery.js';
+export { countryRoad, parkCorner, groundCover, paintedLines, loadPlantSheet, loadGravel, COVER_MAX_SEGMENTS } from './Scenery.js';
 /** @typedef {import('./Scenery.js').SceneryResult} SceneryResult */
 /** @typedef {import('./Scenery.js').CoverPath} CoverPath */
+/** @typedef {import('./Scenery.js').SceneryPlants} SceneryPlants */
 // light objects a car knocks over (cones, drums, barriers) and a road-works lane closure of them
 export { LooseProps, LOOSE_TYPES, roadworks } from './LooseProps.js';
 /** @typedef {import('./LooseProps.js').LooseType} LooseType */
@@ -59,6 +61,9 @@ export { loadPeople, parsePeople, PeopleCrowd, dressPerson, PLACES } from './Peo
 export { StreetPeople, PEOPLE_DENSITY } from './StreetPeople.js';
 /** @typedef {import('./People.js').PeopleKit} PeopleKit */
 /** @typedef {import('./People.js').PersonLook} PersonLook */
+// one detailed person near the camera (a hero): fit, light as cloth and skin, a face that lives, soft shadows under the feet
+export { finishPerson, personLight, personVariety, personClips, clothMatrix, smoothNormals, mergePersonParts, PersonFace, ContactShadows, DEFAULT_PERSON_LIGHT, BLINK_OFFSET } from './Person.js';
+/** @typedef {import('./Person.js').FinishPersonOptions} FinishPersonOptions */
 export { Traffic } from './Traffic.js';
 export { TrafficSim, addTrafficType, TRAFFIC_TYPES, POSE_STRIDE, buildSignalInfos, playerInfoFrom, typeCounts } from './TrafficSim.js';
 export { buildTreeMeshes, bakeVegImpostors, IMP_VIEWS, impostorView } from './Vegetation.js';

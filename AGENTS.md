@@ -10,7 +10,7 @@ turn, a scene in a page. **Not for** 2D games, multiplayer servers or native app
 |---|---|---|
 | `web` (`samples/starter-web/`) | An ordinary product page with two 3D scenes in it: a car to turn (studio light, paint picker) and a drive that loads on a click | `main.js`, then `car.js` |
 | `drive` (`samples/starter-drive/`) | A car on a country road: steering assist, skid marks, chase camera, car sounds, start card, pause, touch | `main.js` |
-| `walk` (`samples/starter-walk/`) | A person walking in a park at dusk: animation, camera, lamp, footsteps | `main.js` |
+| `walk` (`samples/starter-walk/`) | A realistic person walking in a park at dusk: animation, camera, lamp, footsteps | `main.js` |
 
 A project of your own: `npx https://brandeispatrick.github.io/web-engine/engine.tgz new <folder> --template=web`. It
 holds the starter, the files it loads and a short AGENTS.md. In this repository: copy the folder to `samples/<name>/`,
@@ -114,7 +114,7 @@ marker (core/Quality.js, set by `resolveQuality()`, cleared after 15 s of frames
   `model.updateMatrixWorld(true)` runs first.
 - Animation clip names are the GLB's exact names (`HumanArmature|Man_Walk`, not `Walk`). A wrong name throws and lists
   the real ones.
-- Lamp intensity is three.js `PointLight` intensity: 8 to 12 for a garden lamp (reach 12 m, decay 1.5; 12 over dark
+- Lamp intensity is three.js `PointLight` intensity: 8 to 14 for a garden lamp (reach 14 m, decay 1.5; 14 over dark
   gravel and earth, as starter-walk), up to 260 for a city street lamp (reach 48 m, decay 2). At 1 the lamp is invisible
   and nothing warns you (on a desk, 0.3 m away, 1 is right: light falls with the square of the distance). The lamp's glass needs `emissiveIntensity` about 8 to glow through the dusk bloom.
 - Clustered lights need five calls in three places (HOWTO "Clustered lights"); skip one and lamps silently do not

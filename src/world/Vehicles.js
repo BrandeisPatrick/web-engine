@@ -2305,7 +2305,7 @@ vec4 vehTile( float id, vec2 uv, vec2 gx, vec2 gy ) { vec2 cell = vec2( mod( id,
   return textureGrad( tVehAtlas, ( cell + 0.0078125 + fract( uv ) * 0.984375 ) * 0.25, gx * 0.246, gy * 0.246 ); }
 vec3 vehBump( vec3 n, float h, vec3 sx, vec3 sy, float fd ) { vec2 dh = vec2( dFdx( h ), dFdy( h ) );
   vec3 r1 = cross( sy, n ), r2 = cross( n, sx ); float det = dot( sx, r1 ) * fd;
-  return normalize( abs( det ) * n - sign( det ) * ( dh.x * r1 + dh.y * r2 ) ); }`)
+  vec3 b = abs( det ) * n - sign( det ) * ( dh.x * r1 + dh.y * r2 ); float d = dot( b, b ); return d > 0.0 ? b * inversesqrt( d ) : n; }`) // (edge on: 0 / 0)
       .replace('#include <color_fragment>', `#include <color_fragment>
 float vehId = floor( vTexP.z + 0.5 );
 vec2 vehGx = dFdx( vTexP.xy ), vehGy = dFdy( vTexP.xy );

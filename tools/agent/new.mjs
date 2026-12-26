@@ -8,10 +8,11 @@ import { CliError } from './cli.mjs';
 const SITE = 'https://brandeispatrick.github.io/web-engine';
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const SETS = (ids) => ['nyc/textures/manifest.json', ...ids.map((s) => `nyc/textures/${s}`), 'nyc/CREDITS.md'];
+const PARK = ['nyc/plants/sheet.webp', 'park']; // trees and tall grass; timber, stones, a lamp, a bench, gravel
 export const TEMPLATES = {
   web: { from: 'starter-web', what: 'a web page with a product you can turn and a scene that loads on demand', files: [], start: 'index.html (the page), car.js and road.js (the scenes)' },
-  drive: { from: 'starter-drive', what: 'a car on a country road: chase camera, sound, touch, pause', files: SETS(['asphalt_02', 'leafy_grass']), start: 'main.js: every block says what a game would change' },
-  walk: { from: 'starter-walk', what: 'a person walking in a park at dusk: animation, camera, footsteps', files: [...SETS(['leafy_grass']), 'nyc/models/ManInSuit.glb'], start: 'main.js: every block says what a game would change' },
+  drive: { from: 'starter-drive', what: 'a car on a country road: chase camera, sound, touch, pause', files: [...SETS(['asphalt_02', 'leafy_grass']), ...PARK, 'vehicles/CREDITS.md', 'vehicles/crossover'], start: 'main.js: every block says what a game would change' },
+  walk: { from: 'starter-walk', what: 'a person walking in a park at dusk: animation, camera, footsteps', files: [...SETS(['leafy_grass']), ...PARK, 'avatars'], start: 'main.js: every block says what a game would change' },
 };
 const GUIDE = (name, t, T) => `# ${name}
 

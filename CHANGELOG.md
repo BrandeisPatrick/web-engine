@@ -7,6 +7,16 @@
   place. The level is picked by the graphics card's name and eases off by itself when the frames do not hold 30 a second.
   `resolveQuality()` gives `preset` and `graphics`; new `GraphicsControl`, `GraphicsMenu`, `engine.setMaxPixelRatio`, `engine.onTooSlow`,
   `postfx.set('ao', ...)`. The tiers and the page flags are as they were.
+- The walking starter is new to look at: a realistic person who blinks and looks about (Microsoft Rocketbox, MIT), trees with
+  limbs and single leaves, blades of grass, a gravel path with edging stones, and a lamp, a bench, a fence, boulders, a litter bin and a
+  fingerpost modelled in Blender. The driving starter has the Blender crossover, the same trees, meadow grass, gravel verges and
+  split-rail fences. Both can be made from the plain scenery without any of those files as before.
+- `finishPerson`, `PersonFace`, `ContactShadows` (world/Person.js), `loadParkKit` (world/ParkKit.js), `loadGravel`, `loadPlantSheet`;
+  `parkCorner` and `countryRoad` take `plants`, `kit` and `fine` and return `grassAt`; `groundCover` takes `lawn` and `gravel`;
+  `LawnBlades` takes `stripes`, `tall` and `tint`. `tools/bake-avatars.mjs` bakes people, `tools/blender/park/` the park.
+- `createStage`: up to two pixels per point, and softer, finer shadows.
+- Fixed: the player's car in Miami could turn black. Single pavement and road pixels at the horizon came out as not-a-number (0 / 0 in
+  the relief), and the car's live reflection spread them over all of it. The same fault is fixed in every shader that had it.
 - `Atmosphere({ streetShade })`: by day the shade between buildings is lit less blue. On in the four cities; Chicago's roads were
   blue at noon.
 - The front page is new: one picture and two buttons first, the prompt for an agent and the starter it begins from, the test commands, the four

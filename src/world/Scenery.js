@@ -16,6 +16,7 @@ import * as THREE from 'three';
 import { PartBuilder } from './Vehicles.js';
 import { makeFurnitureGeometry, createFurnitureMaterial, buildSignAtlas, FURNITURE_META } from './Furniture.js';
 import { buildTreeMeshes } from './Vegetation.js';
+import { LAWN } from './Ground.js';
 import { mulberry32 } from './geom.js';
 import { mergeVertices, mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { applyPatches, weathering } from '../render/MaterialPatches.js';
@@ -60,6 +61,10 @@ float scSegD( vec2 p, vec4 s ) { vec2 ab = s.zw - s.xy; float t = clamp( dot( p 
  * @param {number[]} [o.lush=[0.84, 0.92, 0.8]]  lush grass: the albedo times this
  * @param {number[]} [o.earth=[0.13, 0.1, 0.072]]  bare earth albedo
  * @param {number[]} [o.path=[0.2, 0.175, 0.145]]  gravel albedo
+ * @param {boolean|number[]} [o.lawn=false]  (or a colour, linear, times it) the grass in a lawn's green (Ground.js LAWN, the colour LawnBlades' blades have at the
+ *   root) from the photo's light and dark, in place of the dry and lush patches
+ * @param {{ map: THREE.Texture, normalMap?: THREE.Texture|null, size: number }|null} [o.gravel]  a gravel photo for the
+ *   paths (repeating; size: metres per tile): its light and dark on the `path` colour, its stones as relief
  * @returns {object} a material patch (its uniforms can be changed live: patch.uniforms.uScA ...)
  */
 export function groundCover(o = {}) {
@@ -72,9 +77,9 @@ export function groundCover(o = {}) {
   }
   const n = segs.length;
   while (segs.length < COVER_MAX_SEGMENTS) { segs.push(new THREE.Vector4(0, 0, 0, 0)); half.push(0); }
-  const v3 = (a, d) => new THREE.Vector3(...(a || d));
+  const v3 = (a, d) => new THREE.Vector3(...(a || d)), G = o.gravel || null, GN = !!(G && G.normalMap);
   return {
-    key: 'cover',
+    key: `cover${o.lawn ? '-lawn' : ''}${G ? '-gravel' : ''}${GN ? 'n' : ''}`,
     worldPosition: true,
     depth: false,
     uniforms: {
@@ -82,8 +87,10 @@ export function groundCover(o = {}) {
       uScA: { value: new THREE.Vector4(o.scale ?? 1, (o.seed ?? 0) % 997, o.amount ?? 1, 0) },
       uScDry: { value: v3(o.dry, [1.75, 1.4, 0.62]) }, uScLush: { value: v3(o.lush, [0.84, 0.92, 0.8]) },
       uScEarth: { value: v3(o.earth, [0.13, 0.1, 0.072]) }, uScPath: { value: v3(o.path, [0.2, 0.175, 0.145]) },
+      ...(o.lawn && { uScLawn: { value: v3(Array.isArray(o.lawn) ? o.lawn : null, [1, 1, 1]) } }),
+      ...(G && { uScGrav: { value: G.map }, uScGravS: { value: 1 / G.size } }), ...(GN && { uScGravN: { value: G.normalMap } }),
     },
-    fragmentPars: GLSL_COVER,
+    fragmentPars: GLSL_COVER + (o.lawn ? `${LAWN}uniform vec3 uScLawn;\n` : '') + (G ? `uniform sampler2D uScGrav; uniform float uScGravS;\n${GN ? 'uniform sampler2D uScGravN;\n' : ''}` : ''),
     fragmentSurface: /* glsl */`
 	{
 		vec2 p = vMpWorld.xz * uScA.x;
@@ -96,8 +103,8 @@ export function groundCover(o = {}) {
 		float k = uScA.z;
 		float dry = smoothstep( 0.5, 0.78, n1 * 0.7 + n2 * 0.3 ) * k;
 		float lush = smoothstep( 0.42, 0.18, n1 * 0.65 + n3 * 0.35 ) * k;
-		c = mix( c, vec3( lum ) * uScDry, dry * 0.8 );
-		c *= mix( vec3( 1.0 ), uScLush, lush );
+${o.lawn ? '		c = gLawn( c, vMpWorld.xz, 0.0 ) * uScLawn;' : `		c = mix( c, vec3( lum ) * uScDry, dry * 0.8 );
+		c *= mix( vec3( 1.0 ), uScLush, lush );`}
 		float bare = smoothstep( 0.78, 0.9, n2 * 0.55 + n3 * 0.45 ) * ( 1.0 - lush ) * k;
 		// paths: distance to the nearest segment edge, ragged; the grass beside them is worn thin
 		float d = 1e5;
@@ -106,7 +113,22 @@ export function groundCover(o = {}) {
 		float path = 1.0 - smoothstep( -0.06, 0.1, d );
 		bare = max( bare, ( 1.0 - smoothstep( 0.0, 0.7, d ) ) * 0.75 );
 		c = mix( c, uScEarth * ( 0.7 + 0.6 * fine ) * ( 0.85 + 0.3 * n2 ), bare );
-		c = mix( c, uScPath * ( 0.72 + 0.5 * fine ) * ( 0.88 + 0.24 * n3 ), path );
+		vec3 grav = uScPath * ( 0.72 + 0.5 * fine ) * ( 0.88 + 0.24 * n3 );
+${G ? `		vec2 gUv = vMpWorld.xz * uScGravS, gUv2 = mat2( 0.788, -0.616, 0.616, 0.788 ) * gUv * 0.83 + 0.37; // (two turns of it, by patches: no grid)
+		float gMix = smoothstep( 0.35, 0.65, scNoise( vMpWorld.xz * 0.55, sd + 11.0 ) );
+		vec3 gPh = mix( texture2D( uScGrav, gUv ).rgb, texture2D( uScGrav, gUv2 ).rgb, gMix ), gLow = mix( texture2D( uScGrav, gUv, 5.0 ).rgb, texture2D( uScGrav, gUv2, 5.0 ).rgb, gMix );
+		gPh *= mix( vec3( 1.0 ), vec3( 0.287, 0.174, 0.108 ) / max( gLow, vec3( 0.03 ) ), 0.8 ); // the photo's stones without its broad light and dark
+		float gLum = pow( dot( gPh, vec3( 0.2126, 0.7152, 0.0722 ) ) / 0.19, 0.75 );
+		grav = uScPath * mix( vec3( gLum ), gPh / vec3( 0.287, 0.174, 0.108 ), 0.3 ) * ( 0.86 + 0.24 * n3 );
+		grav *= 0.9 + 0.22 * smoothstep( -0.75, -0.35, d ) * ( 1.0 - smoothstep( -0.35, 0.0, d ) ); // (trodden darker down the middle, loose stones to the sides)` : ''}
+		c = mix( c, grav, path );
+${GN ? `		if ( path + bare > 0.01 ) {
+			vec2 gN = mix( texture2D( uScGravN, gUv ).xy * 2.0 - 1.0, mat2( 0.788, 0.616, -0.616, 0.788 ) * ( texture2D( uScGravN, gUv2 ).xy * 2.0 - 1.0 ), gMix ) * max( path, bare * 0.7 ) * 1.1;
+			normal = normalize( mix( normal, nonPerturbedNormal, path ) + ( viewMatrix * vec4( gN.x, 0.0, gN.y, 0.0 ) ).xyz );
+	#ifdef ENGINE_GBUFFER
+			engineGbN = normal;
+	#endif
+		}` : ''}
 		diffuseColor.rgb = c;
 	#if defined( STANDARD ) || defined( PHYSICAL )
 		roughnessFactor = mix( roughnessFactor, 1.0, max( path, bare * 0.6 ) );
@@ -159,8 +181,8 @@ const TIMBER = { c: [0.13, 0.112, 0.09], rough: 0.9, metal: 0 }; // weathered, g
 const WIRE = { c: [0.015, 0.015, 0.016], rough: 0.6, metal: 0.3 };
 
 /** A post-and-rail timber fence along a polyline into a PartBuilder; returns the post positions. */
-function fenceInto(B, pts, rnd, { spacing = 2.6, height = 1.15, rails = 2, skip = null } = {}) {
-  const posts = [];
+function fenceInto(into, pts, rnd, { spacing = 2.6, height = 1.15, rails = 2, skip = null } = {}) {
+  const posts = [], at = typeof into === 'function' ? into : () => into; // (a builder, or (x, z) => the builder for there)
   for (let i = 0; i + 1 < pts.length; i++) {
     const [ax, az] = pts[i], [bx, bz] = pts[i + 1], L = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.round(L / spacing));
     const yaw = Math.atan2(bx - ax, bz - az);
@@ -169,7 +191,7 @@ function fenceInto(B, pts, rnd, { spacing = 2.6, height = 1.15, rails = 2, skip 
       const t = k / n, x = ax + (bx - ax) * t, z = az + (bz - az) * t;
       if (skip && skip(x, z)) continue;
       const h = height * (0.95 + rnd() * 0.08), tilt = (rnd() - 0.5) * 0.05;
-      B.box(x, h / 2 - 0.05, z, 0.11, h + 0.1, 0.11, TIMBER, { yaw: yaw + (rnd() - 0.5) * 0.3, roll: tilt });
+      at(x, z).box(x, h / 2 - 0.05, z, 0.11, h + 0.1, 0.11, TIMBER, { yaw: yaw + (rnd() - 0.5) * 0.3, roll: tilt });
       posts.push([x, z]);
     }
   }
@@ -179,7 +201,7 @@ function fenceInto(B, pts, rnd, { spacing = 2.6, height = 1.15, rails = 2, skip 
     if (L > spacing * 1.6) continue;
     for (let r = 0; r < rails; r++) {
       const y = height * (rails === 1 ? 0.8 : 0.38 + (0.5 * r) / (rails - 1)) + (rnd() - 0.5) * 0.04;
-      B.box((ax + bx) / 2, y, (az + bz) / 2, 0.05, 0.09, L + 0.12, TIMBER, { yaw: Math.atan2(bx - ax, bz - az) });
+      at(ax, az).box((ax + bx) / 2, y, (az + bz) / 2, 0.05, 0.09, L + 0.12, TIMBER, { yaw: Math.atan2(bx - ax, bz - az) });
     }
   }
   return posts;
@@ -273,6 +295,51 @@ function rocksMesh(rocks) {
   return mesh;
 }
 
+/** (x, z) => metres to the nearest segment of a [x, z] polyline. */
+function segDistance(line) {
+  return (x, z) => {
+    let m = Infinity;
+    for (let i = 0; i + 1 < line.length; i++) {
+      const [ax, az] = line[i], dx = line[i + 1][0] - ax, dz = line[i + 1][1] - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)));
+      m = Math.min(m, Math.hypot(x - ax - dx * t, z - az - dz * t));
+    }
+    return m;
+  };
+}
+
+// a kit boulder for a place [x, z, half size]: which of the three, turned, a fifth of it in the ground
+const boulder = (x, z, s, rnd) => { const k = s * 1.55 * (0.92 + rnd() * 0.16); return ['boulder' + 'ABC'[Math.floor(rnd() * 3)], x, z, rnd() * 6.28, k, -k * (0.08 + rnd() * 0.06), (rnd() - 0.5) * 0.2, (rnd() - 0.5) * 0.2]; };
+
+/**
+ * A long fence in 50 m pieces: the kit's timber within `reach` of the camera, the plain boxes past it (a kilometre of posts
+ * is 300 000 triangles). `plain`: Map piece -> PartBuilder with that piece's boxes.
+ */
+function fencePieces(group, kit, places, plain, reach) {
+  const near = new Map(), pieces = [];
+  for (const p of places) { const k = pieceOf(p[1], p[2]); if (!near.has(k)) near.set(k, []); near.get(k).push(p); }
+  const mat = createFurnitureMaterial();
+  for (const [k, B] of plain) {
+    const far = new THREE.Mesh(B.build('furniture'), mat), list = near.get(k), fine = list ? kit.build(list, { fine: false }) : null;
+    far.castShadow = far.receiveShadow = true; far.name = 'fenceFar'; group.add(far);
+    if (!fine) continue;
+    fine.name = 'fence'; fine.visible = false; group.add(fine);
+    pieces.push({ far, fine, z: (Number(k.split(',')[1]) + 0.5) * 50 });
+  }
+  return (cam) => { for (const p of pieces) { p.fine.visible = Math.abs(p.z - cam.z) < reach + 25; p.far.visible = !p.fine.visible; } };
+}
+const pieceOf = (x, z) => `${x < 0 ? -1 : 1},${Math.floor(z / 50)}`;
+
+/** Points along a [x, z] polyline every `step` metres: [x, z, heading of the line, so that (cos, -sin) of it points across]. */
+function along(line, step) {
+  const out = []; let left = 0;
+  for (let i = 0; i + 1 < line.length; i++) {
+    const [ax, az] = line[i], dx = line[i + 1][0] - ax, dz = line[i + 1][1] - az, L = Math.hypot(dx, dz), yaw = Math.atan2(dx, dz);
+    for (; left < L; left += step) out.push([ax + dx * left / L, az + dz * left / L, yaw]);
+    left -= L;
+  }
+  return out;
+}
+
 /** Furniture instances of one type: [[x, z, yaw], ...]. */
 function furniture(type, at, color = 0xffffff) {
   const mesh = new THREE.InstancedMesh(makeFurnitureGeometry(type), createFurnitureMaterial(), at.length);
@@ -294,12 +361,36 @@ function nameSign(B, group, name, x, z, yaw) {
   group.add(blade);
 }
 
+const PARK_NORTH = [['elm', 0.34], ['planeTree', 0.22], ['pinOak', 0.24], ['linden', 0.2]], WOOD_NORTH = [['pinOak', 0.3], ['elm', 0.28], ['linden', 0.22], ['planeTree', 0.2]];
+
+/**
+ * A plant sheet's picture for `plants` of countryRoad and parkCorner (samples/public/nyc/plants/sheet.webp, made by
+ * tools/blender/vegetation/plant_sheet.py): the leaves, bark and grass the detailed trees wear.
+ * @param {string} url
+ * @returns {Promise<HTMLImageElement>}
+ */
+export async function loadPlantSheet(url) { const i = new Image(); i.src = url; await i.decode(); return i; }
+
+/**
+ * Plain gravel for groundCover's `gravel` (samples/public/park/gravel_diff.webp and gravel_nor.webp, 0.5 MB, made by
+ * tools/blender/park/gravel.py): `groundCover({ paths, gravel: await loadGravel(BASE + 'park/') })`.
+ * @param {string} base  the folder, with its slash
+ * @returns {Promise<{ map: THREE.Texture, normalMap: THREE.Texture, size: number }>}
+ */
+export async function loadGravel(base) {
+  const [map, normalMap] = await Promise.all(['diff', 'nor'].map((k) => new THREE.TextureLoader().loadAsync(`${base}gravel_${k}.webp`)));
+  map.colorSpace = THREE.SRGBColorSpace;
+  for (const t of [map, normalMap]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; }
+  return { map, normalMap, size: 1.6 };
+}
+
 /**
  * Trees through buildTreeMeshes: `near` [x, z, scale] as park trees (some get shrubs and grass tufts around them) with
  * the `mix` species, `line` [x, z, scale, hue] as a mixed broadleaf tree line. `keepOut(x, z, r)` true keeps the
- * shrubs and tufts off paths and roads. With `physics` every trunk is a static collider.
+ * shrubs and tufts off paths and roads. With `physics` every trunk is a static collider. With `plants` (a plant sheet) the
+ * trees, shrubs and tall grass wear its photographs-in-the-round: limbs, sprays and single leaves near the camera.
  */
-function plantTrees(near, line, mix, keepOut, physics) {
+function plantTrees(near, line, mix, keepOut, physics, plants = null, planting = []) {
   const placements = [
     ...near.map(([x, z, s]) => ({ x, z, s, hue: 0.5, kind: 'park', ctx: { park: 'park' } })),
     ...line.map(([x, z, s, h]) => ({ x, z, s, hue: h, kind: 'park', ctx: { park: 'forest' } })),
@@ -308,6 +399,11 @@ function plantTrees(near, line, mix, keepOut, physics) {
     add: (x0, y0, x1, y1, z0, z1) => { if (physics) physics.addStaticBox({ min: [x0, y0, z0], max: [x1, y1, z1], kind: 'tree' }); },
     query: (x, z, r, out) => { out.length = 0; if (keepOut(x, z, r)) out.push(1); return out; },
   };
+  if (plants) {
+    const trees = buildTreeMeshes(placements, { seed: 7, colliders, species: 'north', leaves: plants.sheet, hero: plants.hero !== false, foliageLight: true, planting, micro: plants.micro || null, ...(plants.camera && { view: plants.camera }),
+      mix: { park: PARK_NORTH, forest: WOOD_NORTH } });
+    return trees;
+  }
   const trees = buildTreeMeshes(placements, { seed: 7, colliders, mix: { park: mix, forest: [['oak', 0.45], ['round', 0.3], ['planeB', 0.15], ['cypress', 0.1]] } });
   // a quieter, olive leaf colour than the atlas's (multiplied into every tree material: near models and impostors)
   if (trees.group) trees.group.traverse((o) => { for (const m of [].concat(o.material || [])) if (m.color) m.color.setRGB(0.74, 0.7, 0.54); });
@@ -315,24 +411,39 @@ function plantTrees(near, line, mix, keepOut, physics) {
 }
 
 function finish(B, group, trees, rocks, extra = {}) {
-  const mat = createFurnitureMaterial();
-  const mesh = new THREE.Mesh(B.build('furniture'), mat);
-  mesh.castShadow = mesh.receiveShadow = true; mesh.name = 'sceneryStatic';
-  group.add(mesh);
+  if (B) {
+    const mesh = new THREE.Mesh(B.build('furniture'), createFurnitureMaterial());
+    mesh.castShadow = mesh.receiveShadow = true; mesh.name = 'sceneryStatic';
+    group.add(mesh);
+  }
   const boulders = rocksMesh(rocks);
   if (boulders) group.add(boulders);
   if (trees.group) group.add(trees.group);
-  return { group, trees, update: (dt, cameraPos, darkness = 0) => trees.update(dt, cameraPos, darkness), ...extra };
+  const { each, ...rest } = extra;
+  return { group, trees, update: (dt, cameraPos, darkness = 0) => { trees.update(dt, cameraPos, darkness); if (each) each(cameraPos); }, ...rest };
 }
 
 /** @typedef {import('../physics/PhysicsWorld.js').PhysicsWorld} PhysicsWorld */
+/** @typedef {import('./ParkKit.js').ParkKit} ParkKit */
 
 /**
  * @typedef {object} SceneryResult
  * @property {THREE.Group} group  add it to the scene
  * @property {(dt: number, cameraPos: THREE.Vector3, darkness?: number) => void} update  once a frame
  * @property {CoverPath[]} paths  the gravel strips, for groundCover({ paths })
+ * @property {(x: number, z: number) => number} [grassAt]  the place's grass for LawnBlades `kindAt`: 0 none (roads, paths, under
+ *   the bench and the lamp), 1 mown, 2 rough and taller (the fields; in the park along the fence, at the trunks and the boulders)
+ * @property {{ position: THREE.Vector3, bulb: THREE.MeshStandardMaterial }} [lamp]  parkCorner with a `kit`: where the lantern's
+ *   bulb is (put the PointLight about 0.5 m below it, or it burns out the roof over it) and the material that glows
  * @property {{ trees: number, posts: number }} counts
+ */
+
+/**
+ * @typedef {object} SceneryPlants  detailed trees and planting in place of the plain ones
+ * @property {CanvasImageSource} sheet  loadPlantSheet's picture
+ * @property {boolean} [hero=true]  limbs, sprays and single leaves on the trees near the camera (off on a phone)
+ * @property {object} [micro]  createMicroDetail's (render): the bark's fibres and cracks close up
+ * @property {THREE.PerspectiveCamera} [camera]  the main camera: trees outside its view are not drawn
  */
 
 /**
@@ -349,6 +460,9 @@ function finish(B, group, trees, rocks, extra = {}) {
  * @param {{ from: number, to: number, width: number }} [o.layby={ from: 10, to: -110, width: 7 }]  on the left, with 20 m tapers
  * @param {string} [o.trackName='Mill Lane']
  * @param {number} [o.seed=3]
+ * @param {SceneryPlants|null} [o.plants]  detailed trees, shrubs and tall grass
+ * @param {ParkKit|null} [o.kit]  loadParkKit's: the fences' split timber (within 130 m of the camera) and the boulders
+ * @param {boolean} [o.fine=true]  false: a phone's share of the kit
  * @returns {SceneryResult & { surfaces: Array<{ mesh: THREE.Mesh, uvMetres: boolean, w: number, l: number }> }}
  */
 export function countryRoad(o = {}) {
@@ -386,8 +500,11 @@ export function countryRoad(o = {}) {
   ];
   // timber fences 15 m out on both sides (a gate-wide gap at the track)
   const fz = (z) => z < from - 10 && z > to;
-  let posts = fenceInto(B, [[-15, from - 10], [-15, to]], rnd).length;
-  posts += fenceInto(B, [[15, from - 10], [15, to]], rnd, { skip: (x, z) => Math.abs(z - (tz - 8)) < 7 }).length;
+  const kit = o.kit || null, plain = new Map(), gate = (x, z) => Math.abs(z - (tz - 8)) < 7, L15 = [[-15, from - 10], [-15, to]], R15 = [[15, from - 10], [15, to]];
+  const into = kit ? (x, z) => { const k = pieceOf(x, z); if (!plain.has(k)) plain.set(k, new PartBuilder()); return plain.get(k); } : B;
+  let posts = fenceInto(into, L15, rnd).length;
+  posts += fenceInto(into, R15, rnd, { skip: gate }).length;
+  const each = kit ? fencePieces(group, kit, [...kit.fence(L15, { seed: 1, spacing: 2.6 }), ...kit.fence(R15, { seed: 2, spacing: 2.6, skip: gate })], plain, o.fine === false ? 40 : 130) : null;
   const rail = (x, z0, z1) => { for (let z = z0; z > z1; z -= 30) { const e = Math.max(z - 30, z1); physics.addStaticBox({ center: [x, 0.55, (z + e) / 2], size: [0.12, 1.1, z - e], kind: 'fence' }); } }; // (in pieces: a box is looked up by the cells it covers)
   if (physics) { rail(-15, from - 10, to); rail(15, from - 10, tz - 1); rail(15, tz - 15, to); }
   // utility poles on the right with three wires and a lower one (the poles are colliders)
@@ -407,8 +524,10 @@ export function countryRoad(o = {}) {
   nameSign(B, group, o.trackName || 'Mill Lane', hw + 1.6, tz + 5, -Math.PI / 2);
   if (physics) physics.addStaticBox({ center: [hw + 1.6, 1.35, tz + 5], size: [0.12, 2.7, 0.12], kind: 'post' });
   // a few boulders by the lay-by and the verges
-  const rocks = [];
-  for (const [x, z, sc] of [[-hw - LB.width - 2.2, LB.from - 26, 0.55], [-hw - LB.width - 1.8, LB.from - 31, 0.35], [hw + 2.4, -36, 0.4], [-hw - 2.2, LB.to - 18, 0.5], [hw + 2.8, tz - 9, 0.6]]) rockInto(rocks, x, z, sc, rnd);
+  const rocks = [], stones = [], rs = mulberry32((o.seed ?? 3) + 17);
+  const stone = (x, z, sc) => { if (!kit) return rockInto(rocks, x, z, sc, rnd); for (let i = 0; i < 7; i++) rnd(); stones.push(boulder(x, z, sc, rs)); return null; }; // (rnd in step: the trees stand where they did)
+  for (const [x, z, sc] of [[-hw - LB.width - 2.2, LB.from - 26, 0.55], [-hw - LB.width - 1.8, LB.from - 31, 0.35], [hw + 2.4, -36, 0.4], [-hw - 2.2, LB.to - 18, 0.5], [hw + 2.8, tz - 9, 0.6]]) stone(x, z, sc);
+  if (stones.length) group.add(kit.build(stones, { fine: o.fine !== false }));
   // trees: a few near the start beyond the fences, field trees, and a tree line 150-250 m out on both sides
   // (the low sun is on the left: trees there sit where their swaying shadows miss the first 50 m of road ahead)
   const near = [[-23, 12, 1.1], [-26, 24, 1.2], [-21, -66, 1.25], [-24, -80, 1.05], [20, -10, 1.15], [24, -24, 0.95], [21, tz - 26, 1.2], [19.5, -150, 1.1]];
@@ -416,9 +535,26 @@ export function countryRoad(o = {}) {
   const line = [];
   for (let z = from + 150; z > to - 400; z -= 7 + rnd() * 5) for (const side of [-1, 1]) line.push([side * (150 + rnd() * 90 + 30 * Math.sin(z * 0.004 + side)), z, 1 + rnd() * 0.6, rnd()]);
   for (let x = -150; x < 150; x += 8 + rnd() * 4) line.push([x, to - 260 - rnd() * 60, 1 + rnd() * 0.5, rnd()]);
-  const trees = plantTrees(near, line, [['oak', 0.5], ['round', 0.3], ['planeB', 0.2]], (x, z, r) => Math.abs(x) < 16 + r, physics);
+  // tall grass along the fences and at the poles, a hedge's shrubs here and there
+  const planting = [];
+  if (o.plants) {
+    const r3 = mulberry32((o.seed ?? 3) + 91), clear = (z) => Math.abs(z - (tz - 8)) > 8;
+    for (const f of [-15, 15]) for (let z = from - 10; z > to; z -= 0.6 + r3() ** 2 * 5) if (f < 0 || clear(z)) {
+      const h = 0.18 + r3() ** 2 * 0.4; planting.push([f + (r3() - 0.5) * 0.7, z, 'tuft', h, r3() * 6.28, 0, h * (0.8 + r3() * 0.5)]);
+      if (r3() < 0.07) { const k = 0.6 + r3() * 0.7; planting.push([f + Math.sign(f) * (1 + r3() * 1.4), z, 'clump', k, r3() * 6.28, r3() < 0.35 ? 0 : 2, k * (0.8 + r3() * 0.5)]); }
+    }
+    for (const [x, z] of poles) for (let k = 0; k < 4; k++) { const a = r3() * 6.28, h = 0.2 + r3() * 0.3; planting.push([x + Math.cos(a) * 0.35, z + Math.sin(a) * 0.35, 'tuft', h, a, 0, h]); }
+  }
+  const trees = plantTrees(near, line, [['oak', 0.5], ['round', 0.3], ['planeB', 0.2]], (x, z, r) => Math.abs(x) < 16 + r, physics, o.plants, planting);
+  const side = segDistance(track), lay = (z) => (z < LB.from + 4 && z > LB.to - 4 ? LB.width * Math.min(1, (LB.from + 4 - z) / 24, (z - LB.to + 4) / 24) : 0); // (the lay-by's width beside z)
+  const grassAt = (x, z) => {
+    if (x > -hw - 1.25 - lay(z) && x < hw + 1.25) return 0;
+    if (side(x, z) < 1.6) return 0;
+    if (Math.abs(x) < 9 && Math.abs(x) > 0) return 1; // (mown beside the road)
+    return 2;
+  };
   return finish(B, group, trees, rocks, {
-    paths, counts: { trees: trees.count, posts },
+    paths, grassAt, each, counts: { trees: trees.count, posts },
     surfaces: [{ mesh: road, uvMetres: false, w: W, l: from - to }, { mesh: layby, uvMetres: true, w: 1, l: 1 }],
   });
 }
@@ -431,40 +567,79 @@ export function countryRoad(o = {}) {
  * @param {[number, number]} [o.lamp=[3, -6]]  the lamp's [x, z]: the bench and fence sit by it
  * @param {Array<[number, number]>} [o.path]  the path's [x, z] polyline (default: past the lamp's left and away)
  * @param {number} [o.seed=5]
+ * @param {SceneryPlants|null} [o.plants]  detailed trees, shrubs and tall grass
+ * @param {ParkKit|null} [o.kit]  loadParkKit's: the lamp (its light is yours: `lamp` in the result), the bench, the fence, the
+ *   boulders and the path's edging stones as models, with a litter bin and a fingerpost
+ * @param {boolean} [o.fine=true]  false: a phone's share of the kit
  * @returns {SceneryResult}
  */
 export function parkCorner(o = {}) {
   const [lx, lz] = o.lamp || [3, -6], rnd = mulberry32(o.seed ?? 5), physics = o.physics || null;
   const path = o.path || [[-1, 16], [0.4, 4], [lx - 1.5, lz + 2], [lx - 1.8, lz - 6], [-1.5, lz - 18], [-6, lz - 32], [-9, lz - 55], [-7, lz - 85]];
   const group = new THREE.Group(); group.name = 'parkCorner';
-  const B = new PartBuilder();
+  const kit = o.kit || null, fine = o.fine !== false, B = kit ? null : new PartBuilder(), rs = mulberry32((o.seed ?? 5) + 17), put = [];
   const box = (cx, cy, cz, sx, sy, sz) => physics && physics.addStaticBox({ center: [cx, cy, cz], size: [sx, sy, sz] });
   // a bench under the lamp, facing the path (the seat faces -Z; turned to face -X)
   const bx = lx + 0.45, bz = lz + 2.2;
-  group.add(furniture('bench', [[bx, bz, Math.PI / 2]], 0x2f3a30));
+  if (kit) put.push(['bench', bx, bz, Math.PI / 2]); else group.add(furniture('bench', [[bx, bz, Math.PI / 2]], 0x2f3a30));
   box(bx, 0.45, bz, 0.6, 0.9, 1.8);
   // a timber fence behind the lamp and the bench (the walker cannot pass it)
   const fence = [[lx + 2.4, lz + 14], [lx + 2.2, lz + 2], [lx + 2.9, lz - 10], [lx + 4.5, lz - 20]];
-  fenceInto(B, fence, rnd, { rails: 2 });
+  fenceInto(B || new PartBuilder(), fence, rnd, { rails: 2 }); // (with a kit for its random numbers only: the trees stand where they did)
+  if (kit) put.push(...kit.fence(fence, { seed: o.seed ?? 5 }));
   for (let i = 0; i + 1 < fence.length; i++) {
     const [ax, az] = fence[i], [cx, cz] = fence[i + 1], L = Math.hypot(cx - ax, cz - az);
     for (let t = 0; t < L; t += 1) box(ax + ((cx - ax) * t) / L, 0.6, az + ((cz - az) * t) / L, 0.3, 1.2, 1.1);
   }
   // boulders beside the path
   const rocks = [], rockAt = [[-1.7, lz - 1.5, 0.55], [-2.5, lz - 2.6, 0.32], [lx + 0.6, lz - 9, 0.45], [-3.6, lz + 9, 0.4], [-4.8, lz - 22, 0.7], [-3.2, lz - 37, 0.5], [lx + 6, lz - 2, 0.8]];
-  for (const [x, z, s] of rockAt) { rockInto(rocks, x, z, s, rnd); box(x, s * 0.3, z, s * 1.6, s * 0.6, s * 1.6); }
+  for (const [x, z, s] of rockAt) { if (kit) { for (let i = 0; i < 7; i++) rnd(); put.push(boulder(x, z, s, rs)); } else rockInto(rocks, x, z, s, rnd); box(x, s * 0.3, z, s * 1.6, s * 0.6, s * 1.6); }
   // trees: a handful near the path, a loose scatter beyond, and a tree line 130-220 m out
   const near = [[-9, lz - 14, 0.9], [lx + 10, lz - 22, 0.85], [-13, lz + 3, 1.0], [lx + 10, lz + 9, 0.85], [-14, lz - 36, 0.95], [lx + 4, lz - 42, 1.0]];
-  const pathDist = (x, z) => Math.min(...path.slice(1).map(([bx2, bz2], i) => {
-    const [ax, az] = path[i], dx = bx2 - ax, dz = bz2 - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)));
-    return Math.hypot(x - ax - dx * t, z - az - dz * t);
-  }));
+  const pathDist = segDistance(path);
   for (let i = 0; i < 40 && near.length < 30; i++) {
     const a = rnd() * Math.PI * 2, r = 30 + rnd() * 90, x = Math.sin(a) * r, z = lz - Math.cos(a) * r;
     if (pathDist(x, z) > 6) near.push([x, z, 0.9 + rnd() * 0.5]);
   }
   const line = [];
   for (let a = 0; a < Math.PI * 2; a += 0.03 + rnd() * 0.02) { const r = 130 + rnd() * 90; line.push([Math.sin(a) * r, lz - Math.cos(a) * r, 1 + rnd() * 0.6, rnd()]); }
-  const trees = plantTrees(near, line, [['oak', 0.45], ['round', 0.35], ['planeB', 0.2]], (x, z, r) => pathDist(x, z) < 1.3 + r || Math.hypot(x - bx, z - bz) < 1.5 + r, physics);
-  return finish(B, group, trees, rocks, { paths: [{ points: path, width: 1.7 }], counts: { trees: trees.count, posts: 0 } });
+  // tall grass where a mower does not reach: along the fence, at the boulders; shrubs behind the fence
+  const planting = [], fenceDist = segDistance(fence);
+  if (o.plants) {
+    const r3 = mulberry32((o.seed ?? 5) + 91);
+    for (let i = 0; i + 1 < fence.length; i++) {
+      const [ax, az] = fence[i], [cx, cz] = fence[i + 1], L = Math.hypot(cx - ax, cz - az), nx = (cz - az) / L, nz = -(cx - ax) / L;
+      for (let t = 0; t < L; t += 0.3 + r3() ** 3 * 5) { const e = (r3() - 0.3) * 0.55, s = 0.16 + r3() ** 2 * 0.36; planting.push([ax + (cx - ax) * t / L + nx * e, az + (cz - az) * t / L + nz * e, 'tuft', s, r3() * 6.28, 0, s * (0.8 + r3() * 0.5)]); }
+      for (let t = 2 + r3() * 3; t < L; t += 3.5 + r3() * 5) { const s = 0.5 + r3() * 0.5, e = -1.3 - r3() * 1.6; planting.push([ax + (cx - ax) * t / L + nx * e, az + (cz - az) * t / L + nz * e, 'clump', s, r3() * 6.28, r3() < 0.6 ? 0 : 1, s * (0.8 + r3() * 0.4)]); }
+    }
+    for (const [x, z, s] of rockAt) for (let k = 0; k < 3; k++) { const a = 3.6 + r3() * 2.4, d = s * (1 + r3() * 0.3), h = 0.14 + r3() * 0.16; planting.push([x + Math.cos(a) * d, z + Math.sin(a) * d, 'tuft', h, r3() * 6.28, 0, h]); } // (behind it, seen from the start)
+  }
+  const trees = plantTrees(near, line, [['oak', 0.45], ['round', 0.35], ['planeB', 0.2]], (x, z, r) => pathDist(x, z) < 1.3 + r || Math.hypot(x - bx, z - bz) < 1.5 + r, physics, o.plants, planting);
+  // the kit's small things: the lamp itself, a litter bin and a fingerpost, stones along the path's edges with gaps, pebbles
+  // on it, leaves blown together under the trees and along the fence, mushrooms at a trunk
+  const [px0, pz0] = [lx - 3.7, lz - 8.5], [nx0, nz0] = [bx + 0.1, bz + 1.75];
+  if (kit) {
+    put.push(['lantern', lx, lz, Math.PI / 2], ['litterBin', nx0, nz0, Math.PI / 2], ['signpost', px0, pz0, 0.5]);
+    box(lx, 1.6, lz, 0.34, 3.2, 0.34); box(nx0, 0.45, nz0, 0.5, 0.9, 0.5); box(px0, 1.1, pz0, 0.14, 2.2, 0.14);
+    for (const [ax, az, t] of along(path, 0.3)) if (Math.abs(az - lz) < (fine ? 24 : 14)) for (const side of [-1, 1]) {
+      if (rs() < (Math.sin(az * 0.7 + side) > 0.55 ? 0.7 : 0.12)) continue; // (gaps where they have gone)
+      const e = side * (0.86 + rs() * 0.07); put.push(['edge' + 'ABC'[Math.floor(rs() * 3)], ax + Math.cos(t) * e, az - Math.sin(t) * e, t + Math.PI / 2 + (rs() - 0.5) * 0.35, 0.95 + rs() * 0.3, -0.045 - rs() * 0.05, (rs() - 0.5) * 0.25]);
+    }
+    if (fine) {
+      for (const [ax, az, t] of along(path, 1.3)) if (Math.abs(az - lz) < 20) { const e = (rs() - 0.5) * 1.3; put.push(['pebbles', ax + Math.cos(t) * e, az - Math.sin(t) * e, rs() * 6.28, 0.8 + rs() * 0.7, -0.004]); }
+      for (const [tx, tz] of near.slice(0, 6)) for (let k = 0; k < 7; k++) { const a = rs() * 6.28, d = 0.6 + rs() * 2.6; put.push(['leaves', tx + Math.cos(a) * d, tz + Math.sin(a) * d, rs() * 6.28, 0.9 + rs() * 0.5, 0.01]); }
+      for (const [ax, az] of along(fence, 1.7)) if (rs() < 0.6) put.push(['leaves', ax - 0.3 + rs() * 0.5, az, rs() * 6.28, 0.8 + rs() * 0.5, 0.01]);
+      for (const [ax, az, t] of along(path, 2.4)) if (Math.abs(az - lz) < 16 && rs() < 0.6) { const e = (rs() - 0.5) * 2; put.push(['leaves', ax + Math.cos(t) * e, az - Math.sin(t) * e, rs() * 6.28, 0.7 + rs() * 0.4, 0.006]); }
+      for (const [tx, tz] of near.slice(0, 3)) for (let k = 0; k < 3; k++) { const a = rs() * 6.28; put.push(['mushrooms', tx + Math.cos(a) * 0.5, tz + Math.sin(a) * 0.5, rs() * 6.28, 0.9 + rs() * 0.8]); }
+    }
+    group.add(kit.build(put, { fine }));
+  }
+  const grassAt = (x, z) => {
+    if (pathDist(x, z) < 0.9 || (Math.abs(x - bx) < 0.4 && Math.abs(z - bz) < 1.05) || Math.hypot(x - lx, z - lz) < 0.3 || (kit && (Math.hypot(x - nx0, z - nz0) < 0.32 || Math.hypot(x - px0, z - pz0) < 0.12))) return 0;
+    if (fenceDist(x, z) < 0.45) return 2;
+    for (const [rx, rz, s] of rockAt) { const d = Math.hypot(x - rx, z - rz); if (d < s * 0.7) return 0; if (d < s + 0.5) return 2; }
+    for (const [tx, tz] of near) { const d = Math.hypot(x - tx, z - tz); if (d < 0.35) return 0; if (d < 0.95) return 2; }
+    return 1;
+  };
+  return finish(B, group, trees, rocks, { paths: [{ points: path, width: 1.7 }], grassAt, lamp: kit ? { position: new THREE.Vector3(lx, (kit.pieces.lantern.meta.lamp || [0, 3.2])[1], lz), bulb: kit.lit } : null, counts: { trees: trees.count, posts: 0 } });
 }

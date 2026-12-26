@@ -259,7 +259,7 @@ engineGbRoughness = roughnessFactor;
 { // the patterns' relief (pcH, mm) as a derivative bump
   vec3 sx = normalize(dFdx(-vViewPosition)), sy = normalize(dFdy(-vViewPosition)), R1 = cross(sy, normal), R2 = cross(normal, sx);
   float det = dot(sx, R1) * faceDirection; vec2 dH = clamp(vec2(dFdx(pcH), dFdy(pcH)) * 0.002, -0.05, 0.05);
-  normal = normalize(abs(det) * normal - sign(det) * (dH.x * R1 + dH.y * R2));
+  vec3 bN = abs(det) * normal - sign(det) * (dH.x * R1 + dH.y * R2); float bD = dot(bN, bN); if (bD > 0.0) normal = bN * inversesqrt(bD);
 #ifdef ENGINE_GBUFFER
   engineGbN = normal;
 #endif

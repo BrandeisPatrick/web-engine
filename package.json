@@ -92,7 +92,11 @@
     "samples/public/nyc/textures/manifest.json",
     "samples/public/nyc/textures/asphalt_02",
     "samples/public/nyc/textures/leafy_grass",
-    "samples/public/nyc/models/ManInSuit.glb"
+    "samples/public/nyc/plants/sheet.webp",
+    "samples/public/avatars",
+    "samples/public/park",
+    "samples/public/vehicles/CREDITS.md",
+    "samples/public/vehicles/crossover"
   ],
   "sideEffects": false,
   "scripts": {

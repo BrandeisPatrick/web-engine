@@ -180,8 +180,8 @@ export const RELIEF_SURFACE = /* glsl */`
         if (kp - t.a > -0.1) { // a pothole or its rim: its floor where the view ray meets it
           // (the road's own coordinates' gradients in view space, from the screen's: how far along and across a metre
           // toward the camera goes)
-          vec3 V = normalize(vViewPosition), R1 = cross(qy, rN), R2 = cross(rN, qx);
-          vec2 off = -vec2(dot(sdx.x * R1 + sdx.y * R2, V), dot(adx.x * R1 + adx.y * R2, V)) / (dot(qx, R1) * max(dot(rN, V), 0.12)) * ${F(SURFACE.pothole.depth * 0.001)} * uReliefF.x;
+          vec3 V = normalize(vViewPosition), R1 = cross(qy, rN), R2 = cross(rN, qx); float dt = dot(qx, R1); dt = dt < 0.0 ? min(dt, -1e-9) : max(dt, 1e-9);
+          vec2 off = -vec2(dot(sdx.x * R1 + sdx.y * R2, V), dot(adx.x * R1 + adx.y * R2, V)) / (dt * max(dot(rN, V), 0.12)) * ${F(SURFACE.pothole.depth * 0.001)} * uReliefF.x;
           pot = 1.0;
           for (int i = 0; i < 3; i++) { t = textureLod(uRelief, rp + off * pot, lod); pot = smoothstep(0.0, 0.05, kp - t.a); }
           rp += off * pot;

@@ -52,7 +52,7 @@ render):
 ```js
 // ---- engine + physics. PhysicsWorld() is flat ground at y = 0; add a heightfield / static boxes for a real level
 const physics = new PhysicsWorld();
-const engine = new Engine({ container: document.getElementById('app'), physics, renderer: { antialias: false }, ...S.engine });
+const engine = new Engine({ container: document.getElementById('app'), physics, exposure: 1.3, renderer: { antialias: false }, ...S.engine }); // exposure: 0.9 is the engine's; this dusk is brighter
 const { scene, camera, renderer } = engine;
 
 // ---- sky, sun, fog, shadows (timeOfDay: hours or 'dawn'..'night'); opt-in: soft clouds lit from the afterglow
@@ -177,6 +177,7 @@ update(dt, alpha) {
   }
   player.rotation.y = state.facing;
   anim.setParam('speed', cc.speed).update(dt);
+  face.update(dt, camera.position); // after the clips
   rig.update(dt);
   sfx.update(dt);
 },
@@ -189,19 +190,17 @@ Imports: `Assets` (core), `registerRenderLoaders` (render), `AnimationController
 
 <!-- from: samples/starter-walk/main.js#glb-load -->
 ```js
-const assets = new Assets({ base: `${BASE}nyc/models/` });
+const assets = new Assets({ base: `${BASE}avatars/` });
 registerRenderLoaders(assets, renderer);
-assets.add('hero', { type: 'gltf', url: 'ManInSuit.glb' });
+assets.add('hero', { type: 'gltf', url: 'man-grey-jacket.glb' });
 engine.addSystem(assets.system(), 'assets');
 await engine.load((p, label) => shell.setProgress(0.3 + 0.6 * p, label));
 /** @type {import('@vibe/engine/render').GltfAsset} */
 const gltf = assets.get('hero');
 const model = gltf.instantiate(); // an Object3D (a skinning-safe clone)
-// this GLB (converted from FBX) has metalness 0.4 on cloth, skin and hair: the hair mirrored the sky as a grey patch
-model.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; Object.assign(o.material, { metalness: 0, roughness: 0.75 }); } });
-model.updateMatrixWorld(true); // bones too: the skinned bounds below read them
-const box = new THREE.Box3().setFromObject(model), k = 1.8 / (box.max.y - box.min.y); // fit to 1.8 m, feet at y = 0
-model.scale.multiplyScalar(k); model.position.y = -box.min.y * k;
+// world/Person.js: 1.8 m tall with the feet at y = 0, shadows, lit as cloth and skin (light wraps past the terminator,
+// a soft rim against the dusk). Works on any skinned GLB; a low-poly one also gets smooth normals
+finishPerson(model, { height: 1.8, hair: S.postfx.aa === 'taa' ? 'hash' : 'test' });
 model.rotation.y = Math.PI; // this GLB faces +Z; the engine's forward is -Z
 const player = new THREE.Group().add(model); // the game moves and turns this group
 scene.add(player);
@@ -210,16 +209,22 @@ const blob = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.1).rotateX(-Math.PI /
 scene.add(blob);
 ```
 
-`BASE` is `import.meta.env.BASE_URL`. Clip names are the GLB's own and must match exactly; a wrong name throws and lists
-the names the file has. The Quaternius characters in `samples/public/nyc/models/` use `HumanArmature|Man_Idle`,
-`HumanArmature|Man_Walk`, `HumanArmature|Man_Run`.
+`BASE` is `import.meta.env.BASE_URL`. `finishPerson` (world) fits a skinned model to a height, gives it shadows and culling
+bounds, and lights it as skin and cloth; `new PersonFace(model)` makes a face with eye and eyelid bones blink and look about
+(`face.update(dt, camera.position)` after the animation). `samples/public/avatars/` has a realistic person (MIT: keep its licence
+file); `tools/bake-avatars.mjs` bakes 21 others of the same library.
+
+Clip names are the GLB's own and must match exactly; a wrong name throws and lists the names the file has. The low-poly
+Quaternius characters in `samples/public/nyc/models/` use `HumanArmature|Man_Idle`, `HumanArmature|Man_Walk`,
+`HumanArmature|Man_Run`.
 
 <!-- from: samples/starter-walk/main.js#glb-anim -->
 ```js
-// states name clips by string (the GLB's names; a wrong name throws and lists the right ones); the tree blends by speed
+// states name clips by string (the GLB's names; a wrong name throws and lists the right ones); the tree blends by speed.
+// The points are the speeds the clips were made for (this walk covers 1.35 m/s), so the feet do not slide
 const anim = new AnimationController(model, gltf.animations, {
-  states: { idle: { clip: 'HumanArmature|Man_Idle' }, walk: { clip: 'HumanArmature|Man_Walk' }, run: { clip: 'HumanArmature|Man_Run' } },
-  trees: { move: { type: '1d', param: 'speed', points: [{ at: 0, state: 'idle' }, { at: 2, state: 'walk' }, { at: 5.5, state: 'run' }] } },
+  states: { idle: { clip: 'Idle' }, walk: { clip: 'Walk' }, run: { clip: 'Run' } },
+  trees: { move: { type: '1d', param: 'speed', sync: true, points: [{ at: 0, state: 'idle' }, { at: 1.35, state: 'walk' }, { at: 5.5, state: 'run' }] } },
 });
 anim.play('move');
 ```
@@ -237,10 +242,14 @@ out from it, so start from `visual.spec` or `ROAD_CAR_SPEC`.
 
 <!-- from: samples/starter-drive/main.js#road-car-spec -->
 ```js
-// ---- the car: an HD hatchback body and its physics, ROAD_CAR_SPEC resized to that body (wheels where the body has them).
-// Other bodies: 'sedan', 'suv', 'pickup', 'minivan', 'taxi', 'police'. Tune by spreading: { ...visual.spec, motorPower: 200e3 }.
+// ---- the car: a body modelled in Blender (samples/public/vehicles/) and its physics, ROAD_CAR_SPEC resized to that body
+// (wheels where the body has them). Other bodies with a `player` level: 'saloon', 'coupe', 'pickup-crew'. The engine also
+// has plainer ones made in code, with nothing to load: 'hatchback', 'sedan', 'suv', 'pickup', 'taxi', 'police'.
+// Tune by spreading: { ...visual.spec, motorPower: 200e3 }.
 // (Without a spec VehicleController is the Roadster, a 400 km/h car that flies on the thrust input.)
-const visual = createCarVisual('hatchback', { color: 0x8a1418, shadowOpacity: 0.9 });
+shell.setProgress(0.05, 'Car');
+await loadVehicleModel('crossover', { base: `${BASE}vehicles/`, player: Q.tier !== 'mobile', hero: Q.tier === 'mobile' }); // a phone draws the lighter level
+const visual = createCarVisual('crossover', { color: 0x8a1418, shadowOpacity: 0.9 });
 const SPEC = visual.spec; // ROAD_CAR_SPEC with this body's size, axles, track and wheel radius
 ```
 
@@ -476,15 +485,19 @@ nearest the view. Give it every lamp position; it spends the pool where you can 
 
 <!-- from: samples/starter-walk/main.js#lamp -->
 ```js
-const lamps = new NearestLights({ count: 1, color: 0xffb070, distance: 12, decay: 1.5, parent: scene });
-lamps.setPositions([[lampAt.x, lampAt.y, lampAt.z]]);
+// ---- the lamp's light: NearestLights (a pool of real lights that follow the player; give it many positions). The bulb is
+// emissive over the dusk bloom threshold, so it glows; the light on the ground comes from the point light
+const lampAt = place.lamp.position;
+const lamps = new NearestLights({ count: 1, color: 0xffb070, distance: 14, decay: 1.5, parent: scene });
+lamps.setPositions([[lampAt.x, lampAt.y - 0.55, lampAt.z]]); // (just under the lantern, or its glass takes all of it)
+place.lamp.bulb.emissiveIntensity = 9;
 ```
 
 Per frame, after the camera moved (in `lateUpdate`):
 
 <!-- from: samples/starter-walk/main.js#lamp-update -->
 ```js
-lamps.update(dt, { position: camera.position }, 12); // PointLight intensity: 8-12 for a garden lamp at 12 m reach
+lamps.update(dt, { position: camera.position }, 14); // PointLight intensity: 8-12 for a garden lamp at 12 m reach
 ```
 
 Intensity is three.js `PointLight` intensity. Garden lamps take about 8 to 12 (reach 9 to 12 m, decay 1.5): about 8 over pale
@@ -585,6 +598,32 @@ if (cl) {                                                  // desktop tier: two 
 
 A bright streak on a glossy road just behind the car, in a chase view, is usually a street lamp's reflection, not the
 headlights: it lies between the camera and the lamp. Raise the road's roughness to spread it.
+
+## A park corner or a country road to start in
+
+Imports: `parkCorner` or `countryRoad`, `groundCover`, `loadPlantSheet`, `loadParkKit`, `loadGravel`, `LawnBlades` (world),
+`createMicroDetail`, `microDetail`, `applyPatches` (render). Both places work without any of the files, plainer: `parkCorner({ physics })`.
+With them the lamp, the bench, the fence and the stones are models, the trees have single leaves near the camera, the path is
+real gravel and grass stands round the camera.
+
+<!-- from: samples/starter-walk/main.js#park -->
+```js
+const LAWN = [2.5, 1.5, 1.45]; // the grass: a dry summer green (a colour times the engine's lawn)
+const fine = Q.tier !== 'mobile', micro = fine ? createMicroDetail(renderer) : null; // millimetres of bark, grass and grit
+const [sheet, kit, gravel] = await Promise.all([loadPlantSheet(`${BASE}nyc/plants/sheet.webp`), loadParkKit(`${BASE}park/kit.glb`), loadGravel(`${BASE}park/`)]);
+const place = parkCorner({ physics, lamp: [3, -6], kit, fine, plants: { sheet, hero: fine, micro, camera } });
+scene.add(place.group);
+applyPatches(ground.material, [ // a lawn's green with bare patches, the path in real gravel, blades and grit close up
+  groundCover({ paths: place.paths, lawn: LAWN, gravel }),
+  ...(micro ? [microDetail(micro, { layer: 'grass' })] : []),
+]);
+const blades = fine ? new LawnBlades({ kindAt: place.grassAt, heightAt: () => 0, radius: 16, stripes: 0, tall: 1.15, tint: LAWN }) : null; // grass round the camera
+if (blades) scene.add(blades.mesh);
+```
+
+Per frame: `place.update(dt, camera.position, atmosphere.darkness)`, and `blades.update(camera.position, engine.time)`.
+`place.grassAt(x, z)` says where grass grows (0 none, 1 mown, 2 rough), `place.lamp` where the lamp is and its bulb. To place
+single pieces: `scene.add(kit.build([['bench', 2, -4, Math.PI / 2], ['boulderA', -2, -7]]))` (piece, x, z, yaw, scale).
 
 ## A textured mesh from a texture set
 

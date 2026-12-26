@@ -22,7 +22,9 @@ function check(name, value, lo = 1, hi = lo) {
 }
 const note = (s) => results.push(`NOTE  ${s}`);
 const throws = (fn, re) => { try { fn(); return false; } catch (e) { return re ? re.test(e.message) : true; } };
-const sha1 = (t) => crypto.createHash('sha1').update(t).digest('hex');
+// FINAL_SKY_EDGE came later (haze on sky texels beside a surface): its block is dropped before hashing, all other text stays pinned
+const SKY_EDGE = /    #ifdef FINAL_SKY_EDGE\n[\s\S]*?\n    #endif\n(?=    #ifdef FINAL_VOLUMETRIC)/;
+const sha1 = (t) => crypto.createHash('sha1').update(t.replace(SKY_EDGE, '')).digest('hex');
 let _sink = null;
 
 // the texts every material carried before renderScale (3bba697), at scale 1 they must still be these

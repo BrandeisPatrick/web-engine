@@ -262,7 +262,7 @@ const FRAG_BUMP = /* glsl */`
 	float det = dot( dx, r1 );
 	vec3 g = sign( det ) * ( dFdx( peBump ) * r1 + dFdy( peBump ) * r2 );
 	float l = length( g ), m = 0.55 * abs( det ); // (never tipped past about 30 degrees)
-	normal = normalize( abs( det ) * normal - g * min( 1.0, m / max( l, 1e-9 ) ) );
+	vec3 bN = abs( det ) * normal - g * min( 1.0, m / max( l, 1e-9 ) ); float bD = dot( bN, bN ); if ( bD > 0.0 ) normal = bN * inversesqrt( bD );
 }
 `;
 const fixedGlsl = `const vec3 peFixed[ ${FIXED.length} ] = vec3[ ${FIXED.length} ]( ${FIXED.map((c) => `vec3( ${c.map((x) => x.toFixed(4)).join(', ')} )`).join(', ')} );\n`;

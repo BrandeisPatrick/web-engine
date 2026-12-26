@@ -101,7 +101,8 @@ vec3 rBumpN(vec3 p, vec3 n, vec2 dH, float faceDir) { // three's perturbNormalAr
   vec3 sx = normalize(dFdx(p)), sy = normalize(dFdy(p));
   vec3 R1 = cross(sy, n), R2 = cross(n, sx);
   float det = dot(sx, R1) * faceDir;
-  return normalize(abs(det) * n - sign(det) * (dH.x * R1 + dH.y * R2));
+  vec3 b = abs(det) * n - sign(det) * (dH.x * R1 + dH.y * R2);
+  float d = dot(b, b); return d > 0.0 ? b * inversesqrt(d) : n; // (edge on, at the horizon: 0 / 0. See Ground.js gBump)
 }
 ${MARK_FUNCS}
 uniform sampler2D uMacro; uniform float uMacroK;${RELIEF_PARS}`)

@@ -30,7 +30,16 @@ function tuftGeometry() {
 }
 
 export class LawnBlades {
-  constructor({ kindAt, heightAt, radius = 12 }) {
+  /**
+   * @param {object} o
+   * @param {(x: number, z: number) => number} o.kindAt  0 no grass, 1 mown, 2 rough
+   * @param {(x: number, z: number) => number} o.heightAt  the ground's height
+   * @param {number} [o.radius=12]  metres round the camera
+   * @param {number} [o.stripes=1]  how much of a mower's stripes the lawn shows (as its ground's gLawn; groundCover's `lawn` has 0)
+   * @param {number[]} [o.tint]  a colour (linear) times the lawn's, as groundCover's `lawn`
+   * @param {number} [o.tall=1]  the blades' height, times a mown lawn's 6 to 11 cm
+   */
+  constructor({ kindAt, heightAt, radius = 12, stripes = 1, tall = 1, tint = [1, 1, 1] }) {
     this.kindAt = kindAt; this.heightAt = heightAt; this.radius = radius;
     const M = this.M = Math.ceil((2 * radius) / CELL / BLOCK + 1) * BLOCK, n = M * M;
     this.cx = new Int32Array(n).fill(0x7fffffff); this.cz = new Int32Array(n); this.y = new Float32Array(n); this.kind = new Uint8Array(n);
@@ -38,27 +47,27 @@ export class LawnBlades {
     const g = tuftGeometry();
     this.a = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4).setUsage(THREE.DynamicDrawUsage);
     g.setAttribute('aG', this.a); g.instanceCount = 0; g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), radius + 1);
-    this.U = { uEye: { value: new THREE.Vector3() }, uReach: { value: radius }, uWindT: { value: 0 } };
+    this.U = { uEye: { value: new THREE.Vector3() }, uReach: { value: radius }, uWindT: { value: 0 }, uLawn: { value: new THREE.Vector2(stripes, tall) }, uTint: { value: new THREE.Vector3(...tint) } };
     const m = this.material = new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0, side: THREE.DoubleSide, name: 'lawnBlades' });
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, this.U);
       sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>
-attribute vec4 aB; attribute vec4 aG; uniform vec3 uEye; uniform float uReach, uWindT; varying vec4 vBl; varying float vRough;`)
+attribute vec4 aB; attribute vec4 aG; uniform vec3 uEye; uniform float uReach, uWindT; uniform vec2 uLawn; varying vec4 vBl; varying float vRough;`)
         .replace('#include <begin_vertex>', `
 float bR = fract(abs(aG.w)), rough = step(2.0, abs(aG.w));
 float ang = bR * 47.0, bc = cos(ang), bs = sin(ang);
-float bh = (0.06 + 0.05 * fract(bR * 7.3)) * mix(1.0, 2.6, rough) * (1.0 - smoothstep(uReach * 0.55, uReach, distance(uEye.xz, aG.xz)));
+float bh = uLawn.y * (0.06 + 0.05 * fract(bR * 7.3)) * mix(1.0, 2.6, rough) * (1.0 - smoothstep(uReach * 0.55, uReach, distance(uEye.xz, aG.xz)));
 vec2 bl = aB.zw * bh; bl += vec2(0.8, 0.6) * sin(uWindT * 2.1 + aG.x * 0.7 + aG.z * 0.5) * 0.14 * bh * aB.x * aB.x;
 vec2 bp = position.xz + bl;
 vec3 transformed = aG.xyz + vec3(bp.x * bc + bp.y * bs, position.y * bh - 0.012, - bp.x * bs + bp.y * bc);
 vBl = vec4(aG.xz, aB.xy); vRough = rough * step(0.6, fract(bR * 13.7 + aB.y * 5.0));`);
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-varying vec4 vBl; varying float vRough;
+varying vec4 vBl; varying float vRough; uniform vec2 uLawn; uniform vec3 uTint;
 ${LAWN}`).replace('#include <map_fragment>', `
-diffuseColor.rgb = mix(gLawn(vec3(0.245), vBl.xy, 1.0), vec3(0.32, 0.26, 0.13), 0.7 * vRough) * vBl.w * mix(0.55, 1.12, vBl.z);`)
+diffuseColor.rgb = mix(gLawn(vec3(0.245), vBl.xy, uLawn.x) * uTint, vec3(0.32, 0.26, 0.13), 0.7 * vRough) * vBl.w * mix(0.55, 1.12, vBl.z);`)
         .replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0;\nvec3 normal = normalize(vNormal);\nvec3 nonPerturbedNormal = normal;');
     };
-    m.customProgramCacheKey = () => 'lawn-blades-1';
+    m.customProgramCacheKey = () => 'lawn-blades-2';
     this.mesh = new THREE.Mesh(g, m); this.mesh.name = 'lawn-blades'; this.mesh.receiveShadow = true; this.mesh.visible = false;
   }
 

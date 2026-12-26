@@ -139,6 +139,27 @@ import { clamp, lerp, smoothstep } from './noise.js';
 
 const DEG = Math.PI / 180;
 
+// the haze on `col` at `depth` (twice in the final pass: at a pixel's own depth, and FINAL_SKY_EDGE)
+const HAZE_AT_DEPTH = /* glsl */`          vec4 vp = uProjInv * vec4( vUv * 2.0 - 1.0, depth * 2.0 - 1.0, 1.0 );
+          vp.xyz /= vp.w;
+          vec3 wp = ( uCamWorld * vec4( vp.xyz, 1.0 ) ).xyz;
+          vec3 rd = wp - uCamPos;
+          float dist = length( rd );
+          vec3 dir = rd / max( dist, 1e-3 );
+          float tau = layer( uCamPos.y - uFogA.z, wp.y - uFogA.z, dist, uFogA.x, uFogA.y )
+                    + layer( uCamPos.y - uFogB.z, wp.y - uFogB.z, dist, uFogB.x, uFogB.y );
+          float T = exp( -tau ) * ( 1.0 - smoothstep( uFogA.w * uFar, 0.985 * uFar, dist ) );
+          vec3 fd = normalize( vec3( dir.x, max( dir.y, uFogB.w ), dir.z ) );
+        #ifdef FOG_SKY
+          vec3 fogCol = textureCube( tSky, fd ).rgb;
+        #else
+          vec3 fogCol = uFogColor; // no sky cube (no atmosphere): the fogColor option
+        #endif
+          if ( uSunScatter != 0.0 ) fogCol += uSunCol * uSunScatter * pow( max( dot( dir, uSunDir ), 0.0 ), 10.0 ); // 0 at night, high sun
+          col = col * T + fogCol * ( 1.0 - T );
+          dbgT = T;
+`;
+
 /** @internal The final pass's shader (test/postfx-options.mjs pins its text without the FINAL_* blocks). */
 export const FINAL_SHADER = {
   uniforms: {
@@ -341,26 +362,20 @@ export const FINAL_SHADER = {
           col *= mix( 1.0, ao, uAO );
         }
         if ( uHasFog > 0.5 ) {
-          vec4 vp = uProjInv * vec4( vUv * 2.0 - 1.0, depth * 2.0 - 1.0, 1.0 );
-          vp.xyz /= vp.w;
-          vec3 wp = ( uCamWorld * vec4( vp.xyz, 1.0 ) ).xyz;
-          vec3 rd = wp - uCamPos;
-          float dist = length( rd );
-          vec3 dir = rd / max( dist, 1e-3 );
-          float tau = layer( uCamPos.y - uFogA.z, wp.y - uFogA.z, dist, uFogA.x, uFogA.y )
-                    + layer( uCamPos.y - uFogB.z, wp.y - uFogB.z, dist, uFogB.x, uFogB.y );
-          float T = exp( -tau ) * ( 1.0 - smoothstep( uFogA.w * uFar, 0.985 * uFar, dist ) );
-          vec3 fd = normalize( vec3( dir.x, max( dir.y, uFogB.w ), dir.z ) );
-        #ifdef FOG_SKY
-          vec3 fogCol = textureCube( tSky, fd ).rgb;
-        #else
-          vec3 fogCol = uFogColor; // no sky cube (no atmosphere): the fogColor option
-        #endif
-          if ( uSunScatter != 0.0 ) fogCol += uSunCol * uSunScatter * pow( max( dot( dir, uSunDir ), 0.0 ), 10.0 ); // 0 at night, high sun
-          col = col * T + fogCol * ( 1.0 - T );
-          dbgT = T;
-        }
+${HAZE_AT_DEPTH}        }
       }
+    #ifdef FINAL_SKY_EDGE
+      // Anti-aliasing mixes colours before the haze is on them: a texel of sky in a gap between far leaves holds some of
+      // their dark, haze-free colour, and at the sky's depth it would get no haze at all (black specks round a tree). It
+      // takes the haze of the closest surface beside it; on the sky's own share that is the sky's colour again.
+      else if ( uHasFog > 0.5 ) {
+        ivec2 mx = textureSize( tDepth, 0 ) - 1, p = ivec2( vUv * vec2( mx + 1 ) );
+        float depth = min( min( texelFetch( tDepth, clamp( p + ivec2( 1, 0 ), ivec2( 0 ), mx ), 0 ).x, texelFetch( tDepth, clamp( p - ivec2( 1, 0 ), ivec2( 0 ), mx ), 0 ).x ),
+          min( texelFetch( tDepth, clamp( p + ivec2( 0, 1 ), ivec2( 0 ), mx ), 0 ).x, texelFetch( tDepth, clamp( p - ivec2( 0, 1 ), ivec2( 0 ), mx ), 0 ).x ) );
+        if ( depth < 1.0 ) {
+${HAZE_AT_DEPTH}        }
+      }
+    #endif
     #ifdef FINAL_VOLUMETRIC
       col += uVolColor * volumeAt( depth ); // volumetric sun in-scatter (sky pixels too: shafts against the sky)
     #endif
@@ -453,6 +468,7 @@ class FinalPass extends Pass {
     this._ssr = false; // FINAL_SSR defined (an enabled SSR pass, TAA off)
     this._vol = false; // FINAL_VOLUMETRIC defined (an enabled volumetric pass)
     this._lut = false; // FINAL_LUT defined (fx.lutOptions set)
+    this._edge = false; // FINAL_SKY_EDGE defined (haze on; every anti-aliasing mode blends colours at edges)
     this._up = false; // FINAL_UPSCALE (fx renderScale in effect < 1): FINAL_UPSCALE_FRAGMENT
     this._aoLit = false; // FINAL_AO_LIT defined (look.aoLit > 0 or a look.aoTint)
     this._lift = false; // FINAL_LIFT defined (a look.lift)
@@ -489,6 +505,12 @@ class FinalPass extends Pass {
       this.material.needsUpdate = true;
     }
     // defines, not branches: nothing extra in the modes that do not need them; one cached program per combination
+    const edge = (hasSky || !!fx.fogColor) && !!fx.fog;
+    if (edge !== this._edge) {
+      this._edge = edge;
+      if (edge) this.material.defines.FINAL_SKY_EDGE = 1; else delete this.material.defines.FINAL_SKY_EDGE;
+      this.material.needsUpdate = true;
+    }
     if (up !== this._aoUp || hasSky !== this._sky || closest !== this._closest || ssr !== this._ssr || vol !== this._vol || lut !== this._lut) {
       this._aoUp = up; this._sky = hasSky; this._closest = closest; this._ssr = ssr; this._vol = vol; this._lut = lut;
       const d = this.material.defines;

@@ -39,7 +39,7 @@ vec3 sBump(vec3 surf_pos, vec3 surf_norm, vec2 dHdxy, float faceDir) {
   vec3 R1 = cross(vSigmaY, vN), R2 = cross(vN, vSigmaX);
   float fDet = dot(vSigmaX, R1) * faceDir;
   vec3 vGrad = sign(fDet) * (dHdxy.x * R1 + dHdxy.y * R2);
-  return normalize(abs(fDet) * surf_norm - vGrad);
+  vec3 b = abs(fDet) * surf_norm - vGrad; float d = dot(b, b); return d > 0.0 ? b * inversesqrt(d) : surf_norm; // (edge on: 0 / 0)
 }
 `;
 

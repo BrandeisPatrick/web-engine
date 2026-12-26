@@ -45,7 +45,7 @@ function lightTent() {
  * @property {number} [shadow=0.3]       how dark the shadow on the floor is, 0 none
  * @property {number} [exposure=1]        lighter or darker as a whole. The room alone: `stage.scene.environmentIntensity` (0.9);
  *   the lamp above alone: `stage.key.intensity` (2.4)
- * @property {number} [maxPixelRatio=1.75]
+ * @property {number} [maxPixelRatio=2]
  */
 /**
  * @typedef {object} Stage
@@ -72,7 +72,7 @@ function lightTent() {
  * @returns {Stage}
  */
 export function createStage(o) {
-  const { container, still = false, turn = 0.25, azimuth = 0.7, elevation = 0.2, fov = 28, fit = 1.06, shadow = 0.3, exposure = 1, maxPixelRatio = 1.75 } = o || /** @type {any} */ ({});
+  const { container, still = false, turn = 0.25, azimuth = 0.7, elevation = 0.2, fov = 28, fit = 1.06, shadow = 0.3, exposure = 1, maxPixelRatio = 2 } = o || /** @type {any} */ ({});
   if (!container) throw new Error('createStage: `container` is missing (embedScene passes it to your scene function)');
   const engine = new Engine({ container, fov, near: 0.05, far: 500, exposure, maxPixelRatio, overlay: false, renderer: { alpha: true } });
   const { scene, camera, renderer } = engine, canvas = renderer.domElement;
@@ -86,7 +86,7 @@ export function createStage(o) {
   room.traverse((m) => { if (m.isMesh) { m.geometry.dispose(); m.material.dispose(); } }); pmrem.dispose();
   scene.environment = env.texture; scene.environmentIntensity = 0.9;
   const key = new THREE.DirectionalLight(0xffffff, 2.4);
-  key.castShadow = true; key.shadow.mapSize.set(1024, 1024); key.shadow.radius = 9; key.shadow.blurSamples = 16;
+  key.castShadow = true; key.shadow.mapSize.set(2048, 2048); key.shadow.radius = 16; key.shadow.blurSamples = 25;
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.ShadowMaterial({ opacity: shadow }));
   floor.receiveShadow = true; floor.visible = shadow > 0;
   scene.add(key, key.target, floor);

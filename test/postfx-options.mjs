@@ -489,6 +489,9 @@ const keysOf = (fx) => fx.composer.passes.map((p) => fx._passKeys.get(p)).join()
   check('FINAL_VOLUMETRIC: col += uVolColor * vol after the fog (every pixel), before bloom', iVol > iFogEnd && iVol < iBloom && fFrag.slice(iFogEnd, iVol).includes('}\n      }'));
   const iLut = at('o = mix( o, engineApplyLut( tLUT, o, uLutSize ), uLutStrength );'), iSRGB = at('vec3 o = toSRGB( clamp( col, 0.0, 1.0 ) );'), iGrain = at('if ( uGrain > 0.0 )');
   check('FINAL_LUT: after toSRGB, before grain / dither', iLut > iSRGB && iLut < iGrain);
+  const edgeBlock = /#ifdef FINAL_SKY_EDGE\n[\s\S]*?\n    #endif\n/.exec(fFrag)?.[0] ?? '';
+  check('FINAL_SKY_EDGE: sky beside a surface gets that surface\'s haze, with the haze text of any pixel', edgeBlock.includes('if ( depth < 1.0 ) {')
+    && fFrag.split('float tau = layer( uCamPos.y - uFogA.z').length === 3 && edgeBlock.includes('float tau = layer( uCamPos.y - uFogA.z') && at('#ifdef FINAL_SKY_EDGE') < iVol);
   check('volume upsample: aoAt weights, sky = 60000 m', /\( 0\.06 \* z \+ 0\.15 \)/.test(stripBlocks(fFrag, /^#ifdef AO_UPSAMPLE_DEPTH$/)) && fFrag.includes(': 60000.0 );') && fFrag.includes('uniform highp sampler3D tLUT;'));
   check('TAA_SSR: one tSSR fetch, composited into every tap before the YCoCg tonemap', (tFrag.match(/texture2D\( tSSR, vUv \)/g) || []).length === 1
     && tFrag.includes('#undef TAA_TAP') && tFrag.includes('vec3 c = tm( engineSsrComposite( texelFetch( tColor, clamp( ip + ivec2( X, Y ), ivec2( 0 ), mx ), 0 ).rgb, ssrC ) );'));

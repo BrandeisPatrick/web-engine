@@ -7,8 +7,8 @@
 import * as THREE from 'three';
 import { Engine, Assets, PoseInterpolator, resolveQuality, createBenchHarness } from '@vibe/engine/core';
 import { PhysicsWorld, CharacterController } from '@vibe/engine/physics';
-import { Atmosphere, PostFX, NearestLights, registerRenderLoaders, loadTextureManifest, loadTextureSet, softDotTexture, applyPatches, weathering } from '@vibe/engine/render';
-import { parkCorner, groundCover } from '@vibe/engine/world';
+import { Atmosphere, PostFX, NearestLights, registerRenderLoaders, loadTextureManifest, loadTextureSet, createMicroDetail, microDetail, softDotTexture, applyPatches } from '@vibe/engine/render';
+import { parkCorner, groundCover, loadPlantSheet, loadParkKit, loadGravel, LawnBlades, finishPerson, PersonFace } from '@vibe/engine/world';
 import { AnimationController } from '@vibe/engine/anim';
 import { CharacterInput } from '@vibe/engine/input';
 import { ThirdPersonRig } from '@vibe/engine/camera';
@@ -34,7 +34,7 @@ async function boot() {
   // #region howto:walk-engine
   // ---- engine + physics. PhysicsWorld() is flat ground at y = 0; add a heightfield / static boxes for a real level
   const physics = new PhysicsWorld();
-  const engine = new Engine({ container: document.getElementById('app'), physics, renderer: { antialias: false }, ...S.engine });
+  const engine = new Engine({ container: document.getElementById('app'), physics, exposure: 1.3, renderer: { antialias: false }, ...S.engine }); // exposure: 0.9 is the engine's; this dusk is brighter
   const { scene, camera, renderer } = engine;
 
   // ---- sky, sun, fog, shadows (timeOfDay: hours or 'dawn'..'night'); opt-in: soft clouds lit from the afterglow
@@ -55,40 +55,44 @@ async function boot() {
   }
   // #endregion howto:ground-texture
 
-  // ---- one lamp: a post on a base with a hooded lantern, lit by NearestLights (a pool of real lights; give it many
-  // positions). The glass is emissive over the dusk bloom threshold (it glows); the light comes from the point light
-  const lampAt = new THREE.Vector3(3, 3.2, -6);
-  const iron = new THREE.MeshStandardMaterial({ color: 0x1e2023, metalness: 0.6, roughness: 0.45 }), lamp = new THREE.Group();
-  const parts = [[new THREE.CylinderGeometry(0.05, 0.07, 3.1, 10), 1.55], [new THREE.CylinderGeometry(0.16, 0.2, 0.3, 12), 0.15], [new THREE.ConeGeometry(0.26, 0.2, 12), 3.42]];
-  for (const [geo, y] of parts) { const p = new THREE.Mesh(geo, iron); p.position.y = y; p.castShadow = true; lamp.add(p); }
-  const glass = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.11, 0.26, 12), new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xffb466, emissiveIntensity: 8 }));
-  glass.position.y = 3.19; lamp.add(glass);
-  lamp.position.set(lampAt.x, 0, lampAt.z); scene.add(lamp);
-  applyPatches(iron, [weathering({ grime: 0.5, grimeHeight: 0.6, streaks: 0.2, seed: 4 })]); // dirt at its foot, rain runs
-  physics.addStaticBox({ center: [lampAt.x, 1.6, lampAt.z], size: [0.2, 3.2, 0.2] }); // the walker cannot pass through it
+  // ---- the place (world/Scenery.js): a gravel path, a lamp, a bench, a fence, boulders, trees, with their colliders.
+  // `kit`: its furniture and stones, modelled in Blender (tools/blender/park); `plants`: trees with limbs, sprays and single leaves near the camera, from one sheet of leaves and bark; phones draw the
+  // simpler level of them, without the fine detail and the grass blades
+  // #region howto:park
+  const LAWN = [2.5, 1.5, 1.45]; // the grass: a dry summer green (a colour times the engine's lawn)
+  const fine = Q.tier !== 'mobile', micro = fine ? createMicroDetail(renderer) : null; // millimetres of bark, grass and grit
+  const [sheet, kit, gravel] = await Promise.all([loadPlantSheet(`${BASE}nyc/plants/sheet.webp`), loadParkKit(`${BASE}park/kit.glb`), loadGravel(`${BASE}park/`)]);
+  const place = parkCorner({ physics, lamp: [3, -6], kit, fine, plants: { sheet, hero: fine, micro, camera } });
+  scene.add(place.group);
+  applyPatches(ground.material, [ // a lawn's green with bare patches, the path in real gravel, blades and grit close up
+    groundCover({ paths: place.paths, lawn: LAWN, gravel }),
+    ...(micro ? [microDetail(micro, { layer: 'grass' })] : []),
+  ]);
+  const blades = fine ? new LawnBlades({ kindAt: place.grassAt, heightAt: () => 0, radius: 16, stripes: 0, tall: 1.15, tint: LAWN }) : null; // grass round the camera
+  if (blades) scene.add(blades.mesh);
+  // #endregion howto:park
   // #region howto:lamp
-  const lamps = new NearestLights({ count: 1, color: 0xffb070, distance: 12, decay: 1.5, parent: scene });
-  lamps.setPositions([[lampAt.x, lampAt.y, lampAt.z]]);
+  // ---- the lamp's light: NearestLights (a pool of real lights that follow the player; give it many positions). The bulb is
+  // emissive over the dusk bloom threshold, so it glows; the light on the ground comes from the point light
+  const lampAt = place.lamp.position;
+  const lamps = new NearestLights({ count: 1, color: 0xffb070, distance: 14, decay: 1.5, parent: scene });
+  lamps.setPositions([[lampAt.x, lampAt.y - 0.55, lampAt.z]]); // (just under the lantern, or its glass takes all of it)
+  place.lamp.bulb.emissiveIntensity = 9;
   // #endregion howto:lamp
-  // ---- the place around the lamp (world/Scenery.js): a gravel path, a bench, a fence, boulders, trees (colliders too)
-  const place = parkCorner({ physics, lamp: [lampAt.x, lampAt.z] }); scene.add(place.group);
-  applyPatches(ground.material, [groundCover({ paths: place.paths })]); // broad lush / dry / bare patches, the path
 
   // ---- the character: a GLB with clips. Change the file, the height and the clip names for your own model
   // #region howto:glb-load
-  const assets = new Assets({ base: `${BASE}nyc/models/` });
+  const assets = new Assets({ base: `${BASE}avatars/` });
   registerRenderLoaders(assets, renderer);
-  assets.add('hero', { type: 'gltf', url: 'ManInSuit.glb' });
+  assets.add('hero', { type: 'gltf', url: 'man-grey-jacket.glb' });
   engine.addSystem(assets.system(), 'assets');
   await engine.load((p, label) => shell.setProgress(0.3 + 0.6 * p, label));
   /** @type {import('@vibe/engine/render').GltfAsset} */
   const gltf = assets.get('hero');
   const model = gltf.instantiate(); // an Object3D (a skinning-safe clone)
-  // this GLB (converted from FBX) has metalness 0.4 on cloth, skin and hair: the hair mirrored the sky as a grey patch
-  model.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; Object.assign(o.material, { metalness: 0, roughness: 0.75 }); } });
-  model.updateMatrixWorld(true); // bones too: the skinned bounds below read them
-  const box = new THREE.Box3().setFromObject(model), k = 1.8 / (box.max.y - box.min.y); // fit to 1.8 m, feet at y = 0
-  model.scale.multiplyScalar(k); model.position.y = -box.min.y * k;
+  // world/Person.js: 1.8 m tall with the feet at y = 0, shadows, lit as cloth and skin (light wraps past the terminator,
+  // a soft rim against the dusk). Works on any skinned GLB; a low-poly one also gets smooth normals
+  finishPerson(model, { height: 1.8, hair: S.postfx.aa === 'taa' ? 'hash' : 'test' });
   model.rotation.y = Math.PI; // this GLB faces +Z; the engine's forward is -Z
   const player = new THREE.Group().add(model); // the game moves and turns this group
   scene.add(player);
@@ -97,13 +101,15 @@ async function boot() {
   scene.add(blob);
   // #endregion howto:glb-load
   // #region howto:glb-anim
-  // states name clips by string (the GLB's names; a wrong name throws and lists the right ones); the tree blends by speed
+  // states name clips by string (the GLB's names; a wrong name throws and lists the right ones); the tree blends by speed.
+  // The points are the speeds the clips were made for (this walk covers 1.35 m/s), so the feet do not slide
   const anim = new AnimationController(model, gltf.animations, {
-    states: { idle: { clip: 'HumanArmature|Man_Idle' }, walk: { clip: 'HumanArmature|Man_Walk' }, run: { clip: 'HumanArmature|Man_Run' } },
-    trees: { move: { type: '1d', param: 'speed', points: [{ at: 0, state: 'idle' }, { at: 2, state: 'walk' }, { at: 5.5, state: 'run' }] } },
+    states: { idle: { clip: 'Idle' }, walk: { clip: 'Walk' }, run: { clip: 'Run' } },
+    trees: { move: { type: '1d', param: 'speed', sync: true, points: [{ at: 0, state: 'idle' }, { at: 1.35, state: 'walk' }, { at: 5.5, state: 'run' }] } },
   });
   anim.play('move');
   // #endregion howto:glb-anim
+  const face = new PersonFace(model, { glance: true }); // blinks, small eye movements, a glance at the camera in front
 
   // ---- movement: a capsule controller stepped at the fixed rate, drawn between steps by PoseInterpolator
   // #region howto:character-controller
@@ -176,6 +182,7 @@ async function boot() {
       }
       player.rotation.y = state.facing;
       anim.setParam('speed', cc.speed).update(dt);
+      face.update(dt, camera.position); // after the clips
       rig.update(dt);
       sfx.update(dt);
     },
@@ -183,9 +190,10 @@ async function boot() {
     lateUpdate(dt) {
       atmosphere.update(camera.position, dt);
       // #region howto:lamp-update
-      lamps.update(dt, { position: camera.position }, 12); // PointLight intensity: 8-12 for a garden lamp at 12 m reach
+      lamps.update(dt, { position: camera.position }, 14); // PointLight intensity: 8-12 for a garden lamp at 12 m reach
       // #endregion howto:lamp-update
       place.update(dt, camera.position, atmosphere.darkness); // tree wind and the near / far tree split
+      if (blades) blades.update(camera.position, engine.time);
       blob.position.set(player.position.x, 0.015, player.position.z); // the contact shadow fades as the feet leave the ground
       blob.material.opacity = 0.85 * Math.max(0, 1 - player.position.y / 1.2);
       distance.set(walked.toFixed(0));

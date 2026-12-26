@@ -274,6 +274,19 @@
   "skinned": 0,
   "points": 0
  },
+ "avatar-man-grey-jacket": {
+  "triangles": 7588,
+  "meshes": 2,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 2,
+  "points": 0,
+  "animations": [
+   "Idle",
+   "Walk",
+   "Run"
+  ]
+ },
  "building-kit": {
   "triangles": 1640,
   "meshes": 22,
@@ -1533,6 +1546,22 @@
  "nyc-whitewashed_brick": {
   "triangles": 3968,
   "meshes": 1,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 0,
+  "points": 0
+ },
+ "park-gravel": {
+  "triangles": 2,
+  "meshes": 1,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 0,
+  "points": 0
+ },
+ "park-kit": {
+  "triangles": 33993,
+  "meshes": 9,
   "instanced": 0,
   "instances": 0,
   "skinned": 0,

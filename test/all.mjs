@@ -157,6 +157,9 @@ const SUITES = [
   { file: 'liveries.mjs' },
   // the starters' scenery (world/Scenery.js): country road, park corner, ground cover, road paint; colliders, determinism
   { file: 'scenery.mjs' },
+  // one well-made person (world/Person.js), its baker and the baked avatar (samples/public/avatars)
+  { file: 'person.mjs' },
+  { file: 'park-kit.mjs' },
   // quality tiers (desktop / mobile): device recommendation, ?quality= / stored precedence, preset merge
   { file: 'quality.mjs' },
   { file: 'graphics.mjs' },
