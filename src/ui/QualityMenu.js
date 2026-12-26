@@ -1,15 +1,16 @@
-// QualityMenu: the settings button (a gear, top right by default) and its panel, where the player picks a quality
-// tier. The device's recommended tier carries a "Recommended" tag. Picking another tier stores it and reloads the page
-// (a tier changes render targets, shadow maps and world budgets: a reload is the one path that is always right).
+// QualityMenu: the settings button (a gear, top right by default) and its panel with the Graphics menu (GraphicsMenu.js:
+// presets and single options), for a page without a GameShell (whose cards have it built in).
 //
 //   const q = resolveQuality();                                   // core/Quality.js
-//   const menu = new QualityMenu({ quality: q, corner: 'tr' });   // onChange(tier) instead of the reload, if given
-//   menu.addRow('Sound', toggleEl);                               // a game's own settings under the tiers
-// The tier rows are also exported for other menus (GameShell's pause card uses them):
+//   const menu = new QualityMenu({ quality: q, corner: 'tr' });   // onChange(tier) instead of a reload, if given
+//   menu.use({ engine, postfx });                                 // once they exist: what can change live then does
+//   menu.addRow('Sound', toggleEl);                               // a game's own settings under the graphics
+// Two plain tier rows (desktop / mobile) for a menu of your own, or a quality object without `graphics`:
 //   const { group, buttons } = buildTierRows(q, (tier) => chooseTier(q, tier));   // a radiogroup element
 //   injectQualityStyle();                                         // the rows' CSS (QualityMenu injects it itself)
 import { QUALITY_TIERS, TIER_IDS, storeTier } from '../core/Quality.js';
 import { injectTheme, injectStyle } from './theme.js';
+import { GraphicsMenu } from './GraphicsMenu.js';
 
 const CSS = `
 .ui-q-btn{position:fixed;z-index:40;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;cursor:pointer;
@@ -20,7 +21,7 @@ const CSS = `
 .ui-q-tl{top:max(14px,env(safe-area-inset-top));left:max(14px,env(safe-area-inset-left))}
 .ui-q-br{bottom:max(14px,env(safe-area-inset-bottom));right:max(14px,env(safe-area-inset-right))}
 .ui-q-bl{bottom:max(14px,env(safe-area-inset-bottom));left:max(14px,env(safe-area-inset-left))}
-.ui-q-panel{position:fixed;z-index:41;width:min(340px,calc(100vw - 28px));padding:18px;pointer-events:auto;
+.ui-q-panel{position:fixed;z-index:41;width:min(372px,calc(100vw - 28px));max-height:calc(100dvh - 90px);overflow:auto;padding:18px;pointer-events:auto;
   color:var(--ui-text);font-family:var(--ui-font);font-size:14px;line-height:1.4;display:none}
 .ui-q-panel.open{display:block}
 .ui-q-panel.ui-q-tr{top:calc(max(14px,env(safe-area-inset-top)) + 54px)}
@@ -92,7 +93,7 @@ export function chooseTier(quality, tier, onChange) {
 
 export class QualityMenu {
   /**
-   * @param {{ quality: { tier: string, recommended: string, storageKey?: string }, corner?: 'tr' | 'tl' | 'br' | 'bl',
+   * @param {{ quality: { tier: string, recommended: string, storageKey?: string, graphics?: any }, corner?: 'tr' | 'tl' | 'br' | 'bl',
    *   parent?: HTMLElement, title?: string, onChange?: (tier: string) => void, onToggle?: (open: boolean) => void }} o
    */
   constructor(o) {
@@ -104,11 +105,17 @@ export class QualityMenu {
     btn.setAttribute('aria-label', 'Settings'); btn.setAttribute('aria-expanded', 'false');
     const panel = this.panel = document.createElement('div');
     panel.className = `ui-q-panel ui-glass ${corner}`; panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-label', 'Settings');
-    const title = document.createElement('p'); title.className = 'ui-q-title'; title.textContent = o.title || 'Graphics quality';
-    const { group } = buildTierRows(this.quality, (id) => this.choose(id));
-    panel.append(title, group);
-    const note = document.createElement('p'); note.className = 'ui-q-note'; note.textContent = 'Changing quality reloads the page.';
-    panel.append(note);
+    const title = document.createElement('p'); title.className = 'ui-q-title'; title.textContent = o.title || 'Graphics';
+    const note = this._last = document.createElement('p'); note.className = 'ui-q-note';
+    /** The presets and options (null: a quality object without `graphics`, two tier rows). @type {GraphicsMenu | null} */
+    this.menu = null;
+    if (this.quality.graphics) {
+      this.menu = new GraphicsMenu({ graphics: this.quality.graphics, onReload: this.onChange ? (g) => this.onChange(g.tier) : undefined });
+      note.hidden = true; panel.append(title, this.menu.el, note);
+    } else {
+      note.textContent = 'Changing quality reloads the page.';
+      panel.append(title, buildTierRows(this.quality, (id) => this.choose(id)).group, note);
+    }
     btn.addEventListener('click', (e) => { e.stopPropagation(); this.setOpen(!this.open); });
     panel.addEventListener('pointerdown', (e) => e.stopPropagation());
     this._onDoc = (e) => { if (this.open && !panel.contains(e.target) && e.target !== btn) this.setOpen(false); };
@@ -124,22 +131,26 @@ export class QualityMenu {
     if (this.onToggle) this.onToggle(this.open);
   }
 
+  /** What live changes act on (GraphicsControl.use). @param {{ engine?: any, postfx?: any }} parts */
+  use(parts) { if (this.quality.graphics) this.quality.graphics.use(parts); return this; }
+
   /** Store `tier` and apply it: onChange(tier) when given, else reload without any ?quality= override. */
   choose(tier) {
     if (tier === this.quality.tier) { this.setOpen(false); return; }
     chooseTier(this.quality, tier, this.onChange);
   }
 
-  /** Add a game setting under the tiers: a label and any control element. Returns the row. */
+  /** Add a game setting under the graphics: a label and any control element. Returns the row. */
   addRow(label, control) {
     const row = document.createElement('div'); row.className = 'ui-q-row';
     const l = document.createElement('span'); l.textContent = label; row.append(l, control);
-    this.panel.insertBefore(row, this.panel.lastElementChild);
+    this.panel.insertBefore(row, this._last);
     return row;
   }
 
   dispose() {
     document.removeEventListener('pointerdown', this._onDoc); document.removeEventListener('keydown', this._onKey);
+    if (this.menu) this.menu.dispose();
     this.button.remove(); this.panel.remove();
   }
 }

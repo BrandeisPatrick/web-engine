@@ -159,6 +159,7 @@ const SUITES = [
   { file: 'scenery.mjs' },
   // quality tiers (desktop / mobile): device recommendation, ?quality= / stored precedence, preset merge
   { file: 'quality.mjs' },
+  { file: 'graphics.mjs' },
   // ui: the game shell's state machine and saved settings (the DOM half is test/browser/shell.mjs)
   { file: 'shell.mjs' },
   // ui: the Minimap on a recording canvas: the old look without the new options, fills, road classes, frames, blips,

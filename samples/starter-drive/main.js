@@ -131,7 +131,7 @@ async function boot() {
   // #endregion howto:drive-sound
 
   // ---- the shell gets the parts: the start click starts the audio, pause stops the clock and mutes, inputs wait
-  shell.use({ engine, audio, inputs: [input] });
+  shell.use({ engine, postfx, audio, inputs: [input] });
   shell.addToggle('assist', 'Steering assist');
   shell.settings.on('assist', (on) => { input.assist.enabled = !!on; }); // runs now with the saved value, then on change
 

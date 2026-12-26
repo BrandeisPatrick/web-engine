@@ -1,16 +1,21 @@
-// Quality tiers: two presets ('desktop' for Macs / laptops / desktops with a real GPU, 'mobile' for phones and
+// Quality tiers: two sets of settings ('desktop' for Macs / laptops / desktops with a real GPU, 'mobile' for phones and
 // tablets), a recommendation from the device, and the player's stored choice. A tier is plain data: the sample
 // spreads its groups into the Engine / Atmosphere / PostFX / MapWorld options, so the engine classes know nothing
-// about tiers and a game can add its own keys (`defineTier`).
+// about tiers and a game can add its own keys (`defineTier`). Over the tiers lie the player's graphics presets (low,
+// medium, high, ultra) and single options, Graphics.js: `low` is the mobile tier, `high` the desktop tier, `medium` and
+// `ultra` the desktop tier with patches. Code asks `q.tier` which assets and features to build, never the preset.
 //
-//   const q = resolveQuality();                       // { tier, recommended, source, settings }
+//   const q = resolveQuality();                       // { tier, preset, recommended, source, settings, graphics }
 //   const engine = new Engine({ container, ...q.settings.engine });
 //   const atmo = new Atmosphere({ ..., shadows: q.settings.shadows });
 //   const postfx = new PostFX(renderer, scene, camera, { ..., ...q.settings.postfx });
-//   new QualityMenu({ quality: q });                  // ui layer: the settings button; a change stores the tier and reloads
+//   new QualityMenu({ quality: q }).use({ engine, postfx }); // ui layer: the Graphics menu (GameShell has it built in)
 //
-// Order of precedence: `?quality=desktop|mobile` (not stored; legacy `high` / `low` map to desktop / mobile), then the
-// stored choice (localStorage `vibe.quality`), then `recommendTier()`. Node-safe: without `window` the tier is 'desktop'.
+// Order of precedence: `?quality=low|medium|high|ultra` (not stored; `desktop` / `mobile` are high / low), then the
+// stored choice (localStorage `vibe.quality`, single options in `vibe.quality.options`), then the device:
+// `recommendTier()`, and on the desktop tier `recommendPreset()` by the GPU's name (`ultra` for a fast one, `medium` for
+// one inside an Intel or AMD processor, else `high`; an automated browser always gets `high`). `?graphics=shadows:ultra,
+// reflections:off` sets single options for one load. Node-safe: without `window` the tier is 'desktop'.
 //
 // Lighter after a lost WebGL context. The Engine records every `webglcontextlost` of its canvas for the browser session
 // (`recordContextLoss()`: sessionStorage `vibe.contextLost`, a count; phones drop the context when GPU memory runs
@@ -34,6 +39,8 @@
 // recommended 'desktop' gets no marker: a desktop browser does not kill a visible tab without a trace, and two tabs of
 // one page (side-by-side comparisons) would read each other's marker as a crash. Every storage access is in
 // try / catch (private mode); without storage, or in Node, nothing happens.
+
+import { PRESET_IDS, GRAPHICS_PRESETS, GraphicsControl, graphicsOptions, merge } from './Graphics.js';
 
 /** Tier ids, best first. */
 export const TIER_IDS = ['desktop', 'mobile'];
@@ -62,7 +69,7 @@ export const QUALITY_TIERS = {
     label: 'Full detail', blurb: 'Reflections, light shafts and soft shadows.',
     engine: { maxPixelRatio: 2, adaptiveResolution: true, renderScales: [1, 0.87, 0.75], frameRate: 30 }, // scales: TAA upscaling; frameRate: the standard, a steady 30 (Engine "Frame rate")
     shadows: { cascades: 3, kernel: 'pcss', nearMapSize: 2048, skipUnlit: true },
-    postfx: { gbuffer: true, aa: 'taa', ssr: true, volumetric: true, motionBlur: 0 },
+    postfx: { gbuffer: true, aa: 'taa', ssr: true, volumetric: true, motionBlur: 0, ao: { samples: 12, resolutionScale: 0.5, maxPixels: 0.6e6 } },
     passes: { ao: true, bloom: true },
     lights: { clustered: true, clusteredRange: 220 },
     world: { streamRadius: 900, traffic: 150, pedestrians: 60, detail: 1, occlusion: true },
@@ -83,13 +90,6 @@ export const QUALITY_TIERS = {
     lod: { error: 1.5 }, // no TAA on phones to hide a step, and a smaller screen
   },
 };
-
-const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
-function merge(base, over) {
-  const out = { ...base };
-  for (const k in over) out[k] = isObj(over[k]) && isObj(base[k]) ? merge(base[k], over[k]) : over[k];
-  return out;
-}
 
 /**
  * Tier settings (a deep copy) with `overrides` merged per group: `tierSettings('mobile', { postfx: { aa: 'taa' } })`.
@@ -132,16 +132,72 @@ export function recommendTier(env) {
   return { tier: 'desktop', reason: 'desktop GPU' };
 }
 
+/**
+ * The preset for a device, from its tier and the GPU's name (`gpuName()`). A steady 30 at the preset's own resolution is
+ * the aim; the names are a guess, and easing off (Graphics.js) corrects it.
+ * @param {string} tier
+ * @param {string} [gpu]
+ * @returns {'low' | 'medium' | 'high' | 'ultra'}
+ */
+export function recommendPreset(tier, gpu = '') {
+  if (tier === 'mobile') return 'low';
+  const apple = /Apple M(\d+)( Pro| Max| Ultra)?/.exec(gpu);
+  if (apple) return apple[2] || +apple[1] >= 4 ? 'ultra' : 'high';
+  if (/RTX\s?(A?\d{4})|Radeon RX (5[67]|6[6-9]|7[6-9]|9\d)\d0|Arc\W.*[AB][57]\d0/i.test(gpu)) return 'ultra';
+  if (/Intel.*(HD|UHD|Iris)|Radeon(\(TM\))? (Vega|Graphics)|Vega \d+ Graphics/i.test(gpu)) return 'medium';
+  return 'high';
+}
+
+let _gpu = null;
+/** The GPU's name as WebGL gives it ('' when it does not say); asked once a page, on a context that is closed at once. */
+export function gpuName() {
+  if (_gpu !== null) return _gpu;
+  _gpu = '';
+  try {
+    if (typeof window === 'undefined' || typeof document === 'undefined') return _gpu;
+    const gl = document.createElement('canvas').getContext('webgl2');
+    if (!gl) return _gpu;
+    const ext = gl.getExtension('WEBGL_debug_renderer_info');
+    _gpu = String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER) || '');
+    const lose = gl.getExtension('WEBGL_lose_context');
+    if (lose) lose.loseContext();
+  } catch { /* no WebGL: the page finds out by itself */ }
+  return _gpu;
+}
+
 // window first: Node 22+ has a global localStorage getter that warns (ExperimentalWarning) on first touch
 function storage() { try { return typeof window !== 'undefined' && typeof localStorage !== 'undefined' ? localStorage : null; } catch { return null; } }
-const normalise = (v) => (v === 'high' ? 'desktop' : v === 'low' ? 'mobile' : TIER_IDS.includes(v) ? v : null);
+const asPreset = (v) => (v === 'desktop' ? 'high' : v === 'mobile' ? 'low' : PRESET_IDS.includes(v) ? v : null);
+const normalise = (v) => { const p = asPreset(v); return p && GRAPHICS_PRESETS[p].tier; };
 
-/** The stored choice, or null. */
+/** The tier of the stored choice, or null. */
 export function storedTier(key = QUALITY_STORAGE_KEY) { const s = storage(); try { return s ? normalise(s.getItem(key)) : null; } catch { return null; } }
 /** Store the player's choice (null clears it: back to the recommendation). */
 export function storeTier(tier, key = QUALITY_STORAGE_KEY) {
   const s = storage(); if (!s) return;
-  try { if (tier == null) s.removeItem(key); else if (normalise(tier)) s.setItem(key, normalise(tier)); } catch { /* private mode */ }
+  try { if (tier == null) s.removeItem(key); else if (normalise(tier)) s.setItem(key, normalise(tier)); s.removeItem(`${key}.options`); } catch { /* private mode */ }
+}
+
+/** The player's stored preset, or null. @returns {string | null} */
+export function storedPreset(key = QUALITY_STORAGE_KEY) { const s = storage(); try { return s ? asPreset(s.getItem(key)) : null; } catch { return null; } }
+/** Store the player's preset and the single options over it (`{ shadows: 'low' }`; none: forgotten). null clears both. */
+export function storePreset(preset, picks = null, key = QUALITY_STORAGE_KEY) {
+  const s = storage(); if (!s) return;
+  try {
+    if (preset == null) s.removeItem(key); else if (asPreset(preset)) s.setItem(key, asPreset(preset)); else return;
+    if (preset != null && picks && Object.keys(picks).length) s.setItem(`${key}.options`, JSON.stringify(picks)); else s.removeItem(`${key}.options`);
+  } catch { /* private mode */ }
+}
+/** The single options stored beside the preset. @returns {Record<string, string>} */
+export function storedOptions(key = QUALITY_STORAGE_KEY) {
+  const s = storage();
+  try { const o = s && JSON.parse(s.getItem(`${key}.options`) || '{}'); return o && typeof o === 'object' && !Array.isArray(o) ? o : {}; } catch { return {}; }
+}
+// the preset this device could not hold at a steady rate (Graphics.js "Easing off"): the next load is recommended one lower
+const EASED = '.eased', EASED_DAYS = 30;
+function easedFrom(key) {
+  const s = storage();
+  try { const [p, at] = ((s && s.getItem(key + EASED)) || '').split('@'); return Date.now() - at < EASED_DAYS * 864e5 ? asPreset(p) : null; } catch { return null; }
 }
 
 // as storage(): window first
@@ -237,10 +293,13 @@ export function bootHealthy() {
 /**
  * @typedef {object} QualityChoice  resolveQuality's result
  * @property {'desktop'|'mobile'|string} tier  the tier in effect
- * @property {'desktop'|'mobile'|string} recommended  what the device would get
+ * @property {'low'|'medium'|'high'|'ultra'|string} preset  the graphics preset in effect (Graphics.js)
+ * @property {import('./Graphics.js').GraphicsControl} graphics  the player's preset and options: change, store, apply
+ * @property {'desktop'|'mobile'|string} recommended  the tier the device would get
+ * @property {'low'|'medium'|'high'|'ultra'|string} recommendedPreset  the preset the device would get
  * @property {string} reason  why it was recommended
  * @property {'query'|'stored'|'recommended'} source  where `tier` came from (?quality=, the stored choice, the device)
- * @property {TierSettings} settings  the tier's groups, overrides merged
+ * @property {TierSettings} settings  the tier's groups, overrides and graphics levels merged
  * @property {string} storageKey
  * @property {number} contextLosses  WebGL context losses recorded this session (see header)
  * @property {boolean} lighter  this load was stepped down because of them (only when source is 'recommended')
@@ -248,36 +307,50 @@ export function bootHealthy() {
  *   is counted in contextLosses
  */
 /**
- * Pick the tier for this page load.
- * @param {{ search?: string, overrides?: { desktop?: object, mobile?: object, [tier: string]: object | undefined }, env?: object, storageKey?: string, contextLosses?: number, crashed?: boolean }} [opts]
- *   overrides: per tier, groups merged over the preset (a game's own groups too); contextLosses: instead of the
+ * Pick the tier and the graphics preset for this page load.
+ * @param {{ search?: string, overrides?: { desktop?: object, mobile?: object, medium?: object, ultra?: object, [id: string]: object | undefined }, options?: Record<string, any>, env?: object, storageKey?: string, contextLosses?: number, crashed?: boolean }} [opts]
+ *   overrides: per tier, groups merged over its settings (a game's own groups too), and per preset (`medium`, `ultra`),
+ *   merged over those of its tier; options: the game's own graphics options and levels (Graphics.js); contextLosses: instead of the
  *   session's count (tests); crashed: instead of the boot check's answer, for `crashed` and the reason (tests)
  * @returns {QualityChoice}
  */
 export function resolveQuality(opts = {}) {
   const search = opts.search ?? (typeof location !== 'undefined' ? location.search : '');
-  const storageKey = opts.storageKey || QUALITY_STORAGE_KEY;
+  const storageKey = opts.storageKey || QUALITY_STORAGE_KEY, query = new URLSearchParams(search);
   const rec = recommendTier(opts.env);
-  const fromQuery = normalise(new URLSearchParams(search).get('quality'));
-  const fromStore = storedTier(storageKey);
+  const fromQuery = asPreset(query.get('quality')), fromStore = storedPreset(storageKey);
   // the boot check first (header): a previous run that died is recorded as one more lost context
   const boot = bootCheck({ mobile: rec.tier === 'mobile' });
   const crashed = typeof opts.crashed === 'boolean' ? opts.crashed : boot.crashed;
   const losses = Number.isFinite(opts.contextLosses) ? Math.max(0, opts.contextLosses) : contextLosses();
+  // the device's preset: by its GPU, a step under one it did not hold; a script gets the tier as it is
+  const script = !opts.env && typeof navigator !== 'undefined' && navigator.webdriver;
+  let recommendedPreset = script ? (rec.tier === 'mobile' ? 'low' : 'high') : recommendPreset(rec.tier, rec.tier === 'mobile' || fromQuery ? '' : opts.env ? opts.env.renderer : gpuName());
+  const eased = script ? null : easedFrom(storageKey);
+  if (eased && PRESET_IDS.indexOf(recommendedPreset) >= PRESET_IDS.indexOf(eased) && eased !== 'low') recommendedPreset = PRESET_IDS[Math.max(1, PRESET_IDS.indexOf(eased) - 1)];
   // lighter after lost contexts (header): one rung per loss, recommended tiers only
   const lighter = !fromQuery && !fromStore && losses > 0;
-  let tier = fromQuery || fromStore || rec.tier, rungs = lighter ? losses : 0;
-  if (rungs > 0 && tier === 'desktop') { tier = 'mobile'; rungs--; }
-  const settings = tierSettings(tier, opts.overrides && opts.overrides[tier]);
+  let preset = fromQuery || fromStore || recommendedPreset, rungs = lighter ? losses : 0;
+  if (rungs > 0 && GRAPHICS_PRESETS[preset].tier === 'desktop') { preset = 'low'; rungs--; }
+  // single options: the player's, for the stored preset; ?graphics= over them, for this load
+  const picks = !fromQuery && fromStore ? storedOptions(storageKey) : {};
+  for (const kv of (query.get('graphics') || '').split(',')) { const [k, v] = kv.split(':'); if (k && v) picks[k] = v; }
+  const over = opts.overrides || {}, source = fromQuery ? 'query' : fromStore ? 'stored' : 'recommended';
+  const graphics = new GraphicsControl({
+    preset, picks, source, recommended: recommendedPreset, options: graphicsOptions(opts.options),
+    baseOf: (p) => { const t = GRAPHICS_PRESETS[p].tier; return tierSettings(t, over[p] ? merge(over[t] || {}, over[p]) : over[t]); },
+    store: (p, o) => storePreset(p, o, storageKey),
+    eased: (p) => { const s = storage(); try { if (s) s.setItem(storageKey + EASED, `${p}@${Date.now()}`); } catch { /* private mode */ } },
+  });
+  const tier = graphics.tier, settings = graphics.settings;
   if (rungs > 0) settings.engine.maxPixelRatio = Math.min(settings.engine.maxPixelRatio ?? 2, LOST_MAX_PIXEL_RATIO);
-  const source = fromQuery ? 'query' : fromStore ? 'stored' : 'recommended';
   if (boot.crashed && _boot && !_boot.logged) {
     _boot.logged = true;
     console.warn(`[engine] the last run of this page stopped before it ran smoothly (it started ${boot.age} s ago; a crash, or the tab killed for memory): `
       + (lighter ? `loading lighter (${tier}, pixel ratio up to ${settings.engine.maxPixelRatio})` : `not lighter, the tier was chosen (${source})`));
   }
   return {
-    tier, recommended: rec.tier, storageKey, source,
+    tier, preset, graphics, recommended: rec.tier, recommendedPreset, storageKey, source,
     reason: lighter ? `${rec.reason}; lighter after ${crashed ? 'a crash' : 'a graphics reset'}` : rec.reason,
     settings, contextLosses: losses, lighter, crashed,
   };

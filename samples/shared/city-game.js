@@ -184,6 +184,27 @@ const CITY_DESKTOP = {
   postfx: { ao: { samples: 10, maxPixels: 0.6e6 }, taa: { ao: true } },
   textures: { anisotropy: 16 },
 };
+// The kit's own graphics options (core/Graphics.js: patches over a city's settings; both need a reload) and what Ultra adds
+// besides the levels: motion blur at speed in every city, two streets of cars at the near level
+const far = (o, k) => Object.fromEntries(Object.entries(o || {}).map(([n, v]) => [n, typeof v === 'number' ? Math.round(v * k) : v]));
+const CITY_OPTIONS = {
+  viewDistance: {
+    medium: ({ world: w }) => ({ world: { reach: 1.2, buildingLod: Math.round(w.buildingLod * 0.65), detailFloors: 8, streamRadius: Math.round(w.streamRadius * 0.8), farCull: far(w.farCull, 0.75) } }),
+    ultra: ({ world: w }) => ({ world: { reach: w.reach * 1.5, buildingLod: Math.round(w.buildingLod * 1.5), detailFloors: 20, streamRadius: Math.round(w.streamRadius * 1.25), farCull: far(w.farCull, 1.6),
+      ...(w.trafficHd && { trafficHd: { count: Math.round(w.trafficHd.count * 1.6), radius: Math.round(w.trafficHd.radius * 1.4), tris: Math.round(w.trafficHd.tris * 1.6),
+        midCount: Math.round(w.trafficHd.midCount * 1.5), midRadius: Math.round(w.trafficHd.midRadius * 1.4), midTris: Math.round(w.trafficHd.midTris * 1.5) } }) } }),
+  },
+  traffic: { label: 'Traffic and people', low: { world: { crowd: 0.35 } }, medium: { world: { crowd: 0.65 } }, ultra: { world: { crowd: 1.35 } } },
+};
+const CITY_ULTRA = { postfx: { motionBlur: { strength: 0.5, samples: 12, maxBlur: 24 } } };
+// where the car was when the player asked for a reload (the Graphics card): the page comes back there, once, if it does so soon
+const PLACE = 'vibe.place:';
+function placeBefore(name) {
+  try {
+    const p = JSON.parse(sessionStorage.getItem(PLACE + name) || 'null'); sessionStorage.removeItem(PLACE + name);
+    return p && Date.now() - p.at < 180000 && [p.x, p.z, p.h, p.y, p.hours].every(Number.isFinite) ? p : null;
+  } catch { return null; }
+}
 /** Invert Atmosphere.sunPosition. The city default can itself be an engine preset (Miami). */
 export function solarHours(model) {
   const { rise, set, maxElevation, nightRate, nightDepth } = { ...DEFAULT_SUN, ...model };
@@ -204,13 +225,19 @@ export function startCity(city) {
   // ?map=<url> (the dev server only): the city on another baked map, a trial bake (its settings and look as they are)
   if (import.meta.env.DEV && params.get('map')) city.map = { ...city.map, url: params.get('map') };
   defineTier('desktop', CITY_DESKTOP);
-  const Q = resolveQuality({ storageKey: city.quality?.storageKey, overrides: city.quality?.overrides });
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, own = city.quality?.overrides || {};
+  const Q = resolveQuality({ storageKey: city.quality?.storageKey, options: { ...CITY_OPTIONS, ...city.quality?.options },
+    overrides: { ...own, ultra: { ...(calm ? {} : CITY_ULTRA), ...own.ultra } } });
   city.quality?.adjust?.(Q);
   const area = city.map.area ? phoneArea(Q, { sizes: city.map.area, overrides: city.quality?.overrides, saved: history.state?.[city.name], phone: params.has('phone') }) : null;
   const S = Q.settings, desk = Q.tier === 'desktop';
+  if (!desk && Q.graphics.tier !== 'mobile') { Q.graphics.rebuild('low'); Q.preset = 'low'; } // (a phone after a crash: adjust / phoneArea took the lighter tier)
+  if (area) Q.graphics.remove('resolution', 'shadows'); // a phone's area counts on the memory of its own sizes
+  const back = desk && !params.has('bench') ? placeBefore(city.name) : null;
   // the city's traffic on this tier (fleet.js): cars per lane-km of freeway and street, the area, the far cars
   const CT = (CITY_TRAFFIC[city.name] || {})[Q.tier];
   if (CT) S.world.traffic = CT.density;
+  if (S.world.crowd) { const t = S.world.traffic, k = S.world.crowd; S.world.traffic = typeof t === 'number' ? Math.round(t * k) : { ...t, freeway: t.freeway * k, street: t.street * k }; }
   // A/B knobs: ?cascades=1..4, ?shadowkernel=fast|pcf|pcss, ?shadownear=<m> (near cascade half size), ?traffic=<cars>
   if (params.has('cascades')) S.shadows.cascades = +params.get('cascades') || 1;
   if (params.has('shadowkernel')) S.shadows.kernel = params.get('shadowkernel');
@@ -239,6 +266,11 @@ export function startCity(city) {
     landscape: true, soundNote: 'This game has sound',
     ...(!FOCUS && { back: { href: `${import.meta.env.BASE_URL}#cities`, label: 'Change city' } }), // unless one city is in focus (cities.js)
     ...city.shell, quality: Q, storageKey: city.name,
+    onReload: (g) => { // the Graphics card's reload: back at the same place
+      const { player, world } = game, p = player && player.vc.position;
+      try { if (p && desk) sessionStorage.setItem(PLACE + city.name, JSON.stringify({ at: Date.now(), x: p.x + world.offset.x, z: p.z + world.offset.z, y: p.y, h: player.vc.heading, hours: world.atmo.hours })); } catch { /* the start again */ }
+      g.reload();
+    },
     ...(city.shell.controls && { controls: [...city.shell.controls, ['M', 'Map']] }),
     defaults: { ...(assist ? { assist: true } : {}), ...(cars.length > 1 ? { car: city.car || cars[0].id } : {}), time: 'city', [clockKey]: clockKey === 'runningClock' },
   });
@@ -248,7 +280,7 @@ export function startCity(city) {
   const clock = { running: params.has('clock') ? +params.get('clock') > 0 : !bench && !!shell.settings.get(clockKey), dayMinutes: +params.get('clock') || 24, key: clockKey };
   const game = {
     city, params, flag, Q, S, shell, assist, desk, cars, held: false, street: ['', ''], lampSwitch, lampsClustered: lampSwitch, clock,
-    time: T ?? (bench ? null : shell.settings.get('time')), // a TIME_CHOICES value, hours, or a preset name (null: the city's own)
+    back, time: T ?? (bench ? null : back && clock.running ? String(back.hours) : shell.settings.get('time')), // a TIME_CHOICES value, hours, or a preset name (null: the city's own)
     lookName: params.get('look') === 'low' ? 'low' : 'open', // the demos' looks: 'open' (default) or ?look=low
   };
   if (area) game.area = areaDrive(game, { key: city.name, area, retry: area.retry });
@@ -346,7 +378,7 @@ async function boot(game, tag) {
       game.picked = !!game.area.resume || !!findPlace(m.starts || [], startId); // (a place asked for: not the city's own `start`)
       return m;
     }
-    const m = await fetchCityData(city.map.url), place = city.travel && findPlace(m.starts || [], startId);
+    const m = await fetchCityData(city.map.url), place = city.travel && (game.back ? { p: [game.back.x, game.back.z], h: game.back.h } : findPlace(m.starts || [], startId));
     if (place) { game.picked = true; const l = await lookP; l.spawn = { ...l.spawn, at: { x: place.p[0], z: place.p[1], heading: place.h, name: place.name } }; }
     return m;
   };
@@ -470,7 +502,7 @@ async function boot(game, tag) {
   // 'postfx.motionBlur' > 0 keeps it on at rest
   const blurOn = (on) => { const p = postfx && postfx.motionBlurPass; if (p && p.enabled !== on) p.enabled = on; }; // the pass a knob made, too
   let blurKnob = false;
-  const blur = !!(postfx && postfx.motionBlurPass);
+  const blur = () => !!(postfx && postfx.motionBlurPass); // (the Graphics card can add and remove it)
   blurOn(false);
 
   // ---------------------------------------------------------------- the city's look, the start, the car
@@ -491,7 +523,7 @@ async function boot(game, tag) {
   game.fullMap = cityMap({ minimap: hud.minimap, world, shell, player: () => game.player.vc, touch: !!(input.touch && input.touch.visible), travel });
   const rig = game.rig = new ChaseRig(camera, canvas, { physics, canopyFromCollider: null, flightFraming: false, ...(city.rig && city.rig.options) });
   if (city.rig && city.rig.tune) city.rig.tune(rig);
-  shell.use({ engine, audio: game.audio, inputs: [input] });
+  shell.use({ engine, postfx, audio: game.audio, inputs: [input] });
   if (assist) { shell.addToggle('assist', 'Steering assist'); shell.settings.on('assist', (on) => { input.assist.enabled = !!on; }); }
   // the car (city-car.js), swapped from the cards: the new one at the old one's place, standing
   const cars = game.cars;
@@ -615,7 +647,7 @@ async function boot(game, tag) {
     lateUpdate(dt) {
       const p = game.player, c = p.vc;
       game.sound.update(dt, p);
-      if (blur) blurOn(blurKnob || c.speed > 22);
+      if (blur()) blurOn(blurKnob || c.speed > 22);
       if ((travelT += dt) > 0.25) { // the route on the way, and a phone's next area
         travelT = 0;
         if (travel && !hud.travel) hud.minimap.note(travel.update()); else if (!travel && game.area) game.area.update(c.position, c.heading);
@@ -779,7 +811,7 @@ async function boot(game, tag) {
   // Atlanta linked three of them 32 s into a drive); the look's own (dress `warm`)
   if (life) wallStates.push(...life.warm());
   const states = [...wallStates, ...((D && D.warm) || [])];
-  if (blur) states.push(() => { blurOn(true); return () => blurOn(false); });
+  if (blur()) states.push(() => { blurOn(true); return () => blurOn(false); });
   if (atmo.flare) states.push(() => { const f = atmo.flare, p = f.position.clone(), v = f.visible; f.position.copy(camera.position).addScaledVector(camera.getWorldDirection(new Vector3()), 1000); f.visible = true; f.updateMatrixWorld(); return () => { f.position.copy(p); f.visible = v; f.updateMatrixWorld(); }; });
   // the other side of the day, warmed up first (by day the night's lamps, lights and the programs they make; by night the
   // day's): an hour crossing dusk or dawn in play then compiles nothing. A warm-up of its own: the engine's warm-up states
@@ -814,6 +846,10 @@ async function boot(game, tag) {
   game.loadMs = Math.round(performance.now() - t0);
   console.info(`${tag} ready in ${game.loadMs} ms (world ${game.loadWorldMs} ms, warm-up ${warm.ms} ms: compile ${warm.compileMs}, fence ${warm.fence}) · tier ${game.Q.tier} (${game.Q.source}${game.Q.lighter ? ', lighter after a graphics reset' : ''}) · ${world.stats.lamps} lamps · ${world.stats.vehicles} vehicles · car ${game.player.def.id}${D.info ? ` · ${D.info()}` : ''}`);
   if (game.area) game.area.ready();
+  if (game.back) { // the picture changed, not the place
+    const b = game.back; game.placeCar(b.x - world.offset.x, b.z - world.offset.z, b.h, b.y); rig.snap();
+    shell.startButton.textContent = 'Continue';
+  }
   if (city.ready) city.ready(game);
   // page contract (the browser tests): window.__sample with `ready`; the shell for the start-up checks; the game for
   // played-frame.mjs --route (it drives the car along the streets and times the world's parts)

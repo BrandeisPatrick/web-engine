@@ -1,12 +1,12 @@
 // GameShell: the front door of a game in one object. A loading bar that keeps moving, then a start card (title, one
 // help line, one button) over the live scene, blurred and dimmed, which clears in about a second on start; pause with
-// volume, the game's own toggles and sliders, and the quality tiers, all saved. The start click is also the audio
-// gesture: the shell calls audio.start() inside it.
+// volume and the game's own toggles and sliders; a Graphics card (presets and single options, GraphicsMenu.js) from both,
+// all saved. The start click is also the audio gesture: the shell calls audio.start() inside it.
 //
 //   const shell = new GameShell({ title: 'My Game', controls: [['W A S D', 'Move'], ['Space', 'Jump']],
 //     storageKey: 'my-game', quality: Q, defaults: { volume: 0.7 } });     // the loading bar shows now
 //   shell.setProgress(0.4, 'Textures');                                     // around your loads
-//   shell.use({ engine, audio: bus, inputs: [input] });                    // once they exist (or pass them above)
+//   shell.use({ engine, postfx, audio: bus, inputs: [input] });            // once they exist (or pass them above)
 //   await shell.ready();     // the warm-up under the bar, engine.start(), a live frame, then the card (no click wait)
 //   shell.onStart(() => { ... }); shell.onPause((paused) => { ... }); shell.state;  // 'loading'|'title'|'playing'|'paused'|'ended'
 //   shell.end({ title: '0:44.80', lines: ['New best time'], again: reset });  // the end card; its button (or R) calls reset
@@ -31,7 +31,9 @@
 //     renderer.compileAsync(scene, camera) instead. engine.clock.pause() / resume() while paused (the loop keeps
 //     rendering, systems get dt 0); the canvas, engine.renderer.domElement, is blurred behind the cards. The shell
 //     never calls engine.stop(), and start() only that once.
-//   - quality: from resolveQuality(); its tier rows sit in the pause card (a pick stores it and reloads, as QualityMenu).
+//   - quality: from resolveQuality(). Its `graphics` controller (core/Graphics.js) gets the engine and postfx, and the
+//     Graphics card shows it over the unblurred picture, so a player sees what a choice does. What needs a reload says so;
+//     `onReload(graphics)` instead of the reload lets a game save where the player is first.
 //     The frame rate is the tier's (engine.frameRate, 30); `?fps=30|0` replaces it, and an automated browser runs
 //     uncapped (shellState.forcedFrameRate), so every measuring script measures as before.
 // Lost WebGL context (the canvas's webglcontextlost, or engine.contextLost after the warm-up): the engine stops and shows
@@ -61,7 +63,9 @@
 import { injectTheme, injectStyle } from './theme.js';
 import { LoadingScreen } from './LoadingScreen.js';
 import { buildTierRows, chooseTier, injectQualityStyle } from './QualityMenu.js';
+import { GraphicsMenu } from './GraphicsMenu.js';
 import { createSettings } from './Settings.js';
+import { GRAPHICS_PRESETS } from '../core/Graphics.js';
 import { ShellState, skipStartCard, isBenchRun, forcedFrameRate } from './shellState.js';
 
 const CSS = `
@@ -105,6 +109,14 @@ const CSS = `
   opacity:.75;transition:transform .2s}
 .ui-shell-sw[aria-checked="true"]{background:rgba(var(--ui-accent-rgb),.8);border-color:rgba(var(--ui-accent-rgb),.9)}
 .ui-shell-sw[aria-checked="true"]::after{transform:translateX(18px);opacity:1}
+.ui-shell-row .ui-shell-open{display:inline-flex;align-items:center;gap:8px;min-height:32px;margin:-4px 0;padding:0 12px;border:1px solid rgba(255,255,255,.18);
+  border-radius:8px;background:rgba(255,255,255,.08);color:inherit;font:inherit;font-size:13px;cursor:pointer}
+.ui-shell-open::after{content:"";width:6px;height:6px;border:solid currentColor;border-width:1.4px 1.4px 0 0;transform:rotate(45deg);opacity:.8}
+.ui-shell-open:hover{background:rgba(255,255,255,.14)}
+.ui-shell-card.gfx{padding-top:22px}
+.ui-shell-card.gfx h2{margin:0 0 16px}
+.ui-shell-card.gfx .ui-shell-btn{margin-top:16px}
+@media (min-width:900px){.ui-shell-card.gfx{justify-self:end;margin-right:8px}}
 .ui-shell-q{margin:14px 0 0;padding-top:14px;border-top:1px solid rgba(255,255,255,.08);text-align:left}
 .ui-shell-q .ui-q-title{margin:0 0 10px}
 .ui-shell-q .ui-q-note{margin:0}
@@ -144,7 +156,7 @@ canvas.ui-shell-veil.paused{filter:blur(.6vmax) brightness(.55);transform:scale(
 .ui-shell-snd svg{width:15px;height:15px;flex:0 0 auto}
 @media (pointer:coarse){
   .ui-shell-row{min-height:44px}
-  .ui-shell-row select{min-height:44px}
+  .ui-shell-row select,.ui-shell-row .ui-shell-open{min-height:44px}
   .ui-shell-row input[type=range]{height:44px}
   .ui-shell-sw::before{content:"";position:absolute;inset:-11px -6px}
 }
@@ -159,6 +171,8 @@ canvas.ui-shell-veil.paused{filter:blur(.6vmax) brightness(.55);transform:scale(
   /* Leave room for the switch's extended touch target. */
   .ui-shell-card>.ui-shell-side{grid-column:2;grid-row:1/-1;min-height:0;overflow:auto;margin:0;padding-right:6px}
   .ui-shell-side>.ui-shell-rows{margin-top:0}
+  .ui-shell-card.gfx h2{margin:0}
+  .ui-shell-card.gfx .ui-gfx-presets{grid-template-columns:repeat(4,1fr)}
 }
 `;
 const PHONE_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.2"/><path d="M11 18.6h2"/></svg>';
@@ -178,7 +192,10 @@ const PAUSE_ICON = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="tr
  * @property {any} [engine]  the Engine (warmUp, start, frameCount, contextLost, clock, renderer, scene, camera are used)
  * @property {any} [audio]  an AudioBus or anything with start() / setVolume(v) / setPaused(on)
  * @property {Array<{ enabled: boolean }>} [inputs]  inputs switched off behind the cards
- * @property {{ tier: string, recommended: string, storageKey?: string }} [quality]  resolveQuality(); tiers in the pause card
+ * @property {{ tier: string, recommended: string, storageKey?: string, graphics?: any }} [quality]  resolveQuality(): the
+ *   Graphics card, from the start and the pause card
+ * @property {(graphics: import('../core/Graphics.js').GraphicsControl) => void} [onReload]  the Graphics card's "Reload to
+ *   apply": default graphics.reload(); a game that saves its place first calls it itself
  * @property {(tier: string) => void} [onQualityChange]  instead of the reload when a tier is picked
  * @property {string} [storageKey='game']  settings are saved under `${storageKey}.settings`
  * @property {Record<string, number | boolean | string>} [defaults]  setting defaults (volume: 0.7 unless given)
@@ -202,6 +219,7 @@ const PAUSE_ICON = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="tr
 /**
  * @typedef {object} GameShellParts  what use() / ready() accept once the game has built it
  * @property {any} [engine]
+ * @property {any} [postfx]  the PostFX: graphics options change it while the game runs (without it they wait for a reload)
  * @property {any} [audio]
  * @property {Array<{ enabled: boolean }>} [inputs]  added to the inputs already known
  * @property {Array<() => (void | (() => void))>} [states]  engine.warmUp's `states`: game states compiled under the bar too
@@ -267,6 +285,7 @@ export class GameShell {
    */
   use(parts = {}) {
     if (parts.engine) { this.engine = parts.engine; this._watchLoss(); const f = forcedFrameRate(); if (f !== null && this.engine.setFrameRate) this.engine.setFrameRate(f); }
+    if (this.quality && this.quality.graphics && (parts.engine || parts.postfx)) this.quality.graphics.use(parts);
     if (parts.audio) { this.audio = parts.audio; this._applyVolume(); }
     if (parts.inputs) for (const i of parts.inputs) if (i && !this.inputs.includes(i)) this.inputs.push(i);
     if (parts.states) this.states = parts.states;
@@ -337,6 +356,7 @@ export class GameShell {
       if (audioP) await audioP;
       if (this.lost || (e && e.contextLost)) { this._onLost(); return; }
       this._canvas = (r && r.domElement) || null;
+      if (this.graphicsMenu) this._graphicsRow(this._startSide ? this._startSide.querySelector(':scope > .ui-shell-rows') : null);
       const c = this._canvas;
       if (c) { // veiled at once behind the card (no 1 s fade in), the transition armed for the reveal
         if (!this.skipCard) c.classList.add('ui-shell-veil');
@@ -364,7 +384,7 @@ export class GameShell {
   /** Pause (from playing). */
   pause(reason = 'api') { return !this.lost && this._fsm.go('paused', reason); }
   /** Resume (from paused). */
-  resume(reason = 'api') { return !this.lost && this._fsm.go('playing', reason); }
+  resume(reason = 'api') { this.closeGraphics(); return !this.lost && this._fsm.go('playing', reason); }
   /** Pause or resume; returns true when now paused. */
   toggle(reason = 'api') {
     if (this.state === 'playing') this.pause(reason); else if (this.state === 'paused') this.resume(reason);
@@ -482,8 +502,30 @@ export class GameShell {
     return this;
   }
 
+  /** The Graphics card over the start or the pause card, the picture behind it in the clear. Nothing in play or without `quality.graphics`. */
+  openGraphics() {
+    if (!this.graphicsMenu || this.graphicsOpen || (this.state !== 'title' && this.state !== 'paused')) return false;
+    this.graphicsOpen = true;
+    this._gfxFrom = typeof document !== 'undefined' ? document.activeElement : null;
+    this._show(this.state === 'title' ? this.startCard : this.pauseCard, false); this._show(this.graphicsCard, true);
+    if (this._canvas) this._canvas.classList.remove('ui-shell-veil');
+    this.graphicsMenu.first.focus({ preventScroll: true });
+    return true;
+  }
+  /** Back to the card it was opened from. */
+  closeGraphics() {
+    if (!this.graphicsOpen) return false;
+    this.graphicsOpen = false;
+    this._show(this.graphicsCard, false); this._show(this.state === 'title' ? this.startCard : this.pauseCard, true);
+    if (this._canvas) this._canvas.classList.add('ui-shell-veil');
+    const from = /** @type {HTMLElement | null} */ (this._gfxFrom); this._gfxFrom = null;
+    if (from && from.isConnected && from !== document.body) from.focus({ preventScroll: true });
+    return true;
+  }
+
   /** Remove every element and listener and give the inputs back (enabled). */
   dispose() {
+    if (this.graphicsMenu) this.graphicsMenu.dispose();
     for (const off of this._disposers) off();
     this._disposers = [];
     if (this._padRaf) cancelAnimationFrame(this._padRaf);
@@ -517,7 +559,17 @@ export class GameShell {
     const side = document.createElement('div'); side.className = 'ui-shell-side'; side.append(this.rows); // the right column held sideways
     pc.append(h2, this.resumeButton, side);
     this.addSlider('volume', 'Volume', { min: 0, max: 1, step: 0.05 });
-    if (this.quality) {
+    /** The Graphics card's menu (null without `quality.graphics`). @type {GraphicsMenu | null} */
+    this.graphicsMenu = null; this.graphicsOpen = false; this._gfxNames = [];
+    if (this.quality && this.quality.graphics) {
+      const g = this.quality.graphics, gc = this.graphicsCard = this._card('Graphics'), h = document.createElement('h2');
+      gc.classList.add('gfx'); h.textContent = 'Graphics';
+      this.graphicsMenu = new GraphicsMenu({ graphics: g, onReload: o.onReload });
+      const body = document.createElement('div'); body.className = 'ui-shell-side'; body.append(this.graphicsMenu.el);
+      gc.append(h, body, this._button('Done', () => this.closeGraphics()));
+      this._graphicsRow(this.rows);
+      g.on(() => this._graphicsName());
+    } else if (this.quality) {
       injectQualityStyle();
       const q = document.createElement('div'); q.className = 'ui-shell-q';
       const t = document.createElement('p'); t.className = 'ui-q-title'; t.textContent = 'Graphics quality';
@@ -537,6 +589,7 @@ export class GameShell {
     ec.append(this._endTitle, this._endLines, this.againButton);
     if (o.back) ec.append(this._back(o.back));
     root.append(card, pc, ec);
+    if (this.graphicsCard) root.append(this.graphicsCard);
     // the round pause button (while playing; see pauseButton)
     const pb = this.pauseButton = document.createElement('button');
     pb.type = 'button'; pb.className = `ui-shell-pause ui-glass ${o.pauseCorner || 'tr'}`; pb.innerHTML = PAUSE_ICON;
@@ -588,6 +641,23 @@ export class GameShell {
     return Object.assign(document.createElement('a'), { className: 'ui-shell-back', href, textContent: label });
   }
 
+  // "Graphics  High >" in a card's rows; without rows (a start card with no side column) in a row of its own under the button
+  _graphicsRow(rows) {
+    if (!rows) {
+      rows = document.createElement('div'); rows.className = 'ui-shell-rows';
+      this.startButton.insertAdjacentElement('afterend', rows);
+    }
+    const row = document.createElement('div'), l = document.createElement('span'), b = document.createElement('button');
+    row.className = 'ui-shell-row'; l.textContent = 'Graphics';
+    b.type = 'button'; b.className = 'ui-shell-open'; b.addEventListener('click', () => this.openGraphics());
+    row.append(l, b); rows.append(row);
+    this._gfxNames.push(b); this._graphicsName();
+  }
+  _graphicsName() {
+    const g = this.quality.graphics, t = g.custom && !g.eased ? 'Custom' : GRAPHICS_PRESETS[g.preset].label;
+    for (const b of this._gfxNames) { b.textContent = t; b.setAttribute('aria-label', `Graphics: ${t}`); }
+  }
+
   _soundNote(text) {
     const p = document.createElement('p'); p.className = 'ui-shell-snd'; p.innerHTML = SOUND_ICON;
     p.append(text);
@@ -623,7 +693,8 @@ export class GameShell {
 
   _onLost() {
     if (this.lost) return;
-    this.lost = true;
+    this.lost = true; this.graphicsOpen = false;
+    if (this.graphicsCard) this._show(this.graphicsCard, false);
     this._show(this.startCard, false); this._show(this.pauseCard, false); this._show(this.endCard, false);
     this.root.classList.remove('open');
     this.pauseButton.classList.remove('show');
@@ -717,6 +788,11 @@ export class GameShell {
       this._keysDown.add(e.code);
       if (this.lost || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
       const st = this.state;
+      if (this.graphicsOpen) {
+        if (e.code === 'Escape' || (e.code === 'KeyP' && !isTyping(e.target))) { e.preventDefault(); this.closeGraphics(); }
+        else if (e.code === 'Tab') this._trapTab(e);
+        return;
+      }
       if (st === 'title' && (e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'Space')) {
         if (isTyping(e.target)) return;
         e.preventDefault(); this._holdKey = e.code; this.start('key'); return;
@@ -762,7 +838,8 @@ export class GameShell {
     }
     const down = bits & ~this._padPrev; this._padPrev = bits;
     if (down) {
-      if (this.state === 'title') this.start('pad');
+      if (this.graphicsOpen) this.closeGraphics();
+      else if (this.state === 'title') this.start('pad');
       else if (this.state === 'ended') this._playAgain('pad');
       else if (down & 1) this.toggle('pad');
     }
@@ -770,8 +847,8 @@ export class GameShell {
   };
 
   _trapTab(e) {
-    const card = this.state === 'title' ? this.startCard : this.state === 'ended' ? this.endCard : this.pauseCard;
-    const f = /** @type {HTMLElement[]} */ ([...card.querySelectorAll('button,input,a[href]')]).filter((x) => !x.hidden && x.offsetParent !== null);
+    const card = this.graphicsOpen ? this.graphicsCard : this.state === 'title' ? this.startCard : this.state === 'ended' ? this.endCard : this.pauseCard;
+    const f = /** @type {HTMLElement[]} */ ([...card.querySelectorAll('button,input,select,a[href]')]).filter((x) => !x.hidden && x.tabIndex >= 0 && x.offsetParent !== null);
     if (!f.length) return;
     const first = f[0], last = f[f.length - 1], at = document.activeElement;
     if (e.shiftKey && (at === first || !card.contains(at))) { e.preventDefault(); last.focus(); }

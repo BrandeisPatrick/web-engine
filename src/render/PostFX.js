@@ -111,7 +111,7 @@
 //   look: { aoLit 0, aoTint [0, 0, 0], lift [0, 0, 0] } finishing in the final pass (FINAL_AO_LIT: AO only on the
 //     ambient, suppressed where a light reaches, and a per-channel occlusion tint; FINAL_LIFT: a coloured black floor
 //     after the contrast curve). At the defaults no define is set and the shader is unchanged; set('look.<key>', v).
-// set() paths (unknown paths throw): 'aa', 'gbuffer', 'jitter', 'renderScale', 'timing', 'ao.enabled', 'ao.normals',
+// set() paths (unknown paths throw): 'aa', 'gbuffer', 'jitter', 'renderScale', 'timing', 'ao', 'ao.enabled', 'ao.normals',
 //   'bloom.enabled', 'taa.<option>', 'ssr' (false | true | options), 'ssr.<option>', 'volumetric' (false | true |
 //   options), 'volumetric.<option>' (incl. 'volumetric.intensity'), 'motionBlur' (strength: 0 removes the pass; or
 //   options), 'motionBlur.<option>' ('strength' 0 removes it too), 'dof' (null | true | options), 'dof.<option>',
@@ -1041,7 +1041,7 @@ export class PostFX {
 
   /**
    * Runtime knob by path, for harness settings: 'aa' (setAA), 'gbuffer' (setGBuffer), 'jitter', 'renderScale',
-   * 'timing', 'ao.enabled', 'ao.normals' ('depth' | 'gbuffer'), 'bloom.enabled', 'taa.<option>' (blend, motionBlend, sharpen, gamma, stillGamma,
+   * 'timing', 'ao' ({ samples, resolutionScale, maxPixels }), 'ao.enabled', 'ao.normals' ('depth' | 'gbuffer'), 'bloom.enabled', 'taa.<option>' (blend, motionBlend, sharpen, gamma, stillGamma,
    * clamp, filter, historyFormat, stableDepth, stableReflections, reject, velocityFirst, snap, ao), 'ssr' / 'volumetric' (false | true |
    * options), 'ssr.<option>', 'volumetric.<option>' (incl. intensity), 'motionBlur' (strength, 0 removes the pass, or
    * options), 'motionBlur.<option>', 'dof' (null | true | options), 'dof.<option>', 'lut' (null | { texture, size,
@@ -1060,6 +1060,7 @@ export class PostFX {
       case 'gbuffer': return this.setGBuffer(value);
       case 'jitter': this.jitter = !!value; this._applyAA(); break;
       case 'renderScale': this._renderScale = checkRenderScale(value); this._syncScale(); break;
+      case 'ao': this.aoPass.setQuality(value || {}); break;
       case 'ao.enabled': this.aoPass.enabled = !!value; break;
       case 'ao.normals':
         checkOption(value, AO_NORMALS, 'ao.normals');
@@ -1114,6 +1115,7 @@ export class PostFX {
       case 'jitter': return this.jitter;
       case 'renderScale': return this._renderScale;
       case 'timing': return this.timing;
+      case 'ao': return { samples: this.aoPass.material.defines.SAMPLES, resolutionScale: this.aoPass.scale, maxPixels: this.aoPass.maxPixels };
       case 'ao.enabled': return this.aoPass.enabled;
       case 'ao.normals': return this._aoNormals;
       case 'bloom.enabled': return this.bloomPass.enabled;

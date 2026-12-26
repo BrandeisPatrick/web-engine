@@ -26,7 +26,7 @@ export function cityPeople(game, kit) {
     return info;
   };
   const { placeAt, ...dress } = city.people;
-  const people = game.people = new StreetPeople({ world, kit, ...dress, placeAt: placeAt && placeAt(world), camera, car, seed: 4711, ...T, ...(params.has('people') && { max: Math.max(1, +params.get('people') || T.max) }) });
+  const people = game.people = new StreetPeople({ world, kit, ...dress, placeAt: placeAt && placeAt(world), camera, car, seed: 4711, ...T, max: Math.round(T.max * (game.S.world.crowd || 1)), ...(params.has('people') && { max: Math.max(1, +params.get('people') || T.max) }) });
   scene.add(people.mesh);
   world.plugins.push(people); world.people = people;
   people.scatter(game.start.x, game.start.z, 4711);

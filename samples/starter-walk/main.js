@@ -142,7 +142,7 @@ async function boot() {
   const steps = new Footsteps(sfx, { surface: 'grass', at: player, gain: 2.4 }); // gain: footfalls and landings over the bed
   sfx.loop('amb.dusk', { gain: 0.1 });                           // a quiet dusk bed
   sfx.loop('lamp.hum', { at: lampAt, gain: 0.2 });               // the lamp hums when you are near it
-  shell.use({ engine, audio, inputs: [input] }); // the start click calls audio.start(); pause mutes, Esc / P pause
+  shell.use({ engine, postfx, audio, inputs: [input] }); // the start click calls audio.start(); pause mutes, Esc / P pause
   // #endregion howto:sound
 
   // ---- the game loop: input per frame, simulation per fixed step, drawing per frame

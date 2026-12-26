@@ -171,6 +171,16 @@ export class AOPass extends Pass {
   }
 
   /**
+   * How much work the AO is, live: samples (per pixel; a new program), resolutionScale and maxPixels (setResolution).
+   * Omitted fields keep their value.
+   * @param {{ samples?: number, resolutionScale?: number, maxPixels?: number | null }} o
+   */
+  setQuality({ samples, resolutionScale, maxPixels }) {
+    if (samples !== undefined && samples !== this.material.defines.SAMPLES) { this.material.defines.SAMPLES = samples; this.material.needsUpdate = true; }
+    if (resolutionScale !== undefined || maxPixels !== undefined) this.setResolution(resolutionScale ?? this.scale, maxPixels === undefined ? this.maxPixels : maxPixels);
+  }
+
+  /**
    * compact: RG16F targets (all the AO buffers hold: r = ao, g = depth) instead of RGBA16F, and a clear before each
    * blur draw, so a tile-based GPU starts those passes from the clear instead of loading the target's previous
    * contents (the blur overwrites every texel anyway). Same output, about half the AO buffer traffic; needs the

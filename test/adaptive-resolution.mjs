@@ -24,10 +24,10 @@ function check(name, ok, detail = '') {
  * @param {{ maxPR?: number, hz?: number, targetFps?: number, secs?: number, scales?: number[] }} o  hz: display rate
  *   (0: vsync off); scales: renderScales with onRenderScale set unless wired is false (changes: [t, ratio, scale])
  */
-function run(work, { maxPR = 1.5, hz = 0, targetFps = 0, secs = 600, scales = null, wired = true } = {}) {
+function run(work, { maxPR = 1.5, hz = 0, targetFps = 0, secs = 600, scales = null, wired = true, slow = null } = {}) {
   const e = Object.create(Engine.prototype);
   const changes = [];
-  Object.assign(e, { adaptive: true, maxPR, pixelRatio: maxPR, targetFps, refreshRate: hz, renderScale: 1, renderScales: scales || [], onRenderScale: null });
+  Object.assign(e, { adaptive: true, maxPR, pixelRatio: maxPR, targetFps, refreshRate: hz, renderScale: 1, renderScales: scales || [], onRenderScale: null, onTooSlow: slow && (() => slow(t)) });
   const log = () => changes.push(scales ? [+t.toFixed(2), e.pixelRatio, e.renderScale] : [+t.toFixed(2), e.pixelRatio]);
   e.setPixelRatio = function (pr) { this.pixelRatio = pr; log(); };
   if (scales && wired) e.onRenderScale = log;
@@ -149,6 +149,20 @@ const fmt = (r) => `final ${r.final}${r.scale !== 1 ? `x${r.scale}` : ''}, ${r.c
   // the scales without onRenderScale (no TAA wired): the pixel ratio as before
   const f = run((q) => 3 + 12 * q * q, { scales, wired: false });
   check('scales without onRenderScale: the pixel ratio steps (to 1.0), the scale stays 1', f.final === 1 && f.scale === 1, fmt(f));
+}
+
+// ------------------------------------------------------------------------ too slow at the lowest step (onTooSlow)
+{
+  // 30 frames a second asked for (late: over 37 ms)
+  const at = (work) => { const t = []; const r = run(work, { maxPR: 1, targetFps: 30, scales: [1, 0.87, 0.75], secs: 60, slow: (x) => t.push(+x.toFixed(1)) }); return { t, r }; };
+  const a = at((pr) => 80 * pr * pr); // 45 ms at 0.75
+  check('too slow: reported once the steps are used up, then every 6 s at most', a.r.scale === 0.75 && a.t.length >= 3 && a.t[0] >= 8 && a.t.every((x, i) => !i || x - a.t[i - 1] >= 5.9), `${a.t.join(' ')} s`);
+  const b = at((pr) => 55 * pr * pr); // 31 ms at 0.75
+  check('too slow: not while a lower step holds the rate', !b.t.length, fmt(b.r));
+  const c = at((pr, t) => (t > 20 && t < 23 ? 60 : 20));
+  check('too slow: a hitch of three seconds is not reported', !c.t.length, c.t.join(' '));
+  const d = at((pr, t) => (t < 40 ? 45 : 20)); // the main thread: fewer pixels do not help
+  check('too slow: reported too when fewer pixels do not help', d.t.length >= 1, `${d.t.join(' ')} s`);
 }
 
 for (const r of results) console.log(r);

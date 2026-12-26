@@ -220,6 +220,9 @@ const NOTICE_CSS = {
 const NOTICE_BUTTON_CSS = `display:inline-block;margin-top:14px;min-height:44px;min-width:120px;padding:10px 22px;border:0;
   border-radius:999px;background:var(--ui-accent,#e82127);color:#fff;font:600 15px/1 ${FONT};cursor:pointer`;
 
+/** The highest pixel ratio of the drawing buffer: the screen's, times superSample, capped at max (default 2). */
+const topRatio = (max, superSample) => Math.min((window.devicePixelRatio || 1) * (superSample > 1 ? superSample : 1), max ?? 2);
+
 export class Engine {
   /**
    * @param {object} [o]
@@ -233,6 +236,8 @@ export class Engine {
    *   second, e.g. 30, or 0 (uncapped, the default)
    * @param {boolean} [o.adaptiveResolution=true]  scale the internal scale / pixel ratio to hold the frame budget (see header)
    * @param {number} [o.maxPixelRatio=2]
+   * @param {number} [o.superSample=1]  drawing-buffer pixels per screen pixel and axis over 1, within maxPixelRatio: 1.5
+   *   on a plain monitor draws 2.25 pixels for each one shown (setMaxPixelRatio)
    * @param {number[]} [o.renderScales=[]]  internal scales adaptive resolution steps through first, from 1 down, when
    *   onRenderScale is set (see header)
    * @param {object} [o.renderer]  extra WebGLRenderer options (e.g. { antialias: false } when post-processing)
@@ -267,7 +272,7 @@ export class Engine {
     this.camera = new THREE.PerspectiveCamera(o.fov || 60, 1, o.near || 0.1, o.far || 6000);
     this.profiler = new Profiler(this.renderer);
     this.overlay = o.overlay === false ? null : new ProfilerOverlay(this.profiler, o.overlayParent || document.body);
-    this.maxPR = Math.min(window.devicePixelRatio || 1, o.maxPixelRatio ?? 2);
+    this.maxPR = topRatio(o.maxPixelRatio, o.superSample);
     this.adaptive = o.adaptiveResolution !== false;
     /** What a frame may give the load's spare jobs (core/LoadJobs.js), ms: a GameShell raises it while a card covers the game. */
     this.spareMs = 3;
@@ -282,6 +287,12 @@ export class Engine {
      * @type {((scale: number) => void) | null}
      */
     this.onRenderScale = null;
+    /**
+     * Called (at most every 6 s) while frames stay late with adaptive resolution at its lowest step: time to draw less.
+     * GraphicsControl (Graphics.js) takes an effect down here.
+     * @type {(() => void) | null}
+     */
+    this.onTooSlow = null; this._late = 0;
     this.pixelRatio = this.maxPR; this._resetAdaptive();
     /** Cap on ticks per second, 0 = every rAF callback (default). Live: read on every callback. */
     this.targetFps = o.targetFps > 0 ? +o.targetFps : 0;
@@ -373,6 +384,19 @@ export class Engine {
     this.renderer.setPixelRatio(pr);
     this.renderer.setSize(width, height);
     this.onResize(width, height, pr);
+  }
+  /**
+   * The most pixels adaptive resolution may use, live: the pixel-ratio cap and the supersampling (options maxPixelRatio,
+   * superSample). The engine goes to it at once and adapts from there.
+   * @param {number} max
+   * @param {number} [superSample]
+   */
+  setMaxPixelRatio(max, superSample = 1) {
+    const pr = topRatio(max, superSample);
+    if (pr === this.maxPR) return;
+    this.maxPR = pr; this._resetAdaptive();
+    if (this.renderScale !== 1) this.setRenderScale(1);
+    this.setPixelRatio(pr);
   }
   /**
    * Frame-rate cap (header "Frame rate"): ticks per second (targetFps, and the substeps a tick that long needs), or 0
@@ -716,6 +740,7 @@ export class Engine {
     this._prDir = 0; this._prFrom = 0; this._sFrom = 1; this._prEma = 0; this._prProbe = false; // the last step (-1 / +1), ratio, scale and EMA before it
     this._prDownHold = 0; this._prDownBack = 0; this._prFloor = 0; // no step down from ratio x scale <= floor while held (s)
     this._prUpHold = 0; this._prUpBack = 0; // no step up while held (s)
+    this._late = 0; // checks in a row that found late frames and no step left (onTooSlow)
   }
 
   // adaptive resolution (header), once per tick with the wall dt (s)
@@ -756,11 +781,15 @@ export class Engine {
     const scaleDown = i >= 0 && i < low, scaleUp = i > 0 && pr >= this.maxPR;
     if (ema > budget * 1.11 && (scaleDown || pr > 1) && !(this._prDownHold > 0 && pr * s <= this._prFloor)) {
       this._prDir = -1; this._prFrom = pr; this._sFrom = s; this._prEma = ema;
+      this._late = 0;
       if (scaleDown) this.setRenderScale(S[i + 1]); else this.setPixelRatio(Math.max(1, pr - 0.25));
+    } else if (ema > budget * 1.11) { // no step left, or none that helps
+      if (++this._late >= 3) { this._late = 0; if (this.onTooSlow) this.onTooSlow(); }
     } else if (ema < room && (scaleUp || pr < this.maxPR) && !(this._prUpHold > 0)) {
       this._prDir = 1; this._prFrom = pr; this._sFrom = s; this._prEma = ema; this._prProbe = room > budget * 0.69;
+      this._late = 0;
       if (scaleUp) this.setRenderScale(S[i - 1]); else this.setPixelRatio(Math.min(this.maxPR, pr + 0.25));
-    }
+    } else this._late = 0;
   }
 
   // adaptive resolution: back to the ratio and scale before the last step

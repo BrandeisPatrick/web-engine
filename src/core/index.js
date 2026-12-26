@@ -21,7 +21,10 @@ export * as MathDet from './mathDet.js';
 // browser measurement harness (window.__sample): fixed poses, GPU-synced bench, captures, diffs
 export { createBenchHarness, readBenchParams, lookStats, LOOK_HUES } from './Bench.js';
 // quality tiers (desktop / mobile): presets, device recommendation, stored choice
-export { QUALITY_TIERS, TIER_IDS, QUALITY_STORAGE_KEY, tierSettings, defineTier, recommendTier, storedTier, storeTier, resolveQuality } from './Quality.js';
+export { QUALITY_TIERS, TIER_IDS, QUALITY_STORAGE_KEY, tierSettings, defineTier, recommendTier, storedTier, storeTier, resolveQuality,
+  recommendPreset, storedPreset, storePreset, storedOptions, gpuName } from './Quality.js';
+// the player's graphics presets and options over the tiers (the menu's data and its controller)
+export { PRESET_IDS, GRAPHICS_PRESETS, GRAPHICS_OPTIONS, OPTION_IDS, LEVEL_LABELS, applyGraphics, GraphicsControl } from './Graphics.js';
 // lighter after a lost WebGL context (the Engine records each loss for the browser session; resolveQuality reads it)
 export { CONTEXT_LOSS_KEY, LOST_MAX_PIXEL_RATIO, contextLosses, recordContextLoss, clearContextLosses } from './Quality.js';
 // lighter after a crash: the boot marker (a tab killed for memory sends no event; resolveQuality runs the check)
