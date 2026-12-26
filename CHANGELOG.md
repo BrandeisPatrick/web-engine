@@ -17,6 +17,7 @@
 - The web page starter shows the Blender crossover (`loadVehicleModel('crossover')`), and its road the same trees, fences, gravel and
   asphalt as the driving starter's, with the desktop picture's settings.
 - Fixed: dark specks round far trees. The haze skipped the sky between their leaves (`PostFX`, at every level).
+- Fixed: by day every lit traffic signal was white. Red, amber and green now keep their colour in the sun.
 - Fixed: at dusk, Miami's sky was displaced in the player's car's reflections: the dome was drawn from where the camera stands.
 - `createStage`: up to two pixels per point, and softer, finer shadows.
 - Fixed: the player's car in Miami could turn black. Single pavement and road pixels at the horizon came out as not-a-number (0 / 0 in

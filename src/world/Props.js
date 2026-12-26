@@ -638,8 +638,9 @@ export class Props {
     this.counts.signalHeads = heads.length; this.counts.pedHeads = peds.length;
     this._colors = {
       off: new THREE.Color(0.025, 0.025, 0.025),
-      red: new THREE.Color(5.0, 0.25, 0.12), yellow: new THREE.Color(4.5, 2.6, 0.2), green: new THREE.Color(0.2, 4.0, 1.6),
-      walk: new THREE.Color(1.7, 1.8, 1.7), dont: new THREE.Color(3.0, 1.05, 0.08),
+      // as bright as the film curve (ACES) keeps a colour: three times this, and every lamp in the sun was white
+      red: new THREE.Color(1.5, 0.05, 0.02), yellow: new THREE.Color(1.35, 0.55, 0.01), green: new THREE.Color(0.02, 0.95, 0.24),
+      walk: new THREE.Color(0.9, 0.95, 0.9), dont: new THREE.Color(1.1, 0.31, 0.01),
     };
   }
 
@@ -1547,8 +1548,8 @@ export class Props {
     const on = darkness > 0.3;
     const night = darkness > 0.05 ? 0.4 + darkness * 4 : 0;
     if (this.furnMat) this.furnMat.userData.u.uNight.value = night;
-    // the signals' lamps: the levels of a sunlit street (Props._colors); after dark they would burn out to white, a red one too
-    if (this.bulbMat) this.bulbMat.color.setScalar(1 - 0.84 * clamp(darkness / 0.5, 0, 1));
+    // the signals' lamps: the levels of a sunlit street (Props._colors), half that after dark, where the exposure is higher
+    if (this.bulbMat) this.bulbMat.color.setScalar(1 - 0.45 * clamp(darkness / 0.5, 0, 1));
     if (this.panelMat) this.panelMat.userData.u.uNight.value = darkness > 0.05 ? 0.15 + darkness * 1.6 : 0;
     if (this.parkedMat) { const u = this.parkedMat.userData.pu; u.uDarkP.value = clamp((darkness - 0.12) / 0.45, 0, 1); u.uTimeP.value = time || 0; }
     if (cam) this.updateCulling(dt || 0, cam);
