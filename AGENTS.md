@@ -157,7 +157,7 @@ Use only what is in `samples/public/`. Each demo folder lists every file, author
 
 ## Using the engine from another project
 
-`npm install three https://brandeispatrick.github.io/web-engine/engine-1.5.0.tgz` (a file on the project's site, a few MB;
+`npm install three https://brandeispatrick.github.io/web-engine/engine-1.5.0.tgz` (a file on the project's site, 11 MB;
 `github:BrandeisPatrick/web-engine` also works but downloads this whole repository). The package has `src/`, `types/`,
 `tools/`, this file, `ENGINE.md`, the docs named above, the three starters and the files they load. Any bundler that
 handles `import.meta.env.BASE_URL` works; the starters use Vite. Other assets: copy them from `samples/public/` of the
