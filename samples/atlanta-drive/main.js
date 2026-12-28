@@ -31,7 +31,7 @@ const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').mat
 // A phone builds an area round the car: it takes the downtown map without what that area leaves out (metro/regions.js).
 const map = { url: `${ATL}map/city.json.gz`, prepare: prepareAtlanta };
 
-startCity({
+const city = {
   name: 'atlanta-drive', tag: 'atlanta',
   // Let a drive link suggest a starting vehicle on the first visit.
   // A returning driver's saved choice still wins.
@@ -160,4 +160,9 @@ startCity({
     arrival(game,reduceMotion);
     window.__atlanta = { ...game, ...game.dress, atmo: game.world.atmo, quality: game.Q };
   },
-});
+};
+
+// The review drive is available only on the dev server. Production builds omit its module.
+if (import.meta.env.DEV && new URLSearchParams(location.search).has('lightshow')) {
+  import('../dev/lightshow/index.js').then(({ lightShow }) => startCity(lightShow(city)));
+} else startCity(city);

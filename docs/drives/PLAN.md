@@ -1,7 +1,52 @@
 # Light show and 12 themed drives: the plan (28 December 2026)
 
-**On hold: not built, not to be started without the owner's yes.** The owner chose on 28 December 2026 to hand this
-over instead of building it now. The full plan for whoever picks it up is [issue #49](https://github.com/BrandeisPatrick/web-engine/issues/49).
+**Atlanta preview ready for review.** The owner approved the isolated show and a review video. The 12 drives,
+route planner and launch pages in [issue #49](https://github.com/BrandeisPatrick/web-engine/issues/49) are still on
+hold pending review. The preview uses the development server only. No merge, deployment or budget change is approved.
+
+## Try the show
+
+Run `npm ci` and `npm run dev` from the repository root. Open
+[Atlanta light show](http://localhost:5190/atlanta-drive/?lightshow&quality=mobile&phone&car=pickup-crew)
+and press Play with sound enabled. Follow the park road at about 35 km/h. The gold star is 37 m ahead. Allow about
+one minute between the two stars. Reload the page to start again. For the normal Atlanta game, omit `lightshow`.
+The production build strips the preview import.
+
+- [The preview](../../samples/dev/lightshow/index.js) uses the existing Stone Mountain phone area, night lighting,
+  wet pavement, car selector and controls. The glass chimes use the game's effects bus.
+- [Placement](../../samples/dev/lightshow/route.js) measures the longer way before the map shifts to local coordinates.
+  Crossing either way rings once. Moving more than four metres off the arch plane re-arms the chime.
+- [Lighting](../../samples/dev/lightshow/lights.js) draws instanced bulbs and halos together and all road pools and
+  streaks together. Setting the road to dry removes the streaks. The preview downloads no new art or sound files.
+
+## Verify the show
+
+```sh
+node test/atlanta-lightshow.mjs
+node docs/drives/check-lightshow.mjs
+node docs/drives/check-lightshow.mjs --small
+```
+
+The browser checks use Playwright Chromium (`CHROME` can point to an installed executable). They tap Play and steer
+the pickup with traffic enabled. Both check for collisions, 27 chimes in order and arrival past the finale. The second
+uses a touch browser with an iPhone user agent to exercise the smaller area. They advance the engine at 30 frames per second (120 physics steps per second),
+rendering one frame every two seconds by default. Add `--all-frames` to render each step. Draw counts, triangles,
+asset downloads and JavaScript heap use the existing mobile limits in [budgets.json](../../bench/budgets.json).
+A stepped recording or software renderer cannot verify sustained frame rate on a physical phone.
+
+### Preview measurements
+
+Chromium 156 with Mesa software rendering at 1280 × 720, mobile settings, on 28 December 2026. Both passes used
+the normal pickup, traffic and touch start. Each reached 890 m in 2,038 frames with 27 chimes and zero recorded
+impact. The two draw columns are maxima across 34 sampled frames. Heap was read after the drive. Asset sizes
+exclude scripts, as in the engine benchmark.
+
+| Phone area radius | Draw calls | Triangles | Heap (MiB) | Assets (MiB) |
+|---|---:|---:|---:|---:|
+| 2,100 m | 81 | 551,004 | 177.4 | 9.43 |
+| 4,200 m | 74 | 550,694 | 203.3 | 9.48 |
+
+## Original proposal
 
 A rebuild from a description: the first version (commit 98e4297) never reached GitHub. Its numbers (22,728 plans, 36 of 36
 routes, 168 of 170 tests) are not carried over; everything is measured again. To be built apart from the four public games until approved.
@@ -9,7 +54,7 @@ routes, 168 of 170 tests) are not carried over; everything is measured again. To
 **Light show.** 27 arches over 590 m on Stone Mountain Park Loop, Atlanta: the longer of the loop's two ways in the map,
 from 280 m to 870 m along it (bake frame about 11501,-2990 to 11839,-2560), 22.7 m apart. An entrance, five scenes of
 five (candy, ice, peach, forest, aurora), a finale. Why there: woods on both sides, no bridge, no junction, few buildings;
-the phone tier draws 49 to 120 calls there of its 300. `samples/dev/lightshow-sketch.js` drew the plan's sketches (throwaway).
+the phone tier draws 49 to 120 calls there of its 300. The original arch pictures in the issue are sketches.
 
 **Drives** (routes in `routes.json`, checked legal with `route-study.mjs`; lengths as found, to be trimmed):
 
