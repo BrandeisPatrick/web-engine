@@ -1,7 +1,7 @@
 # Light show and 12 themed drives: the plan (28 December 2026)
 
 **On hold: not built, not to be started without the owner's yes.** The owner chose on 28 December 2026 to hand this
-over instead of building it now. The full plan for whoever picks it up is an issue in this repository.
+over instead of building it now. The full plan for whoever picks it up is [issue #49](https://github.com/BrandeisPatrick/web-engine/issues/49).
 
 A rebuild from a description: the first version (commit 98e4297) never reached GitHub. Its numbers (22,728 plans, 36 of 36
 routes, 168 of 170 tests) are not carried over; everything is measured again. To be built apart from the four public games until approved.
