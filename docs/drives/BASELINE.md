@@ -15,5 +15,6 @@ card. Phone settings (`?quality=mobile&phone`), the built site.
 - Counts: the highest of up to nine bench views in each game.
 - Script time: 20 seconds with the gas held and nobody steering, on this machine, with the drawing calls left out. Only
   New York kept moving: in the other three the car had run into something, so a real drive costs more. A phone is slower
-  than this machine. Compare later runs with these numbers on the same kind of machine only.
+  than this machine. Read these as rough: a second Miami run the same day (`baseline.mjs`) gave
+  8.2 / 11.6 / 21. To compare a change, run before and after it several times on one machine.
 - **Not measured:** time on any graphics chip, real frame rate, any real phone, the desktop settings.
