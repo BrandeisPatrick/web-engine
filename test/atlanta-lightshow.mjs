@@ -2,9 +2,9 @@
 import './helpers/dom-shim.mjs';
 import assert from 'node:assert/strict';
 import { readMetro } from '../samples/atlanta-drive/tools/maps.mjs';
-import { showRoute, crossings } from '../samples/dev/lightshow/route.js';
+import { showRoute, crossings } from '../samples/atlanta-drive/lightshow/route.js';
 import { areaDrive } from '../samples/shared/travel/area.js';
-import { illuminate } from '../samples/dev/lightshow/lights.js';
+import { illuminate } from '../samples/atlanta-drive/lightshow/lights.js';
 import { Scene } from 'three';
 
 const map = readMetro();

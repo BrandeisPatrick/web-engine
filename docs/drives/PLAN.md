@@ -12,11 +12,11 @@ and press Play with sound enabled. Follow the park road at about 35 km/h. The go
 one minute between the two stars. Reload the page to start again. For the normal Atlanta game, omit `lightshow`.
 The production build strips the preview import.
 
-- [The preview](../../samples/dev/lightshow/index.js) uses the existing Stone Mountain phone area, night lighting,
+- [The preview](../../samples/atlanta-drive/lightshow/index.js) uses the existing Stone Mountain phone area, night lighting,
   wet pavement, car selector and controls. The glass chimes use the game's effects bus.
-- [Placement](../../samples/dev/lightshow/route.js) measures the longer way before the map shifts to local coordinates.
+- [Placement](../../samples/atlanta-drive/lightshow/route.js) measures the longer way before the map shifts to local coordinates.
   Crossing either way rings once. Moving more than four metres off the arch plane re-arms the chime.
-- [Lighting](../../samples/dev/lightshow/lights.js) draws instanced bulbs and halos together and all road pools and
+- [Lighting](../../samples/atlanta-drive/lightshow/lights.js) draws instanced bulbs and halos together and all road pools and
   streaks together. Setting the road to dry removes the streaks. The preview downloads no new art or sound files.
 
 ## Verify the show

@@ -164,5 +164,5 @@ const city = {
 
 // The review drive is available only on the dev server. Production builds omit its module.
 if (import.meta.env.DEV && new URLSearchParams(location.search).has('lightshow')) {
-  import('../dev/lightshow/index.js').then(({ lightShow }) => startCity(lightShow(city)));
+  import('./lightshow/index.js').then(({ lightShow }) => startCity(lightShow(city)));
 } else startCity(city);
