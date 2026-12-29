@@ -1,7 +1,8 @@
 // Headless checks for the opt-in traffic options the Night NYC drive uses (src/world/TrafficSim.js): typeCounts(n)
 // without a mix is the fleet split of before (pinned per type), a mix replaces the named types' shares and renormalises
 // (counts still sum to n), and a TrafficSim built on the procedural city with `mix` / `recycleRadius` / `spawnRadius`
-// keeps them while the defaults stay 700 / 620 m. Run: node test/nyc-traffic-mix.mjs
+// keeps them while the defaults stay 700 / 620 m. Bridge approaches can retain the terrain elevation.
+// Run: node test/nyc-traffic-mix.mjs
 import './helpers/dom-shim.mjs'; // MapWorld's canvas painters in Node (as test/world-build.mjs)
 import { TrafficSim, TRAFFIC_TYPES, typeCounts } from '../src/world/TrafficSim.js';
 import { MapWorld } from '../src/world/MapWorld.js';
@@ -62,6 +63,26 @@ const asObj = (c) => Object.fromEntries(names.map((n, i) => [n, c[i]]));
   check('area sim: the initial spread stays inside spawnRadius (+ lane slack)', far === 0, `${far} beyond 300 m`);
   for (let i = 0; i < 120; i++) sim.update(1 / 30);
   check('area sim: steps without errors', sim.vehicles.every((v) => Number.isFinite(v.x) && Number.isFinite(v.z)));
+}
+
+// The Brooklyn Bridge approach meets the boulevard at 21 m. The street
+// underneath has a vertex at the same position in plan view.
+{
+  const st = { base: 'trunk', lanes: 1, oneway: true, hw: 2, sh: [0, 0], parkW: 0 };
+  const net = { list: [
+    { pts: [[0, -80], [0, 0]], bridge: true, hs: [26, 21], st },
+    { pts: [[0, 0], [0, 90]], hs: [21, 22], st },
+    { pts: [[-50, 0], [0, 0], [50, 0]], hs: [7, 7, 7], st },
+  ] };
+  check('normal traffic keeps its existing graph', TrafficSim.roadsFrom(net)[1].hs === null);
+  const sim = new TrafficSim({ roads: TrafficSim.roadsFrom(net, true), count: 1 });
+  sim.build();
+  const n = sim.nodes.find(node => node.x === 0 && node.z === 0 && node.h === 21);
+  check('one through connection from deck to boulevard, no turn onto the street below',
+    n?.conns.length === 1 && !sim.lanes[n.conns[0].dst].bridge && sim.lanes[n.conns[0].dst].z.at(-1) > 70);
+  const clipped = { ...net.list[1], tpts: [[0, 0], [0, 54], [0, 77]] };
+  const [road] = TrafficSim.roadsFrom({ list: [clipped], gh: (x, z) => 21 + z / 100 }, true);
+  check('clipped approaches sample their own traffic path', road.hs.join() === '21,21.54,21.77');
 }
 
 console.log('Traffic fleet mix and area (src/world/TrafficSim.js, Night NYC drive)\n');
