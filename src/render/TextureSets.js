@@ -69,7 +69,7 @@ import { proceduralPbr, proceduralTexels, tileTexels } from './proceduralPbr.js'
 import { packLayer, pixelsOf } from './pbrPack.js';
 import { PAINT, paintTexels } from './painters.js';
 import { workerPool } from '../core/WorkerPool.js';
-import { synthLayer, disposeSynth } from './MaterialSynth.js';
+import { synthLayer, synthLayerLater, disposeSynth } from './MaterialSynth.js';
 import { markCompressible } from './TextureCompress.js';
 
 // ------------------------------------------------------------------ low-level helpers
@@ -362,7 +362,8 @@ export const TextureSets = {
     workers: 3,            // RGBA transcode workers for the array path (KTX2Loader keeps its own pool of 4)
     synth: false,          // texture-array layers with no photo set drawn on the GPU at the array's size
                            // (MaterialSynth.js) instead of painted in JS at 256 px; Chicago's default; 'all': every
-                           // layer drawn so, no photo set fetched (the ground sets still are)
+                           // layer drawn so, no photo set fetched (the ground sets still are). 'async' draws the
+                           // same layers as true but yields during each readback while a map loads in the background.
     proceduralWorkers: true, // texture arrays: procedural layers generated in module workers (see header), true = up
                            // to 4 (hardwareConcurrency - 1), a number = at most that many, false = on the main thread
                            // as before. On by default although it is new behaviour, because only *where* the noise
@@ -953,7 +954,14 @@ export async function makeTextureArray(renderer, sets, { size = 1024, base = tex
       loaded++;
     } else if (synth) { // drawn on the GPU at S (MaterialSynth.js)
       const t = performance.now(), st = stats[l] || (stats[l] = beginStat('array', `(${s.role})`));
-      synthLayer(renderer, s, S, procSeed(l), A, N, o);
+      if (TextureSets.options.synth === 'async') {
+        // One layer at a time bounds the temporary buffers at two images.
+        try { await synthLayerLater(renderer, s, S, procSeed(l), A, N, o); }
+        catch (e) {
+          warnTex('synth', `[TextureSets] deferred read failed (${e.message}), reading the layer directly`);
+          synthLayer(renderer, s, S, procSeed(l), A, N, o);
+        }
+      } else synthLayer(renderer, s, S, procSeed(l), A, N, o);
       st.packMs += performance.now() - t; st.procIn = 'gpu';
     } else {
       // procedural fallback at 256 px, nearest-tiled up to S: the worker's texels (dispatched earlier, normally done by

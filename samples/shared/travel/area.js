@@ -95,6 +95,7 @@ export function areaDrive(game, { key, saved, area = null, retry = false }) {
     resume,
     /** The area's box round `at`: ahead of the car, smaller while `count(box)` finds more roads in it than the crowd. */
     fit(at, count) {
+      if (import.meta.env?.DEV && !resume && game.drives?.box) return { ...game.drives.box };
       // Leave room behind for a U-turn and put more of the budget ahead
       // of the car. A failed load gets a smaller region even on an iPad.
       const ahead = retry ? 320 : 640, x = at.x - Math.sin(at.heading) * ahead, z = at.z - Math.cos(at.heading) * ahead;

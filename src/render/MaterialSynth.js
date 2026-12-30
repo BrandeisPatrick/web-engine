@@ -9,6 +9,7 @@
 //       set: { role, proc, size (m per tile), tint }; A: sRGB albedo + AO, N: tangent normal xy + roughness (RGBA8,
 //       row 0 at the bottom), as proceduralTexels + tileTexels fill them. Tintable sets are scaled to the photo sets'
 //       neutral mean (sRGB 200), measured by a 128 px pass that keeps the full size's texel widths.
+//   synthLayerLater(renderer, set, S, seed, A, N, o)   the same output, with asynchronous tint and array reads
 //   synthMicro(renderer, S, layers)   the micro detail's layers (MicroDetail.js), [{ kind, size }] with kind 'grain'
 //       (sand, aggregate and bug holes of concrete and stone), 'blades' (a lawn's blades from above), 'bark' (fibres,
 //       fine cracks, flakes), 'wood' (grain and pores): one RGBA8 array, S x S a layer, texel = (tangent normal xy,
@@ -19,6 +20,7 @@
 //       scale a driver sees it (stones standing proud, plucked pits, a net of alligator cracks, blocks that settled), one
 //       RGBA8 layer, texel = (tangent normal xy, 0.5 + height / RELIEF_SPAN, the pothole field: where it is low a
 //       pothole opens first)
+//   synthReliefLater(renderer, S, tile)   the same pixels as a promise, like synthMicroLater
 //   disposeSynth(renderer)   free the render targets once the arrays are built
 import * as THREE from 'three';
 import { readLater } from './readLater.js';
@@ -35,7 +37,7 @@ const VERT = /* glsl */`
 in vec3 position;
 void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }`;
 
-const FRAG = /* glsl */`
+const COMMON = /* glsl */`
 precision highp float; precision highp int;
 uniform float uTile, uPx, uSeed, uRes; // metres per tile, metres per texel of the layer, the layer's seed, texels drawn per tile
 uniform int uKind, uOut;               // uOut 0: albedo + AO, 1: normal + roughness, 2: a micro texel (normal, luminance x AO, roughness),
@@ -75,7 +77,8 @@ vec2 cells(vec2 p, vec2 per, float k) {
   }
   return vec2(sqrt(d), id);
 }
-// metres to the nearest edge of a cell of size sz, from the point f inside it
+`;
+const LAYERS = /* glsl */`// metres to the nearest edge of a cell of size sz, from the point f inside it
 float edge(vec2 f, vec2 sz) { return min(min(f.x, sz.x - f.x), min(f.y, sz.y - f.y)); }
 // bug holes: air voids 2 to 7 mm across in a share of the cells of size s (m)
 float voids(vec2 uv, float s, float share, float k) {
@@ -231,7 +234,8 @@ M wood(vec2 uv) { // timber: the grain along x (late-wood lines that wander), po
   float a = (1.0 - 0.18 * late - 0.3 * pore) * (0.94 + 0.12 * fbm(uv, vec2(3.0, 12.0), 3, 43.0));
   return M(vec3(0.5 * a), 0.7 + 0.15 * pore - 0.08 * late, 1.0 - 0.3 * pore, -0.0003 * late - 0.0004 * pore + (wv - 0.5) * 0.0004);
 }
-
+`;
+const RAVEL = /* glsl */`
 M ravel(vec2 uv) { // aged asphalt as a driver sees it (a 2 m tile): stones 2 cm across standing proud where the binder
   // has gone, pits where one was plucked out, alligator cracks round blocks a hand and a half wide, each block settled
   // by its own millimetre or two; the albedo slot carries the pothole field (smooth, a ragged edge on it)
@@ -250,7 +254,8 @@ M ravel(vec2 uv) { // aged asphalt as a driver sees it (a 2 m tile): stones 2 cm
   float hole = fbm(uv, vec2(3.0), 2, 57.0) + 0.12 * (fbm(uv, vec2(20.0), 3, 58.0) - 0.5);
   return M(vec3(hole), 0.9, 1.0, stone * 0.0028 - pit * 0.005 - crack * 0.009 + (lump - 0.5) * 0.004 + (id - 0.5) * 0.003 * (1.0 - crack));
 }
-
+`;
+const MATERIALS = COMMON + LAYERS + RAVEL + /* glsl */`
 M mat(vec2 uv) { // the material at uv (0..1 over the tile)
   G = floor(uTile / max(0.004, 2.0 * uPx)); g1 = vn(uv * G, vec2(G), 1.0); cloud = fbm(uv, vec2(3.0), 5, 2.0); aa = max(0.0015, 1.5 * uPx);
   if (uKind == 14) return grain(uv);
@@ -271,33 +276,91 @@ M mat(vec2 uv) { // the material at uv (0..1 over the tile)
   if (uKind == 12) return paint(uv);
   return fabric(uv);
 }
-
+`;
+const ALBEDO = /* glsl */`if (uOut == 0) { o = vec4(pow(max(m.a, 0.0), vec3(1.0 / 2.2)) * uNorm, m.o); return; }`;
+const OUTPUT = /* glsl */`o = uOut == 1 ? vec4(n, m.r, 1.0) : uOut == 3 ? vec4(n, clamp(0.5 + m.h / ${RELIEF_SPAN.toFixed(3)}, 0.0, 1.0), clamp(m.a.r, 0.0, 1.0)) : vec4(n, dot(m.a, vec3(0.2126, 0.7152, 0.0722)) * m.o, clamp(m.r, 0.0, 1.0));`;
+const FRAG = MATERIALS + /* glsl */`
 void main() {
   vec2 uv = gl_FragCoord.xy / uRes;
   M m = mat(uv);
-  if (uOut == 0) { o = vec4(pow(max(m.a, 0.0), vec3(1.0 / 2.2)) * uNorm, m.o); return; }
+  ${ALBEDO}
   vec2 e = vec2(0.75 / uRes, 0.0);
   vec2 n = normalize(vec3(mat(uv - e.xy).h - mat(uv + e.xy).h, mat(uv - e.yx).h - mat(uv + e.yx).h, 1.5 * uPx)).xy * 0.5 + 0.5;
-  o = uOut == 1 ? vec4(n, m.r, 1.0) : uOut == 3 ? vec4(n, clamp(0.5 + m.h / ${RELIEF_SPAN.toFixed(3)}, 0.0, 1.0), clamp(m.a.r, 0.0, 1.0)) : vec4(n, dot(m.a, vec3(0.2126, 0.7152, 0.0722)) * m.o, clamp(m.r, 0.0, 1.0));
+  ${OUTPUT}
+}`;
+
+// During a background load put the same five samples in a loop. The driver
+// can compile one copy of the material code instead of inlining it five
+// times. Albedo and tint still need just the centre.
+const LAYER_FRAG = MATERIALS + /* glsl */`
+void main() {
+  vec2 uv = gl_FragCoord.xy / uRes, e = vec2(0.75 / uRes, 0.0);
+  vec2 taps[5] = vec2[5](vec2(0.0), -e.xy, e.xy, -e.yx, e.yx);
+  float h[5]; M centre;
+  for (int i = 0; i < 5; i++) {
+    M m = mat(uv + taps[i]);
+    if (i == 0) {
+      centre = m;
+      ${ALBEDO}
+    }
+    h[i] = m.h;
+  }
+  M m = centre;
+  vec2 n = normalize(vec3(h[1] - h[2], h[3] - h[4], 1.5 * uPx)).xy * 0.5 + 0.5;
+  ${OUTPUT}
+}`;
+
+// With the road alone, omit the other materials entirely.
+const ROAD_FRAG = COMMON + RAVEL + /* glsl */`
+void main() {
+  vec2 uv = gl_FragCoord.xy / uRes, e = vec2(0.75 / uRes, 0.0);
+  vec2 taps[5] = vec2[5](vec2(0.0), -e.xy, e.xy, -e.yx, e.yx);
+  aa = max(0.0015, 1.5 * uPx);
+  float h[5], hole = 0.0;
+  for (int i = 0; i < 5; i++) {
+    M m = ravel(uv + taps[i]);
+    h[i] = m.h;
+    if (i == 0) hole = m.a.r;
+  }
+  vec2 n = normalize(vec3(h[1] - h[2], h[3] - h[4], 1.5 * uPx)).xy * 0.5 + 0.5;
+  o = vec4(n, clamp(0.5 + h[0] / ${RELIEF_SPAN.toFixed(3)}, 0.0, 1.0), clamp(hole, 0.0, 1.0));
 }`;
 
 const kits = new WeakMap();
-function kit(renderer) {
+function kit(renderer, { roadOnly = false, background = false } = {}) {
+  const general = background ? LAYER_FRAG : FRAG;
   let k = kits.get(renderer);
-  if (k) return k;
+  if (k) {
+    // Reuse a general program if one is already in use. A later request
+    // for another layer upgrades a road-only kit once.
+    if (!roadOnly && k.roadOnly) {
+      k.roadOnly = false;
+      k.mat.fragmentShader = general;
+      k.mat.needsUpdate = true;
+    }
+    return k;
+  }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
   const mat = new THREE.RawShaderMaterial({
-    glslVersion: THREE.GLSL3, vertexShader: VERT, fragmentShader: FRAG, depthTest: false, depthWrite: false,
+    glslVersion: THREE.GLSL3, vertexShader: VERT, fragmentShader: roadOnly ? ROAD_FRAG : general, depthTest: false, depthWrite: false,
     uniforms: { uTile: { value: 1 }, uPx: { value: 1 }, uSeed: { value: 0 }, uRes: { value: 1 }, uKind: { value: 0 }, uOut: { value: 0 }, uNorm: { value: new THREE.Vector3(1, 1, 1) } },
   });
   const mesh = new THREE.Mesh(geo, mat);
   mesh.frustumCulled = false;
   const scene = new THREE.Scene();
   scene.add(mesh);
-  k = { scene, camera: new THREE.Camera(), u: mat.uniforms, targets: new Map() };
+  k = { scene, camera: new THREE.Camera(), mat, roadOnly, u: mat.uniforms, targets: new Map() };
   kits.set(renderer, k);
   return k;
+}
+
+const layerKind = set => KINDS[set.role] ?? KINDS[set.proc] ?? KINDS.concrete;
+const P = 128; // measure the neutral tint at this resolution
+function tint(u, px) {
+  const m = [0, 0, 0];
+  for (let i = 0; i < px.length; i += 4) { m[0] += px[i]; m[1] += px[i + 1]; m[2] += px[i + 2]; }
+  u.uNorm.value.set(...m.map((v) => 200 / Math.max(8, v / (P * P))));
 }
 
 /**
@@ -311,15 +374,26 @@ function kit(renderer) {
  * @param {number} o
  */
 export function synthLayer(renderer, set, S, seed, A, N, o) {
-  synthDraw(renderer, set.size || 2, S, seed, KINDS[set.role] ?? KINDS[set.proc] ?? KINDS.concrete, (draw, u) => {
+  synthDraw(renderer, set.size || 2, S, seed, layerKind(set), (draw, u) => {
     if (set.tint) { // the photo sets' neutral mean: sRGB 200 in every channel
-      const P = 128, px = new Uint8Array(P * P * 4), m = [0, 0, 0];
+      const px = new Uint8Array(P * P * 4);
       draw(P, 0, px);
-      for (let i = 0; i < px.length; i += 4) { m[0] += px[i]; m[1] += px[i + 1]; m[2] += px[i + 2]; }
-      u.uNorm.value.set(...m.map((v) => 200 / Math.max(8, v / (P * P))));
+      tint(u, px);
     }
     draw(S, 0, A.subarray(o, o + S * S * 4));
     draw(S, 1, N.subarray(o, o + S * S * 4));
+  });
+}
+
+// Release the target during each wait. Another pass (e.g. the road)
+// may reuse it and change the uniforms while the tint is being read.
+export async function synthLayerLater(renderer, set, S, seed, A, N, o) {
+  const pass = fn => synthDraw(renderer, set.size || 2, S, seed, layerKind(set), fn, { background: true });
+  const px = set.tint && new Uint8Array(P * P * 4);
+  if (px) await pass(draw => draw(P, 0, px, true));
+  await pass((draw, u) => {
+    if (px) tint(u, px);
+    return Promise.all([draw(S, 0, A.subarray(o, o + S * S * 4), true), draw(S, 1, N.subarray(o, o + S * S * 4), true)]);
   });
 }
 
@@ -379,9 +453,15 @@ export function synthRelief(renderer, S, tile) {
   return D;
 }
 
+/** The road texture without blocking on a readback. @returns {Promise<Uint8Array>} */
+export function synthReliefLater(renderer, S, tile) {
+  const D = new Uint8Array(S * S * 4);
+  return synthDraw(renderer, tile, S, 500, KINDS.ravel, (draw) => draw(S, 3, D, true), { roadOnly: true });
+}
+
 /** Bind the synthesiser for one layer (tile metres, S texels, seed, kind) and run fn(draw, uniforms) on it. */
-function synthDraw(renderer, tile, S, seed, kind, fn) {
-  const k = kit(renderer), u = k.u;
+function synthDraw(renderer, tile, S, seed, kind, fn, options) {
+  const k = kit(renderer, options), u = k.u;
   const target = (n) => {
     if (!k.targets.has(n)) k.targets.set(n, new THREE.WebGLRenderTarget(n, n, { depthBuffer: false, generateMipmaps: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, colorSpace: THREE.NoColorSpace }));
     return k.targets.get(n);
@@ -396,8 +476,8 @@ function synthDraw(renderer, tile, S, seed, kind, fn) {
     renderer.readRenderTargetPixels(target(n), 0, 0, n, n, into);
   };
   u.uTile.value = tile; u.uPx.value = tile / S; u.uSeed.value = seed; u.uNorm.value.set(1, 1, 1); u.uKind.value = kind;
-  fn(draw, u);
-  renderer.setRenderTarget(prevTarget); renderer.autoClear = prevClear;
+  try { return fn(draw, u); }
+  finally { renderer.setRenderTarget(prevTarget); renderer.autoClear = prevClear; }
 }
 
 /** Free the synthesiser's render targets (after the arrays are built). */

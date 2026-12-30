@@ -54,7 +54,7 @@ import { makeFacadeTextures, loadPbrTextures, PBR } from './FacadeTextures.js';
 import { BuildingBuilder, TileBuildingBuilder, BuildingHeights, createFacadeMaterials, releaseTileBuffers } from './Buildings.js';
 import { TileStreamer } from './TileStreamer.js';
 import { RoadNetwork, createRoadMaterial, RBIT, SolidBuf, deckTop, deckPast, boxOf } from './RoadNetwork.js';
-import { createRoadRelief } from './RoadRelief.js';
+import { createRoadRelief, prepareRoadRelief } from './RoadRelief.js';
 import { RoadPieces } from './RoadPieces.js';
 import { pavedAt } from './Planting.js';
 import { LawnBlades } from './LawnBlades.js';
@@ -222,7 +222,8 @@ export class MapWorld {
    *   cut: true, or { at: [x, z] }: the bake-frame point the cutting's cells are laid from (the bake centre by default),
    *   relief: true for a street surface with depth (WORLD_STANDARD 10: lips at patches and cuts, the crown and gutter as
    *   a shape, cracking and potholes from a relief layer drawn at load, RoadRelief.js; manhole covers, valves and kerb
-   *   inlets as placed pieces in place of the flat ones, RoadPieces.js, world.pieces))
+   *   inlets as placed pieces in place of the flat ones, RoadPieces.js, world.pieces). 'async' requests the same
+   *   surface with a non-blocking readback while the rest of the world loads.
    *   viaduct: true: a freeway's deck reads as a built viaduct (girders under its slab, bents with a cap beam, low
    *   approaches closed by walls down to the ground and an abutment face: RoadNetwork.deckStructure; WORLD_STANDARD 2.6c)
    * @param {object} [o.buildings]  BuildingBuilder options ({ style, baseGrid (or tileSize: m), detailGrid (or cellSize: m), lodDist, detailFloors, maxWindows, windowShadows,
@@ -232,7 +233,8 @@ export class MapWorld {
    * @param {object} [o.props]  Props options ({ seed, streets, signStyle }); reserve(x, z, radius)
    *   keeps sidewalk furniture out of a custom frontage, in the map's bake frame
    * @param {object} [o.vegetation]  Vegetation options (buildTreeMeshes: { rules, mix, species, leaves, hero });
-   *   keep(x, z) receives bake-frame coordinates, e.g. to leave a canopy or plaza free of trunks
+   *   keep(x, z) receives bake-frame coordinates, e.g. to leave a canopy or plaza free of trunks.
+   *   asyncImpostors waits for tree texture rows asynchronously during loading.
    * @param {number} [o.reach=1]  how far the near levels reach: street furniture, signs, decals, parked cars' near
    *        level, trees (and their hero level), shrubs, grass, the freeway kit and the sidewalks' kerb faces and the
    *        car parks' wheel stops (DETAIL_FAR), every distance x this
@@ -396,6 +398,8 @@ export class MapWorld {
     P(0.12, 'Textures');
     const R = this.renderer;
     const micro = o.micro && R ? prepareMicroDetail(R).catch((e) => console.warn('[MapWorld] micro detail', e)) : null; // (drawn now, read while the roads are planned)
+    const relief = o.roads?.relief === 'async' && R
+      ? prepareRoadRelief(R, { size: o.roads.detail !== false ? 512 : 256 }).catch(e => console.warn('[MapWorld] road relief', e)) : null;
     const [asphalt, ground, water] = await painted;
     this.tex = {
       asphalt: makeAsphaltTexture(R, asphalt), ground: makeGroundTexture(R, ground), water: makeWaterNormalMap(R, 512, water), facade: makeFacadeTextures(R),
@@ -424,6 +428,7 @@ export class MapWorld {
     if (this.tex.pbr) console.info(`[MapWorld] PBR texture sets: ${this.tex.pbr.loaded}/${this.tex.pbr.wanted} loaded (rest procedural)`);
     if (this.tex.pbr && this.tex.pbr.albedo) loadJob(compressTextures(this.renderer, { only: [this.tex.pbr.albedo, this.tex.pbr.normal] })); // (where the game compresses them, render/TextureCompress.js: while the load goes on)
     await micro;
+    if (relief) await relief; // On a failed read, _makeMaterials draws it synchronously.
     this._makeMaterials();
     await nextTask();
 
@@ -492,7 +497,7 @@ export class MapWorld {
       covers: !(o.roads && o.roads.relief), // (with the relief the covers are placed pieces: RoadPieces.js)
       kit: o.street ? o.street.kit : null, city: o.street ? o.street.city : null, lots: this.lots, bedded: this.beds, plant: this.edges ? [...this.edges.plant, ...((this.verge && this.verge.plant) || [])] : this.verge && this.verge.plant, // (the tree line before the bare ground's: past the cap the last are left out)
     });
-    this.group.add(this.props.build());
+    this.group.add(VO.asyncImpostors ? await this.props.buildLater() : this.props.build());
     if (RS) { this.roadside = RS; this.group.add(RS.build({ colliders: this.colliders, lampHeads: this.props.lampHeads, trees: this.props.trunks || (this.props.trees && this.props.trees.placements) })); }
     if (this.edges) this.group.add(this.edges.build(this.colliders));
     this._buildDecals();

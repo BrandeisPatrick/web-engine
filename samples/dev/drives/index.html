@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#f6f4ed">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./gallery.css">
+  <title>Road trips · Four cities</title>
+</head>
+<body>
+  <header>
+    <h1><svg width="40" height="36" viewBox="0 0 40 36" fill="currentColor" aria-hidden="true"><path d="M0 32 13 4h5L9 32ZM31 32 22 4h5l13 28ZM17 32l.8-10h4.4l.8 10ZM18.4 17l.7-7h1.8l.7 7Z"/></svg> Road trips</h1>
+    <div class="city-menu">
+      <select id="free" aria-label="Choose a city for free driving"><option value="">Free drive</option></select>
+    </div>
+  </header>
+  <main>
+    <section class="highway" aria-label="Intercity trip">
+      <div class="settings">
+        <div class="kicker"><span></span> Interstate</div>
+        <h2>City to city</h2>
+        <p>Drive the highway while your next city loads. Stay for the full trip or take the early exit.</p>
+        <div class="choose">
+          <label>From <select id="from"></select></label>
+          <button id="swap" aria-label="Swap departure and destination">⇄</button>
+          <label>To <select id="to"></select></label>
+        </div>
+        <div class="onward">
+          <label>On arrival <select id="onward"></select></label>
+          <label>Car
+            <select id="vehicle">
+              <option value="saloon">Saloon</option>
+              <option value="pickup-crew">Pickup</option>
+              <option value="v8-coupe">Coupe</option>
+              <option value="crossover">Crossover</option>
+            </select>
+          </label>
+        </div>
+        <div class="depart">
+          <a id="go">Take the highway <span aria-hidden="true"></span></a>
+          <small><span id="leg"></span><span id="time"></span></small>
+        </div>
+      </div>
+      <div class="map"></div>
+    </section>
+    <section id="city" aria-labelledby="browse">
+      <div class="section-title">
+        <h2 id="browse">City drives</h2>
+        <nav aria-label="Filter drives by city"></nav>
+      </div>
+      <div id="cards"></div>
+    </section>
+  </main>
+  <footer>City maps © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a></footer>
+  <script type="module" src="./index.js"></script>
+</body>
+</html>

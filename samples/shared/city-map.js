@@ -76,7 +76,7 @@ export function cityMap({ minimap, world, shell, player, touch = false, travel }
     labels.push({ text: short(e.name), rank, L, x: a[0] + ((b[0] - a[0]) * s) / d, z: a[1] + ((b[1] - a[1]) * s) / d, ang, w: 0 });
   }
   labels.sort((p, q) => q.rank - p.rank || q.L - p.L);
-  const starts = world.starts || [];
+  const starts = (import.meta.env?.DEV && travel?.previewPlaces) || world.starts || [];
 
   let W = 0, H = 0, dpr = 1, cx = 0, cz = 0, s = 1, raf = 0, isOpen = false;
   let left = 0, top = 0;
@@ -226,7 +226,8 @@ export function cityMap({ minimap, world, shell, player, touch = false, travel }
       return;
     }
     if (travel && e.code !== 'Escape' && e.code !== 'KeyM' && (e.key === 'Tab' || e.target instanceof HTMLSelectElement ||
-      (e.target instanceof HTMLButtonElement && (e.key === 'Enter' || e.code === 'Space')))) return;
+      ((e.target instanceof HTMLButtonElement || (import.meta.env?.DEV && e.target.closest?.('.interstate-chart [role=button]'))) &&
+        (e.key === 'Enter' || e.code === 'Space')))) return;
     e.stopPropagation(); e.preventDefault();
     if (e.repeat && !PAN[e.code]) return;
     if (e.code === 'KeyM' || e.code === 'Escape') close();

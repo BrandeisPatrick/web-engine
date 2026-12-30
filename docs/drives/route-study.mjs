@@ -1,9 +1,10 @@
 // Study for the plan (not game code): the 12 drives' first routes on the baked maps, length, box, bridges, one-way legal.
 //   node docs/drives/route-study.mjs docs/drives/routes.json [city]   (writes routes-<city>.json beside it: do not commit those)
 import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { readMetro } from '../../samples/atlanta-drive/tools/maps.mjs';
 const P=new URL('../../samples/public/', import.meta.url).pathname;
-function city(c){ const m=JSON.parse(fs.readFileSync(P+c+'/map/city.json'));
+export function city(c){ const m=JSON.parse(fs.readFileSync(P+c+'/map/city.json'));
   if(c==='atlanta'){ const d=readMetro(); for(const k of ['roads','parks','water','buildings','signals','starts','plots','trees','lamps']) if(d[k]) m[k]=(m[k]||[]).concat(d[k]); m.bounds=d.bounds; m.charted=d.charted; }
   return m; }
 const len=p=>{let s=0;for(let i=1;i<p.length;i++)s+=Math.hypot(p[i][0]-p[i-1][0],p[i][1]-p[i-1][1]);return s};
@@ -20,7 +21,7 @@ export function plan(g,vias,names){ const snap=([n,x,z],dir)=>{let best,bd=1e9;f
   if(!ok) return {fail:`leg ${k} ${vias[k-1][0]} -> ${vias[k][0]}`}; const seg=[]; for(let e=t;e!==s;e=prev.get(e.i))seg.push(e); out.push(...seg.reverse()); }
  const path=[out[0].p,...out.map(e=>e.q)]; let L=0; const nm=[]; let br=0,fw=0,sharp=0; for(let i=0;i<out.length;i++){const e=out[i];L+=e.L;if(e.r.b)br+=e.L;if(e.r.c.startsWith('motorway'))fw+=e.L; if(nm.at(-1)?.[0]!==(e.r.n||'('+e.r.c+')'))nm.push([e.r.n||'('+e.r.c+')',0]);nm.at(-1)[1]+=e.L; if(i){const a=out[i-1];const t=Math.abs(Math.atan2((a.q[0]-a.p[0])*(e.q[1]-e.p[1])-(a.q[1]-a.p[1])*(e.q[0]-e.p[0]),(a.q[0]-a.p[0])*(e.q[0]-e.p[0])+(a.q[1]-a.p[1])*(e.q[1]-e.p[1])));if(t>1.9)sharp++;}}
  const xs=path.map(p=>p[0]),zs=path.map(p=>p[1]); return {path,L,br,fw,sharp,names:nm.map(([n,l])=>`${n} ${Math.round(l)}`),box:[Math.min(...xs),Math.min(...zs),Math.max(...xs),Math.max(...zs)].map(Math.round)}; }
-if(process.argv[2]){ const defs=JSON.parse(fs.readFileSync(process.argv[2],'utf8')); const only=process.argv[3]; const cities=[...new Set(defs.map(d=>d.city))].filter(c=>!only||c===only);
+if(process.argv[1]===fileURLToPath(import.meta.url) && process.argv[2]){ const defs=JSON.parse(fs.readFileSync(process.argv[2],'utf8')); const only=process.argv[3]; const cities=[...new Set(defs.map(d=>d.city))].filter(c=>!only||c===only);
  for(const c of cities){ const m=city(c); const g=graph(m,c==='miami'?(r=>r.n==='Ocean Drive'):null); const res=[]; for(const d of defs.filter(d=>d.city===c)){ const r=plan(g,d.via,d.names); if(r.fail){console.log('FAIL',d.id,r.fail);continue;} const [a,b,cx,dz]=r.box; const cnt=(R)=>{const x=(a+cx)/2,z=(b+dz)/2;return m.roads.filter(q=>q.p.some(p=>Math.abs(p[0]-x)<R&&Math.abs(p[1]-z)<R)).length;};
    console.log(`${d.id}: ${(r.L/1000).toFixed(2)} km, box ${cx-a}x${dz-b}, bridge ${Math.round(r.br)}, fwy ${Math.round(r.fw)}, sharp ${r.sharp}, roads in 2100: ${cnt(2100)}\n    ${r.names.join(' > ')}`); res.push({...d,...r}); }
   fs.writeFileSync(process.argv[2].replace('.json',`-${c}.json`),JSON.stringify(res)); } }

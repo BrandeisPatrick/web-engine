@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+  <meta name="theme-color" content="#101b22">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./road.css">
+  <title>Interstate · Road trips</title>
+</head>
+<body>
+  <main id="highway">
+    <canvas id="view" aria-label="Interstate driving view"></canvas>
+    <div class="shade"></div>
+    <header>
+      <div class="sign">
+        <svg viewBox="0 0 48 50" aria-hidden="true"><path fill="#214fab" stroke="white" stroke-width="2.2" d="M2 6L12 2Q24 7 36 2L46 6Q49 39 24 48Q-1 39 2 6Z"/><path fill="#b43639" d="M3 7L12 3Q24 8 36 3L45 7V15H3Z"/><text x="24" y="13">INTERSTATE</text><text id="number" x="24" y="35"></text></svg>
+        <div><span id="from"></span><h1 id="to"></h1></div>
+        <strong id="distance"></strong>
+        <progress max="1" value="0" aria-label="Highway progress"></progress>
+      </div>
+      <a id="leave" aria-label="Leave highway" title="Leave highway">×</a>
+    </header>
+    <div id="status" role="status">Joining the highway…</div>
+    <button id="exit" hidden>Take exit ↗</button>
+    <div class="dial"><span id="rate" hidden></span><span><b id="speed">0</b> km/h</span><button id="cruise" aria-pressed="true">Cruise on</button></div>
+    <footer><div><button data-key="left" aria-label="Steer left">‹</button><button data-key="right" aria-label="Steer right">›</button></div>
+      <p>WASD or arrow keys to drive · C for cruise</p>
+      <div><button data-key="brake" aria-label="Brake">BRK</button><button data-key="gas" aria-label="Accelerate">GAS</button></div></footer>
+    <div id="failure" hidden><strong id="reason"></strong><button id="retry">Try again</button><a id="direct">Open city</a></div>
+    <div id="fade"></div>
+  </main>
+  <script type="module" src="./index.js"></script>
+</body>
+</html>

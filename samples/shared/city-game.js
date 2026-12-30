@@ -219,6 +219,16 @@ const STREET_KIT = { 'atlanta-drive': 'atlanta', 'nyc-night': 'new-york', 'chica
 
 /** Start a city demo (module top level). Returns the game object, filled in as the page boots. */
 export function startCity(city) {
+  if (import.meta.env.DEV) {
+    const params = new URLSearchParams(location.search);
+    if (params.has('drive') || params.has('drives')) {
+      return import('./drives/index.js').then(({ preview }) => launchCity(preview(city)));
+    }
+  }
+  return launchCity(city);
+}
+
+function launchCity(city) {
   retryDownloads(); // (a busy server or a dropped connection: asked again)
   const params = new URLSearchParams(location.search);
   const flag = (k) => params.has(k) && params.get(k) !== '0';
@@ -233,7 +243,8 @@ export function startCity(city) {
   const S = Q.settings, desk = Q.tier === 'desktop';
   if (!desk && Q.graphics.tier !== 'mobile') { Q.graphics.rebuild('low'); Q.preset = 'low'; } // (a phone after a crash: adjust / phoneArea took the lighter tier)
   if (area) Q.graphics.remove('resolution', 'shadows'); // a phone's area counts on the memory of its own sizes
-  const back = !area && !params.has('bench') ? placeBefore(city.name) : null; // (an area may not hold the place: it has its own way back)
+  const storageKey = import.meta.env.DEV && city.roadTrips ? city.name + '.trips' : city.name;
+  const back = !area && !params.has('bench') ? placeBefore(storageKey) : null; // (an area may not hold the place: it has its own way back)
   // the city's traffic on this tier (fleet.js): cars per lane-km of freeway and street, the area, the far cars
   const CT = (CITY_TRAFFIC[city.name] || {})[Q.tier];
   if (CT) S.world.traffic = CT.density;
@@ -265,10 +276,10 @@ export function startCity(city) {
   const shell = new GameShell({
     landscape: true, soundNote: 'This game has sound',
     ...(!FOCUS && { back: { href: `${import.meta.env.BASE_URL}#cities`, label: 'Change city' } }), // unless one city is in focus (cities.js)
-    ...city.shell, quality: Q, storageKey: city.name,
+    ...city.shell, quality: Q, storageKey,
     onReload: (g) => { // the Graphics card's reload: back at the same place
       const { player, world } = game, p = player && player.vc.position;
-      try { if (p) sessionStorage.setItem(PLACE + city.name, JSON.stringify({ at: Date.now(), x: p.x + world.offset.x, z: p.z + world.offset.z, y: p.y, h: player.vc.heading, hours: world.atmo.hours })); } catch { /* the start again */ }
+      try { if (p) sessionStorage.setItem(PLACE + storageKey, JSON.stringify({ at: Date.now(), x: p.x + world.offset.x, z: p.z + world.offset.z, y: p.y, h: player.vc.heading, hours: world.atmo.hours })); } catch { /* the start again */ }
       g.reload();
     },
     ...(city.shell.controls && { controls: [...city.shell.controls, ['M', 'Map']] }),
@@ -817,7 +828,12 @@ async function boot(game, tag) {
   // the other side of the day, warmed up first (by day the night's lamps, lights and the programs they make; by night the
   // day's): an hour crossing dusk or dawn in play then compiles nothing. A warm-up of its own: the engine's warm-up states
   // compile a material as it is after them, and the hour changes defines and the light set (not on a bench page)
-  if (!bp.enabled) {
+  if (import.meta.env?.DEV && game.drives?.active && !clock.running && !bp.enabled) {
+    // A guided drive opens at a fixed hour. The regular shell warm-up
+    // covers that lighting. Save the other lighting pass while the
+    // highway is still drawing and both scenes share the phone's GPU.
+    await loadJobsSettled();
+  } else if (!bp.enabled) {
     const h = atmo.hours, horizon = atmo.horizon; // (its colour given to both changes: a read back would wait for all the GPU has queued)
     const table = clock.running ? atmo.horizonTable(undefined, { later: true }) : null;
     table?.catch(() => {}); // (loadJob, below, says it if it fails)

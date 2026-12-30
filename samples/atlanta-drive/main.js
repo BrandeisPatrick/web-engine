@@ -163,6 +163,6 @@ const city = {
 };
 
 // The review drive is available only on the dev server. Production builds omit its module.
-if (import.meta.env.DEV && new URLSearchParams(location.search).has('lightshow')) {
+if (import.meta.env.DEV && (new URLSearchParams(location.search).has('lightshow') || new URLSearchParams(location.search).get('drive') === 'atl-lightshow')) {
   import('./lightshow/index.js').then(({ lightShow }) => startCity(lightShow(city)));
 } else startCity(city);
