@@ -48,7 +48,7 @@ import { makeVegAtlas, makeSheetAtlas, VEG_REGIONS, VEG_ATLAS_SIZE } from './Veg
 import { planting } from './VegPlants.js';
 import { getVegModels, SPECIES as SPECIES_DEFAULT, SPECIES_SE, SPECIES_SUBTROPICAL, SPECIES_NORTH } from './VegModels.js';
 import { createVegMaterial, createImpostorMaterial, applyFoliageLighting } from './VegMaterials.js';
-import { bakeImpostors as bakeAtlas, impostorViews, DEFAULT_RINGS } from '../render/Impostors.js';
+import { bakeImpostors as bakeAtlas, bakeImpostorsLater, impostorViews, DEFAULT_RINGS } from '../render/Impostors.js';
 import { shadowCount } from './ShadowPasses.js';
 import { movingCaster } from '../render/ShadowCache.js';
 import { applyPatches } from '../render/MaterialPatches.js';
@@ -64,9 +64,32 @@ export function impostorView(v) { return VIEWS[v]; }
 /**
  * models: [{ geo, center: Vector3, radius }] in species order. atlasLevels: mip levels of the foliage atlas.
  * Returns { albedo, normal, layout: {cols, cellU, cellV, pad} } or null if WebGL is unavailable.
+ * @param {{ cols?: number, cellPx?: number, texSize?: number, ss?: number }} [size]
  */
-export function bakeVegImpostors(models, atlasLevels, { cols = 12, cellPx = 170, texSize = 2048, ss = 2 } = {}) {
-  return bakeAtlas(models, { rings: DEFAULT_RINGS, map: atlasLevels, cols, cellPx, texSize, ss, label: 'trees', name: 'vegImpostor', failNote: ', near-only vegetation' });
+export function bakeVegImpostors(models, atlasLevels, size = {}) {
+  return bakeAtlas(models, treeBakeOptions(atlasLevels, size));
+}
+
+function treeBakeOptions(map, { cols = 12, cellPx = 170, texSize = 2048, ss = 2 } = {}) {
+  return { rings: DEFAULT_RINGS, map, cols, cellPx, texSize, ss, label: 'trees', name: 'vegImpostor', failNote: ', near-only vegetation' };
+}
+
+function treeViews(names, models, atlas, smallAtlas, bake) {
+  const trees = names.map(name => ({ geo: models[name].geo }));
+  const size = smallAtlas ? { texSize: 1024, cellPx: 85, ss: 1 } : names.length > 7 ? { cols: 13, cellPx: 157 } : undefined;
+  return bake(trees, treeBakeOptions(atlas.levels, size));
+}
+
+// The distant views depend only on the species and leaves. Make them
+// before placement when another scene shares the main thread. A failed
+// bake still supplies the leaf texture for the near models.
+export async function prepareTreeViews({ species = 'default', leaves = null, smallAtlas = false }, seed = 1) {
+  if (typeof document === 'undefined') return null;
+  const set = SETS[species] || SETS.default;
+  const models = getVegModels(SETS[species] ? species : 'default');
+  const atlas = set.sheet ? makeSheetAtlas(leaves) : makeVegAtlas(seed + 3, leaves);
+  const baked = await treeViews(set.species, models, atlas, smallAtlas, bakeImpostorsLater);
+  return { atlas, baked };
 }
 
 export const MAX_TREES = 12000;
@@ -336,9 +359,10 @@ function localCapacity(r, totals, visit) {
  *   shrubs: authored beds in world coordinates [x, z, 'shrub', scale, yaw] (yaw in radians).
  *   groundAt(x, z): the ground height under a tree (default 0). foliageLight (default false): applyFoliageLighting
  *   (VegMaterials.js) on the leaves and impostors: true or its options
+ * @param {Awaited<ReturnType<typeof prepareTreeViews>>} [prepared]  the same seed and leaf options, baked before placement
  * @returns {TreeMeshes}
  */
-export function buildTreeMeshes(placements, opts = {}) {
+export function buildTreeMeshes(placements, opts = {}, prepared = null) {
   let { groundAt = () => 0, colliders = null, seed = 1, rules = [], mix = null, foliageLight = false, species = 'default', leaves = null, hero = false, leafTint = {}, reach = 1, max = MAX_TREES, micro = null, undergrowth = false, keep = null, view = null, occlusion = null, impostorCell = 0, smallAtlas = false, thinTo = 0, shrubs = [] } = opts;
   let input = placements;
   const limit = Math.min(input.length, max), past = input.length - limit;
@@ -511,7 +535,7 @@ export function buildTreeMeshes(placements, opts = {}) {
   if (impostorCell > 0) byCell(IP, n, impostorCell, [[SP, 1], [Q, 4], [TN, 4], [IS, 4], [IP, 4]]);
 
   // ---------------------------------------------------------- GPU resources
-  const atlas = sheet ? makeSheetAtlas(leaves) : makeVegAtlas(seed + 3, leaves);
+  const atlas = prepared ? prepared.atlas : sheet ? makeSheetAtlas(leaves) : makeVegAtlas(seed + 3, leaves);
   const U = { uTime: { value: 0 }, uTimePrev: { value: 0 }, uViewPos: { value: new THREE.Vector3(0, -1e6, 0) } };
   // the wind's velocity (G-buffer): uTimePrev is the wind time of the last frame drawn, rolled on the first near draw of
   // each G-buffer pass (three counts every render call), so a frame drawn again without a world step (dt 0: bench
@@ -554,8 +578,7 @@ export function buildTreeMeshes(placements, opts = {}) {
     return { mesh, tint, mat: mesh.instanceMatrix.array, tin: tint.array };
   };
   // If the impostor bake fails the near geometry has to cover 420 m.
-  const bakeModels = SPECIES.map((name) => { const g = models[name].geo; return { geo: g, center: g.boundingSphere.center.clone(), radius: g.boundingSphere.radius }; });
-  const baked = bakeVegImpostors(bakeModels, atlas.levels, smallAtlas ? { texSize: 1024, cellPx: 85, ss: 1 } : SPECIES.length > 7 ? { cols: 13, cellPx: 157 } : undefined);
+  const baked = prepared ? prepared.baked : treeViews(SPECIES, models, atlas, smallAtlas, bakeAtlas);
   const treeFadeEnd = baked ? TREE_FADE.end : 420;
   // The bake was the last CPU reader. All materials share these same
   // texture objects, so an opt-in memory trim can return their pixel buffers.
@@ -629,7 +652,7 @@ export function buildTreeMeshes(placements, opts = {}) {
     ig.setAttribute('iScl', new THREE.InstancedBufferAttribute(IS, 4));
     ig.setAttribute('aTint', new THREE.InstancedBufferAttribute(TN, 4, true));
     ig.instanceCount = n;
-    const spec = bakeModels.map((b) => ({ cx: b.center.x, cy: b.center.y, cz: b.center.z, r: b.radius }));
+    const spec = baked.models.map(({ cx, cy, cz, radius }) => ({ cx, cy, cz, r: radius }));
     const impMat = createImpostorMaterial(baked.albedo, baked.normal, U, spec, baked.layout, TREE_FADE);
     applyFoliageLighting(impMat, foliageLight);
     for (const geometry of impostorBatches(ig, spec, impostorCell)) {

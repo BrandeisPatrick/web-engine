@@ -1,0 +1,37 @@
+.interstate-chart #coast{fill:#244f47;stroke:#538170;stroke-width:1.1}
+.interstate-chart .water{fill:#0d3436}
+.interstate-chart #borders{fill:none;stroke:#396155;stroke-width:1.25}
+.interstate-chart #roads path{fill:none;stroke:#8db4a8;stroke-width:1.7;opacity:.65;stroke-dasharray:5 4}
+.interstate-chart #roads path.selected{stroke:#ff9659;stroke-width:4.3;stroke-dasharray:none;opacity:1}
+.interstate-chart #hubs g{cursor:pointer;fill:#f6f4ed}
+.interstate-chart #hubs g:focus-visible{outline:2px dashed #ffe6b2}
+.interstate-chart #hubs g .outer{fill:#f9f9e81a;stroke:#edffed33;stroke-width:1.5}
+.interstate-chart #hubs g:hover .outer,.interstate-chart #hubs .dest .outer,.interstate-chart #hubs .from .outer{fill:#ff99593b;stroke:#ff9659}
+.interstate-chart #hubs .dest,.interstate-chart #hubs .from{fill:#ffab70}
+.interstate-chart #hubs text{font-weight:bold;font-size:19px;letter-spacing:-.03em;paint-order:stroke;stroke:#173e38;stroke-width:5px;stroke-linejoin:round}
+
+.cmap button.trip-map-toggle{position:absolute;top:max(14px,env(safe-area-inset-top));right:calc(max(14px,env(safe-area-inset-right)) + 54px);
+  width:auto;padding:0 16px;border-radius:14px;font:650 14px system-ui,sans-serif;background:#142e37;color:#ffcd8a;border:1px solid #c5eaff40}
+.cmap.trip-wide .cmap-zoom,.cmap.trip-wide .metro-note,.trip-network[hidden]{display:none}
+.trip-network{position:absolute;inset:0;background:#0d3436;box-sizing:border-box;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;
+  padding:74px 4vw max(24px,env(safe-area-inset-bottom)) calc(var(--side) + 50px);
+  color:#ffdfb0;font:600 clamp(13px,1.7vw,19px) system-ui,sans-serif;white-space:pre-wrap;text-align:center}
+.trip-network .interstate-chart{min-height:0;width:100%;flex:1;max-height:66vw}
+.trip-network svg{display:block;width:100%;height:100%}
+.trip-network [role=status]{background:#102c34;padding:10px 16px;border:1px solid #c5eaff26;border-radius:12px}
+@media(max-height:620px),(max-width:750px){
+  .trip-network{padding:calc(96px + env(safe-area-inset-top)) 8px max(8px,env(safe-area-inset-bottom));gap:5px}
+  .trip-network .interstate-chart{max-height:65vw}
+  .trip-network [role=status]{padding:6px 10px;white-space:normal}
+  .trip-network svg>text{display:none}
+  .trip-network #hubs text{font-size:22px}
+}
+@media(max-width:635px){
+  .cmap button.trip-map-toggle{top:auto;bottom:calc(126px + env(safe-area-inset-bottom));right:max(10px,env(safe-area-inset-right));padding:0 10px;font-size:12px}
+  .trip-network{padding-right:90px}
+}
+@media(max-width:505px){
+  .trip-network{padding:calc(152px + env(safe-area-inset-top)) 8px max(20px,env(safe-area-inset-bottom))}
+  .cmap button.trip-map-toggle{top:calc(68px + env(safe-area-inset-top));bottom:auto;right:8px;width:58px;height:56px;padding:4px}
+}

@@ -20,10 +20,11 @@
 // The phone tier (`detail: false`) gets the lips, the shape, the freeway and the layer's normal: no parallax.
 // Figures: SURFACE in standard.js.
 //
+//   await prepareRoadRelief(renderer, { size: 512 });         // optional, early in a load so the UI can keep running
 //   const relief = createRoadRelief(renderer, { size: 512 });  // { texture, uniforms: { uRelief, uReliefF } }, one per renderer
 //   createRoadMaterial(asphalt, pbr, { relief, detail });      // the define ROAD_RELIEF (and ROAD_RELIEF_FULL with detail)
 import * as THREE from 'three';
-import { synthRelief, disposeSynth, RELIEF_SPAN } from '../render/MaterialSynth.js';
+import { synthRelief, synthReliefLater, disposeSynth, RELIEF_SPAN } from '../render/MaterialSynth.js';
 import { SURFACE } from './standard.js';
 
 /** Metres the relief layer spans. */
@@ -40,15 +41,33 @@ const F = (v) => v.toFixed(4);
  * @returns {{ texture: THREE.DataTexture, uniforms: { uRelief: { value: THREE.DataTexture }, uReliefF: { value: THREE.Vector4 } } }}
  */
 export function createRoadRelief(renderer, { size = 512, fade = SURFACE.fade } = {}) {
-  let m = made.get(renderer);
+  const m = made.get(renderer);
   if (m) return m;
-  const t0 = performance.now(), texture = new THREE.DataTexture(synthRelief(renderer, size, RELIEF_TILE), size, size, THREE.RGBAFormat, THREE.UnsignedByteType);
+  const t0 = performance.now(), data = synthRelief(renderer, size, RELIEF_TILE);
   disposeSynth(renderer);
+  return keep(renderer, data, size, fade, t0);
+}
+
+/**
+ * Fill the same cache as createRoadRelief while the rest of the world loads.
+ * @param {THREE.WebGLRenderer} renderer
+ * @param {{ size?: number, fade?: number[] }} [o]
+ */
+export async function prepareRoadRelief(renderer, { size = 512, fade = SURFACE.fade } = {}) {
+  if (made.has(renderer)) return made.get(renderer);
+  const t0 = performance.now(), pixels = synthReliefLater(renderer, size, RELIEF_TILE);
+  disposeSynth(renderer);
+  const data = await pixels;
+  return made.get(renderer) || keep(renderer, data, size, fade, t0);
+}
+
+function keep(renderer, data, size, fade, t0) {
+  const texture = new THREE.DataTexture(data, size, size, THREE.RGBAFormat, THREE.UnsignedByteType);
   texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
   texture.minFilter = THREE.LinearMipmapLinearFilter; texture.magFilter = THREE.LinearFilter; texture.generateMipmaps = true;
   texture.name = 'roadRelief'; texture.needsUpdate = true;
   // (1 / tile, full up to, none from, texels a metre)
-  m = { texture, uniforms: { uRelief: { value: texture }, uReliefF: { value: new THREE.Vector4(1 / RELIEF_TILE, fade[0], fade[1], size / RELIEF_TILE) } } };
+  const m = { texture, uniforms: { uRelief: { value: texture }, uReliefF: { value: new THREE.Vector4(1 / RELIEF_TILE, fade[0], fade[1], size / RELIEF_TILE) } } };
   made.set(renderer, m);
   console.info(`[RoadRelief] ${size} px drawn in ${Math.round(performance.now() - t0)} ms`);
   return m;

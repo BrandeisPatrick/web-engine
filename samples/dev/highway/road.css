@@ -1,0 +1,43 @@
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body,main,#view,iframe,.shade,#fade{margin:0;position:absolute;inset:0;width:100%;height:100%;overflow:hidden}
+body{background:#101b22;color:white;font:500 14px/1.25 system-ui,sans-serif;user-select:none;-webkit-user-select:none;touch-action:none}
+main{z-index:2;--left:max(20px,env(safe-area-inset-left));--right:max(20px,env(safe-area-inset-right));--top:max(18px,env(safe-area-inset-top));--bottom:max(22px,env(safe-area-inset-bottom))}
+iframe{border:0;z-index:0}
+#view{background:linear-gradient(#19354b,#675d4d)}
+.shade{pointer-events:none;background:linear-gradient(#08131a55,transparent 22%,transparent 71%,#04091366)}
+header,footer{display:flex;align-items:center;justify-content:space-between;position:absolute;left:var(--left);right:var(--right);top:var(--top);gap:8px;pointer-events:none}
+a,button{pointer-events:auto;border:1px solid #ffffff47;border-radius:12px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;text-decoration:none;color:white;background:#0f212acf;font:inherit;touch-action:none}
+button:active,button.down,a:active{background:#ffdc96;color:#122027}
+a:focus-visible,button:focus-visible{outline:3px solid #ffdc96}
+[hidden]{display:none!important}
+.sign{position:relative;background:#0d202ad9;display:flex;min-width:min(276px,75vw);align-items:center;border-radius:14px;padding:12px 16px 14px 12px;gap:12px;overflow:hidden;box-shadow:0 5px 18px #0002}
+.sign svg{width:40px;text-anchor:middle;font:bold 5.8px system-ui;fill:#fff}
+#number{font:800 21px system-ui;letter-spacing:-.04em}
+#from{display:block;font-size:11px;color:#c3d8df;max-width:min(36vw,190px);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+h1{font-size:22px;letter-spacing:-.04em;margin:0}
+strong{margin-left:auto;font-size:14px;font-variant-numeric:tabular-nums}
+progress{position:absolute;bottom:0;left:0;appearance:none;width:100%;height:4px;border:none;background:#d1f2ef23;accent-color:#7ae7d3}
+progress::-webkit-progress-bar{background:#d1f2ef23}
+progress::-webkit-progress-value{background:#7ae7d3}
+#leave{align-self:flex-start;font-size:26px;width:42px;height:42px}
+#status,#exit{position:absolute;top:calc(var(--top) + 83px);left:var(--left);padding:9px 14px;background:#0d202ac9;border-radius:10px;font-size:13px}
+#exit{font-weight:680;background:#ffdc96;color:#122027;border:none;padding:13px 17px}
+.dial{position:absolute;bottom:calc(var(--bottom) + 31px);left:50%;transform:translateX(-50%);display:flex;align-items:center;flex-direction:column;gap:3px;font-size:12px;text-shadow:0 1px 5px #02131a}
+#speed{font-variant-numeric:tabular-nums;font-size:36px;letter-spacing:-.05em;line-height:1}
+#rate{font:600 12px ui-monospace,monospace;background:#10232ed9;border-radius:8px;padding:4px 7px}
+#cruise{padding:7px 11px;border-radius:18px;font-size:12px}
+#cruise[aria-pressed=true]{color:#a2f6e2;border-color:#86e7cc85}
+footer{top:auto;bottom:var(--bottom);justify-content:center}
+footer p{font-size:12px;margin:0;text-shadow:0 1px 5px #000}
+footer div{display:none;gap:10px}
+footer button{width:clamp(55px,8vw,82px);height:clamp(56px,10vw,90px);border-radius:18px;font-weight:680;font-size:15px;background:#11202c80}
+footer div:first-child button{font:400 42px/1 system-ui}
+#failure{display:flex;position:absolute;left:var(--left);top:calc(var(--top) + 78px);padding:12px;border-radius:12px;background:#152935;gap:7px;flex-wrap:wrap;width:min(280px,calc(100vw - 40px))}
+#failure strong{width:100%}
+#failure a,#failure button{padding:8px}
+#fade{z-index:3;background:#091117;opacity:0;pointer-events:none;transition:opacity .42s}
+#fade.dark{opacity:1}
+@media(prefers-reduced-motion:reduce){#fade{transition:none}}
+@media(pointer:coarse),(max-width:760px){footer div{display:flex}footer p{display:none}footer{justify-content:space-between}.dial{bottom:var(--bottom)}}
+@media(max-width:490px){main{--left:max(10px,env(safe-area-inset-left));--right:max(10px,env(safe-area-inset-right))}footer div{gap:4px}footer button{width:clamp(43px,14vw,56px)}#speed{font-size:29px}.sign{min-width:0;flex:1}.sign svg{width:34px}}
+@media(max-height:490px){.sign{padding:7px 13px 10px 10px;gap:9px;min-width:222px}h1{font-size:18px}.sign svg{width:35px}#status,#exit,#failure{top:calc(var(--top) + 64px)}#speed{font-size:28px}}

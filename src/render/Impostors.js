@@ -27,6 +27,7 @@ import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { buildMipChain, dataTextureFromMips, fillTransparent, dilateRGB } from './MipChain.js';
 import { markCompressible } from './TextureCompress.js';
 import { makeCanvas } from './TextureSets.js';
+import { readLater } from './readLater.js';
 import { GLSL_IGN } from './MaterialPatches.js';
 import { GBUFFER_VERTEX_TAIL } from './GBuffer.js'; // G-buffer velocity varyings (the bake shaders replace project_vertex)
 
@@ -115,6 +116,26 @@ function normModel(m) {
  * Throws only when the atlas cannot hold models x views cells.
  */
 export function bakeImpostors(models, o = {}) {
+  const result = bakeRows(models, o, false).next();
+  if (result.done) return result.value;
+  throw new Error('Unexpected asynchronous impostor read');
+}
+
+/** Bake the same images without waiting synchronously for each row of the atlas. */
+export async function bakeImpostorsLater(models, o = {}) {
+  const rows = bakeRows(models, o, true);
+  let row = rows.next();
+  while (!row.done) {
+    // Pass a failed read back through the baker's ordinary fallback and
+    // cleanup, including disposal of its temporary WebGL context.
+    try { await row.value; }
+    catch (error) { row = rows.throw(error); continue; }
+    row = rows.next();
+  }
+  return row.value;
+}
+
+function* bakeRows(models, o, later) {
   if (typeof document === 'undefined' || typeof WebGL2RenderingContext === 'undefined') return null; // headless: no bake
   const rings = o.rings || DEFAULT_RINGS, views = impostorViews(rings), VIEWS = views.length;
   const cellPx = o.cellPx ?? 170, texSize = o.texSize ?? 2048, ss = o.ss ?? 2;
@@ -208,7 +229,12 @@ export function bakeImpostors(models, o = {}) {
         quad.material = down;
         r.setRenderTarget(low);
         quad.render(r);
-        r.readRenderTargetPixels(low, 0, 0, lw, cell, lowBuf);
+        if (later) {
+          // The quad left this target bound. Keep one row in flight, then
+          // reuse its buffer for the next row only after copying it out.
+          const gl = r.getContext();
+          yield readLater(gl, lw, cell, gl.RGBA, gl.UNSIGNED_BYTE, lowBuf);
+        } else r.readRenderTargetPixels(low, 0, 0, lw, cell, lowBuf);
         tm('render', tr);
         const td = performance.now();
         // the filtered row goes straight into the atlas rows (cells past the last model stay blank)

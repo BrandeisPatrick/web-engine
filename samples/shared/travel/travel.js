@@ -70,8 +70,10 @@ function el(parent, tag, cls, label) {
 export function travelControls(game, mini, { title = 'Destinations', names = {} } = {}) {
   const { world } = game, area = () => game.area || game.metro?.recovery;
   const places = [...world.starts.filter(p => p.id), ...world.starts.filter(p => !p.id)];
+  const run = import.meta.env?.DEV && game.drives;
+  if (run) places.unshift(...run.places, ...run.visits);
   const first = places[0];
-  let nav, chosen, plan, panel, select, status, caption, routeButton, jumpButton;
+  let nav, chosen, plan, panel, select, status, caption, routeButton, jumpButton, highwayPanel;
   let refresh, close, lock = false, remaining = '', redrawAt = -1;
   const buttons = [], modes = [], hits = [];
   // The HUD precedes the vehicle. Resolve links in the spawn frame now and
@@ -96,7 +98,13 @@ export function travelControls(game, mini, { title = 'Destinations', names = {} 
 
   function selectPlace(place) {
     chosen = place;
-    plan = routeFromCar(place, streets);
+    const current = run && run.following && place.drive === run.active;
+    plan = current ? { path: run.path || run.line.path, distance: run.line.length - run.guide.metres, names: [] }
+      : routeFromCar(place, streets);
+    if (run) {
+      highwayPanel.select(place.trip);
+      jumpButton.textContent = place.drive ? 'Start drive' : place.trip ? 'Take highway' : 'Start here';
+    }
     modes.forEach((b, i) => b.setAttribute('aria-pressed', String(Boolean(i) === streets)));
     select.selectedIndex = places.indexOf(place);
     buttons.forEach((b, i) => b.setAttribute('aria-pressed', String(places[i] === chosen)));
@@ -106,6 +114,20 @@ export function travelControls(game, mini, { title = 'Destinations', names = {} 
       distance(plan.distance) + (via ? ' via ' + via.replace(/ (Northeast|Northwest|Southeast|Southwest)$/, '') : '')) : 'Move onto a street to plan a drive';
     routeButton.textContent = active === chosen ? activeStreets === streets ? 'End route' : 'Update' : 'Route';
     routeButton.disabled = lock || (active !== chosen && (!plan || plan.distance < 25));
+    if (run && place.trip) {
+      if (plan) status.textContent = distance(plan.distance) + ' to I-' + place.trip.number;
+      const note = run.carNote();
+      if (note) el(status, 'span', 'trip-car-note', note);
+    }
+    if (run && place.onward) {
+      jumpButton.title = 'Arrive at ' + place.onward.name + ' in ' + place.trip.to.name;
+    } else if (run) jumpButton.removeAttribute('title');
+    if (run && current) {
+      status.textContent = distance(plan.distance) + ' to finish';
+      routeButton.textContent = 'End drive'; routeButton.disabled = lock;
+      jumpButton.textContent = 'Restart';
+    }
+    if (run) for (const b of modes) b.disabled = !!current;
     refresh();
   }
 
@@ -115,9 +137,11 @@ export function travelControls(game, mini, { title = 'Destinations', names = {} 
 
   function guide() {
     if (lock) return;
-    if (active === chosen && activeStreets === streets) stop();
+    if (run && run.following && chosen.drive === run.active) { run.following = false; stop(); }
+    else if (active === chosen && activeStreets === streets) stop();
     else {
       if (!plan) return;
+      if (run) { run.following = false; run.offer?.(); }
       active = chosen; activeStreets = streets; redrawAt = -1;
       mini.map.setRoute(plan.path);
       remaining = distance(plan.distance);
@@ -132,6 +156,8 @@ export function travelControls(game, mini, { title = 'Destinations', names = {} 
     jumpButton.textContent = 'Loading…';
     routeButton.disabled = jumpButton.disabled = true;
     try {
+      if (run && (dest.drive || dest.trip)) { run.launch(dest); return; }
+      if (run) run.following = false;
       if (area()?.jump(dest)) return;
       // The large map is continuous. Warm the new neighbourhood before moving
       // the car so a jump never starts on missing pavement.
@@ -179,6 +205,7 @@ export function travelControls(game, mini, { title = 'Destinations', names = {} 
       places.forEach(p => {
         el(select, 'option', '', p.name);
         const b = el(list, 'button', 'metro-stop', p.name);
+        if (run && (p.drive || p.trip)) b.dataset.trip = p.onward ? 'visit' : p.drive ? 'drive' : 'road';
         b.onclick = () => { if (!lock) selectPlace(p); };
         buttons.push(b);
       });
@@ -190,11 +217,18 @@ export function travelControls(game, mini, { title = 'Destinations', names = {} 
       routeButton = el(actions, 'button', '', 'Route'); routeButton.onclick = guide;
       jumpButton = el(actions, 'button', '', 'Start here'); jumpButton.onclick = start;
       el(root, 'div', 'metro-note', 'Game distances  ·  Map © OpenStreetMap contributors');
+      if (run) highwayPanel = run.mountHighways(root, place => {
+        if (lock) return;
+        selectPlace(place);
+        buttons[select.selectedIndex]?.scrollIntoView({ block: 'nearest' });
+      });
     },
     open() {
+      if (run) highwayPanel.close();
       const p = pos();
       if (active) streets = activeStreets;
-      selectPlace(active || chosen || (Math.hypot(first.p[0] - p.x, first.p[1] - p.z) < 150 && places[1] || first));
+      const current = run && run.following && places.find(p => p.drive === run.active);
+      selectPlace(active || chosen || current || (Math.hypot(first.p[0] - p.x, first.p[1] - p.z) < 150 && places[1] || first));
       buttons[select.selectedIndex]?.scrollIntoView({ block: 'nearest' });
     },
     inset() {
@@ -211,7 +245,8 @@ export function travelControls(game, mini, { title = 'Destinations', names = {} 
       ctx.strokeStyle = route; ctx.lineWidth = 4.5; ctx.stroke();
       ctx.restore();
     },
-    get chosen() { return chosen; },
+    get previewPlaces() { return run && [...run.places, ...world.starts]; },
+    get chosen() { return run && chosen?.onward ? run.places.find(p => p.trip === chosen.trip) : chosen; },
     pin(p, x, y, box) {
       hits.push({ p, x, y, box });
     },
@@ -231,11 +266,12 @@ export function travelControls(game, mini, { title = 'Destinations', names = {} 
     },
     update() {
       area()?.update(pos(), vehicle().heading, active, activeStreets);
-      if (!active) return '';
+      if (!active) return run ? run.update(mini) : '';
       const now = game.engine.time;
       if (now >= redrawAt) {
         redrawAt = now + 0.55;
         if (arrived(pos(), active)) {
+          if (run && (active.trip || active.drive)) { run.launch(active); return ''; }
           game.hud.flash.show(active.name.toUpperCase());
           stop();
           return '';

@@ -142,6 +142,7 @@ export async function metroWorld(game) {
     const oldStyle = look.buildings.style;
     const spawn = { ...look.spawn };
     function chooseSpawn(map) {
+      if (import.meta.env?.DEV && game.drives?.spawn) { spawn.at = { ...game.drives.spawn }; return; }
       const start = findPlace(map.starts, id) || findPlace(delta.entries || [], id);
       if (start) spawn.at = { x: start.p[0], z: start.p[1], heading: start.h, name: start.name };
       else if (id === 'northeast') spawn.at = { ...START.northeast };

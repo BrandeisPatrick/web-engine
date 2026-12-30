@@ -49,6 +49,7 @@ const SUITES = [
   // the pedestrians (world/People.js, StreetPeople.js): the kit's files, dressing, the clips' feet, walks, crossings, clear of cars
   { file: 'people.mjs', shim: true },
   { file: 'road-pieces.mjs' },
+  { file: 'road-relief.mjs' },
   // the map builder's outlines (tools/bake-map.mjs --area, --add): the cut, the ends, the facilities, an add that moves nothing
   { file: 'bake-area.mjs' },
   // its data from a downloaded extract in place of the servers, and a coast that grows with the map
@@ -71,6 +72,8 @@ const SUITES = [
   { file: 'atlanta-details.mjs', shim: true },
   { file: 'atlanta-metro.mjs' },
   { file: 'atlanta-mobile.mjs' },
+  { file: 'atlanta-lightshow.mjs' },
+  { file: 'city-drives.mjs' },
   { file: 'atlanta-regions.mjs' },
   { file: 'city-area.mjs' }, // the same for every city: the regions round the car, starts, routes
   { file: 'atlanta-frontages.mjs' },

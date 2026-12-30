@@ -110,7 +110,8 @@ function startPlaces(game) {
 
 export async function dressChicago(game) {
   const { world, scene, renderer, physics, flag, desk } = game;
-  const el = flag('noel') ? null : buildEl({ world, physics, scene, renderer, rails: desk }); // phones: no rails (a third of its triangles)
+  const openTrack = import.meta.env?.DEV && game.drives?.active?.id === 'chi-el' && game.drives.line;
+  const el = flag('noel') ? null : buildEl({ world, physics, scene, renderer, rails: desk, openTrack }); // phones: no rails (a third of its triangles)
   if (el) console.info('[chicago] L', el.stats);
   // the road's albedo: with no photo sets the asphalt is the kit's procedural canvas alone (about 0.03, a tyre's), made
   // as a patch layer under a photo set; x3 gives a dry street's mid grey (about 0.09). Lane paint is mixed in after, unchanged

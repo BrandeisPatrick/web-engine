@@ -204,7 +204,7 @@ export class Traffic {
     this.farOpts = wf ? (wf === true ? {} : wf) : null;
     this.far = null;
     this.hd = wh ? { count: 3, radius: 18, tris: Infinity, midCount: 8, midRadius: 45, midTris: Infinity, behind: 3, parked: true, shadowProxy: true, releaseCpu: true, ...(wh === true ? {} : wh) } : null;
-    this.area = area || null; // opt-in { recycleRadius, spawnRadius } (TrafficSim), handed to the worker's sim too
+    this.area = area || null; // opt-in { recycleRadius, spawnRadius, terrainHeights } (TrafficSim), handed to the worker's sim too
     this.mix = mix || null; // opt-in fleet mix (TrafficSim typeCounts), handed to the worker's sim too
     this.density = density || null; // opt-in cars per lane-km (TrafficSim), handed to the worker's sim too
     this.world = world; this.data = data; this.net = net; this.props = props; this.seed = seed;
@@ -279,7 +279,7 @@ export class Traffic {
     const W = this.world, start = W?.getSpawn?.();
     const spawn = start ? { x: start.position.x, z: start.position.z, fx: -Math.sin(start.headingRad), fz: -Math.cos(start.headingRad) } : null;
     const sim = this._sim = new TrafficSim({
-      roads: TrafficSim.roadsFrom(this.net),
+      roads: TrafficSim.roadsFrom(this.net, this.area?.terrainHeights),
       signals: buildSignalInfos({ props: this.props }),
       groundAt: W && W.groundAlong ? W.groundAlong() : W && W.getGroundHeight ? (x, z, y) => W.getGroundHeight(x, z, y) : null,
       spawn,

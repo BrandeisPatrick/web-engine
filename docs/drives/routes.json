@@ -1,0 +1,14 @@
+[
+{"id": "atl-skyline", "city": "atlanta", "names": ["Downtown Connector"], "via": [["Downtown Connector", 300, 2300, [0.3, -1]], ["Downtown Connector", 1118, 600, [0, -1]], ["Downtown Connector", 800, -150, [-1, -0.6]], ["Downtown Connector", -60, -1900, [0, -1]]]},
+{"id": "atl-mountain", "city": "atlanta", "names": ["Stone Mountain Park Loop"], "via": [["Stone Mountain Park Loop", 11270, -2930, [1, -0.5]], ["Stone Mountain Park Loop", 11770, -2700, [0.4, 1]], ["Stone Mountain Park Loop", 11500, -2150, [-1, -0.2]], ["Stone Mountain Park Loop", 10900, -2580, [0, -1]], ["Stone Mountain Park Loop", 11150, -2935, [1, 0.2]]]},
+{"id": "atl-peachtree", "city": "atlanta", "names": ["Peachtree Street"], "via": [["Peachtree Street Northeast", 250, -3300], ["Peachtree Street Northeast", 250, -1500], ["~Peachtree Street", 266, 118]]},
+{"id": "nyc-broadway", "city": "nyc", "names": ["7th Avenue", "Broadway"], "via": [["7th Avenue", 620, -1140], ["7th Avenue", 286, -533], ["7th Avenue", -300, 560]]},
+{"id": "nyc-bridges", "city": "nyc", "names": ["Brooklyn Bridge", "Manhattan Bridge", "Adams", "Tillary", "Flatbush"], "via": [["Brooklyn Bridge", -1300, 5150, [1, 1]], ["Brooklyn Bridge", -300, 6200, [1, 1]], ["Manhattan Bridge", -50, 6300, [-1, -2]], ["Manhattan Bridge", -700, 4600, [-1, -2]]]},
+{"id": "nyc-hudson", "city": "nyc", "names": ["West Street", "12th Avenue", "West Side Highway"], "via": [["12th Avenue", -900, -1200], ["12th Avenue", -1700, 700], ["West Street", -1990, 2600], ["West Street", -2300, 5000]]},
+{"id": "mia-ocean", "city": "miami", "names": ["Ocean Drive", "Collins Avenue"], "via": [["Ocean Drive", 330, 1000], ["Ocean Drive", 560, -100], ["Collins Avenue", 650, -1200], ["Collins Avenue", 1100, -2900]]},
+{"id": "mia-causeway", "city": "miami", "names": ["MacArthur Causeway", "5th Street"], "via": [["MacArthur Causeway", -700, 620], ["MacArthur Causeway", -2251, 358], ["MacArthur Causeway", -4600, -700]]},
+{"id": "mia-islands", "city": "miami", "names": ["Venetian Way", "Venetian Causeway"], "via": [["Venetian Way", -900, -1300], ["Venetian Way", -2596, -1361], ["Venetian Way", -4800, -1400]]},
+{"id": "chi-lake", "city": "chicago", "names": ["Lake Shore Drive"], "via": [["South DuSable Lake Shore Drive", 1000, 1503], ["North Jean Baptiste Point DuSable Lake Shore Drive", 1100, -1300], ["North Jean Baptiste Point DuSable Lake Shore Drive", 200, -3800]]},
+{"id": "chi-el", "city": "chicago", "names": ["Lake Street", "Wabash", "Van Buren"], "via": [["~Lake Street", -1300, -240, [1, 0]], ["~Lake Street", 0, -240, [1, 0]], ["~Wabash", 310, -100, [0, 1]], ["~Wabash", 310, 400, [0, 1]], ["~Van Buren", -150, 640, [-1, 0]]]},
+{"id": "chi-lantern", "city": "chicago", "names": ["Wentworth", "Cermak", "Archer"], "via": [["South Wentworth Avenue", -196, 3301], ["South Wentworth Avenue", -210, 4100]]}
+]

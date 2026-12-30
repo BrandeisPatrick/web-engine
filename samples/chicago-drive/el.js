@@ -97,8 +97,11 @@ function nameAtlas(names) {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
 }
 
-export function buildEl({ world, physics, scene, renderer, colliders = true, rails = true }) {
+export function buildEl({ world, physics, scene, renderer, colliders = true, rails = true, openTrack = null }) {
   const data = world.data, off = world.offset, UP = [0, 1, 0];
+  // On the phone's train route spend the steel geometry on the open
+  // ties overhead. The next several blocks stay ahead of the car.
+  const reach = import.meta.env?.DEV && openTrack && !rails ? 800 : REACH;
   const cut = world.surface && world.surface.cut;
   // ---------------------------------------------------------------- the streets under it and the tracks, both hashed
   const segs = new SegGrid();
@@ -265,7 +268,15 @@ export function buildEl({ world, physics, scene, renderer, colliders = true, rai
       if (T.g || low < 1) B.box([x, y - 0.36, z], along, up, side, l, 0.16, 1.7, BALLAST);
       else if (low < 4.2) B.box([x, y - 0.26 - low / 2, z], along, up, side, l, low / 2, 1.75, CONCRETE); // coming down: a wall
       else for (const o of [-0.78, 0.78]) B.box([x + side[0] * o, y - 0.38 - GIRDER / 2, z + side[2] * o], along, up, side, l, GIRDER / 2, 0.16, STEEL); // plate girders
-      B.box([x, y - (T.g || low < 1 ? 0.2 : 0.26), z], along, up, side, l, T.g ? 0.05 : 0.1, 1.35, TIES); // tie deck
+      // Only the preview has a moving train. On its route leave gaps
+      // between individual ties so the light shows through to the driver.
+      if (import.meta.env?.DEV && openTrack && !T.g && low > 4 && openTrack.nearest({ x, z }).away < 9) {
+        const ties = Math.max(1, Math.round(l3 / 1.3));
+        for (let j = 0; j < ties; j++) {
+          const d = l3 * ((j + .5) / ties - .5);
+          B.box([x + d * along[0], y - .26 + d * along[1], z + d * along[2]], along, up, side, .16, .1, 1.35, TIES);
+        }
+      } else B.box([x, y - (T.g || low < 1 ? 0.2 : 0.26), z], along, up, side, l, T.g ? 0.05 : 0.1, 1.35, TIES); // tie deck
       if (rails) for (const o of [-0.72, 0.72]) B.box([x + side[0] * o, y - 0.08, z + side[2] * o], along, up, side, l, 0.08, 0.04, RAIL); // rails
     }
     for (const b of c.bents) { const across = [b.ux, 0, b.uz], top = b.y - 0.38 - GIRDER; B.box([b.x, top - 0.45, b.z], across, UP, cross(UP, across), b.hw + 0.35, 0.45, 0.24, STEEL); } // the cross girder under the deck girders
@@ -295,7 +306,7 @@ export function buildEl({ world, physics, scene, renderer, colliders = true, rai
     const jump = Math.hypot(x - lx, z - lz) > 300;
     if (Math.hypot(x - lx, z - lz) > 40) {
       lx = x; lz = z; queue.length = 0;
-      for (const c of cells.values()) { const d = Math.hypot(c.x - x, c.z - z); if (d < REACH) { if (!c.group) queue.push([d, c]); } else if (c.group && d > REACH + CELL) drop(c); }
+      for (const c of cells.values()) { const d = Math.hypot(c.x - x, c.z - z); if (d < reach) { if (!c.group) queue.push([d, c]); } else if (c.group && d > reach + CELL) drop(c); }
       queue.sort((a, b) => b[0] - a[0]);
     }
     for (let n = jump ? Infinity : 1; n > 0 && queue.length; n--) build(queue.pop()[1]);

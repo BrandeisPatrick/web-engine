@@ -378,17 +378,23 @@ export class TrafficSim {
   /**
    * Drivable roads of a RoadNetwork as plain data (the graph input; also what the worker receives). A road's traffic
    * polyline (tpts / ths: RoadNetwork.trafficPath) replaces its centre line: the lane frame where a lane opens or
-   * closes, and a ramp's path along its acceleration / deceleration lane into the main road.
+   * closes, and a ramp's path along its acceleration / deceleration lane into the main road. On hilly maps,
+   * terrainHeights lets a bridge meet its approach above sea level without joining the streets underneath it.
    */
-  static roadsFrom(net) {
+  static roadsFrom(net, terrainHeights = false) {
     const out = [];
     for (const R of (net && net.list) || []) {
       const st = R.st;
       if (!st || st.minor || !DRIVABLE.has(st.base) || !R.pts || R.pts.length < 2 || (R.tpts && R.tpts.length < 2)) continue; // (tpts []: closed, Edges.js)
-      // hs: a deck's profile; a ground road's own surface where a cutting lowers some (the lane graph joins by it)
+      // Use the same elevation reference on both sides of a bridge landing.
+      // A clipped or tapered traffic path may have different points from the road.
       const pts = R.tpts || R.pts;
+      let hs = null;
+      if (R.bridge) hs = R.ths || R.hs || null;
+      else if (terrainHeights && !net.cut && pts === R.pts && R.hs) hs = R.hs;
+      else if (net.cut || terrainHeights) hs = pts.map((p) => net.gh(p[0], p[1]));
       const road = {
-        pts, bridge: !!R.bridge, hs: R.bridge ? R.ths || R.hs || null : net.cut ? pts.map((p) => net.gh(p[0], p[1])) : null, filler: !!R.filler, name: R.name,
+        pts, bridge: !!R.bridge, hs, filler: !!R.filler, name: R.name,
         st: { minor: st.minor, base: st.base, hw: st.hw, parkW: st.parkW, sh: st.sh, lanes: st.lanes, oneway: st.oneway, link: st.link, markings: st.markings },
       };
       if (R.taper?.pts !== pts) { out.push(road); continue; }

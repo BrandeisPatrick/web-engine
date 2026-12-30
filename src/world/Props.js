@@ -43,7 +43,8 @@
 import * as THREE from 'three';
 import { RBIT, samplePolyline } from './RoadNetwork.js';
 import { pointInPoly, ringBounds, signedArea, mulberry32, hashStr, clamp } from './geom.js';
-import { buildTreeMeshes } from './Vegetation.js';
+import { buildTreeMeshes, prepareTreeViews } from './Vegetation.js';
+import { nextTask } from '../core/nextTask.js';
 import { placePlanting, pavedAt } from './Planting.js';
 import { BRIDGE, NEIGHBOURHOOD, PARK_CLEAR } from './standard.js';
 import { SegmentHash } from '../physics/spatial.js';
@@ -62,6 +63,7 @@ import { Pose } from '../render/Culling.js';
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _p = new THREE.Vector3(), _e = new THREE.Euler();
 const _q2 = new THREE.Quaternion(), _n = new THREE.Vector3();
 const UP = new THREE.Vector3(0, 1, 0);
+const TREE_SEED = 1234;
 const EL_REACH = 6; // m each side of an elevated railway's track that its steel spans (Props.underDeck)
 
 function setTRS(mesh, i, x, y, z, yaw, sx = 1, sy = 1, sz = 1) {
@@ -314,7 +316,15 @@ export class Props {
     this.shelterMats = [];
   }
 
-  build() {
+  /** Give the browser a chance to handle input between tree atlas rows. */
+  async buildLater() {
+    const views = await prepareTreeViews(this.treeOpts, TREE_SEED);
+    await nextTask();
+    return this.build(views);
+  }
+
+  /** @param {Awaited<ReturnType<typeof prepareTreeViews>>} [views] */
+  build(views = null) {
     this.grid = new PointGrid(8);
     if (this.kit) this.keep = crossingZones(this.net); // kept clear: crossings, then bus boarding strips (tryShelter)
     // an elevated railway (city.json `el`, built by the game): its girders and the cross girders of its bents span the
@@ -327,7 +337,7 @@ export class Props {
     this.buildStreetLights();
     this.buildSignals();
     const c0 = this.colliders.count || 0;
-    this.buildTrees();
+    this.buildTrees(views);
     // tree trunks (trees.js registers kind-2 colliders): signs / meters keep clear of them
     this.treeGrid = new PointGrid(8);
     if (this.colliders.scan) this.colliders.scan(c0, (x0, _, x1, __, z0, z1, kind) => { if (kind === 2) this.treeGrid.add((x0 + x1) / 2, (z0 + z1) / 2); });
@@ -687,7 +697,8 @@ export class Props {
   }
 
   // -------------------------------------------------------------- trees
-  buildTrees() {
+  /** @param {Awaited<ReturnType<typeof prepareTreeViews>>} [views] */
+  buildTrees(views = null) {
     const T = []; // [x, z, scale, hue]
     const rnd = this.rnd;
     const blocked = RBIT.BUILDING | RBIT.ROAD | RBIT.WATER | RBIT.SERVICE;
@@ -754,7 +765,7 @@ export class Props {
     for (const [x, z, k] of this.plant) tryAdd(x, z, 0.75 + rnd() * 0.6, k === 'wood' ? 3 : 5, 'park', { park: k });
     // ---- rendering is delegated to trees.js (species, LOD, wind); placement stays here
     const placements = T.map(([x, z, s, hue, kind, ctx]) => ({ x, z, s, hue, kind, ctx }));
-    this.trees = buildTreeMeshes(placements, { ...this.treeOpts, shrubs, groundAt: this.gy, colliders: this.colliders, seed: 1234 });
+    this.trees = buildTreeMeshes(placements, { ...this.treeOpts, shrubs, groundAt: this.gy, colliders: this.colliders, seed: TREE_SEED }, views);
     this.counts.trees = this.trees.count;
     if (this.trees.group) this.group.add(this.trees.group);
   }
